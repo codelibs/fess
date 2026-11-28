@@ -105,7 +105,11 @@ more than `maxCompressionRatio` times longer than the bytes it was read from. Bo
 Tika): an ordinary archive or office document of text, which expands by a factor of a few to a few tens, is
 indexed whatever its size, and only a document that expands by more than that is rejected. Look under Admin >
 Failure URL for `Suspected zip bomb`. Raise `maxCompressionRatio` in that file if you have to index a more
-compressible document, or lower it to be stricter.
+compressible document, or lower it to be stricter. The extracted text of any document, archive or not, is cut at
+`maxTextBytes` of the same file (16,000,000 bytes of UTF-8), with the WARN `The extracted text is cut at the limit`.
+A longer text does not fit the crawler heap (`-Xmx512m` in `jvm.crawler.options`) when it is sent to the search
+engine, and the document was lost without a failure URL. Raise `maxTextBytes` only together with `-Xmx`, and not
+above 36,000,000, the most the crawler data index can hold.
 
 **A re-crawl now removes the document of a page that answers 404 or 410.** Until 15.9 only a 404 answer to the
 HEAD request, sent for a document that has a `last_modified`, deleted the indexed document. A 410 (Gone), and a 404

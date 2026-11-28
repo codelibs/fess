@@ -7,5 +7,9 @@
 		class="org.codelibs.fess.crawler.extractor.impl.TikaExtractor">
 		<property name="maxCompressionRatio">100</property>
 		<property name="maxUncompressionSize">10000000</property>
+		<!-- UTF-8 bytes of extracted text kept per document. Sized for -Xmx512m of jvm.crawler.options,
+		     for a text that one character outside Latin-1 makes a UTF-16 string (2 bytes per character):
+		     raise both together, and not above 36000000, the limit of the crawler data index. -->
+		<property name="maxTextBytes">16000000</property>
 	</component>
 </components>

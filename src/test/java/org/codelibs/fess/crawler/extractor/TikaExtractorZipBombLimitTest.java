@@ -38,7 +38,8 @@ import org.w3c.dom.NodeList;
 
 /**
  * Checks the zip bomb limits shipped in {@code crawler/extractor+tikaExtractor.xml}: an ordinary archive of text
- * is extracted even when it expands to more than {@code maxUncompressionSize}, and a real zip bomb is still rejected.
+ * is extracted even when it expands to more than {@code maxUncompressionSize}, a real zip bomb is still rejected, and
+ * a text longer than {@code maxTextBytes} is cut there so that its bulk request fits the crawler heap.
  */
 public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
 
@@ -50,6 +51,8 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
 
     private long maxUncompressionSize;
 
+    private long maxTextBytes;
+
     private TikaExtractor createExtractor() throws Exception {
         readShippedLimits();
         final StandardCrawlerContainer container = new StandardCrawlerContainer();
@@ -57,6 +60,7 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
         final TikaExtractor extractor = container.getComponent("tikaExtractor");
         extractor.setMaxCompressionRatio(maxCompressionRatio);
         extractor.setMaxUncompressionSize(maxUncompressionSize);
+        extractor.setMaxTextBytes(maxTextBytes);
         return extractor;
     }
 
@@ -73,6 +77,7 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
                 switch (property.getAttribute("name")) {
                 case "maxCompressionRatio" -> maxCompressionRatio = Long.parseLong(value);
                 case "maxUncompressionSize" -> maxUncompressionSize = Long.parseLong(value);
+                case "maxTextBytes" -> maxTextBytes = Long.parseLong(value);
                 default -> {
                 }
                 }
@@ -80,6 +85,7 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
         }
         assertTrue(maxCompressionRatio > 0);
         assertTrue(maxUncompressionSize > 0);
+        assertTrue(maxTextBytes > 0);
     }
 
     /** Random words from a vocabulary of the given size: the smaller it is, the better the text compresses. */
@@ -127,6 +133,29 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
     public void test_shippedLimits_allowOrdinaryTextRatio() throws Exception {
         readShippedLimits();
         assertTrue(maxCompressionRatio >= 20, "ordinary text archives compress by tens: " + maxCompressionRatio);
+    }
+
+    @Test
+    public void test_shippedLimits_textFitsCrawlerHeap() throws Exception {
+        readShippedLimits();
+        // The bulk request body of a document is buffered whole in a byte array that doubles in size, so a body over
+        // 2^25 bytes needs a 64 MiB array next to the 32 MiB one it is copied from, which does not fit the -Xmx512m crawler
+        // heap together with the other copies of the text. An ASCII text with one character outside Latin-1 is a UTF-16
+        // string, 2 bytes per character in every copy, so the limit has to fit 2^25 twice over (a live crawl lost such a
+        // text cut at 24,000,000 bytes and indexed it cut at 16,000,000).
+        assertTrue(maxTextBytes * 2 <= 1L << 25, "maxTextBytes is too large for the crawler heap: " + maxTextBytes);
+    }
+
+    @Test
+    public void test_textZip_aboveMaxTextBytes_isCut() throws Exception {
+        final TikaExtractor extractor = createExtractor();
+        final byte[] text = createText(4_000, (int) maxTextBytes + 2_000_000);
+        final ExtractData data = extractor.getText(new ByteArrayInputStream(zip(text)), null);
+        final String content = data.getContent();
+        assertTrue(content.contains(MARKER));
+        final long contentBytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        assertTrue(contentBytes <= maxTextBytes, "content is not cut: " + contentBytes);
+        assertTrue(contentBytes > maxTextBytes / 2, "content is cut too much: " + contentBytes);
     }
 
     @Test
