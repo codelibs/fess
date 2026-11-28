@@ -138,6 +138,8 @@ public final class FessSetup {
                   ___change__me___. Run it once, before Fess starts for the first time.
                   A random password is generated when --admin-password is not given, and shown
                   once; a password on the command line is visible to other users of the machine.
+                  A password you give may be at most 72 bytes in UTF-8 when app.password.algorithm
+                  is bcrypt, the default.
                   A random cipher key is generated when --cipher-key is not given; a key you
                   give must be 16, 24 or 32 characters.
                   --config names the file, by default app/WEB-INF/classes/fess_config.properties
@@ -244,13 +246,18 @@ public final class FessSetup {
         if (config == null) {
             config = ConfigInitializer.defaultConfig(Path.of(fessHome()));
         }
-        ConfigInitializer.initialize(config, password, key, force);
+        final boolean keyReplaced = ConfigInitializer.initialize(config, password, key, force);
         out.println("Updated " + config);
         out.println("  " + ConfigInitializer.PASSWORD_KEY + ": set" + (passwordGenerated ? " (generated)" : ""));
         out.println("  " + ConfigInitializer.CIPHER_KEY + ": set" + (keyGenerated ? " (generated)" : ""));
         if (passwordGenerated) {
             out.println("Password of the admin user: " + password);
             out.println("This is the only time it is shown; it is also in the file above.");
+        }
+        if (keyReplaced) {
+            out.println("warning: --force replaced the " + ConfigInitializer.CIPHER_KEY + " that was set before"
+                    + (keyGenerated ? " with a generated one" : "")
+                    + ". Passwords and other values Fess encrypted under the old key can no longer be read; enter them again.");
         }
         out.println("The password is read when Fess creates the user index, at its first start; it changes nothing afterwards.");
         out.println("Keep the cipher key: values Fess saves under it cannot be read under another one.");
