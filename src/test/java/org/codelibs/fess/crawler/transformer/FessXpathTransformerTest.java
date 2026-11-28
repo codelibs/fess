@@ -588,6 +588,55 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_transform_templateRobotsMetaIsIgnored() throws Exception {
+        // The content of a <template> is inert, so a robots meta that sits in one is not a directive of the page
+        for (final String content : new String[] { "noindex", "nofollow", "noindex,nofollow", "none" }) {
+            assertIndexedAndFollowed("<template><meta name=\"robots\" content=\"" + content + "\"></template>", Collections.emptyMap());
+        }
+
+        // a <template> in the body
+        final String sessionId = registerCrawlingHelpers();
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        transformer.init();
+        final Map<String, String> rules = new LinkedHashMap<>();
+        rules.put("//A", "href");
+        transformer.setChildUrlRuleMap(rules);
+        final ResultData resultData = transformer.transform(createHtmlResponseData(sessionId, "http://example.com/",
+                "<html><head><title>Test Page</title></head><body><p>Hello</p>" //
+                        + "<template><meta name=\"robots\" content=\"noindex,nofollow\"></template>" //
+                        + "<a href=\"http://example.com/page1.html\">Link1</a>" //
+                        + "<a href=\"http://example.com/page2.html\">Link2</a>" //
+                        + "</body></html>"));
+        assertFalse("false".equals(((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET)));
+        assertEquals(Set.of("http://example.com/page1.html", "http://example.com/page2.html"), childUrlsOf(resultData));
+    }
+
+    @Test
+    public void test_transform_robotsMetaInNoscript_stillApplies() throws Exception {
+        // <noscript> is a pruned tag, but unlike a <template> its content is live for a client without scripts, so
+        // a robots meta in it is a directive of the page
+        final ResultData resultData =
+                transformPageWithLinks("<noscript><meta name=\"robots\" content=\"noindex,nofollow\"></noscript>", Collections.emptyMap());
+        assertEquals("false", ((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET));
+        assertTrue(childUrlsOf(resultData).isEmpty(), String.valueOf(childUrlsOf(resultData)));
+    }
+
+    @Test
+    public void test_transform_robotsMetaAfterATemplate_stillApplies() throws Exception {
+        // the first robots meta outside a <template> is the directive, even when one in a <template> comes before it
+        ResultData resultData = transformPageWithLinks("<template><meta name=\"robots\" content=\"index,follow\"></template>"
+                + "<meta name=\"robots\" content=\"noindex,nofollow\">", Collections.emptyMap());
+        assertEquals("false", ((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET));
+        assertTrue(childUrlsOf(resultData).isEmpty(), String.valueOf(childUrlsOf(resultData)));
+
+        resultData = transformPageWithLinks(
+                "<template><meta name=\"robots\" content=\"noindex\"></template><meta name=\"robots\" content=\"nofollow\">",
+                Collections.emptyMap());
+        assertFalse("false".equals(((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET)));
+        assertTrue(childUrlsOf(resultData).isEmpty(), String.valueOf(childUrlsOf(resultData)));
+    }
+
+    @Test
     public void test_pruneNode() throws Exception {
         final String data = "<html><body><br/><script>foo</script><noscript>bar</noscript></body></html>";
         final Document document = getDocument(data);
