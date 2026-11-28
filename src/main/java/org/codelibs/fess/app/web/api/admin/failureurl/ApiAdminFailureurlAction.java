@@ -57,8 +57,6 @@ public class ApiAdminFailureurlAction extends FessApiAdminAction {
     //                                                                           =========
     @Resource
     private FailureUrlService failureUrlService;
-    @Resource
-    private FailureUrlPager failureUrlPager;
     /** Helper for managing crawler processes */
     @Resource
     protected ProcessHelper processHelper;
@@ -133,8 +131,10 @@ public class ApiAdminFailureurlAction extends FessApiAdminAction {
     @Execute
     public JsonResponse<ApiResult> delete$all() {
         try {
-            failureUrlService.deleteAll(failureUrlPager);
-            failureUrlPager.clear();
+            // a new pager has no search condition, so every failure URL is deleted. The FailureUrlPager component is
+            // session-scoped: injecting it would create an HTTP session for every call, and a call that has one would
+            // delete only what the search of the admin screen in that session selects.
+            failureUrlService.deleteAll(new FailureUrlPager());
             saveInfo(messages -> messages.addSuccessFailureUrlDeleteAll(GLOBAL));
         } catch (final Exception e) {
             logger.warn("Failed to process a request.", e);
