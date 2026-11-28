@@ -21,7 +21,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.crawler.entity.ResponseData;
@@ -39,6 +43,13 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  */
 public final class DocumentUtil {
+
+    /** Matches a leading "botname:" of a robots directive. */
+    private static final Pattern ROBOTS_BOT_PREFIX_PATTERN = Pattern.compile("^\\s*([a-z0-9_-]+)\\s*:");
+
+    /** Robots directives that take a value after a colon; the text before the colon is not a bot name. */
+    private static final Set<String> ROBOTS_VALUE_DIRECTIVES =
+            Set.of("max-snippet", "max-image-preview", "max-video-preview", "unavailable_after");
 
     /**
      * Private constructor to prevent instantiation of this utility class.
@@ -67,6 +78,49 @@ public final class DocumentUtil {
             }
         }
         return null;
+    }
+
+    /**
+     * Gets the robots directives that apply to every crawler from the value of a robots meta tag or an
+     * X-Robots-Tag header, lower-cased. The value is a list of directives separated by commas or by whitespace.
+     * A directive that takes a value after a colon ({@code max-image-preview:none}) is returned as a whole.
+     * An entry that starts with the name of a crawler ({@code googlebot: noindex}) begins a rule for that
+     * crawler, which covers it and the entries after it up to the next crawler name; Fess follows no
+     * crawler-specific rule, so those entries are left out.
+     * <p>
+     * The crawler joins the lines of a repeated X-Robots-Tag header with ", " (HTTP intermediaries may do the
+     * same), so {@code googlebot: noindex} followed by a line {@code noindex} cannot be told from a single line
+     * {@code googlebot: noindex, noindex}. The rule of a crawler therefore runs to the next crawler name, as
+     * Google documents that a user agent applies to the directives after it.
+     * </p>
+     *
+     * @param value the robots meta tag content or X-Robots-Tag header value (may be null)
+     * @return the directives that apply to every crawler, in order
+     */
+    public static List<String> getRobotsDirectives(final String value) {
+        if (value == null) {
+            return Collections.emptyList();
+        }
+        final List<String> directives = new ArrayList<>();
+        String botName = null;
+        for (final String entry : value.toLowerCase(Locale.ROOT).split(",")) {
+            final String directive = entry.trim();
+            final Matcher botPrefix = ROBOTS_BOT_PREFIX_PATTERN.matcher(directive);
+            if (botPrefix.find() && !ROBOTS_VALUE_DIRECTIVES.contains(botPrefix.group(1))) {
+                botName = botPrefix.group(1);
+            }
+            if (botName != null) {
+                // a rule for another crawler
+                continue;
+            }
+            // "max-image-preview:none" is one directive; "noindex nofollow" is accepted as two
+            for (final String name : directive.contains(":") ? new String[] { directive } : directive.split("\\s+")) {
+                if (!name.isEmpty()) {
+                    directives.add(name);
+                }
+            }
+        }
+        return directives;
     }
 
     /**

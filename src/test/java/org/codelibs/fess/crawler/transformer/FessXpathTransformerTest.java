@@ -572,6 +572,58 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_transform_xRobotsTagJoinedLines_scopeOfAnotherBot() throws Exception {
+        // the crawler joins the lines of a repeated X-Robots-Tag header with ", "; a rule for another crawler
+        // covers the directives after it
+        for (final String content : new String[] { "max-snippet:10, otherbot: nofollow, noindex", "otherbot: noindex, nofollow",
+                "googlebot: noindex, otherbot: none", "max-image-preview:large, googlebot: none" }) {
+            assertIndexedAndFollowed("", Map.of("X-Robots-Tag", content));
+        }
+
+        // ...but not those before it
+        ResultData resultData = transformPageWithLinks("", Map.of("X-Robots-Tag", "noindex, otherbot: nofollow"));
+        assertEquals("false", ((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET));
+        assertEquals(2, childUrlsOf(resultData).size(), String.valueOf(childUrlsOf(resultData)));
+
+        resultData = transformPageWithLinks("", Map.of("X-Robots-Tag", "nofollow, googlebot: noindex"));
+        assertFalse("false".equals(((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET)));
+        assertTrue(childUrlsOf(resultData).isEmpty(), String.valueOf(childUrlsOf(resultData)));
+    }
+
+    @Test
+    public void test_transform_xRobotsTagJoinedLines_generalNoindex() throws Exception {
+        for (final String content : new String[] { "noindex, max-snippet:10", "max-snippet:10, noindex",
+                "unavailable_after: 25 Jun 2030 15:00:00 PST, noindex", "unavailable_after: Wednesday, 25-Jun-30 15:00:00 PST, noindex" }) {
+            final ResultData resultData = transformPageWithLinks("", Map.of("X-Robots-Tag", content));
+            assertEquals(content, "false", ((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET));
+            assertEquals(2, childUrlsOf(resultData).size(), content + ": " + childUrlsOf(resultData));
+        }
+    }
+
+    @Test
+    public void test_transform_xRobotsTagJoinedLines_botLineBeforeGeneralLine() throws Exception {
+        // the documented consequence of joining: a line "googlebot: noindex" followed by a line "noindex" arrives
+        // as "googlebot: noindex, noindex", which cannot be told from one googlebot line, so it is googlebot's rule
+        assertIndexedAndFollowed("", Map.of("X-Robots-Tag", "googlebot: noindex, noindex"));
+
+        // the general line first still applies to every crawler
+        final ResultData resultData = transformPageWithLinks("", Map.of("X-Robots-Tag", "noindex, googlebot: noindex"));
+        assertEquals("false", ((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET));
+        assertEquals(2, childUrlsOf(resultData).size(), String.valueOf(childUrlsOf(resultData)));
+    }
+
+    @Test
+    public void test_transform_metaRobotsContent_unaffected() throws Exception {
+        for (final String content : new String[] { "noindex", "noindex, follow", "NOINDEX,NOARCHIVE", "noindex, max-snippet:10" }) {
+            final ResultData resultData =
+                    transformPageWithLinks("<meta name=\"robots\" content=\"" + content + "\">", Collections.emptyMap());
+            assertEquals(content, "false", ((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET));
+            assertEquals(2, childUrlsOf(resultData).size(), content + ": " + childUrlsOf(resultData));
+        }
+        assertIndexedAndFollowed("<meta name=\"robots\" content=\"index, follow, max-snippet:-1\">", Collections.emptyMap());
+    }
+
+    @Test
     public void test_transform_robotsDirectiveAmongValueDirectives_stillApplies() throws Exception {
         final ResultData resultData = transformPageWithLinks("", Map.of("X-Robots-Tag", " Max-Image-Preview:none , NOINDEX "));
 

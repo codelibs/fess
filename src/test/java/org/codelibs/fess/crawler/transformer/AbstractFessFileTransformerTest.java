@@ -605,6 +605,37 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "googlebot: noindex"), null));
         assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "otherbot: noindex, none"), null));
         assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "otherbot: noindex nofollow"), null));
+        assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "otherbot: noindex, nofollow"), null));
+        assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "googlebot: noindex, otherbot: none"), null));
+    }
+
+    @Test
+    public void test_generateData_xRobotsTagJoinedLines() {
+        // the crawler joins the lines of a repeated X-Robots-Tag header with ", "
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", "noindex, max-snippet:10"), null));
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", "max-snippet:10, noindex"), null));
+        // a rule for another crawler covers the directives after it, not those before it
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", "noindex, otherbot: nofollow"), null));
+        assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "max-snippet:10, otherbot: nofollow, noindex"), null));
+        assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "nofollow, googlebot: noindex"), null));
+    }
+
+    @Test
+    public void test_generateData_xRobotsTagJoinedLines_botLineBeforeGeneralLine() {
+        // the documented consequence of joining: a line "googlebot: noindex" followed by a line "noindex" arrives
+        // as "googlebot: noindex, noindex", which cannot be told from one googlebot line, so it is googlebot's rule
+        assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "googlebot: noindex, noindex"), null));
+        // the general line first still applies to every crawler
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", "noindex, googlebot: noindex"), null));
+    }
+
+    @Test
+    public void test_generateData_xRobotsTagUnavailableAfter_isNotABotName() {
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", "unavailable_after: 25 Jun 2030 15:00:00 PST, noindex"), null));
+        // an RFC 850 date has a comma of its own
+        assertEquals("false",
+                indexingTargetOf(Map.of("X-Robots-Tag", "unavailable_after: Wednesday, 25-Jun-30 15:00:00 PST, noindex"), null));
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", "unavailable_after: 2030-06-25T15:00:00Z, noindex"), null));
     }
 
     @Test

@@ -121,8 +121,14 @@ applies to documents that are not HTML.** Until 15.9 an HTML page was taken as `
 merely contained `none`, `noindex` or `nofollow`, so `max-image-preview:none` kept it out of the index and its links
 unfollowed, and a rule for another crawler such as `googlebot: noindex` applied to Fess as well (fess#3931). Now the
 value is split on commas, each directive is compared as a whole without regard to case (`none` still means
-`noindex, nofollow`; `noindex nofollow` without a comma still counts as both on an HTML page), and a value that
-starts with a crawler name and a colon is ignored, so such pages are indexed and followed on the next crawl. A PDF,
+`noindex, nofollow`; `noindex nofollow` without a comma still counts as both on an HTML page), and a crawler name
+and a colon (`googlebot:`) make the directives after it, up to the next crawler name, a rule for that crawler, which
+Fess ignores (`max-snippet:` and the other directives that take a value are not crawler names), so such pages are
+indexed and followed on the next crawl. An `X-Robots-Tag` header sent on several lines is read as one value, its
+lines joined with commas, as the crawler passes it (an HTTP proxy on the way may already have joined them). A line
+for one crawler followed by a general line is therefore read as that crawler's rule: `googlebot: noindex` followed
+by `noindex` reads as `googlebot: noindex, noindex`, and the document is indexed. Send the general line first
+(`noindex` followed by `googlebot: ...`) to have it apply to every crawler. A PDF,
 Office file or other non-HTML document whose `X-Robots-Tag` asks for `noindex` or `none`, read the same way, is no
 longer indexed (fess#3929); a copy indexed before the header appeared is not deleted by the crawl, so remove it
 on the System Info > Search page of the admin console if needed. To index such documents anyway, set
