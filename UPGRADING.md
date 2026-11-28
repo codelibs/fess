@@ -128,7 +128,9 @@ longer indexed (fess#3929); a copy indexed before the header appeared is not del
 on the System Info > Search page of the admin console if needed. To index such documents anyway, set
 `crawler.ignore.robots.tags=true` in `fess_config.properties` (every crawl configuration; it also ignores the
 robots meta tag and the header of HTML pages) or `config.ignore.robots.tags=true` in the "Config Parameters" of
-one crawl configuration.
+one crawl configuration. Every robots meta tag of an HTML page applies and its name is compared without regard to
+case (until now only the first `<meta name="robots">` or `ROBOTS` counted), except one inside a `<template>`,
+whose content is inert.
 
 **The static files of a theme are revalidated instead of being cached for a day.** Until 15.9 the files under
 `/themes/<name>/` were sent with `Cache-Control: public, max-age=86400`, so a browser kept the scripts and
