@@ -110,7 +110,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
     private static final String META_PROPERTY_OGIMAGE_CONTENT = "//META[@property=\"og:image\"]/@content";
 
     /** XPath expression for extracting robots content from meta tags */
-    private static final String META_NAME_ROBOTS_CONTENT = "//META[@name=\"robots\" or @name=\"ROBOTS\"]/@content";
+    private static final String META_NAME_ROBOTS_CONTENT = "//META[translate(@name, \"ROBTS\", \"robts\")=\"robots\"]/@content";
 
     /** Robots tag value indicating no indexing or following */
     private static final String ROBOTS_TAG_NONE = "none";
@@ -340,13 +340,35 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
         }
 
         try {
-            final Node value = getXPathAPI().selectSingleNode(document, META_NAME_ROBOTS_CONTENT);
-            if (value != null) {
-                applyRobotsDirective(value.getTextContent(), "META", responseData);
+            // every robots meta of the page applies, as a page may split its directives over several of them. The content of
+            // a <template> is inert, so a robots meta in it is not a directive of the page; one in another pruned tag, such
+            // as <noscript>, still applies.
+            final XPathNodes list = getXPathAPI().selectNodeList(document, META_NAME_ROBOTS_CONTENT);
+            for (final Node value : list) {
+                if (!isInTemplate(value)) {
+                    applyRobotsDirective(value.getTextContent(), "META", responseData);
+                }
             }
         } catch (final XPathExpressionException e) {
             logger.warn("Could not parse a value of {}", META_NAME_ROBOTS_CONTENT, e);
         }
+    }
+
+    /**
+     * Checks if a node is inside a {@code <template>} element, whose content is inert.
+     *
+     * @param node the node (an attribute node is checked from its owner element)
+     * @return true if one of the ancestors of the node is a template element
+     */
+    protected boolean isInTemplate(final Node node) {
+        Node parent = node instanceof final Attr attr ? attr.getOwnerElement() : node.getParentNode();
+        while (parent != null) {
+            if (parent.getNodeType() == Node.ELEMENT_NODE && "template".equalsIgnoreCase(parent.getNodeName())) {
+                return true;
+            }
+            parent = parent.getParentNode();
+        }
+        return false;
     }
 
     /**
