@@ -130,6 +130,33 @@ public abstract class FessApiAction extends FessBaseAction {
     }
 
     /**
+     * Keeps the messages on the request instead of the HTTP session. An API call is authenticated by its access
+     * token and answers with JSON, so nothing shows a message saved for the next page, and saving it to the
+     * session made a new session, and a {@code Set-Cookie}, for every successful write call.
+     *
+     * @param validationMessagesLambda a lambda function to configure the messages
+     */
+    @Override
+    protected void saveInfo(final VaMessenger<FessMessages> validationMessagesLambda) {
+        final FessMessages messages = createMessages();
+        validationMessagesLambda.message(messages);
+        requestManager.info().saveMessages(messages);
+    }
+
+    /**
+     * Keeps the error messages on the request instead of the HTTP session, for the reason given in
+     * {@link #saveInfo(VaMessenger)}.
+     *
+     * @param validationMessagesLambda a lambda function to configure the error messages
+     */
+    @Override
+    protected void saveError(final VaMessenger<FessMessages> validationMessagesLambda) {
+        final FessMessages messages = createMessages();
+        validationMessagesLambda.message(messages);
+        requestManager.errors().saveMessages(messages);
+    }
+
+    /**
      * Determines whether the current request is authorized to access the API endpoint.
      * This default implementation returns false, requiring subclasses to override
      * and implement proper access control logic.
