@@ -70,6 +70,33 @@ public final class DocumentUtil {
     }
 
     /**
+     * Gets the value of every line of an HTTP response header, in the order received, ignoring the case of the
+     * header name. A header that a response repeats, such as two {@code X-Robots-Tag} lines, gives one value per
+     * line. When the crawler client did not record the lines (a client of an older fess-crawler, or a response built
+     * without them), the values are those of the meta data map, one per header name as the server sent it.
+     *
+     * @param responseData the response data whose headers are read
+     * @param name the header name to look up
+     * @return the {@code toString()} of each value, or an empty list if the header is absent
+     */
+    public static List<String> getHeaderValues(final ResponseData responseData, final String name) {
+        if (responseData == null || name == null) {
+            return Collections.emptyList();
+        }
+        final List<String> lines = responseData.getHeaderValues(name);
+        if (!lines.isEmpty()) {
+            return lines;
+        }
+        final List<String> values = new ArrayList<>();
+        for (final Map.Entry<String, Object> entry : responseData.getMetaDataMap().entrySet()) {
+            if (name.equalsIgnoreCase(entry.getKey()) && entry.getValue() != null) {
+                values.add(entry.getValue().toString());
+            }
+        }
+        return values;
+    }
+
+    /**
      * Gets a typed value from a document map with a default value.
      *
      * @param <T> the type to convert the value to

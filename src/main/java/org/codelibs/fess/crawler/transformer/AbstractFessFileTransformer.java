@@ -492,8 +492,9 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
      * Check whether the response carries an X-Robots-Tag HTTP header with a noindex (or none) directive.
      * The value is a list of directives separated by commas or, as for the robots meta tag of an HTML page,
      * by whitespace. A directive that takes a value after a colon is compared as a whole, so
-     * {@code max-image-preview:none} is not a noindex. A value that starts with the name of a crawler
-     * ({@code googlebot: noindex}) is a rule for that crawler and is ignored.
+     * {@code max-image-preview:none} is not a noindex. Each line of a repeated header is checked on its own,
+     * and a line that starts with the name of a crawler ({@code googlebot: noindex}) is a rule for that crawler
+     * and is ignored.
      * A document that is not HTML has no meta tag, so the header is its only way to ask not to be indexed.
      * The document is still stored as an access result, with indexing disabled.
      * @param responseData The response data.
@@ -504,10 +505,17 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         if (isConfigEnabled(configParamMap, Config.IGNORE_ROBOTS_TAGS, fessConfig.isCrawlerIgnoreRobotsTags())) {
             return false;
         }
-        final String value = DocumentUtil.getHeaderValue(responseData, "X-Robots-Tag");
-        if (value == null) {
-            return false;
+        // each line of a repeated header is a rule of its own: "googlebot: noindex" does not cover the next line
+        for (final String value : DocumentUtil.getHeaderValues(responseData, "X-Robots-Tag")) {
+            if (hasNoIndexDirective(value)) {
+                logger.info("HEADER(robots=noindex): {}", CredentialUrlUtil.removeUserInfo(responseData.getUrl()));
+                return true;
+            }
         }
+        return false;
+    }
+
+    private boolean hasNoIndexDirective(final String value) {
         final String directives = value.toLowerCase(Locale.ROOT);
         final Matcher botPrefix = ROBOTS_BOT_PREFIX_PATTERN.matcher(directives);
         if (botPrefix.find() && !ROBOTS_VALUE_DIRECTIVES.contains(botPrefix.group(1))) {
@@ -519,7 +527,6 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             // "max-image-preview:none" is one directive; "noindex nofollow" is accepted as two
             for (final String name : directive.contains(":") ? new String[] { directive } : directive.split("\\s+")) {
                 if ("noindex".equals(name) || "none".equals(name)) {
-                    logger.info("HEADER(robots=noindex): {}", CredentialUrlUtil.removeUserInfo(responseData.getUrl()));
                     return true;
                 }
             }

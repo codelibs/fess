@@ -147,7 +147,9 @@ merely contained `none`, `noindex` or `nofollow`, so `max-image-preview:none` ke
 unfollowed, and a rule for another crawler such as `googlebot: noindex` applied to Fess as well (fess#3931). Now the
 value is split on commas, each directive is compared as a whole without regard to case (`none` still means
 `noindex, nofollow`; `noindex nofollow` without a comma still counts as both on an HTML page), and a value that
-starts with a crawler name and a colon is ignored, so such pages are indexed and followed on the next crawl. A PDF,
+starts with a crawler name and a colon is ignored, so such pages are indexed and followed on the next crawl. Each
+line of an `X-Robots-Tag` header that a response repeats is read on its own, so a crawler name covers its own line
+only; until now the crawler kept the last line alone. A PDF,
 Office file or other non-HTML document whose `X-Robots-Tag` asks for `noindex` or `none`, read the same way, is no
 longer indexed (fess#3929); a copy indexed before the header appeared is not deleted by the crawl, so remove it
 on the System Info > Search page of the admin console if needed. To index such documents anyway, set

@@ -388,8 +388,22 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         responseData.setContentLength(9L);
         responseData.setSessionId(sessionId);
         responseData.setResponseBody("body text".getBytes());
-        headers.forEach(responseData::addMetaData);
+        addHeaders(responseData, headers);
         return extracting.generateData(responseData);
+    }
+
+    /** Adds the headers as a crawler client does; a List value is a header that the response repeats, one line per element. */
+    private static void addHeaders(final ResponseData responseData, final Map<String, Object> headers) {
+        headers.forEach((name, value) -> {
+            if (value instanceof final List<?> lines) {
+                for (final Object line : lines) {
+                    responseData.addMetaData(name, line);
+                    responseData.addHeader(name, line.toString());
+                }
+            } else {
+                responseData.addMetaData(name, value);
+            }
+        });
     }
 
     @Test
@@ -605,6 +619,17 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "googlebot: noindex"), null));
         assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "otherbot: noindex, none"), null));
         assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "otherbot: noindex nofollow"), null));
+    }
+
+    @Test
+    public void test_generateData_repeatedXRobotsTag_eachLineIsARule() {
+        // a noindex in an earlier line is not lost
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", List.of("noindex", "nofollow")), null));
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", List.of("noarchive", "noindex")), null));
+        // the rule of another crawler covers its own line only
+        assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", List.of("googlebot: nofollow", "noindex")), null));
+        assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", List.of("googlebot: noindex", "nofollow")), null));
+        assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", List.of("googlebot: noindex", "otherbot: none")), null));
     }
 
     @Test

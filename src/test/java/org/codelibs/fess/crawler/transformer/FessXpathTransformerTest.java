@@ -436,8 +436,22 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
                         + "<a href=\"http://example.com/page1.html\">Link1</a>" //
                         + "<a rel=\"nofollow\" href=\"http://example.com/page2.html\">Link2</a>" //
                         + "</body></html>");
-        headers.forEach(responseData::addMetaData);
+        addHeaders(responseData, headers);
         return transformer.transform(responseData);
+    }
+
+    /** Adds the headers as a crawler client does; a List value is a header that the response repeats, one line per element. */
+    private static void addHeaders(final ResponseData responseData, final Map<String, Object> headers) {
+        headers.forEach((name, value) -> {
+            if (value instanceof final List<?> lines) {
+                for (final Object line : lines) {
+                    responseData.addMetaData(name, line);
+                    responseData.addHeader(name, line.toString());
+                }
+            } else {
+                responseData.addMetaData(name, value);
+            }
+        });
     }
 
     @SuppressWarnings("unchecked")
@@ -569,6 +583,23 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
             assertIndexedAndFollowed("<meta name=\"robots\" content=\"" + content + "\">", Collections.emptyMap());
             assertIndexedAndFollowed("", Map.of("X-Robots-Tag", content));
         }
+    }
+
+    @Test
+    public void test_transform_repeatedXRobotsTag_eachLineIsARule() throws Exception {
+        // a noindex in an earlier line is not lost
+        ResultData resultData = transformPageWithLinks("", Map.of("X-Robots-Tag", List.of("noindex", "noarchive")));
+        assertEquals("false", ((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET));
+        assertEquals(2, childUrlsOf(resultData).size(), String.valueOf(childUrlsOf(resultData)));
+
+        // the rule of another crawler covers its own line only
+        resultData = transformPageWithLinks("", Map.of("X-Robots-Tag", List.of("googlebot: nofollow", "noindex")));
+        assertEquals("false", ((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET));
+        assertEquals(2, childUrlsOf(resultData).size(), String.valueOf(childUrlsOf(resultData)));
+
+        resultData = transformPageWithLinks("", Map.of("X-Robots-Tag", List.of("googlebot: noindex", "nofollow")));
+        assertFalse("false".equals(((Map<?, ?>) resultData.getRawData()).get(Constants.INDEXING_TARGET)));
+        assertTrue(childUrlsOf(resultData).isEmpty(), String.valueOf(childUrlsOf(resultData)));
     }
 
     @Test
