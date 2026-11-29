@@ -88,11 +88,13 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
     /**
      * Masks sensitive values for logging purposes.
      * Keys matching the pattern defined in 'app.log.sensitive.property.pattern' system property
-     * will have their values replaced with "********".
+     * will have their values replaced with "********". Any other value keeps only the userinfo of the URLs
+     * in it removed, as {@link CredentialUrlUtil#removeUserInfoInText(String)} does, since a URL setting such
+     * as an {@code api.url} can carry a credential although its name is not sensitive.
      *
      * @param key The key name to check
      * @param value The value to potentially mask
-     * @return The masked value if the key matches a sensitive pattern, otherwise the original value
+     * @return The masked value if the key matches a sensitive pattern, otherwise the value without URL userinfo
      */
     public static String maskSensitiveValue(final String key, final String value) {
         if (key == null || value == null) {
@@ -101,20 +103,23 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
         if (ConfigEnvUtil.isConfigEnvName(key) || getSensitivePattern().matcher(key).matches()) {
             return "********";
         }
-        return maskSensitiveJvmOptions(value);
+        return CredentialUrlUtil.removeUserInfoInText(maskSensitiveJvmOptions(value));
     }
 
     /**
      * Masks the value of one JVM argument when it is a sensitive {@code -D<name>=<value>} option: everything
      * after the first {@code =} is replaced, so a value that holds spaces is masked whole. An option is
      * sensitive when its name matches the same pattern as {@link #maskSensitiveValue(String, String)}.
+     * <p>Any other argument keeps only the userinfo of the URLs in it removed, as
+     * {@link CredentialUrlUtil#removeUserInfoInText(String)} does.</p>
      *
      * @param arg one JVM argument, as {@code RuntimeMXBean#getInputArguments()} returns it, may be {@code null}
-     * @return the argument with the value replaced with "********" when the option is sensitive and not empty
+     * @return the argument with the value replaced with "********" when the option is sensitive and not empty,
+     *         otherwise the argument without URL userinfo
      */
     public static String maskSensitiveJvmArgument(final String arg) {
         if (arg == null || !arg.startsWith("-D")) {
-            return arg;
+            return CredentialUrlUtil.removeUserInfoInText(arg);
         }
         final int pos = arg.indexOf('=');
         if (pos < 0 || pos == arg.length() - 1) {
@@ -122,7 +127,7 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
         }
         final String name = arg.substring(2, pos);
         if (!getSensitivePattern().matcher(name).matches()) {
-            return arg;
+            return CredentialUrlUtil.removeUserInfoInText(arg);
         }
         return "-D" + name + "=********";
     }

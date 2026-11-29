@@ -30,6 +30,7 @@ import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.ConfigEnvUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.SecretKeyUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.lastaflute.core.direction.ObjectiveConfig;
@@ -411,7 +412,9 @@ public class AdminSysteminfoAction extends FessAdminAction {
     }
 
     /**
-     * Creates a key-value item map for display.
+     * Creates a key-value item map for display. The userinfo of every URL in the value is removed,
+     * as {@link CredentialUrlUtil#removeUserInfoInText(String)} does: a setting such as an
+     * {@code api.url} can carry a credential although its name is not sensitive.
      *
      * @param label the item label
      * @param value the item value
@@ -420,7 +423,7 @@ public class AdminSysteminfoAction extends FessAdminAction {
     protected static Map<String, String> createItem(final Object label, final Object value) {
         final Map<String, String> map = new HashMap<>(2);
         map.put(Constants.ITEM_LABEL, label != null ? label.toString() : StringUtil.EMPTY);
-        map.put(Constants.ITEM_VALUE, value != null ? value.toString() : StringUtil.EMPTY);
+        map.put(Constants.ITEM_VALUE, value != null ? CredentialUrlUtil.removeUserInfoInText(value.toString()) : StringUtil.EMPTY);
         return map;
     }
 

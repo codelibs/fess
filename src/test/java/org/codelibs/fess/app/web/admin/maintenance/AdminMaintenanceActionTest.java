@@ -82,6 +82,24 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_writeSystemProperties_removesUrlUserInfoFromAnOrdinaryValue() throws Exception {
+        final String key = "content_chunker.embedding.opensearch.api.url";
+        ComponentUtil.getSystemProperties().setProperty(key, "http://" + "embed-user:embed-pass" + "@search.example.com:9200/path");
+
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(out)) {
+            new AdminMaintenanceAction().writeSystemProperties(zos, "diag");
+        } finally {
+            ComponentUtil.getSystemProperties().remove(key);
+        }
+
+        final Properties prop = readEntry(out.toByteArray(), "diag/system.properties");
+        final String value = prop.getProperty(key);
+        assertFalse(value.contains("embed-pass"), value);
+        assertTrue(value.contains("search.example.com:9200/path"), value);
+    }
+
+    @Test
     public void test_writeFessConfig_masksTheCipherKeyAndKeepsKeys() throws Exception {
         final FessConfig config = new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
