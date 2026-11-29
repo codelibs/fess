@@ -176,6 +176,10 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
         final OptionalThing<SemanticQueryContext> contextOpt;
         try {
             contextOpt = prepare(query, params);
+        } catch (final EmbeddingProviderDownException e) {
+            // a known state, reported on every search while it lasts: one line, no stack trace
+            logger.warn("Embedding provider is unavailable; semantic chunk search falls back to keyword-only results.");
+            return failedResult();
         } catch (final Exception e) {
             logger.warn("Semantic chunk search could not embed the query; falling back to keyword-only results. query={}", query, e);
             return failedResult();
@@ -269,7 +273,7 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
         if (!embeddingClientManager.available()) {
             if (isEmbeddingProviderDown(embeddingClientManager)) {
                 // configured and registered, so the semantic results are missing, not off
-                throw new EmbeddingException("Embedding provider is unavailable.");
+                throw new EmbeddingProviderDownException();
             }
             logger.warn("Embedding provider is unavailable; semantic chunk search falls back to keyword-only results.");
             return OptionalThing.empty();
@@ -886,6 +890,29 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
      */
     protected SearchResult emptyResult() {
         return SearchResult.create().build();
+    }
+
+    /**
+     * Thrown by {@link #prepare(String, SearchRequestParams)} when the configured embedding
+     * provider is reported unavailable. It is a known state that lasts until the availability check
+     * sees the provider again, and it would be logged on every search meanwhile, so it carries no
+     * stack trace.
+     */
+    protected static class EmbeddingProviderDownException extends EmbeddingException {
+
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Creates the exception.
+         */
+        public EmbeddingProviderDownException() {
+            super("Embedding provider is unavailable.");
+        }
+
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
     }
 
     /**

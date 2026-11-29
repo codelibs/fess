@@ -376,8 +376,10 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
         final GuardedSearcher down = new GuardedSearcher();
         down.available = false;
         down.providerDown = true;
-        assertThrows(org.codelibs.fess.embedding.EmbeddingException.class,
+        final org.codelibs.fess.embedding.EmbeddingException downError = assertThrows(org.codelibs.fess.embedding.EmbeddingException.class,
                 () -> down.buildSubQuery("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty()));
+        // a provider that is down is reported on every search while it lasts, so without a stack trace
+        assertEquals(0, downError.getStackTrace().length);
         final GuardedSearcher off = new GuardedSearcher();
         off.available = false;
         assertFalse(off.buildSubQuery("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty())
