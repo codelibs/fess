@@ -100,9 +100,7 @@ public abstract class FessAdminAction extends FessBaseAction {
         super.setupHtmlData(runtime);
         systemHelper.setupAdminHtmlData(this, runtime);
 
-        final Boolean editable =
-                getUserBean().map(user -> user.hasRoles(fessConfig.getAuthenticationAdminRolesAsArray()) || user.hasRole(getActionRole()))
-                        .orElse(false);
+        final boolean editable = isEditable();
         runtime.registerData("editable", editable);
         runtime.registerData("editableClass", editable ? StringUtil.EMPTY : "disabled");
         runtime.registerData("fesenType", fessConfig.getFesenType());
@@ -111,6 +109,18 @@ public abstract class FessAdminAction extends FessBaseAction {
         if (StringUtil.isNotBlank(forumLink)) {
             runtime.registerData("forumLink", forumLink);
         }
+    }
+
+    /**
+     * Checks whether the current user may change what this screen manages: the user has an
+     * administrator role or the role of this action, not only its view role. The pages get the
+     * answer as {@code editable}.
+     *
+     * @return true if the current user may edit
+     */
+    protected boolean isEditable() {
+        return getUserBean().map(user -> user.hasRoles(fessConfig.getAuthenticationAdminRolesAsArray()) || user.hasRole(getActionRole()))
+                .orElse(false);
     }
 
     /**

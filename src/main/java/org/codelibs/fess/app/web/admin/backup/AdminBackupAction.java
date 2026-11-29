@@ -40,6 +40,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -129,6 +130,18 @@ public class AdminBackupAction extends FessAdminAction {
      * the users, which a bearer of the session id can use, so no export carries them.
      */
     private static final String SESSION_INDEX = "session";
+
+    /**
+     * The backup items that a user with only the view role may download: the index definitions and
+     * the log exports. Every other item holds credentials, so it needs the backup role itself:
+     * system.properties carries the client secrets and keys of the SSO and storage settings in plain
+     * text, the configuration bulk files carry the access tokens, and the user bulk file carries the
+     * password hashes. An index that is added to {@code index.backup.targets} needs the backup role
+     * as well.
+     */
+    private static final Set<String> VIEWABLE_ITEMS =
+            Set.of("fess.json", "doc.json", "chat_log" + NDJSON_EXTENTION, "click_log" + NDJSON_EXTENTION,
+                    "favorite_log" + NDJSON_EXTENTION, "search_log" + NDJSON_EXTENTION, "user_info" + NDJSON_EXTENTION);
 
     @Resource
     private AsyncManager asyncManager;
@@ -503,6 +516,11 @@ public class AdminBackupAction extends FessAdminAction {
             logger.debug("Backup download requested: id={}", id);
         }
 
+        if (!isDownloadable(id)) {
+            activityHelper.accessDenied(getUserBean(), requestManager.getRequestPath());
+            return redirectToRoot();
+        }
+
         if (stream(fessConfig.getIndexBackupAllTargets()).get(stream -> stream.anyMatch(s -> s.equals(id)))) {
             if ("system.properties".equals(id)) {
                 return asStream(id).contentTypeOctetStream().stream(out -> {
@@ -592,6 +610,28 @@ public class AdminBackupAction extends FessAdminAction {
         }
         throwValidationError(messages -> messages.addErrorsCouldNotFindBackupIndex(GLOBAL), this::asListHtml);
         return redirect(getClass()); // no-op
+    }
+
+    /**
+     * Tells whether a backup item holds no credential, so that a user with only the view role may
+     * download it.
+     *
+     * @param id The ID of the backup item.
+     * @return true for the index definitions and the log exports.
+     */
+    public static boolean isViewableItem(final String id) {
+        return id != null && VIEWABLE_ITEMS.contains(id);
+    }
+
+    /**
+     * Tells whether the current user may download a backup item: any item with the backup role, and
+     * only the items of {@link #isViewableItem(String)} with the view role.
+     *
+     * @param id The ID of the backup item.
+     * @return true if the current user may download it.
+     */
+    protected boolean isDownloadable(final String id) {
+        return isViewableItem(id) || isEditable();
     }
 
     /**
@@ -989,7 +1029,15 @@ public class AdminBackupAction extends FessAdminAction {
 
     private HtmlResponse asListHtml() {
         return asHtml(path_AdminBackup_AdminBackupJsp).useForm(UploadForm.class)
-                .renderWith(data -> RenderDataUtil.register(data, "backupItems", getBackupItems()));
+                .renderWith(data -> RenderDataUtil.register(data, "backupItems", getDownloadableItems()));
+    }
+
+    /**
+     * Get the backup items that the current user may download, which are the ones the list shows.
+     * @return The backup items.
+     */
+    protected List<Map<String, String>> getDownloadableItems() {
+        return getBackupItems().stream().filter(item -> isDownloadable(item.get("id"))).collect(Collectors.toList());
     }
 
     private void deleteTempFile(final File tempFile) {

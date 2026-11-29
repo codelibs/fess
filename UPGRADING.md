@@ -299,6 +299,14 @@ token of that page, the way the login form does. A browser is not affected. A sc
 first read the token (`lastaflute.action.TRANSACTION_TOKEN`) from the page and send it back; `POST
 /api/v2/auth/password` is unchanged.
 
+**The view role of the backup screen downloads only the files without credentials.** A user with
+`admin-backup-view` but not `admin-backup` now gets only `fess.json`, `doc.json` and the log exports (`*.ndjson`);
+the list of the screen shows only those. `system.properties` (the SSO client secrets and the storage keys),
+`fess_config.bulk` and `fess_basic_config.bulk` (the API access tokens), `fess_user.bulk` (the password hashes) and
+any index added to `index.backup.targets` need `admin-backup` or an administrator role; a request for one of them
+with the view role is redirected to the top page and recorded as `ACCESS_DENIED`. A user who takes the backups
+needs `admin-backup`.
+
 **A login session of a local user ends when the roles or the groups of the user are changed.** Until 15.9 a session
 kept the roles and the groups it was opened with, so removing a role from a user (or deleting the role) did not take
 the permission away until the user logged in again. Now the session checks the stored user the way it checks a
