@@ -361,11 +361,8 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
             return;
         }
 
-        responseData.getMetaDataMap()
-                .entrySet()
-                .stream()
-                .filter(e -> X_ROBOTS_TAG.equalsIgnoreCase(e.getKey()) && e.getValue() != null)
-                .forEach(e -> applyRobotsDirective(e.getValue().toString(), "HEADER", responseData));
+        // each line of a repeated header is a rule of its own: "googlebot: noindex" does not cover the next line
+        DocumentUtil.getHeaderValues(responseData, X_ROBOTS_TAG).forEach(value -> applyRobotsDirective(value, "HEADER", responseData));
     }
 
     private boolean isRobotsTagsIgnored(final ResponseData responseData) {

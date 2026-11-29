@@ -460,4 +460,34 @@ public class DocumentUtilTest extends UnitFessTestCase {
         assertEquals("42", DocumentUtil.getHeaderValue(responseData, "content-length"));
         assertNull(DocumentUtil.getHeaderValue(responseData, "x-null"));
     }
+
+    @Test
+    public void test_getHeaderValues_everyLine() {
+        final ResponseData responseData = new ResponseData();
+        responseData.addMetaData("X-Robots-Tag", "googlebot: noindex");
+        responseData.addHeader("X-Robots-Tag", "googlebot: noindex");
+        responseData.addMetaData("x-robots-tag", "nofollow");
+        responseData.addHeader("x-robots-tag", "nofollow");
+        assertEquals(List.of("googlebot: noindex", "nofollow"), DocumentUtil.getHeaderValues(responseData, "X-ROBOTS-TAG"));
+    }
+
+    @Test
+    public void test_getHeaderValues_fromMetaDataWithoutHeaderLines() {
+        final ResponseData responseData = new ResponseData();
+        responseData.addMetaData("X-Robots-Tag", "noindex");
+        responseData.addMetaData("x-robots-tag", "nofollow");
+        responseData.addMetaData("X-ROBOTS-TAG", null);
+        assertEquals(List.of("noindex", "nofollow"), DocumentUtil.getHeaderValues(responseData, "X-Robots-Tag"));
+    }
+
+    @Test
+    public void test_getHeaderValues_absent() {
+        final ResponseData responseData = new ResponseData();
+        assertTrue(DocumentUtil.getHeaderValues(responseData, "X-Robots-Tag").isEmpty());
+        responseData.addMetaData("Content-Type", "text/html");
+        responseData.addHeader("Content-Type", "text/html");
+        assertTrue(DocumentUtil.getHeaderValues(responseData, "X-Robots-Tag").isEmpty());
+        assertTrue(DocumentUtil.getHeaderValues(null, "X-Robots-Tag").isEmpty());
+        assertTrue(DocumentUtil.getHeaderValues(responseData, null).isEmpty());
+    }
 }
