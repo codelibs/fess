@@ -49,6 +49,8 @@ public class LoadControlFilter implements Filter {
             Arrays.stream(new String[] { ".css", ".js", ".png", ".jpg", ".gif", ".ico", ".svg", ".woff", ".woff2", ".ttf", ".eot" })
                     .collect(Collectors.toSet());
 
+    private static final Set<String> HEALTH_PATHS = Set.of("/api/v1/health", "/api/v1/health/", "/api/v2/health", "/api/v2/health/");
+
     /**
      * Creates a new instance of LoadControlFilter.
      */
@@ -123,11 +125,19 @@ public class LoadControlFilter implements Filter {
 
     /**
      * Checks if the given path should be excluded from load control.
+     *
+     * <p>The health endpoints are excluded because container supervisors (e.g. the Docker image's
+     * run.sh) restart Fess when the health probe fails, so answering it with 429 under load would
+     * kill the running crawler with it.</p>
+     *
      * @param path the request path
      * @return true if the path should be excluded
      */
     protected boolean isExcludedPath(final String path) {
         if (path.startsWith("/admin") || path.startsWith("/error") || path.startsWith("/login")) {
+            return true;
+        }
+        if (HEALTH_PATHS.contains(path)) {
             return true;
         }
         final int dotIndex = path.lastIndexOf('.');
