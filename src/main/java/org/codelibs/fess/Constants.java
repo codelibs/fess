@@ -651,6 +651,9 @@ public class Constants extends CoreLibConstants {
     /** Configuration path property key. */
     public static final String FESS_CONF_PATH = "fess.conf.path";
 
+    /** Property key of the dictionary path that the index settings are built from. */
+    public static final String FESS_DICTIONARY_PATH = "fess.dictionary.path";
+
     /** UTC timezone constant. */
     public static final TimeZone TIMEZONE_UTC = TimeZone.getTimeZone("UTC");
 

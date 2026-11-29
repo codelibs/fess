@@ -274,6 +274,30 @@ public abstract class ExecJob {
     }
 
     /**
+     * Adds {@code fess.dictionary.path} to the command list so that a child process creating an
+     * index builds its analyzer settings from the same dictionary path as this process.
+     *
+     * <p>SearchEngineClient has already appended {@code index.dictionary.prefix} to the property
+     * here and appends it again in the child, so the prefix is removed before the value is passed.
+     * Nothing is passed when no dictionary path is set.</p>
+     *
+     * @param cmdList the command list to add the property to
+     */
+    protected void addDictionaryPathProperty(final List<String> cmdList) {
+        String dictionaryPath = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        if (dictionaryPath == null) {
+            return;
+        }
+        final String prefix = ComponentUtil.getFessConfig().getIndexDictionaryPrefix();
+        if (StringUtil.isNotBlank(prefix) && dictionaryPath.endsWith(prefix + "/")) {
+            dictionaryPath = dictionaryPath.substring(0, dictionaryPath.length() - prefix.length() - 1);
+        }
+        if (StringUtil.isNotBlank(dictionaryPath)) {
+            cmdList.add("-D" + Constants.FESS_DICTIONARY_PATH + "=" + dictionaryPath);
+        }
+    }
+
+    /**
      * Adds all Fess configuration properties to the command list.
      * Properties starting with the Fess config prefix are included.
      *

@@ -406,6 +406,7 @@ public class CrawlJob extends ExecJob {
         addFessSystemProperties(cmdList);
         addFessCustomSystemProperties(cmdList, fessConfig.getJobSystemPropertyFilterPattern());
         addSystemProperty(cmdList, Constants.FESS_CONF_PATH, null, null);
+        addDictionaryPathProperty(cmdList);
         addSystemProperty(cmdList, Constants.FESS_HOME, null, null);
         // the crawler connects to these hosts directly, bypassing its proxy
         addSystemProperty(cmdList, "http.nonProxyHosts", null, null);
