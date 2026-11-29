@@ -23,15 +23,25 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.core.message.UserMessages;
 import org.lastaflute.web.response.ActionResponse;
 import org.lastaflute.web.response.JsonResponse;
+import org.lastaflute.web.servlet.request.RequestManager;
+import org.lastaflute.web.servlet.session.SessionManager;
 import org.lastaflute.web.validation.VaMessenger;
 
+import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;
 
 public class FessApiActionTest extends UnitFessTestCase {
 
     private static final String UNAUTHORIZED_MESSAGE = "Unauthorized request.";
+
+    @Resource
+    private RequestManager requestManager;
+
+    @Resource
+    private SessionManager sessionManager;
 
     @Override
     protected void setUp(final TestInfo testInfo) throws Exception {
@@ -46,6 +56,16 @@ public class FessApiActionTest extends UnitFessTestCase {
      * the response itself, not the wording of the message.
      */
     private static class TestApiAction extends FessApiAction {
+
+        void wire(final RequestManager requestManager, final SessionManager sessionManager) {
+            this.requestManager = requestManager;
+            this.sessionManager = sessionManager;
+        }
+
+        void saveSuccessAndError() {
+            saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(UserMessages.GLOBAL_PROPERTY_KEY));
+            saveError(messages -> messages.addErrorsCrudCouldNotFindCrudTable(UserMessages.GLOBAL_PROPERTY_KEY, "x"));
+        }
 
         @Override
         protected boolean isAccessAllowed() {
@@ -125,5 +145,23 @@ public class FessApiActionTest extends UnitFessTestCase {
         // a bare zh names no script: there is no fess_message_zh bundle, so it stays English
         getMockRequest().setLocale(java.util.Locale.CHINESE);
         assertEquals(UNAUTHORIZED_MESSAGE, action.getMessage(unauthorized));
+    }
+
+    /**
+     * A write call of the admin API saves its success message. The call is authenticated by its token and
+     * has no session, so the message must stay on the request: saving it to the session created one, and a
+     * Set-Cookie, for every successful create, update or delete.
+     */
+    @Test
+    public void test_saveInfoAndSaveError_keepTheMessagesOffTheSession() {
+        final TestApiAction action = new TestApiAction();
+        action.wire(requestManager, sessionManager);
+        assertNull(getMockRequest().getSession(false));
+
+        action.saveSuccessAndError();
+
+        assertNull(getMockRequest().getSession(false));
+        assertTrue(requestManager.info().get().isPresent());
+        assertTrue(requestManager.errors().get().isPresent());
     }
 }
