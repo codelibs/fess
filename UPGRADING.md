@@ -310,6 +310,11 @@ well as the one of the password; its name mentions only the password. The audit 
 `reason=permissions_changed`. A session of a user that is not a local user (LDAP, SAML, SPNEGO, OpenID Connect,
 Microsoft Entra ID) takes its roles from the directory or the identity provider at login and is not ended.
 
+**The details page of an access token shows the token only to a user who may edit the access tokens.** A user
+with `admin-accesstoken-view` but not `admin-accesstoken` sees the name, the permissions, the parameter name and the
+expiry of a token, but not the token, and the page source no longer carries it. Give `admin-accesstoken` to a user
+who needs to copy a token.
+
 **A crawl configuration created through the admin API without a permission gets `{role}guest`.** The create screens
 of the web, file and data store configurations prefill the permission field with
 `role.search.default.display.permissions` (`{role}guest`), but `POST /api/admin/webconfig/setting`,

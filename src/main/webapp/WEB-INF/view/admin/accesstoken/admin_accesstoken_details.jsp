@@ -62,29 +62,31 @@ ${fe:html(true)}
                                                 key="labels.access_token_name"/></th>
                                         <td>${f:h(name)}<la:hidden property="name"/></td>
                                     </tr>
-                                    <tr>
-                                        <th><la:message
-                                                key="labels.access_token_token"/></th>
-                                        <td>
-                                            <span class="secret-value" data-secret="${f:h(token)}">
-                                                <code class="secret-text" aria-hidden="true">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code>
-                                                <button type="button" class="btn btn-default btn-xs" data-toggle="secret"
-                                                        data-label-show="<la:message key="labels.access_token_show"/>"
-                                                        data-label-hide="<la:message key="labels.access_token_hide"/>"
-                                                        title="<la:message key="labels.access_token_show"/>"
-                                                        aria-label="<la:message key="labels.access_token_show"/>">
-                                                    <i class="fa fa-eye" aria-hidden="true"></i>
-                                                </button>
-                                                <button type="button" class="btn btn-default btn-xs" data-toggle="copy-secret"
-                                                        data-label-copied="<la:message key="labels.access_token_copied"/>"
-                                                        title="<la:message key="labels.access_token_copy"/>"
-                                                        aria-label="<la:message key="labels.access_token_copy"/>">
-                                                    <i class="fa fa-copy" aria-hidden="true"></i>
-                                                </button>
-                                                <span class="sr-only" role="status"></span>
-                                            </span>
-                                        </td>
-                                    </tr>
+                                    <c:if test="${editable}">
+                                        <tr>
+                                            <th><la:message
+                                                    key="labels.access_token_token"/></th>
+                                            <td>
+                                                <span class="secret-value" data-secret="${f:h(token)}">
+                                                    <code class="secret-text" aria-hidden="true">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code>
+                                                    <button type="button" class="btn btn-default btn-xs" data-toggle="secret"
+                                                            data-label-show="<la:message key="labels.access_token_show"/>"
+                                                            data-label-hide="<la:message key="labels.access_token_hide"/>"
+                                                            title="<la:message key="labels.access_token_show"/>"
+                                                            aria-label="<la:message key="labels.access_token_show"/>">
+                                                        <i class="fa fa-eye" aria-hidden="true"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-default btn-xs" data-toggle="copy-secret"
+                                                            data-label-copied="<la:message key="labels.access_token_copied"/>"
+                                                            title="<la:message key="labels.access_token_copy"/>"
+                                                            aria-label="<la:message key="labels.access_token_copy"/>">
+                                                        <i class="fa fa-copy" aria-hidden="true"></i>
+                                                    </button>
+                                                    <span class="sr-only" role="status"></span>
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    </c:if>
                                     <tr>
                                         <th><la:message key="labels.permissions"/></th>
                                         <td>${f:br(f:h(permissions))}<la:hidden
