@@ -19,8 +19,10 @@ import java.io.IOException;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.api.WebApiManagerFactory;
 import org.codelibs.fess.helper.RateLimitHelper;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -65,7 +67,7 @@ public class RateLimitFilter implements Filter {
         final String clientIp = rateLimitHelper.getClientIp(httpRequest);
 
         if (logger.isDebugEnabled()) {
-            logger.debug("Rate limit check: clientIp={}, path={}", clientIp, httpRequest.getRequestURI());
+            logger.debug("Rate limit check: clientIp={}, path={}", clientIp, toLoggablePath(httpRequest.getRequestURI()));
         }
 
         // Check if IP is blocked
@@ -87,6 +89,19 @@ public class RateLimitFilter implements Filter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    /**
+     * Shortens the request path for the DEBUG line, as the WebApiManagerFactory DEBUG lines do
+     * ({@link WebApiManagerFactory#abbreviateLongSegments}): a path can carry a passkey credential id, such as
+     * {@code DELETE /api/v2/auth/passkey/{id}}, of which only the first characters are logged. The path is the
+     * client's, so it is also sanitized.
+     *
+     * @param requestUri the request URI, may be null
+     * @return the path to log
+     */
+    protected String toLoggablePath(final String requestUri) {
+        return LogUtil.sanitize(WebApiManagerFactory.abbreviateLongSegments(requestUri));
     }
 
     /**
