@@ -301,6 +301,33 @@ public class LoadControlFilterTest extends UnitFessTestCase {
         assertTrue(mockFilterChain.wasDoFilterCalled());
     }
 
+    @Test
+    public void test_doFilter_healthPathExcluded() throws IOException, ServletException {
+        for (final String path : new String[] { "/api/v1/health", "/api/v2/health", "/api/v2/health/" }) {
+            resetMocks();
+            setConfig(10, 10);
+            testableFilter.setCpuPercent((short) 99);
+            mockRequest.setRequestURI(path);
+
+            testableFilter.doFilter(mockRequest, mockResponse, mockFilterChain);
+
+            assertTrue(mockFilterChain.wasDoFilterCalled(), path);
+            assertEquals(0, mockResponse.getStatus(), path);
+        }
+    }
+
+    @Test
+    public void test_doFilter_apiSearchStillRejectedNextToHealth() throws IOException, ServletException {
+        setConfig(10, 10);
+        testableFilter.setCpuPercent((short) 99);
+        mockRequest.setRequestURI("/api/v2/search");
+
+        testableFilter.doFilter(mockRequest, mockResponse, mockFilterChain);
+
+        assertFalse(mockFilterChain.wasDoFilterCalled());
+        assertEquals(429, mockResponse.getStatus());
+    }
+
     // ===================================================================================
     //                                                                   Static Resources
     //                                                                   =================
@@ -387,6 +414,15 @@ public class LoadControlFilterTest extends UnitFessTestCase {
         assertFalse(loadControlFilter.isExcludedPath("/search/"));
         assertFalse(loadControlFilter.isExcludedPath("/api/v1/search"));
         assertFalse(loadControlFilter.isExcludedPath("/"));
+
+        assertTrue(loadControlFilter.isExcludedPath("/api/v1/health"));
+        assertTrue(loadControlFilter.isExcludedPath("/api/v1/health/"));
+        assertTrue(loadControlFilter.isExcludedPath("/api/v2/health"));
+        assertTrue(loadControlFilter.isExcludedPath("/api/v2/health/"));
+        assertFalse(loadControlFilter.isExcludedPath("/api/v2/search"));
+        assertFalse(loadControlFilter.isExcludedPath("/api/v1/documents"));
+        assertFalse(loadControlFilter.isExcludedPath("/api/v2/healthz"));
+        assertFalse(loadControlFilter.isExcludedPath("/api/v2/health/extra"));
         assertFalse(loadControlFilter.isExcludedPath("/help/"));
     }
 
