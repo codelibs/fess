@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.util;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -41,6 +42,12 @@ public final class LogUtil {
 
     /** The {@code logger name:key} pairs already reported by {@link #warnOnce}. */
     private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
+
+    /** The most values {@link #warnOncePerValue} remembers, and so reports, for one key. */
+    protected static final int MAX_WARNED_VALUES = 16;
+
+    /** The values already reported by {@link #warnOncePerValue}, per {@code logger name:key} pair. */
+    private static final Map<String, Set<String>> WARNED_VALUES = new ConcurrentHashMap<>();
 
     private LogUtil() {
     }
@@ -115,10 +122,63 @@ public final class LogUtil {
     }
 
     /**
-     * Forgets everything {@link #warnOnce} has reported, so that a test can start from a clean
-     * state. Production code must not call this: a reported condition is meant to stay reported.
+     * Writes {@code message} at WARN the first time {@code value} is seen for {@code key} of {@code logger}, for a
+     * condition that recurs on every request and is worth saying once for each value it comes with, where the value
+     * may come from the request.
+     *
+     * <p>Unlike the key of {@link #warnOnce}, the value may be client-supplied, so what is remembered is bounded: the
+     * value is remembered as {@link #sanitize} makes it, and at most {@value #MAX_WARNED_VALUES} values are remembered
+     * for a key. A client can therefore use up the values, but not make the log or the memory grow without bound, and
+     * one value it sends does not keep a different one, sent later, from being reported, until the values are used
+     * up. Once they are, one more line says so, followed by {@code message} for the first value not reported, so that it
+     * still names the condition, and later values are not reported. Concurrent calls may remember a few
+     * values more than the limit; that is harmless.</p>
+     *
+     * <p>The value is only what the line is told apart by; the message is written as given, so a client-supplied
+     * value in {@code params} must be passed through {@link #sanitize} by the caller. As with {@link #warnOnce}, WARN
+     * being enabled is checked first, so a call made while it is off does not use up a value.</p>
+     *
+     * @param logger the logger to write to
+     * @param key the identity of the condition within the logger, from a small fixed set and never request data
+     * @param value the value the condition is reported for once, which may be request data (may be null)
+     * @param message the log4j message pattern
+     * @param params the message parameters
+     * @return true if the line was written, false if WARN is disabled, the value was reported before, or the values
+     *         of the key are used up
+     */
+    public static boolean warnOncePerValue(final Logger logger, final String key, final String value, final String message,
+            final Object... params) {
+        if (!logger.isWarnEnabled()) {
+            return false;
+        }
+        final Set<String> reported = WARNED_VALUES.computeIfAbsent(logger.getName() + ":" + key, k -> ConcurrentHashMap.newKeySet());
+        final String remembered = String.valueOf(sanitize(value));
+        if (reported.contains(remembered)) {
+            return false;
+        }
+        if (reported.size() >= MAX_WARNED_VALUES) {
+            // the line that ends the reporting carries the condition it is about, as the first value not reported
+            final Object[] usedUpParams = new Object[params.length + 2];
+            usedUpParams[0] = MAX_WARNED_VALUES;
+            usedUpParams[1] = key;
+            System.arraycopy(params, 0, usedUpParams, 2, params.length);
+            warnOnce(logger, key + ":values_used_up",
+                    "{} different values of {} have been logged; further values are not logged. " + message, usedUpParams);
+            return false;
+        }
+        if (reported.add(remembered)) {
+            logger.warn(message, params);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Forgets everything {@link #warnOnce} and {@link #warnOncePerValue} have reported, so that a test can start from a
+     * clean state. Production code must not call this: a reported condition is meant to stay reported.
      */
     public static void resetWarnOnce() {
         WARNED.clear();
+        WARNED_VALUES.clear();
     }
 }
