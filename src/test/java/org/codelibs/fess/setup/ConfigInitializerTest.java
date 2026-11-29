@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.codelibs.fess.crypto.password.BcryptPasswordEncoder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.lastaflute.core.security.InvertibleCryptographer;
@@ -121,6 +122,48 @@ public class ConfigInitializerTest {
     }
 
     @Test
+    public void test_theByteLimitIsTheOneOfBcrypt() {
+        // the setup jar cannot use the class of the webapp, so it keeps a copy of the limit
+        assertEquals(BcryptPasswordEncoder.MAX_PASSWORD_BYTES, ConfigInitializer.BCRYPT_MAX_PASSWORD_BYTES);
+    }
+
+    @Test
+    public void test_aPasswordOverTheBcryptLimitIsRefused() throws Exception {
+        ConfigInitializer.checkPasswordBytes("a".repeat(72), null);
+        assertThrows(SetupException.class, () -> ConfigInitializer.checkPasswordBytes("a".repeat(73), null));
+        // the limit is in UTF-8 bytes, not in characters: a kana is 3 bytes
+        ConfigInitializer.checkPasswordBytes("あ".repeat(24), "bcrypt");
+        final SetupException e = assertThrows(SetupException.class, () -> ConfigInitializer.checkPasswordBytes("あ".repeat(25), "BCRYPT"));
+        assertTrue(e.getMessage().contains("75 bytes"), e.getMessage());
+        assertTrue(e.getMessage().contains("72 bytes"), e.getMessage());
+        // the limit of an algorithm that a plugin supplies is not known here
+        ConfigInitializer.checkPasswordBytes("a".repeat(80), "argon2");
+    }
+
+    @Test
+    public void test_initializeRefusesAPasswordOverTheBcryptLimit() throws Exception {
+        final Path file = config(SHIPPED);
+        assertThrows(SetupException.class, () -> ConfigInitializer.initialize(file, "a".repeat(73), KEY, false));
+        assertEquals(SHIPPED, Files.readString(file));
+
+        final Path bcrypt = config(SHIPPED + "app.password.algorithm=bcrypt\n");
+        assertThrows(SetupException.class, () -> ConfigInitializer.initialize(bcrypt, "a".repeat(73), KEY, false));
+
+        final Path plugin = config(SHIPPED + "app.password.algorithm=argon2\n");
+        ConfigInitializer.initialize(plugin, "a".repeat(80), KEY, false);
+        assertTrue(Files.readString(plugin).contains("index.user.initial_password=" + "a".repeat(80) + "\n"));
+    }
+
+    @Test
+    public void test_initializeTellsWhetherAChangedKeyWasReplaced() throws Exception {
+        assertFalse(ConfigInitializer.initialize(config(SHIPPED), "s3cret-pass", KEY, true));
+        final String changed = SHIPPED.replace("___change__me___", "AlreadyChanged1234");
+        assertTrue(ConfigInitializer.initialize(config(changed), "s3cret-pass", KEY, true));
+        // the same key again loses nothing
+        assertFalse(ConfigInitializer.initialize(config(SHIPPED.replace("___change__me___", KEY)), "s3cret-pass", KEY, true));
+    }
+
+    @Test
     public void test_aMissingFileIsReported() {
         final SetupException e = assertThrows(SetupException.class,
                 () -> ConfigInitializer.initialize(tempDir.resolve("none.properties"), "s3cret-pass", KEY, false));
@@ -177,6 +220,41 @@ public class ConfigInitializerTest {
         // A second run would replace a key that is no longer the shipped one.
         assertEquals(1, FessSetup.run(new String[] { "init", "--admin-password", "other-pass1", "--config", file.toString() }, o, e));
         assertTrue(Files.readString(file).contains("index.user.initial_password=s3cret-pass\n"));
+    }
+
+    @Test
+    public void test_initCommandRefusesAPasswordOverTheBcryptLimit() throws Exception {
+        final Path file = config(SHIPPED);
+        final ByteArrayOutputStream err = new ByteArrayOutputStream();
+        final PrintStream o = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+        final PrintStream e = new PrintStream(err, true, StandardCharsets.UTF_8);
+
+        assertEquals(1, FessSetup.run(new String[] { "init", "--admin-password", "a".repeat(80), "--config", file.toString() }, o, e));
+        assertTrue(err.toString(StandardCharsets.UTF_8).contains("72 bytes"), err.toString(StandardCharsets.UTF_8));
+        assertFalse(err.toString(StandardCharsets.UTF_8).contains("a".repeat(80)));
+        assertEquals(SHIPPED, Files.readString(file));
+    }
+
+    @Test
+    public void test_initCommandWarnsWhenForceReplacesAChangedKey() throws Exception {
+        final Path file = config(SHIPPED.replace("___change__me___", "AlreadyChanged1234"));
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        final PrintStream o = new PrintStream(out, true, StandardCharsets.UTF_8);
+        final PrintStream e = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+
+        assertEquals(0,
+                FessSetup.run(new String[] { "init", "--admin-password", "s3cret-pass", "--config", file.toString(), "--force" }, o, e));
+        assertFalse(Files.readString(file).contains("AlreadyChanged1234"));
+        final String output = out.toString(StandardCharsets.UTF_8);
+        assertTrue(output.contains("warning: --force replaced the app.cipher.key that was set before with a generated one"), output);
+        assertFalse(output.contains("AlreadyChanged1234"), output);
+
+        // a shipped key is replaced without a warning
+        final Path shipped = config(SHIPPED);
+        out.reset();
+        assertEquals(0,
+                FessSetup.run(new String[] { "init", "--admin-password", "s3cret-pass", "--config", shipped.toString(), "--force" }, o, e));
+        assertFalse(out.toString(StandardCharsets.UTF_8).contains("warning:"), out.toString(StandardCharsets.UTF_8));
     }
 
     @Test
