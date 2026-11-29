@@ -85,8 +85,7 @@ ${fe:html(true)}
                                     <tr>
                                         <th><la:message
                                                 key="labels.webauth_password"/></th>
-                                        <td><c:if test="${password!=''}">******</c:if> <la:hidden
-                                                property="password"/></td>
+                                        <td><c:if test="${password!=''}">******</c:if></td>
                                     </tr>
                                     <tr>
                                         <th><la:message
