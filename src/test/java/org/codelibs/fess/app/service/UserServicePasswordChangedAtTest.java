@@ -21,8 +21,13 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.auth.AuthenticationManager;
+import org.codelibs.fess.entity.FessUser;
+import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.exception.UserConflictException;
 import org.codelibs.fess.helper.PasswordHashHelper;
+import org.codelibs.fess.ldap.LdapManager;
+import org.codelibs.fess.ldap.LdapUser;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.allcommon.EsAbstractEntity.RequestOptionCall;
 import org.codelibs.fess.opensearch.user.cbean.UserCB;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
@@ -640,5 +645,134 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
 
         assertNotNull(thrown.get());
         assertEquals(1, written.size());
+    }
+
+    // ---- changeOwnPassword ----
+
+    private List<String> registerDirectory(final boolean changes) {
+        final List<String> directory = new ArrayList<>();
+        ComponentUtil.register(new LdapManager() {
+            @Override
+            public boolean changePassword(final String username, final String password) {
+                directory.add(username + ":" + password);
+                return changes;
+            }
+        }, "ldapManager");
+        return directory;
+    }
+
+    private static LdapUser directoryUser(final String name) {
+        return new LdapUser(name, false, new String[0], FessUser.PermissionState.RESOLVED);
+    }
+
+    /** Lets Fess change passwords in the directory ({@code ldap.admin.enabled}); tearDown restores the configuration. */
+    private static void enableLdapAdmin() {
+        final FessConfig config = ComponentUtil.getFessConfig();
+        ComponentUtil.setFessConfig((FessConfig) java.lang.reflect.Proxy.newProxyInstance(FessConfig.class.getClassLoader(),
+                new Class<?>[] { FessConfig.class }, (proxy, method, args) -> {
+                    if ("isLdapAdminEnabled".equals(method.getName())) {
+                        return true;
+                    }
+                    try {
+                        return method.invoke(config, args);
+                    } catch (final java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                }));
+    }
+
+    private void removeLocalUser() {
+        userService.userBhv = new UserBhv() {
+            @Override
+            public OptionalEntity<User> selectEntity(final CBCall<UserCB> cbLambda) {
+                return OptionalEntity.empty();
+            }
+
+            @Override
+            public void update(final User entity, final RequestOptionCall<IndexRequestBuilder> opLambda) {
+                written.add(entity);
+            }
+        };
+    }
+
+    @Test
+    public void test_changeOwnPassword_directoryUser_withoutLdapAdmin_isRefusedAndChangesNothing() {
+        // ldap.admin.enabled off (the default): the directory cannot be changed, and the local alice is not the
+        // directory session's to change, so nothing is
+        assertFalse(ComponentUtil.getFessConfig().isLdapAdminEnabled("alice"));
+        final List<String> directory = registerDirectory(true);
+
+        try {
+            userService.changeOwnPassword(directoryUser("alice"), null, "new-password");
+            fail();
+        } catch (final LdapOperationException e) {
+            // expected
+        }
+
+        assertTrue(directory.isEmpty());
+        assertTrue(ldapChanged.isEmpty());
+        assertTrue(written.isEmpty());
+        assertEquals("{bcrypt}old", stored.getPassword());
+        assertTrue(accepted.isEmpty());
+    }
+
+    @Test
+    public void test_changeOwnPassword_directoryUser_withLdapAdmin_goesThroughTheAuthenticationChain() {
+        // the directory is changed by the chain, and the local user of the same name follows ldap.admin.sync.password
+        // as it always has
+        enableLdapAdmin();
+        final List<String> directory = registerDirectory(true);
+
+        userService.changeOwnPassword(directoryUser("alice"), null, "new-password");
+
+        assertTrue(directory.isEmpty());
+        assertEquals(List.of("alice"), ldapChanged);
+        assertEquals(1, written.size());
+        assertEquals("{bcrypt}new-password", written.get(0).getPassword());
+    }
+
+    @Test
+    public void test_changeOwnPassword_directoryUserWithoutALocalUser_changesTheDirectory() {
+        // no local user follows the directory: the change is not reported as a user that is not found
+        enableLdapAdmin();
+        removeLocalUser();
+        final List<String> directory = registerDirectory(true);
+
+        userService.changeOwnPassword(directoryUser("alice"), null, "new-password");
+
+        assertEquals(List.of("alice:new-password"), directory);
+        assertTrue(ldapChanged.isEmpty());
+        assertTrue(written.isEmpty());
+    }
+
+    @Test
+    public void test_changeOwnPassword_directoryUserWithoutALocalUser_whenTheDirectoryDoesNotChangeIt_fails() {
+        enableLdapAdmin();
+        removeLocalUser();
+        final List<String> directory = registerDirectory(false);
+
+        try {
+            userService.changeOwnPassword(directoryUser("alice"), null, "new-password");
+            fail();
+        } catch (final LdapOperationException e) {
+            // expected
+        }
+
+        assertEquals(1, directory.size());
+        assertTrue(written.isEmpty());
+    }
+
+    @Test
+    public void test_changeOwnPassword_localUser_changesTheStoredPassword() {
+        final List<String> directory = registerDirectory(true);
+        final User local = new User();
+        local.setName("alice");
+
+        userService.changeOwnPassword(local, "old", "new-password");
+
+        assertTrue(directory.isEmpty());
+        assertEquals(List.of("alice"), ldapChanged);
+        assertEquals(1, written.size());
+        assertEquals("{bcrypt}new-password", written.get(0).getPassword());
     }
 }
