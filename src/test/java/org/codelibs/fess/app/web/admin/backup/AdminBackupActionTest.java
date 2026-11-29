@@ -36,7 +36,11 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
 import org.codelibs.fess.app.web.base.FessBaseAction;
+import org.codelibs.fess.app.web.base.login.FessLoginAssist;
+import org.codelibs.fess.entity.FessUser;
+import org.codelibs.fess.helper.ActivityHelper;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
@@ -46,8 +50,12 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.BooleanFunction;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.ParameterUtil;
+import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.lastaflute.web.response.ActionResponse;
+import org.lastaflute.web.response.HtmlResponse;
+import org.lastaflute.web.response.StreamResponse;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
@@ -276,16 +284,135 @@ public class AdminBackupActionTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * system.properties holds the client secrets and keys of the SSO and storage settings in plain
+     * text, the configuration bulk files hold the access tokens and the user bulk file the password
+     * hashes, so a user with only the view role gets none of them: the request is recorded as denied
+     * and sent to the root, as for a screen the user may not see.
+     */
+    @Test
+    public void test_download_refusesTheItemsWithCredentialsToTheViewRole() throws Exception {
+        for (final String id : new String[] { "system.properties", "fess_config.bulk", "fess_basic_config.bulk", "fess_user.bulk" }) {
+            final List<String> denied = new ArrayList<>();
+            final AdminBackupAction action = newActionOf(denied, "admin-backup-view");
+
+            final ActionResponse response = action.download(id);
+
+            assertTrue(response instanceof HtmlResponse, id + ": " + response);
+            assertEquals(id, "/", ((HtmlResponse) response).getRoutingPath());
+            assertEquals(id, List.of("viewer"), denied);
+        }
+    }
+
+    /**
+     * The index definitions hold no credential, so the view role still downloads them. The log
+     * exports are open to it as well ({@link #test_isViewableItem()}); writing one needs the log
+     * behaviors, which this test does not have.
+     */
+    @Test
+    public void test_download_servesTheItemsWithoutCredentialsToTheViewRole() throws Exception {
+        for (final String id : new String[] { "fess.json", "doc.json" }) {
+            final List<String> denied = new ArrayList<>();
+            final AdminBackupAction action = newActionOf(denied, "admin-backup-view");
+
+            final ActionResponse response = action.download(id);
+
+            assertTrue(response instanceof StreamResponse, id + ": " + response);
+            assertTrue(denied.isEmpty(), id);
+        }
+    }
+
+    /** The backup role and the administrator role download system.properties as before. */
+    @Test
+    public void test_download_servesSystemPropertiesToTheBackupRole() throws Exception {
+        for (final String role : new String[] { "admin-backup", "admin" }) {
+            final List<String> denied = new ArrayList<>();
+            final AdminBackupAction action = newActionOf(denied, role);
+
+            final ActionResponse response = action.download("system.properties");
+
+            assertTrue(response instanceof StreamResponse, role + ": " + response);
+            assertTrue(denied.isEmpty(), role);
+        }
+    }
+
+    /**
+     * Only the index definitions and the log exports are open to the view role; an index that an
+     * administrator adds to the targets is not.
+     */
+    @Test
+    public void test_isViewableItem() throws Exception {
+        for (final String id : new String[] { "fess.json", "doc.json", "chat_log.ndjson", "click_log.ndjson", "favorite_log.ndjson",
+                "search_log.ndjson", "user_info.ndjson" }) {
+            assertTrue(AdminBackupAction.isViewableItem(id), id);
+        }
+        for (final String id : new String[] { "system.properties", "fess_config.bulk", "fess_basic_config.bulk", "fess_user.bulk",
+                "fess_config", "fess_user", "fess_config.access_token", "other.ndjson", "", null }) {
+            assertFalse(AdminBackupAction.isViewableItem(id), String.valueOf(id));
+        }
+    }
+
+    /** The list offers the view role only what it may download, and the backup role everything. */
+    @Test
+    public void test_getDownloadableItems() throws Exception {
+        final List<String> all = ids(newActionOf(new ArrayList<>(), "admin-backup").getDownloadableItems());
+        assertEquals(ids(AdminBackupAction.getBackupItems()), all);
+        assertTrue(all.contains("system.properties"), all.toString());
+
+        final List<String> viewable = ids(newActionOf(new ArrayList<>(), "admin-backup-view").getDownloadableItems());
+        assertEquals(List.of("fess.json", "doc.json", "chat_log.ndjson", "click_log.ndjson", "favorite_log.ndjson", "search_log.ndjson",
+                "user_info.ndjson"), viewable);
+    }
+
     // ===================================================================================
     //                                                                            Helpers
     //                                                                            =======
 
     private AdminBackupAction newAction() throws Exception {
-        final AdminBackupAction action = new AdminBackupAction();
+        final AdminBackupAction action = new AdminBackupAction() {
+            @Override
+            protected boolean isEditable() {
+                return true;
+            }
+        };
         final Field field = FessBaseAction.class.getDeclaredField("fessConfig");
         field.setAccessible(true);
         field.set(action, ComponentUtil.getFessConfig());
         return action;
+    }
+
+    /**
+     * Creates an action for a logged-in user named viewer who has the given role, and records the
+     * user of each request that is denied.
+     */
+    private AdminBackupAction newActionOf(final List<String> denied, final String role) throws Exception {
+        // FessLoginAssist needs UserBhv, so the user bean is given instead
+        suppressBindingOf(FessLoginAssist.class);
+        final AdminBackupAction action = new AdminBackupAction() {
+            @Override
+            protected OptionalThing<FessUserBean> getUserBean() {
+                return OptionalThing.of(new FessUserBean(new RoleUser("viewer", role)));
+            }
+        };
+        inject(action);
+        setField(action, "activityHelper", new ActivityHelper() {
+            @Override
+            public void accessDenied(final OptionalThing<FessUserBean> user, final String path) {
+                denied.add(user.map(FessUserBean::getUserId).orElse("-"));
+            }
+        });
+        setField(action, "systemHelper", new SystemHelper());
+        return action;
+    }
+
+    private static void setField(final AdminBackupAction action, final String name, final Object value) throws Exception {
+        final Field field = FessBaseAction.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(action, value);
+    }
+
+    private static List<String> ids(final List<Map<String, String>> items) {
+        return items.stream().map(item -> item.get("id")).toList();
     }
 
     /**
@@ -463,6 +590,40 @@ public class AdminBackupActionTest extends UnitFessTestCase {
     private static void deleteRecursively(final Path dir) throws IOException {
         try (Stream<Path> paths = Files.walk(dir)) {
             paths.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+        }
+    }
+
+    private static class RoleUser implements FessUser {
+
+        private static final long serialVersionUID = 1L;
+
+        private final String name;
+
+        private final String role;
+
+        RoleUser(final String name, final String role) {
+            this.name = name;
+            this.role = role;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public String[] getRoleNames() {
+            return new String[] { role };
+        }
+
+        @Override
+        public String[] getGroupNames() {
+            return new String[0];
+        }
+
+        @Override
+        public String[] getPermissions() {
+            return new String[0];
         }
     }
 
