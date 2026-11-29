@@ -242,6 +242,109 @@ public class LogUtilTest {
         }
     }
 
+    // ---- warnOncePerValue ----
+
+    @Test
+    public void test_warnOncePerValue_eachValueIsLoggedOnce() {
+        final LogCapturingAppender capture = LogCapturingAppender.attach(LogUtilTest.class);
+        try {
+            assertTrue(LogUtil.warnOncePerValue(logger, "key", "a", "value {}", "a"));
+            assertTrue(LogUtil.warnOncePerValue(logger, "key", "b", "value {}", "b"));
+            assertFalse(LogUtil.warnOncePerValue(logger, "key", "a", "value {}", "a"));
+            assertFalse(LogUtil.warnOncePerValue(logger, "key", "b", "value {}", "b"));
+            // the same value under another key is another condition
+            assertTrue(LogUtil.warnOncePerValue(logger, "other", "a", "other {}", "a"));
+            assertEquals(List.of("value a", "value b", "other a"), capture.warnings());
+        } finally {
+            capture.detach();
+        }
+    }
+
+    /**
+     * The values may be request data, so only a bounded number of them is remembered: once they are used up, one
+     * line says so and nothing more is written for the key, however many values come.
+     */
+    @Test
+    public void test_warnOncePerValue_valuesAreBoundedAndTheirEndIsLoggedOnce() {
+        final LogCapturingAppender capture = LogCapturingAppender.attach(LogUtilTest.class);
+        try {
+            for (int i = 0; i < LogUtil.MAX_WARNED_VALUES; i++) {
+                assertTrue(LogUtil.warnOncePerValue(logger, "key", "v" + i, "value {}", "v" + i));
+            }
+            for (int i = LogUtil.MAX_WARNED_VALUES; i < LogUtil.MAX_WARNED_VALUES * 3; i++) {
+                assertFalse(LogUtil.warnOncePerValue(logger, "key", "v" + i, "value {}", "v" + i));
+            }
+            // a value reported before stays reported
+            assertFalse(LogUtil.warnOncePerValue(logger, "key", "v0", "value {}", "v0"));
+
+            final List<String> warnings = capture.warnings();
+            assertEquals(LogUtil.MAX_WARNED_VALUES + 1, warnings.size(), warnings.toString());
+            assertEquals("value v" + (LogUtil.MAX_WARNED_VALUES - 1), warnings.get(LogUtil.MAX_WARNED_VALUES - 1));
+            assertEquals(LogUtil.MAX_WARNED_VALUES + " different values of key have been logged; further values are not logged. value v"
+                    + LogUtil.MAX_WARNED_VALUES, warnings.get(LogUtil.MAX_WARNED_VALUES));
+            // another key has values of its own
+            assertTrue(LogUtil.warnOncePerValue(logger, "other", "v0", "other {}", "v0"));
+        } finally {
+            capture.detach();
+        }
+    }
+
+    /** A value is told apart as sanitize makes it, so a long or multi-line value takes one bounded slot. */
+    @Test
+    public void test_warnOncePerValue_valueIsRememberedSanitized() {
+        final LogCapturingAppender capture = LogCapturingAppender.attach(LogUtilTest.class);
+        try {
+            final String longValue = "x".repeat(1000);
+            assertTrue(LogUtil.warnOncePerValue(logger, "key", longValue + "a", "long"));
+            // the same first 100 characters: the same value once cut
+            assertFalse(LogUtil.warnOncePerValue(logger, "key", longValue + "b", "long"));
+            assertTrue(LogUtil.warnOncePerValue(logger, "key", "line\r\nbreak", "value {}", LogUtil.sanitize("line\r\nbreak")));
+            assertFalse(LogUtil.warnOncePerValue(logger, "key", "line??break", "value {}", "line??break"));
+            assertTrue(LogUtil.warnOncePerValue(logger, "key", null, "null value"));
+            assertFalse(LogUtil.warnOncePerValue(logger, "key", null, "null value"));
+            assertEquals(List.of("long", "value line??break", "null value"), capture.warnings());
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_warnOncePerValue_warnDisabledLogsNothingAndDoesNotConsumeTheValue() {
+        final LogCapturingAppender disabled = LogCapturingAppender.attach(LogUtilTest.class.getName(), Level.ERROR);
+        try {
+            for (int i = 0; i < LogUtil.MAX_WARNED_VALUES * 2; i++) {
+                assertFalse(LogUtil.warnOncePerValue(logger, "key", "v" + i, "while off"));
+            }
+            assertTrue(disabled.events().isEmpty(), disabled.renderedEvents().toString());
+        } finally {
+            disabled.detach();
+        }
+
+        final LogCapturingAppender enabled = LogCapturingAppender.attach(LogUtilTest.class.getName(), Level.WARN);
+        try {
+            assertTrue(LogUtil.warnOncePerValue(logger, "key", "v0", "after on"));
+            assertEquals(List.of("after on"), enabled.warnings());
+        } finally {
+            enabled.detach();
+        }
+    }
+
+    @Test
+    public void test_resetWarnOnce_reportsEveryValueAgain() {
+        final LogCapturingAppender capture = LogCapturingAppender.attach(LogUtilTest.class);
+        try {
+            assertTrue(LogUtil.warnOncePerValue(logger, "key", "a", "line"));
+            assertFalse(LogUtil.warnOncePerValue(logger, "key", "a", "line"));
+
+            LogUtil.resetWarnOnce();
+
+            assertTrue(LogUtil.warnOncePerValue(logger, "key", "a", "line"));
+            assertEquals(2, capture.warnings().size());
+        } finally {
+            capture.detach();
+        }
+    }
+
     /** A trailing Throwable that no placeholder consumes is logged as the exception, as with {@link Logger#warn(String, Object...)}. */
     @Test
     public void test_warnOnce_trailingThrowableIsAttachedAsTheException() {

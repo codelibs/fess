@@ -37,8 +37,10 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.exentity.Passkey;
 import org.codelibs.fess.opensearch.user.exentity.User;
 import org.codelibs.fess.session.SessionDataSerializer;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -397,6 +399,57 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         assertRejected("error=BadOriginException",
                 () -> service.verifyRegistration(session, user("alice"), "laptop", createCredential(client, user("alice"))));
         assertTrue(service.store.isEmpty());
+    }
+
+    /**
+     * A signed-in user can send any origin, so the first one sent must not be the only one ever reported: each
+     * origin is reported once, with the configured passkey.origins, and a repeated one is not reported again.
+     */
+    @Test
+    public void test_wrongOrigin_eachOriginIsWarnedOnce() {
+        LogUtil.resetWarnOnce();
+        final LogCapturingAppender capture = LogCapturingAppender.attach(PasskeyService.class);
+        try {
+            for (final String origin : new String[] { "http://evil.example:8080", "https://other.example", "http://evil.example:8080" }) {
+                final ClientPlatform client = newClient(origin);
+                assertRejected("error=BadOriginException",
+                        () -> service.verifyRegistration(session, user("alice"), "laptop", createCredential(client, user("alice"))));
+            }
+
+            final List<String> warnings = capture.warnings().stream().filter(m -> m.contains("not in passkey.origins")).toList();
+            assertEquals(2, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).contains("origin=http://evil.example:8080, passkey.origins=" + ORIGIN), warnings.get(0));
+            assertTrue(warnings.get(1).contains("origin=https://other.example, passkey.origins=" + ORIGIN), warnings.get(1));
+        } finally {
+            capture.detach();
+            LogUtil.resetWarnOnce();
+        }
+    }
+
+    /** Once the origins that are reported are used up, the one line that says so still names passkey.origins. */
+    @Test
+    public void test_wrongOrigin_theLineThatEndsTheReportingNamesTheConfiguredOrigins() {
+        LogUtil.resetWarnOnce();
+        final LogCapturingAppender capture = LogCapturingAppender.attach(PasskeyService.class);
+        try {
+            // more origins than LogUtil remembers
+            for (int i = 0; i < 40; i++) {
+                final ClientPlatform client = newClient("https://evil" + i + ".example");
+                assertRejected("error=BadOriginException",
+                        () -> service.verifyRegistration(session, user("alice"), "laptop", createCredential(client, user("alice"))));
+            }
+
+            final List<String> warnings = capture.warnings().stream().filter(m -> m.contains("not in passkey.origins")).toList();
+            final List<String> usedUp = warnings.stream().filter(m -> m.contains("further values are not logged")).toList();
+            assertEquals(1, usedUp.size(), warnings.toString());
+            assertTrue(usedUp.get(0).contains("passkey.origins=" + ORIGIN), usedUp.get(0));
+            // nothing is logged after it
+            assertEquals(warnings.size() - 1, warnings.indexOf(usedUp.get(0)), warnings.toString());
+            assertTrue(warnings.size() < 40, warnings.toString());
+        } finally {
+            capture.detach();
+            LogUtil.resetWarnOnce();
+        }
     }
 
     @Test

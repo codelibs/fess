@@ -884,17 +884,19 @@ public class PasskeyService {
         }
 
         /**
-         * Tells, once, the origin a response came from when it is not one of passkey.origins, since a
-         * wrong passkey.origins rejects every ceremony and the client is not told why. The origin is
-         * what the browser reports, not a secret, but it is the client's, so it is cut and sanitized.
+         * Tells the origin a response came from when it is not one of passkey.origins, since a wrong
+         * passkey.origins rejects every ceremony and the client is not told why. The origin is what the
+         * client reports, and a signed-in user can send any, so each origin is told once, up to the limit of
+         * {@link LogUtil#warnOncePerValue}: an origin made up by a client does not keep a real one, met later,
+         * from being told. It is not a secret, but it is the client's, so it is cut and sanitized.
          */
         private static void warnBadOrigin(final RuntimeException e, final CollectedClientData clientData, final ServerSide serverSide) {
             if (!(e instanceof BadOriginException)) {
                 return;
             }
             final String origin = clientData == null || clientData.getOrigin() == null ? null : clientData.getOrigin().toString();
-            final String logged = origin == null ? "-" : LogUtil.sanitize(origin.length() > 128 ? origin.substring(0, 128) : origin);
-            LogUtil.warnOnce(logger, "passkey:bad_origin",
+            final String logged = origin == null ? "-" : LogUtil.sanitize(origin);
+            LogUtil.warnOncePerValue(logger, "passkey:bad_origin", logged,
                     "A passkey response came from an origin that is not in passkey.origins: origin={}, passkey.origins={}."
                             + " Add the origin users open Fess at to passkey.origins.",
                     logged, String.join(",", serverSide.origins()));
