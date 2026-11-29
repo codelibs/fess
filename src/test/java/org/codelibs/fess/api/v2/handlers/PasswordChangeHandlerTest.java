@@ -868,16 +868,17 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
     }
 
     @Test
-    public void passwordChange_directoryUser_isNotComparedWithTheLocalHash() throws Exception {
-        // A directory (LDAP) login succeeds without consulting the local row of that name, which may hold another
-        // hash: the stale-password check of changePassword must not be asked to compare against it, or every
-        // change of such a user would be refused with 409.
-        registerStubLoginAssist("alice", "secret-current");
-        final String[] seenCurrent = { "unset" };
+    public void passwordChange_directoryUser_withLdapAdmin_changesThePasswordOfTheSessionUser() throws Exception {
+        // A directory (LDAP) login succeeds without consulting the local row of that name: the change is made for the
+        // directory user of the session, and no current password is passed on to be compared with the local hash.
+        registerStubLoginAssist("alice", "secret-current").asDirectoryUser();
+        enableLdapAdmin();
+        final List<String> changes = new ArrayList<>();
         final org.codelibs.fess.app.service.UserService service = new org.codelibs.fess.app.service.UserService() {
             @Override
-            public void changePassword(final String username, final String currentPassword, final String password) {
-                seenCurrent[0] = currentPassword;
+            public void changeOwnPassword(final org.codelibs.fess.entity.FessUser user, final String currentPassword,
+                    final String password) {
+                changes.add(user.getClass().getSimpleName() + ":" + user.getName() + ":" + currentPassword + ":" + password);
             }
         };
         ComponentUtil.register(service, "userService");
@@ -897,11 +898,75 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
                     res);
 
             assertEquals(200, res.status, res.body());
-            assertNull(seenCurrent[0]);
+            assertEquals(List.of("LdapUser:alice:null:NewLongPass123!"), changes);
         } finally {
             ComponentUtil.register(new FessLoginAssist(), "fessLoginAssist");
             ComponentUtil.setFessLoginAssist(new FessLoginAssist());
         }
+    }
+
+    @Test
+    public void passwordChange_directorySessionWithoutLdapAdmin_isRefusedBeforeTheCurrentPasswordIsChecked() throws Exception {
+        // Without ldap.admin.enabled Fess cannot change a directory password, and the local user of the same name is
+        // not the directory session's to change: nothing may change, so the session is refused as an SSO session is,
+        // instead of being told the password was changed.
+        final StubFessLoginAssist stub = registerStubLoginAssist("alice", "secret-current").asDirectoryUser();
+        final boolean[] changed = { false };
+        final org.codelibs.fess.app.service.UserService service = new org.codelibs.fess.app.service.UserService() {
+            @Override
+            public void changeOwnPassword(final org.codelibs.fess.entity.FessUser user, final String currentPassword,
+                    final String password) {
+                changed[0] = true;
+            }
+        };
+        ComponentUtil.register(service, "userService");
+        ComponentUtil.register(service, org.codelibs.fess.app.service.UserService.class.getCanonicalName());
+        final int[] verifications = { 0 };
+        stub.withConcurrentRequestDuringVerification(() -> verifications[0]++);
+        final LoginRateLimiter rl = new LoginRateLimiter();
+        try {
+            assertFalse(ComponentUtil.getFessConfig().isLdapAdminEnabled("alice"), "the default must leave the directory alone");
+            final CapturingResponse res = new CapturingResponse();
+            final TrackingStubSession session = new TrackingStubSession();
+            new PasswordChangeHandler(rl).handle(new StubRequest("POST", "/api/v2/auth/password").withSession(session)
+                    .withJsonBody(
+                            "{\"current_password\":\"secret-current\",\"new_password\":\"NewLongPass123!\",\"confirm_password\":\"NewLongPass123!\"}"),
+                    res);
+
+            assertEquals(401, res.status, res.body());
+            assertTrue(res.body().contains("\"code\":\"auth_required\""), res.body());
+            assertFalse(res.body().contains("\"ok\":true"), res.body());
+            assertFalse(changed[0], "no password may be changed");
+            assertFalse(session.invalidateCalled, "a refused request must leave the session alone");
+            assertEquals(0, verifications[0], "the current password must not even be checked");
+            for (int i = 0; i < 5; i++) {
+                assertTrue(rl.allow(LoginRateLimiter.Scope.USER, "alice", 5, 60),
+                        "a refused request must not take a slot of the user bucket");
+            }
+        } finally {
+            ComponentUtil.register(new FessLoginAssist(), "fessLoginAssist");
+            ComponentUtil.setFessLoginAssist(new FessLoginAssist());
+        }
+    }
+
+    /**
+     * Lets Fess change passwords in the directory ({@code ldap.admin.enabled}); every other setting is the one of the
+     * test configuration. tearDown restores the configuration.
+     */
+    private static void enableLdapAdmin() {
+        final org.codelibs.fess.mylasta.direction.FessConfig config = ComponentUtil.getFessConfig();
+        ComponentUtil.setFessConfig((org.codelibs.fess.mylasta.direction.FessConfig) java.lang.reflect.Proxy.newProxyInstance(
+                org.codelibs.fess.mylasta.direction.FessConfig.class.getClassLoader(),
+                new Class<?>[] { org.codelibs.fess.mylasta.direction.FessConfig.class }, (proxy, method, args) -> {
+                    if ("isLdapAdminEnabled".equals(method.getName())) {
+                        return true;
+                    }
+                    try {
+                        return method.invoke(config, args);
+                    } catch (final java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                }));
     }
 
     @Test
@@ -963,10 +1028,12 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
         // A directory login (LDAP, SPNEGO) whose bind fails falls back to the local user of the same name, whose hash
         // then verifies. The directory session does not own that password: it is answered as a wrong current password.
         registerStubLoginAssist("alice", "secret-current").asDirectorySession();
+        enableLdapAdmin();
         final boolean[] changed = { false };
         final org.codelibs.fess.app.service.UserService service = new org.codelibs.fess.app.service.UserService() {
             @Override
-            public void changePassword(final String username, final String currentPassword, final String password) {
+            public void changeOwnPassword(final org.codelibs.fess.entity.FessUser user, final String currentPassword,
+                    final String password) {
                 changed[0] = true;
             }
         };
@@ -1329,15 +1396,16 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
      * Stub FessLoginAssist that returns a populated entity only when the supplied
      * LocalUserCredential carries {@code expectedPw}. Used by the password-change
      * tests above to exercise the wrong/right current-password branches without
-     * pulling in the full LDAP/DBFlute stack.
+     * pulling in the full LDAP/DBFlute stack. The session is a local user's unless
+     * a test picks another kind.
      */
     private static class StubFessLoginAssist extends FessLoginAssist {
         private static final long serialVersionUID = 1L;
         private final String userId;
         private final String expectedPw;
         private transient Runnable concurrentRequest = () -> {};
-        private boolean localUser = false;
-        private boolean localSession = false;
+        private boolean localUser = true;
+        private boolean localSession = true;
         private boolean ssoSession = false;
 
         StubFessLoginAssist(final String userId, final String expectedPw) {
@@ -1356,14 +1424,28 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
          * @return this stub (fluent)
          */
         /**
-         * Makes {@link #findLoginUser} answer with a local user ({@code fess_user} row), as a login
-         * that was verified against the stored hash does, instead of a directory-style user.
+         * Makes the session a local user's and {@link #findLoginUser} answer with a local user ({@code fess_user} row),
+         * as a login that was verified against the stored hash does. This is the default; a test that depends on it
+         * says so by calling this. A test of a directory or SSO session calls {@link #asDirectoryUser()},
+         * {@link #asDirectorySession()} or {@link #asSsoSession()} instead.
          *
          * @return this stub (fluent)
          */
         StubFessLoginAssist asLocalUser() {
             this.localUser = true;
             this.localSession = true;
+            return this;
+        }
+
+        /**
+         * Makes the session belong to a directory user, and {@link #findLoginUser} answer with a directory-style user,
+         * as a directory login does when the directory verifies the password.
+         *
+         * @return this stub (fluent)
+         */
+        StubFessLoginAssist asDirectoryUser() {
+            this.localUser = false;
+            this.localSession = false;
             return this;
         }
 
@@ -1402,7 +1484,7 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
         @Override
         public OptionalThing<FessUserBean> getSavedUserBean() {
             // Pretend a user is logged in so the handler proceeds past the auth gate. The session is a
-            // directory user's unless the test says otherwise: only a local or a directory user may change a password.
+            // local user's unless the test says otherwise: only a local or a directory user may change a password.
             if (ssoSession) {
                 return OptionalThing.of(new FessUserBean(new StubFessUser(userId)));
             }

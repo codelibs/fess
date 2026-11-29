@@ -904,7 +904,9 @@ paths:
         (SSO) answers `401` as no session does, whatever `current_password` is.
         A directory user's session never changes the stored password of a
         local user of the same name: a `current_password` that only that
-        password satisfies is answered as a wrong one.
+        password satisfies is answered as a wrong one. When
+        `ldap.admin.enabled` is off, Fess cannot change a directory password,
+        so a directory user's session answers `401` as an SSO session does.
       operationId: authPasswordV2
       security: [{ sessionCookie: [] }]
       parameters:

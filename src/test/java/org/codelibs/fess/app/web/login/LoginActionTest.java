@@ -535,7 +535,7 @@ public class LoginActionTest extends UnitFessTestCase {
     private static UserService recordingUserService(final java.util.List<String> changed) {
         return new UserService() {
             @Override
-            public void changePassword(final String username, final String password) {
+            public void changePassword(final String username, final String currentPassword, final String password) {
                 changed.add(username);
             }
         };
@@ -561,6 +561,26 @@ public class LoginActionTest extends UnitFessTestCase {
         assertEquals(java.util.List.of("admin"), changed);
         assertNull(getMockRequest().getSession(true).getAttribute(OLD_PASSWORD_KEY));
         assertEquals(1, redirected.size());
+    }
+
+    /**
+     * A directory (LDAP) session sent to the new-password page while {@code ldap.admin.enabled} is off cannot change
+     * its password, since Fess cannot change the directory: it is shown the change-failed error, and the local user
+     * of the same name is left as it is.
+     */
+    @Test
+    public void test_changePassword_directorySessionWithoutLdapAdminIsRefused() throws Exception {
+        assertFalse(ComponentUtil.getFessConfig().isLdapAdminEnabled("alice"));
+        final java.util.List<String> changed = new java.util.ArrayList<>();
+        final FessUserBean directoryUser =
+                new FessUserBean(new org.codelibs.fess.ldap.LdapUser("alice", false, new String[0], FessUser.PermissionState.RESOLVED));
+        final LoginAction tokenAction = tokenAction(directoryUser, recordingUserService(changed), new java.util.ArrayList<>());
+
+        mockTokenRequested(tokenAction.getClass());
+        assertValidationError(() -> tokenAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"))).handle(data -> {
+            data.requiredMessageOf("_global", "errors.failed_to_change_password");
+        });
+        assertTrue(changed.isEmpty());
     }
 
     /**

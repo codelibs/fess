@@ -294,7 +294,8 @@ public class LoginAction extends FessLoginAction {
         }
         final String username = getUserBean().get().getUserId();
         try {
-            userService.changePassword(username, form.password);
+            // A directory (LDAP) session is refused when Fess cannot change the directory.
+            userService.changeOwnPassword(getUserBean().get().getFessUser(), null, form.password);
             activityHelper.passwordChanged(getUserBean(), username);
             saveInfo(messages -> messages.addSuccessChangedPassword(GLOBAL));
         } catch (final Exception e) {
