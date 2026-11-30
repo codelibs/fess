@@ -553,7 +553,18 @@ public class SuggestHelper {
         for (final ElevateWord elevateWord : list) {
             suggester.indexer().deleteElevateWord(elevateWord.getSuggestWord(), apply);
         }
+        deleteAllElevateWordSettings();
         refresh();
+    }
+
+    /**
+     * Deletes every elevate word from the suggest settings.
+     * The loop of {@link #deleteAllElevateWord(boolean)} only reaches the words that are stored now, so a word that is
+     * no longer stored, such as the old word of a renamed elevate word, would stay in the settings and be indexed again
+     * when all suggest words are deleted.
+     */
+    protected void deleteAllElevateWordSettings() {
+        suggester.settings().elevateWord().deleteAll();
     }
 
     /**

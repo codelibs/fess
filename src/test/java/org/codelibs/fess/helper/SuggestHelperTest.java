@@ -612,6 +612,37 @@ public class SuggestHelperTest extends UnitFessTestCase {
         assertTrue(warnings.get(0), warnings.get(0).contains("stored=null, type=vanilla"));
     }
 
+    /**
+     * A renamed elevate word is stored under its new word only, so walking the stored words does not reach the old
+     * word: the elevate words of the suggest settings are deleted as a whole as well.
+     */
+    @Test
+    public void test_deleteAllElevateWord_deletesTheWordsThatAreNoLongerStoredFromTheSettings() {
+        ComponentUtil.register(new ElevateWordBhv() {
+            @Override
+            public org.dbflute.cbean.result.ListResultBean<ElevateWord> selectList(
+                    final org.dbflute.bhv.readable.CBCall<org.codelibs.fess.opensearch.config.cbean.ElevateWordCB> cbLambda) {
+                return new org.dbflute.cbean.result.ListResultBean<>();
+            }
+        }, ElevateWordBhv.class.getCanonicalName());
+        final List<String> calls = new ArrayList<>();
+        final SuggestHelper helper = new SuggestHelper() {
+            @Override
+            protected void deleteAllElevateWordSettings() {
+                calls.add("deleteAllElevateWordSettings");
+            }
+
+            @Override
+            public synchronized void refresh() {
+                calls.add("refresh");
+            }
+        };
+
+        helper.deleteAllElevateWord(false);
+
+        assertEquals(List.of("deleteAllElevateWordSettings", "refresh"), calls);
+    }
+
     // Mock classes
     private static class RecordingSuggestSettings extends SuggestSettings {
         private final Object persisted;
