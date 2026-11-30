@@ -320,6 +320,38 @@ public class PermissionHelper {
     }
 
     /**
+     * Returns whether any line of the permission entries is a deny entry (see {@link #isDenyEntry(String)}).
+     *
+     * @param permissionsText the permission entries, separated by line breaks (may be null)
+     * @return true if a line is a deny entry
+     */
+    public boolean hasDenyEntry(final String permissionsText) {
+        return StringUtil.isNotBlank(permissionsText) && split(permissionsText, "\n").get(stream -> stream.anyMatch(this::isDenyEntry));
+    }
+
+    /**
+     * Returns whether a permission entry denies: whether a {@code (deny)} prefix is among the {@code (allow)} /
+     * {@code (deny)} prefixes it starts with, read as {@link #encode(String)} reads them (in any case, stacked in
+     * any order). An entry such as {@code (deny)bob}, which {@link #encode(String)} drops, is a deny entry as well.
+     *
+     * @param entry a single permission entry (may be null)
+     * @return true if the entry is a deny entry
+     */
+    public boolean isDenyEntry(final String entry) {
+        if (StringUtil.isBlank(entry)) {
+            return false;
+        }
+        String permission = stripSpaces(entry);
+        for (String prefix = aclPrefixOf(permission); prefix != null; prefix = aclPrefixOf(permission)) {
+            if (prefix.equals(denyPrefix)) {
+                return true;
+            }
+            permission = stripSpaces(permission.substring(prefix.length()));
+        }
+        return false;
+    }
+
+    /**
      * Returns whether any line of the permission entries is a spaced entry.
      *
      * @param permissionsText the permission entries, separated by line breaks (may be null)

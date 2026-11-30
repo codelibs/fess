@@ -47,6 +47,7 @@ import org.codelibs.fess.exception.DataImportException;
 import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.helper.SuggestHelper;
+import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
 import org.codelibs.fess.util.ComponentUtil;
 import org.lastaflute.web.Execute;
@@ -141,7 +142,7 @@ public class ApiAdminElevatewordAction extends FessApiAdminAction {
      */
     @Execute
     public JsonResponse<ApiResult> post$setting(final CreateBody body) {
-        validateApi(body, messages -> ComponentUtil.getPermissionHelper().validateEntries(body.permissions, messages));
+        validateApi(body, messages -> validatePermissions(body.permissions, messages));
         body.crudMode = CrudMode.CREATE;
         final ElevateWord entity = getElevateWord(body).orElseGet(() -> {
             throwValidationErrorApi(messages -> {
@@ -170,7 +171,7 @@ public class ApiAdminElevatewordAction extends FessApiAdminAction {
      */
     @Execute
     public JsonResponse<ApiResult> put$setting(final EditBody body) {
-        validateApi(body, messages -> ComponentUtil.getPermissionHelper().validateEntries(body.permissions, messages));
+        validateApi(body, messages -> validatePermissions(body.permissions, messages));
         body.crudMode = CrudMode.EDIT;
         final ElevateWord verified = verifyVersionNo(body.id, body.versionNo, elevateWordService.getElevateWord(body.id).orElse(null));
         final ElevateWord elevateWord = getElevateWord(body).map(entity -> {
@@ -308,6 +309,22 @@ public class ApiAdminElevatewordAction extends FessApiAdminAction {
                 .distinct()
                 .collect(Collectors.joining("\n")));
         return body;
+    }
+
+    /**
+     * Checks the permission entries of an elevate word: the checks of every permission field, and no
+     * {@code (deny)} entry, because suggest offers an elevate word to every role it lists and cannot hide it
+     * from a denied user.
+     *
+     * @param permissions the permission entries, separated by line breaks (may be null)
+     * @param messages the messages to add the error to
+     */
+    protected void validatePermissions(final String permissions, final FessMessages messages) {
+        final PermissionHelper permissionHelper = ComponentUtil.getPermissionHelper();
+        permissionHelper.validateEntries(permissions, messages);
+        if (!messages.hasMessageOf(Constants.PERMISSIONS) && permissionHelper.hasDenyEntry(permissions)) {
+            messages.addErrorsElevateWordDenyPermission(Constants.PERMISSIONS);
+        }
     }
 
     /**
