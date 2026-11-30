@@ -772,4 +772,17 @@ public class ExecJobTest extends UnitFessTestCase {
         assertEquals("-Dfess.config.search_engine.password=abc", cmdList.get(3));
         assertEquals("-Dfess.system.storage.secretkey=a b c", cmdList.get(4));
     }
+
+    @Test
+    public void test_maskCommandForLog_removesUrlUserInfo() {
+        final List<String> cmdList =
+                new ArrayList<>(List.of("java", "-Dfess.system.content_chunker.embedding.opensearch.api.url=http://u:pw@host:9200",
+                        "-Dfess.search_engine.http_address=http://localhost:9201", "org.codelibs.fess.exec.ChunkVectorIndexer"));
+        assertEquals(
+                "[java, -Dfess.system.content_chunker.embedding.opensearch.api.url=http://host:9200, "
+                        + "-Dfess.search_engine.http_address=http://localhost:9201, org.codelibs.fess.exec.ChunkVectorIndexer]",
+                execJob.testMaskCommandForLog(cmdList).toString());
+        // the command itself is not changed
+        assertEquals("-Dfess.system.content_chunker.embedding.opensearch.api.url=http://u:pw@host:9200", cmdList.get(1));
+    }
 }

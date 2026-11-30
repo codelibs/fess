@@ -434,6 +434,49 @@ public class AdminSysteminfoActionTest extends UnitFessTestCase {
         assertEquals("contoso.onmicrosoft.com", findValue(itemList, "entraid.tenant"));
     }
 
+    @Test
+    public void test_getPropItems_removesUrlUserInfoFromAnOrdinaryValue() {
+        final String key = "fess.system.content_chunker.embedding.opensearch.api.url";
+        System.setProperty(key, "http://u:pw@host:9200");
+        try {
+            final List<Map<String, String>> itemList = AdminSysteminfoAction.getPropItems();
+
+            assertEquals("http://host:9200", findValue(itemList, key));
+            itemList.forEach(item -> assertFalse(item.get(Constants.ITEM_VALUE).contains("u:pw@")));
+        } finally {
+            System.clearProperty(key);
+        }
+    }
+
+    @Test
+    public void test_createMaskedItem_removesUrlUserInfoInsideAnOptionsValue() {
+        // getEnvItems builds its items with createMaskedItem, and System.getenv() cannot be set from a test.
+        assertEquals("-Dfess.system.content_chunker.embedding.opensearch.api.url=http://host:9200/ -Xmx2g",
+                AdminSysteminfoAction
+                        .createMaskedItem("FESS_JAVA_OPTS",
+                                "-Dfess.system.content_chunker.embedding.opensearch.api.url=http://u:pw@host:9200/ -Xmx2g")
+                        .get(Constants.ITEM_VALUE));
+        assertEquals("http://localhost:9201",
+                AdminSysteminfoAction.createMaskedItem("SEARCH_ENGINE_HTTP_URL", "http://localhost:9201").get(Constants.ITEM_VALUE));
+    }
+
+    @Test
+    public void test_getFessPropItemsAndBugReportItems_removeUrlUserInfoFromAnOrdinaryValue() {
+        final String key = "content_chunker.embedding.opensearch.api.url";
+        ComponentUtil.getSystemProperties().setProperty(key, "http://u:pw@host:9200");
+        try {
+            final List<Map<String, String>> fessPropItems = AdminSysteminfoAction.getFessPropItems(ComponentUtil.getFessConfig());
+            assertEquals("http://host:9200", findValue(fessPropItems, key));
+            fessPropItems.forEach(item -> assertFalse(item.get(Constants.ITEM_VALUE).contains("u:pw@")));
+
+            final List<Map<String, String>> bugReportItems = AdminSysteminfoAction.getBugReportItems();
+            assertEquals("http://host:9200", findValue(bugReportItems, key));
+            bugReportItems.forEach(item -> assertFalse(item.get(Constants.ITEM_VALUE).contains("u:pw@")));
+        } finally {
+            ComponentUtil.getSystemProperties().remove(key);
+        }
+    }
+
     private String findValue(final List<Map<String, String>> itemList, final String label) {
         return itemList.stream()
                 .filter(item -> label.equals(item.get(Constants.ITEM_LABEL)))

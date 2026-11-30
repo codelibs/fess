@@ -44,6 +44,7 @@ import org.codelibs.fess.helper.CoordinatorHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.IpAddressUtil;
 import org.codelibs.fess.util.SearchEngineUtil;
 import org.lastaflute.web.Execute;
@@ -388,14 +389,16 @@ public class AdminMaintenanceAction extends FessAdminAction {
 
     /**
      * Replaces the value of a sensitive key with the placeholder shown on the system info screen.
-     * The key stays so that the diagnostic still tells which settings exist.
+     * The key stays so that the diagnostic still tells which settings exist. Any other value has the
+     * userinfo of the URLs in it removed, as the system info screen shows it.
      *
      * @param key the property key
      * @param value the property value
-     * @return the placeholder if the key is sensitive, otherwise the value
+     * @return the placeholder if the key is sensitive, otherwise the value without URL userinfo
      */
     protected static String maskIfSensitive(final String key, final String value) {
-        return AdminSysteminfoAction.isMaskedValue(key) ? AdminSysteminfoAction.MASKED_VALUE : value;
+        return AdminSysteminfoAction.isMaskedValue(key) ? AdminSysteminfoAction.MASKED_VALUE
+                : CredentialUrlUtil.removeUserInfoInText(value);
     }
 
     /**

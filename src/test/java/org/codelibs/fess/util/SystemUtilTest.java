@@ -442,4 +442,30 @@ public class SystemUtilTest extends UnitFessTestCase {
                 SystemUtil.maskSensitiveValue("FESS_JAVA_OPTS", "-Dfess.config.rag.llm.gemini.api.key=AIzaSyExample -Xmx2g"));
         assertEquals("/usr/bin:/bin", SystemUtil.maskSensitiveValue("PATH", "/usr/bin:/bin"));
     }
+
+    @Test
+    public void test_maskSensitiveJvmArgument_removesUrlUserInfoFromAnOrdinaryOption() {
+        // the name says nothing about a credential, but the value carries one as URL userinfo
+        assertEquals("-Dfess.system.content_chunker.embedding.opensearch.api.url=http://host:9200",
+                SystemUtil.maskSensitiveJvmArgument("-Dfess.system.content_chunker.embedding.opensearch.api.url=http://u:pw@host:9200"));
+        assertEquals("-Dfess.config.rag.llm.openai.api.url=https://proxy.example.com/v1",
+                SystemUtil.maskSensitiveJvmArgument("-Dfess.config.rag.llm.openai.api.url=https://TOKEN@proxy.example.com/v1"));
+        assertEquals("http://host:9200/index", SystemUtil.maskSensitiveJvmArgument("http://u:pw@host:9200/index"));
+        // a URL without userinfo is kept as it is
+        assertEquals("-Dfess.search_engine.http_address=http://localhost:9201",
+                SystemUtil.maskSensitiveJvmArgument("-Dfess.search_engine.http_address=http://localhost:9201"));
+    }
+
+    @Test
+    public void test_maskSensitiveValue_removesUrlUserInfoFromAnOrdinaryValue() {
+        assertEquals("http://host:9200",
+                SystemUtil.maskSensitiveValue("fess.system.content_chunker.embedding.opensearch.api.url", "http://u:pw@host:9200"));
+        assertEquals("-Dfess.system.content_chunker.embedding.opensearch.api.url=http://host:9200/ -Xmx2g", SystemUtil.maskSensitiveValue(
+                "FESS_JAVA_OPTS", "-Dfess.system.content_chunker.embedding.opensearch.api.url=http://u:pw@host:9200/ -Xmx2g"));
+        // the userinfo of each URL is removed, and a sensitive option is still masked by its name
+        assertEquals("-Da.url=http://h1/ -Dfess.config.search_engine.password=******** -Db.url=https://h2/x", SystemUtil.maskSensitiveValue(
+                "JAVA_TOOL_OPTIONS", "-Da.url=http://u:p@h1/ -Dfess.config.search_engine.password=p@ss -Db.url=https://u2:p2@h2/x"));
+        // a key masked by its name is still masked whole
+        assertEquals("********", SystemUtil.maskSensitiveValue("search_engine.password", "http://u:pw@host:9200"));
+    }
 }
