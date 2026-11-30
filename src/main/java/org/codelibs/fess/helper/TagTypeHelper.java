@@ -698,9 +698,8 @@ public class TagTypeHelper {
      * Builds the painless code that puts the values of {@code params.add} on a document and takes
      * those of {@code params.remove} off it. The field may be missing, a single value or a list; a
      * value is never added twice. The two parameters never share a value, so the order of adding
-     * and removing does not matter, and the code ends with an expression so that
-     * {@link LanguageHelper#createScript(Map, String)} can append its statements: painless has no
-     * empty statement to follow a closing brace.
+     * and removing does not matter. {@link LanguageHelper#createScript(Map, String)} appends the
+     * statements that keep the language fields.
      *
      * @param field the tag field
      * @return the painless code

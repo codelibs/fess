@@ -171,6 +171,7 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
                 entity.put(fessConfig.getIndexFieldId(), newId);
 
                 final String index = fessConfig.getIndexDocumentUpdateIndex();
+                ComponentUtil.getLanguageHelper().updateDocument(entity);
                 ComponentUtil.getTagTypeHelper().applyTags(List.of(entity));
                 searchEngineClient.store(index, entity);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
@@ -222,6 +223,7 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
                     }
                 }
 
+                ComponentUtil.getLanguageHelper().updateDocument(entity);
                 ComponentUtil.getTagTypeHelper().applyTags(List.of(entity));
                 searchEngineClient.store(index, entity);
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));

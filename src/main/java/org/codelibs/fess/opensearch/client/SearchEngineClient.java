@@ -2654,6 +2654,12 @@ public class SearchEngineClient implements Client {
 
     /**
      * Updates a specific field in a document.
+     * <p>
+     * The field is set by a script that also copies the language fields again
+     * ({@link org.codelibs.fess.helper.LanguageHelper#appendReindexScript(String)}). An update rebuilds the
+     * document from {@code _source}, which does not hold fields such as {@code content_ja}, so a partial
+     * update with the field alone would drop them.
+     * </p>
      *
      * @param index the index name
      * @param id    the document ID
@@ -2667,11 +2673,15 @@ public class SearchEngineClient implements Client {
         if (usePipeline) {
             return updateByIdWithScript(index, id, field, value);
         }
+        final Map<String, Object> params = new HashMap<>();
+        params.put("f", field);
+        params.put("v", value);
         try {
             final Result result = client.prepareUpdate()
                     .setIndex(index)
                     .setId(id)
-                    .setDoc(field, value)
+                    .setScript(new Script(ScriptType.INLINE, "painless",
+                            ComponentUtil.getLanguageHelper().appendReindexScript("ctx._source[params.f]=params.v"), params))
                     .execute()
                     .actionGet(ComponentUtil.getFessConfig().getIndexIndexTimeout())
                     .getResult();

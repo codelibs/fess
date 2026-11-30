@@ -106,6 +106,37 @@ public class LanguageHelper {
             doc.put(fessConfig.getIndexFieldLang(), language);
         }
 
+        copyLanguageFields(doc, language);
+    }
+
+    /**
+     * Puts back the language fields of a document read from the index, before it is written to the
+     * index again as a whole.
+     * <p>
+     * The fields such as {@code content_ja} are left out of {@code _source} by the index mapping, so a
+     * document read from the index does not have them, and storing it as it is drops them from the
+     * index. They are copied again from the language the document holds; no language is detected,
+     * because the document keeps the language it was indexed with.
+     * </p>
+     *
+     * @param doc The document read from the index.
+     */
+    public void restoreLanguageFields(final Map<String, Object> doc) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final String language = getSupportedLanguage(DocumentUtil.getValue(doc, fessConfig.getIndexFieldLang(), String.class));
+        if (language != null) {
+            copyLanguageFields(doc, language);
+        }
+    }
+
+    /**
+     * Copies the language fields of a document into the fields of the given language, leaving a field
+     * the document already has.
+     *
+     * @param doc The document.
+     * @param language The normalized tag of a supported language.
+     */
+    protected void copyLanguageFields(final Map<String, Object> doc, final String language) {
         for (final String f : langFields) {
             final String lf = f + "_" + language;
             if (doc.containsKey(f) && !doc.containsKey(lf)) {
@@ -248,44 +279,103 @@ public class LanguageHelper {
     }
 
     /**
-     * Creates a script for updating a document with language information. The language fields are
-     * addressed with brackets because a language tag such as {@code zh-cn} is not a painless identifier.
+     * Creates a script for updating a document, followed by the statements that keep its language
+     * fields. See {@link #appendReindexScript(String)}.
      *
-     * @param doc The document.
+     * @param doc The document. Not used: the language is read from the indexed document by the
+     *            script, so that a language changed since the document was read is honored.
      * @param code The script code.
      * @return The script.
      */
     public Script createScript(final Map<String, Object> doc, final String code) {
-        final StringBuilder buf = new StringBuilder(100);
-        buf.append(code);
-        final FessConfig fessConfig = ComponentUtil.getFessConfig();
-        final String language = DocumentUtil.getValue(doc, fessConfig.getIndexFieldLang(), String.class);
-        if (StringUtil.isNotBlank(language)) {
-            for (final String f : langFields) {
-                buf.append(";ctx._source['").append(f).append('_').append(language).append("']=ctx._source['").append(f).append("']");
-            }
-        }
-        if (logger.isDebugEnabled()) {
-            logger.debug("update script: {}", buf);
-        }
-        return new Script(buf.toString());
+        return new Script(appendReindexScript(code));
     }
 
     /**
-     * Returns the reindex script source.
+     * Appends the statements of {@link #getReindexScriptSource()} to the code of an update script.
+     * <p>
+     * An update rebuilds the document from {@code _source}, which does not hold the language fields
+     * such as {@code content_ja}, so every update script has to copy them again; without them the
+     * document is no longer found through the analyzer of its language.
+     * </p>
+     * <p>
+     * The statements are joined with a semicolon unless the code already ends with one or with a
+     * closing brace: painless rejects an empty statement.
+     * </p>
+     *
+     * @param code The script code.
+     * @return The code followed by the statements that copy the language fields.
+     */
+    public String appendReindexScript(final String code) {
+        final String statements = buildLanguageFieldScript();
+        final String body = code == null ? StringUtil.EMPTY : code.strip();
+        final String script;
+        if (statements == null) {
+            script = body;
+        } else if (body.isEmpty() || body.endsWith(";") || body.endsWith("}")) {
+            script = body + statements;
+        } else {
+            script = body + ";" + statements;
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug("update script: {}", script);
+        }
+        return script;
+    }
+
+    /**
+     * Returns the script statements that copy the language fields of a document into the fields of its
+     * language, for a reindex or an update.
+     * <p>
+     * The language is taken from the document the way {@link #restoreLanguageFields(Map)} takes it: the
+     * first value of a list, matched as {@link #getSupportedLanguage(String)} matches it. A document
+     * indexed before the language tag was normalized holds {@code zh_CN}, and its text belongs in
+     * {@code content_zh-cn}, which the analyzer of the language is mapped to. A language that is not
+     * supported gets no field, as at indexing time.
+     * </p>
      *
      * @return The reindex script source.
      */
     public String getReindexScriptSource() {
-        final FessConfig fessConfig = ComponentUtil.getFessConfig();
-        final String langField = fessConfig.getIndexFieldLang();
-        final String code = Arrays.stream(langFields)
-                .map(s -> "ctx._source['" + s + "_'+ctx._source." + langField + "]=ctx._source." + s)
-                .collect(Collectors.joining(";"));
-        if (logger.isDebugEnabled()) {
-            logger.debug("reindex script: {}", code);
+        final String statements = buildLanguageFieldScript();
+        // nothing to copy; a declaration is a statement painless accepts on its own and after others
+        return statements != null ? statements : "def docLang=null";
+    }
+
+    /**
+     * Builds the statements of {@link #getReindexScriptSource()}. The script holds no double quote or
+     * backslash, because the reindex request is built by putting it into a JSON string as it is.
+     *
+     * @return The statements, or null if there is no language field or no supported language.
+     */
+    protected String buildLanguageFieldScript() {
+        if (langFields == null || supportedLanguages == null) {
+            return null;
         }
-        return "if(ctx._source." + langField + "!=null){" + code + "}";
+        final String languages = Arrays.stream(supportedLanguages)
+                .filter(StringUtil::isNotBlank)
+                .map(this::normalizeLanguageTag)
+                .filter(l -> l.matches("[a-z0-9-]+"))
+                .distinct()
+                .map(l -> "'" + l + "'")
+                .collect(Collectors.joining(","));
+        if (langFields.length == 0 || languages.isEmpty()) {
+            return null;
+        }
+        final String langField = ComponentUtil.getFessConfig().getIndexFieldLang();
+        final String code = Arrays.stream(langFields)
+                .map(f -> "ctx._source['" + f + "_'+docLang]=ctx._source['" + f + "']")
+                .collect(Collectors.joining(";"));
+        // lang is a list on a document saved on the search list screen (index.admin.array.fields), and
+        // its first value is the language, as DocumentUtil#getValue takes it
+        final String script =
+                "def docLang=ctx._source['" + langField + "'];" + "if(docLang instanceof List){docLang=docLang.isEmpty()?null:docLang[0]}"
+                        + "if(docLang instanceof String){docLang=docLang.toLowerCase(Locale.ROOT).replace('_','-');" + "if([" + languages
+                        + "].contains(docLang)){" + code + "}}";
+        if (logger.isDebugEnabled()) {
+            logger.debug("reindex script: {}", script);
+        }
+        return script;
     }
 
 }

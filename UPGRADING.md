@@ -141,6 +141,31 @@ its indexed document and adds no failure URL; a 404 for a URL that is not indexe
 5xx answers delete nothing. The first crawl after the upgrade therefore removes such pages from the results. No
 setting keeps them other than turning "Check Last Modified" off, which also makes every crawl fetch every page again.
 
+**A document keeps its language fields when it is updated.** The fields that hold the text of a document for
+the analyzer of its language (`content_<lang>`, `important_content_<lang>` and `title_<lang>`, for example
+`content_ja`) are left out of `_source`, and until 15.9 the writes that rebuild a document from `_source` lost them:
+
+* a crawl that finds a document unchanged and extends its `expires` (`incremental_crawling=true`, the default,
+  when documents expire: `day_for_cleanup` is 0 or more, or the crawl configuration sets a time to live);
+* the Content Chunk Vector Indexer job;
+* saving a document on Admin > Search list, or `PUT /api/admin/searchlist/doc`;
+* clearing the thumbnail of a document whose thumbnail could not be generated.
+
+Such a document was found only through `content`, not through the analyzer of its language; a Japanese query
+for a conjugated form, for example, no longer found it. 15.10 copies the fields again on each of these writes,
+and on the update scripts of a custom `ScoreBooster`. A document that has already lost them stays as it is
+after the upgrade: run Admin > Maintenance > Reindex, which copies them again from `content`, `important_content`
+and `title`, or re-crawl it.
+
+A document created on Admin > Search list (or `POST /api/admin/searchlist/doc`) now gets a `lang`, detected from
+its text when it is not given, and the language fields, as a document sent to `/api/admin/documents/bulk` does.
+
+The update scripts and Reindex now copy the text into the field of the normalized language tag. A document
+indexed before 15.9.0 whose `lang` is `zh_CN`, `pt_BR`, `en_IE` or `ckb_IQ` had its text copied by them into
+fields such as `content_zh_CN`, which no analyzer is mapped to and which are kept in `_source`; it now goes to
+`content_zh-cn`. A `content_zh_CN` field that exists already is not searched. It stays on the documents that have
+it, Reindex included, until they are re-crawled.
+
 **The robots meta tag and the `X-Robots-Tag` header are read directive by directive, and the header now also
 applies to documents that are not HTML.** Until 15.9 an HTML page was taken as `noindex`/`nofollow` when the value
 merely contained `none`, `noindex` or `nofollow`, so `max-image-preview:none` kept it out of the index and its links
