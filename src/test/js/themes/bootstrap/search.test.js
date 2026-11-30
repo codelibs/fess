@@ -2045,6 +2045,801 @@ describe("attachSuggest", () => {
   });
 });
 
+// The arrow-key handling is shared by attachSuggest() (home, advanced search) and the header
+// suggest that attach() wires, so the same cases run against both.
+const SUGGEST_WORDS = ["sug1", "sug2"];
+
+function pressKey(input, key, init = {}) {
+  const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  input.dispatchEvent(ev);
+  return ev;
+}
+
+/** Mount a suggest box of the given kind; `getMock` is the /suggest-words transport of that module instance. */
+async function mountSuggestBox(kind) {
+  const common = (getMock, input, dd, form, itemId) => {
+    getMock.mockImplementation(async (path) => (
+      path === "/suggest-words" ? { suggest_words: SUGGEST_WORDS.map((text) => ({ text })) } : {}
+    ));
+    const submitted = vi.fn();
+    form.addEventListener("submit", submitted);
+    return {
+      input, dd, form, itemId, submitted, getMock,
+      suggestCalls: () => getMock.mock.calls.filter((c) => c[0] === "/suggest-words"),
+      items: () => [...dd.querySelectorAll(".list-group-item")],
+      isShown: () => !dd.classList.contains("d-none"),
+    };
+  };
+  if (kind === "attachSuggest") {
+    mountBody('<form id="f"><input id="sg" type="search"><ul id="sgd" class="d-none"></ul></form>');
+    const input = document.getElementById("sg");
+    const dd = document.getElementById("sgd");
+    const box = common(api.get, input, dd, document.getElementById("f"), (i) => "sg-suggest-" + i);
+    attachSuggest(input, dd, { submitOnSelect: true });
+    return box;
+  }
+  vi.resetModules(); // attach() wires once per module instance
+  const freshApi = await import("../../../../main/webapp/themes/bootstrap/assets/api.js");
+  const fresh = await import("../../../../main/webapp/themes/bootstrap/assets/search.js");
+  freshApi.getConfig.mockReturnValue(null);
+  mountBody('<form id="search-form"><input id="query" type="search"><ul id="suggest-dropdown" class="d-none"></ul></form>');
+  const box = common(
+    freshApi.get, document.getElementById("query"), document.getElementById("suggest-dropdown"),
+    document.getElementById("search-form"), (i) => "suggest-item-" + i,
+  );
+  fresh.attach();
+  return box;
+}
+
+/** Type `text` into the box and let the debounced suggest render. */
+async function typeAndShow(box, text) {
+  box.input.value = text;
+  box.input.dispatchEvent(new Event("input"));
+  await vi.advanceTimersByTimeAsync(150);
+}
+
+describe.each(["attachSuggest", "header"])("suggest arrow keys — %s", (kind) => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("ArrowDown on a visible list selects the first candidate", async () => {
+    const box = await mountSuggestBox(kind);
+    await typeAndShow(box, "he");
+    const ev = pressKey(box.input, "ArrowDown");
+    expect(ev.defaultPrevented).toBe(true);
+    expect(box.items()[0].classList.contains("active")).toBe(true);
+    expect(box.input.getAttribute("aria-activedescendant")).toBe(box.itemId(0));
+  });
+
+  it("ArrowDown on a hidden list with text in the box fetches and shows the suggest for it", async () => {
+    const box = await mountSuggestBox(kind);
+    box.input.value = "  he  ";
+    const ev = pressKey(box.input, "ArrowDown");
+    await vi.advanceTimersByTimeAsync(0); // no debounce wait
+    expect(ev.defaultPrevented).toBe(true);
+    expect(box.suggestCalls().length).toBe(1);
+    expect(box.suggestCalls()[0][1]).toMatchObject({ q: "he" });
+    expect(box.isShown()).toBe(true);
+    expect(box.items().length).toBe(2);
+    expect(box.items().some((li) => li.classList.contains("active"))).toBe(false);
+  });
+
+  const selection = (box) => ({
+    value: box.input.value,
+    active: box.items().findIndex((li) => li.classList.contains("active")),
+    activedescendant: box.input.getAttribute("aria-activedescendant"),
+  });
+
+  describe("moving the selection", () => {
+    it("writes each candidate into the box, and past the ends goes back to the typed text without wrapping", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+
+      pressKey(box.input, "ArrowDown");
+      expect(selection(box)).toEqual({ value: "sug1", active: 0, activedescendant: box.itemId(0) });
+      expect(box.items().map((li) => li.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+      pressKey(box.input, "ArrowDown");
+      expect(selection(box)).toEqual({ value: "sug2", active: 1, activedescendant: box.itemId(1) });
+      pressKey(box.input, "ArrowDown"); // past the last candidate: none selected, the typed text is back
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+      expect(box.items().map((li) => li.getAttribute("aria-selected"))).toEqual(["false", "false"]);
+      pressKey(box.input, "ArrowDown"); // no wrap: it starts again from the first one
+      expect(selection(box)).toMatchObject({ value: "sug1", active: 0 });
+    });
+
+    it("ArrowUp starts at the last candidate and goes back to the typed text before the first", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+
+      const ev = pressKey(box.input, "ArrowUp");
+      expect(ev.defaultPrevented).toBe(true);
+      expect(selection(box)).toEqual({ value: "sug2", active: 1, activedescendant: box.itemId(1) });
+      pressKey(box.input, "ArrowUp");
+      expect(selection(box)).toMatchObject({ value: "sug1", active: 0 });
+      pressKey(box.input, "ArrowUp");
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+    });
+
+    it("remembers the box value untrimmed and does not fetch again for the text it wrote", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, " he ");
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "ArrowUp"); // back to the typed text
+      expect(box.input.value).toBe(" he ");
+      await vi.advanceTimersByTimeAsync(500); // writing the box fires no input event
+      expect(box.suggestCalls().length).toBe(1);
+    });
+
+    // jsdom already puts the caret at the end on an assignment, so this passes without the
+    // setSelectionRange() call in the implementation. Only a real browser can show its effect.
+    it("has the caret at the end of the written candidate", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      expect([box.input.selectionStart, box.input.selectionEnd]).toEqual([4, 4]);
+    });
+  });
+
+  describe("Escape", () => {
+    it("closes the list, restores the typed text and is prevented when a candidate is selected", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      const ev = pressKey(box.input, "Escape");
+      expect(ev.defaultPrevented).toBe(true);
+      expect(box.input.value).toBe("he");
+      expect(box.isShown()).toBe(false);
+      expect(box.input.getAttribute("aria-expanded")).toBe("false");
+      expect(box.input.hasAttribute("aria-activedescendant")).toBe(false);
+    });
+
+    it("closes the list and is prevented when nothing is selected", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      const ev = pressKey(box.input, "Escape");
+      expect(ev.defaultPrevented).toBe(true);
+      expect(box.input.value).toBe("he");
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("does nothing when the list is closed", async () => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      const ev = pressKey(box.input, "Escape");
+      expect(ev.defaultPrevented).toBe(false);
+      expect(box.input.value).toBe("he");
+    });
+  });
+
+  describe("Enter and Tab", () => {
+    it("Enter on a selected candidate confirms it: search once, list closed, prevented", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "ArrowDown");
+      const ev = pressKey(box.input, "Enter");
+      expect(ev.defaultPrevented).toBe(true);
+      expect(box.input.value).toBe("sug2"); // kept, not restored
+      expect(box.submitted).toHaveBeenCalledTimes(1);
+      expect(box.isShown()).toBe(false);
+      expect(box.input.hasAttribute("aria-activedescendant")).toBe(false);
+    });
+
+    it("Enter without a selection closes the list and leaves the form's own submit alone", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      const ev = pressKey(box.input, "Enter");
+      expect(ev.defaultPrevented).toBe(false);
+      expect(box.isShown()).toBe(false);
+      expect(box.submitted).not.toHaveBeenCalled();
+      expect(box.input.value).toBe("he");
+    });
+
+    it("Enter does nothing when the list is closed", async () => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      const ev = pressKey(box.input, "Enter");
+      expect(ev.defaultPrevented).toBe(false);
+      expect(box.submitted).not.toHaveBeenCalled();
+    });
+
+    it("Enter cancels the debounce timer that is still waiting, so the list does not reopen", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input")); // a fetch for "hel" is now scheduled
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "Enter");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(1);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("Enter without a selection also cancels the debounce timer that is still waiting", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input")); // a fetch for "hel" is now scheduled
+      pressKey(box.input, "Enter");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(1);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("Tab cancels the debounce timer that is still waiting, so the list does not reopen", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "Tab");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(1);
+      expect(box.isShown()).toBe(false);
+    });
+
+    // The request of "hel" is already in flight when the candidate is selected and confirmed;
+    // its response must not put the typed "hel" back over the confirmed candidate.
+    it.each(["enter", "tab", "mouse"])("a response that arrives after a %s confirmation keeps the confirmed candidate", async (how) => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      const resolvers = [];
+      box.getMock.mockImplementation(() => new Promise((resolve) => resolvers.push(resolve)));
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150); // the fetch for "hel" is now in flight
+      expect(resolvers.length).toBe(1);
+
+      pressKey(box.input, "ArrowDown");
+      expect(box.input.value).toBe("sug1");
+      if (how === "mouse") {
+        box.items()[0].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      } else {
+        pressKey(box.input, how === "enter" ? "Enter" : "Tab");
+      }
+      expect(box.submitted).toHaveBeenCalledTimes(1);
+
+      resolvers[0]({ suggest_words: [{ text: "x" }] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.input.value).toBe("sug1");
+      expect(box.input.hasAttribute("aria-activedescendant")).toBe(false);
+    });
+
+    it("Tab on a selected candidate confirms it and keeps the focus in the box", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      const ev = pressKey(box.input, "Tab");
+      expect(ev.defaultPrevented).toBe(true);
+      expect(box.input.value).toBe("sug1");
+      expect(box.submitted).toHaveBeenCalledTimes(1);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("Tab without a selection is left to the browser and keeps the list", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      const ev = pressKey(box.input, "Tab");
+      expect(ev.defaultPrevented).toBe(false);
+      expect(box.submitted).not.toHaveBeenCalled();
+      expect(box.isShown()).toBe(true);
+    });
+
+    it("Shift+Tab does not confirm the selected candidate", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      const ev = pressKey(box.input, "Tab", { shiftKey: true });
+      expect(ev.defaultPrevented).toBe(false);
+      expect(box.submitted).not.toHaveBeenCalled();
+      expect(box.isShown()).toBe(true);
+    });
+
+    it("a mouse click on a candidate confirms it without restoring the typed text", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      box.items()[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      expect(box.input.value).toBe("sug2");
+      expect(box.submitted).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.input.value).toBe("sug2");
+      expect(box.isShown()).toBe(false);
+    });
+  });
+
+  describe("keys that are not ours", () => {
+    it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }])("ignores the arrows with %o held", async (mod) => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      const closedEv = pressKey(box.input, "ArrowDown", mod);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(closedEv.defaultPrevented).toBe(false);
+      expect(box.suggestCalls().length).toBe(0);
+
+      await typeAndShow(box, "he");
+      const openEv = pressKey(box.input, "ArrowDown", mod);
+      expect(openEv.defaultPrevented).toBe(false);
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+    });
+
+    it.each([{ isComposing: true }, { keyCode: 229 }])("leaves the keys of an IME composition (%o) alone", async (ime) => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      pressKey(box.input, "ArrowDown", ime);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.suggestCalls().length).toBe(0);
+
+      await typeAndShow(box, "he");
+      for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
+        expect(pressKey(box.input, key, ime).defaultPrevented).toBe(false);
+      }
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+      expect(box.isShown()).toBe(true);
+      expect(box.submitted).not.toHaveBeenCalled();
+    });
+
+    it("ignores a key that was already handled", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      const taken = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+      taken.preventDefault();
+      box.input.dispatchEvent(taken);
+      expect(selection(box)).toMatchObject({ active: -1 });
+    });
+  });
+
+  describe("opening the suggest with an arrow key", () => {
+    it("opens for ArrowUp too; the next arrow then selects", async () => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      pressKey(box.input, "ArrowUp");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.isShown()).toBe(true);
+      expect(box.input.getAttribute("aria-expanded")).toBe("true");
+      pressKey(box.input, "ArrowDown");
+      expect(selection(box)).toMatchObject({ value: "sug1", active: 0 });
+    });
+
+    it.each(["", "   "])("does not fetch or show the suggest for an empty box (%j)", async (text) => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = text;
+      pressKey(box.input, "ArrowDown");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.suggestCalls().length).toBe(0);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("cancels the debounce timer of the typing, so the text is fetched once", async () => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      box.input.dispatchEvent(new Event("input"));
+      pressKey(box.input, "ArrowDown");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(1);
+    });
+
+    it("stays closed when the suggest has no candidate", async () => {
+      const box = await mountSuggestBox(kind);
+      box.getMock.mockImplementation(async () => ({ suggest_words: [] }));
+      box.input.value = "he";
+      pressKey(box.input, "ArrowDown");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("fetches once while an arrow-started fetch is in flight, whatever the arrows pressed", async () => {
+      const box = await mountSuggestBox(kind);
+      const resolvers = [];
+      box.getMock.mockImplementation(() => new Promise((resolve) => resolvers.push(resolve)));
+      box.input.value = "he";
+      const events = ["ArrowDown", "ArrowDown", "ArrowUp"].map((key) => pressKey(box.input, key));
+      expect(events.every((ev) => ev.defaultPrevented)).toBe(true);
+      expect(box.suggestCalls().length).toBe(1);
+
+      resolvers[0]({ suggest_words: [{ text: "sug1" }] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.isShown()).toBe(true);
+      expect(box.suggestCalls().length).toBe(1);
+    });
+
+    it.each([
+      ["failed", async () => { throw new Error("down"); }],
+      ["empty", async () => ({ suggest_words: [] })],
+      ["successful", async () => ({ suggest_words: [{ text: "sug1" }] })],
+    ])("fetches again with the next arrow once the %s fetch has finished", async (_name, respond) => {
+      const box = await mountSuggestBox(kind);
+      box.getMock.mockImplementation(respond);
+      box.input.value = "he";
+      pressKey(box.input, "ArrowDown");
+      await vi.advanceTimersByTimeAsync(0);
+      pressKey(box.input, "Escape"); // close the list a successful fetch opened
+      pressKey(box.input, "ArrowDown");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.suggestCalls().length).toBe(2);
+    });
+
+    // A route change hides the list with d-none only (nobody discards the selection there).
+    it("does not put an old typed text back after the list was hidden behind the selection's back", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      expect(selection(box)).toMatchObject({ value: "sug1", active: 0 });
+      box.dd.classList.add("d-none");
+
+      pressKey(box.input, "ArrowDown");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.suggestCalls().map((c) => c[1].q)).toEqual(["he", "sug1"]);
+      expect(box.isShown()).toBe(true);
+      expect(selection(box)).toEqual({ value: "sug1", active: -1, activedescendant: null });
+    });
+
+    it("does not show the response when the box changed meanwhile", async () => {
+      const box = await mountSuggestBox(kind);
+      let resolveFetch;
+      box.getMock.mockImplementation(() => new Promise((resolve) => { resolveFetch = resolve; }));
+      box.input.value = "he";
+      pressKey(box.input, "ArrowDown");
+      box.input.value = "other";
+      resolveFetch({ suggest_words: [{ text: "sug1" }] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("lets the debounce timer set by typing during the fetch run, instead of cancelling it", async () => {
+      const box = await mountSuggestBox(kind);
+      box.getMock.mockImplementation(() => new Promise(() => {})); // never answers
+      box.input.value = "he";
+      pressKey(box.input, "ArrowDown");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      const ev = pressKey(box.input, "ArrowDown"); // the first fetch is still in flight
+      expect(ev.defaultPrevented).toBe(true);
+      await vi.advanceTimersByTimeAsync(150);
+      expect(box.suggestCalls().map((c) => c[1].q)).toEqual(["he", "hel"]);
+    });
+  });
+
+  describe("an emptied box and Escape", () => {
+    it.each(["", "   "])("closes the list at once when the box is emptied (%j), so ArrowDown walks nothing", async (text) => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = text;
+      box.input.dispatchEvent(new Event("input"));
+      expect(box.isShown()).toBe(false); // not after the debounce
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "ArrowUp");
+      expect(selection(box)).toEqual({ value: text, active: -1, activedescendant: null });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.isShown()).toBe(false);
+      expect(box.suggestCalls().length).toBe(1);
+    });
+
+    it("emptying the box cancels the fetch that typing scheduled", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      box.input.value = "";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(1);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("Escape cancels the fetch that typing scheduled, so the list does not come back", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input")); // a fetch for "hel" is now scheduled
+      pressKey(box.input, "Escape");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(1);
+      expect(box.isShown()).toBe(false);
+    });
+  });
+
+  describe("the typed text and the selected candidate", () => {
+    it("typing while a candidate is selected drops the selection and keeps what was typed", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      box.input.value = "sug1x";
+      box.input.dispatchEvent(new Event("input"));
+      expect(selection(box)).toEqual({ value: "sug1x", active: -1, activedescendant: null });
+      await vi.advanceTimersByTimeAsync(150);
+      expect(box.input.value).toBe("sug1x");
+      expect(selection(box)).toMatchObject({ active: -1 });
+    });
+
+    it("a response that replaces the list restores the typed text and clears the selection", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input")); // a fetch for "hel" is scheduled
+      pressKey(box.input, "ArrowDown");
+      expect(box.input.value).toBe("sug1");
+      await vi.advanceTimersByTimeAsync(150);
+      expect(box.suggestCalls().length).toBe(2);
+      expect(selection(box)).toEqual({ value: "hel", active: -1, activedescendant: null });
+      expect(box.items().length).toBe(2);
+      expect(box.items().map((li) => li.getAttribute("aria-selected"))).toEqual(["false", "false"]);
+    });
+
+    it("an empty response restores the typed text and closes the list", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      pressKey(box.input, "ArrowDown");
+      box.getMock.mockImplementation(async () => ({ suggest_words: [] }));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(box.input.value).toBe("hel");
+      expect(box.isShown()).toBe(false);
+      expect(box.input.hasAttribute("aria-activedescendant")).toBe(false);
+    });
+
+    it("a response leaves the box alone when nothing is selected", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hex";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(box.input.value).toBe("hex");
+      box.input.value = "hexa";
+      box.input.dispatchEvent(new Event("input"));
+      box.getMock.mockImplementation(async () => ({ suggest_words: [] }));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(box.input.value).toBe("hexa");
+    });
+
+    it("leaving the box keeps the candidate, even when a response arrives after the blur", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      pressKey(box.input, "ArrowDown");
+      box.input.dispatchEvent(new Event("blur"));
+      expect(selection(box)).toEqual({ value: "sug1", active: -1, activedescendant: null }); // dropped at once
+      await vi.advanceTimersByTimeAsync(500); // the response and the delayed close
+      expect(box.input.value).toBe("sug1");
+    });
+  });
+
+  // The pointer and the keys share one selection (the .active item): whichever was used last wins.
+  // The pointer only selects; it never writes a candidate into the box.
+  describe("the mouse and the keys share one selection", () => {
+    const moveMouseOver = (box, index) => box.items()[index].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    const leaveList = (box) => box.dd.dispatchEvent(new MouseEvent("mouseleave"));
+
+    it("a mouse move over a candidate selects it without touching the box", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 1);
+      expect(selection(box)).toEqual({ value: "he", active: 1, activedescendant: box.itemId(1) });
+      expect(box.items().map((li) => li.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+
+      moveMouseOver(box, 0); // moving to another candidate moves the selection
+      expect(selection(box)).toEqual({ value: "he", active: 0, activedescendant: box.itemId(0) });
+      expect(box.items().filter((li) => li.classList.contains("active")).length).toBe(1);
+      expect(box.items().map((li) => li.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+    });
+
+    it("a redrawn list under a resting pointer selects nothing (no mousemove)", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      for (const type of ["mouseover", "mouseenter"]) {
+        box.items()[0].dispatchEvent(new MouseEvent(type, { bubbles: true }));
+      }
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+    });
+
+    it("ArrowDown and ArrowUp go on from the candidate the mouse selected", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 0);
+      pressKey(box.input, "ArrowDown");
+      expect(selection(box)).toEqual({ value: "sug2", active: 1, activedescendant: box.itemId(1) });
+      pressKey(box.input, "ArrowDown"); // past the end: back to the text that was typed before the keys wrote
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+
+      moveMouseOver(box, 1);
+      pressKey(box.input, "ArrowUp");
+      expect(selection(box)).toEqual({ value: "sug1", active: 0, activedescendant: box.itemId(0) });
+    });
+
+    it("a mouse move after the keys moves the selection and keeps the written candidate and the typed text", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      moveMouseOver(box, 1);
+      expect(selection(box)).toEqual({ value: "sug1", active: 1, activedescendant: box.itemId(1) });
+      pressKey(box.input, "ArrowDown"); // past the end: the typed text from before the first key comes back
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+    });
+
+    it("Escape after a mouse-only selection closes the list and leaves the box alone", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 0);
+      const ev = pressKey(box.input, "Escape");
+      expect(ev.defaultPrevented).toBe(true);
+      expect(box.isShown()).toBe(false);
+      expect(box.input.value).toBe("he");
+      expect(box.input.hasAttribute("aria-activedescendant")).toBe(false);
+    });
+
+    it.each([["ArrowDown", 1], ["ArrowUp", 0]])("%s past the end after a mouse-only selection just unselects, leaving the box alone", async (key, from) => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, from);
+      pressKey(box.input, key);
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+    });
+
+    it.each(["Enter", "Tab"])("%s confirms the candidate the mouse selected", async (key) => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      moveMouseOver(box, 1);
+      const ev = pressKey(box.input, key);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(box.input.value).toBe("sug2");
+      expect(box.submitted).toHaveBeenCalledTimes(1);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("leaving the list drops a selection the mouse made", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 0);
+      leaveList(box);
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+      expect(box.items().map((li) => li.getAttribute("aria-selected"))).toEqual(["false", "false"]);
+      expect(box.isShown()).toBe(true);
+    });
+
+    it("leaving the list keeps a selection the keys made, also when the pointer only passed over it", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      moveMouseOver(box, 0); // already selected: nothing changes hands
+      leaveList(box);
+      expect(selection(box)).toEqual({ value: "sug1", active: 0, activedescendant: box.itemId(0) });
+    });
+
+    it("a key press after a mouse selection makes it a keys' selection that leaving does not drop", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 1);
+      pressKey(box.input, "ArrowUp");
+      leaveList(box);
+      expect(selection(box)).toEqual({ value: "sug1", active: 0, activedescendant: box.itemId(0) });
+    });
+
+    it("leaving after the mouse took over from the keys unselects but keeps the typed text for the keys", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      moveMouseOver(box, 1);
+      leaveList(box);
+      expect(selection(box)).toEqual({ value: "sug1", active: -1, activedescendant: null }); // the box is not touched
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "ArrowDown"); // past the end: still the text typed before the first key
+      expect(selection(box)).toEqual({ value: "he", active: -1, activedescendant: null });
+    });
+
+    it("typing drops a mouse selection", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 0);
+      box.input.value = "hex";
+      box.input.dispatchEvent(new Event("input"));
+      expect(selection(box)).toEqual({ value: "hex", active: -1, activedescendant: null });
+    });
+
+    it("a click on a candidate after the pointer moved over others confirms the clicked one", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 0);
+      moveMouseOver(box, 1);
+      box.items()[0].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      expect(box.input.value).toBe("sug1");
+      expect(box.submitted).toHaveBeenCalledTimes(1);
+      expect(box.isShown()).toBe(false);
+      expect(box.input.hasAttribute("aria-activedescendant")).toBe(false);
+      expect(box.items().some((li) => li.classList.contains("active"))).toBe(false);
+    });
+
+    it("Escape after the mouse took over from the keys and left the list restores the typed text", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      moveMouseOver(box, 1);
+      leaveList(box);
+      pressKey(box.input, "Escape");
+      expect(box.input.value).toBe("he");
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("Enter confirms a mouse-only selection (nothing was selected by the keys)", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 1);
+      const ev = pressKey(box.input, "Enter");
+      expect(ev.defaultPrevented).toBe(true);
+      expect(box.input.value).toBe("sug2");
+      expect(box.submitted).toHaveBeenCalledTimes(1);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("a response that redraws the list drops a mouse selection and leaves the box alone", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      moveMouseOver(box, 0);
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input")); // typing drops it; a fetch is scheduled
+      moveMouseOver(box, 1); // the old list is still on screen
+      await vi.advanceTimersByTimeAsync(150);
+      expect(selection(box)).toEqual({ value: "hel", active: -1, activedescendant: null });
+    });
+  });
+});
+
+describe("attachSuggest — arrow keys, input-specific", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function mountPlain(opts) {
+    mountBody('<form><input id="sg"><ul id="sgd" class="d-none"></ul></form>');
+    const input = document.getElementById("sg");
+    const dd = document.getElementById("sgd");
+    const submitted = vi.fn();
+    document.querySelector("form").addEventListener("submit", submitted);
+    api.get.mockResolvedValue({ suggest_words: [{ text: "sug1" }, { text: "sug2" }] });
+    attachSuggest(input, dd, opts);
+    return { input, dd, submitted };
+  }
+
+  it("renders every candidate unselected (aria-selected=false)", async () => {
+    const { input, dd } = mountPlain();
+    input.value = "he";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect([...dd.querySelectorAll("li")].map((li) => li.getAttribute("aria-selected"))).toEqual(["false", "false"]);
+  });
+
+  it("Enter and Tab on a selected candidate only fill the box without submitOnSelect", async () => {
+    const { input, dd, submitted } = mountPlain();
+    input.value = "he";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+    pressKey(input, "ArrowDown");
+    const enter = pressKey(input, "Enter");
+    expect(enter.defaultPrevented).toBe(true); // the form is not submitted by the Enter either
+    expect(input.value).toBe("sug1");
+    expect(dd.classList.contains("d-none")).toBe(true);
+
+    input.value = "he";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+    pressKey(input, "ArrowUp");
+    const tab = pressKey(input, "Tab");
+    expect(tab.defaultPrevented).toBe(true);
+    expect(input.value).toBe("sug2");
+    expect(submitted).not.toHaveBeenCalled();
+  });
+
+  it("uses the lang getter for a fetch an arrow key starts", async () => {
+    const { input } = mountPlain({ lang: () => ["ja"] });
+    input.value = "he";
+    pressKey(input, "ArrowDown");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.get.mock.calls.find((c) => c[0] === "/suggest-words")[1].lang).toEqual(["ja"]);
+  });
+});
+
 // attach() has a module-level `attached` guard, so its body runs exactly once
 // for the whole test module. All the wiring it installs is therefore exercised
 // inside this single test (subsequent resetDom() calls drop the wired elements).
@@ -2179,7 +2974,8 @@ describe("attach — wiring", () => {
       expect(commit.defaultPrevented).toBe(false);
     }
     expect(navigate).not.toHaveBeenCalled();
-    expect(input.value).toBe("he");
+    expect(input.value).toBe("sug1"); // the arrow wrote the candidate; the IME keys changed nothing
+    expect(input.getAttribute("aria-activedescendant")).toBe("suggest-item-0");
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(dropdown.classList.contains("d-none")).toBe(true);
 
