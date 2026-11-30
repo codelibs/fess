@@ -238,6 +238,35 @@ public class ChunkVectorJobTest extends UnitFessTestCase {
                 cmdList.contains("-D" + Constants.FESS_CONF_PATH + "=" + confPath));
     }
 
+    // The chunk indexer creates the document index when it is missing, and the index settings are
+    // built from fess.dictionary.path, so the child JVM must get the value the web JVM has.
+    @Test
+    public void test_executeChunkVectorIndexer_passesDictionaryPath() {
+        createRequiredDirectories();
+        mockProcessHelper.setExitValue(0);
+        mockProcessHelper.setOutput("Success");
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            chunkVectorJob.executeChunkVectorIndexer();
+            List<String> cmdList = mockProcessHelper.getLastCommandList();
+            assertNotNull(cmdList);
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"));
+
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            chunkVectorJob.executeChunkVectorIndexer();
+            cmdList = mockProcessHelper.getLastCommandList();
+            assertNotNull(cmdList);
+            assertFalse(cmdList.toString(), cmdList.stream().anyMatch(s -> s != null && s.startsWith("-Dfess.dictionary.path=")));
+        } finally {
+            if (original == null) {
+                System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            } else {
+                System.setProperty(Constants.FESS_DICTIONARY_PATH, original);
+            }
+        }
+    }
+
     // The child JVM resolves content_chunker.* through FessProp#getSystemProperty, which falls back
     // to -Dfess.system.<key> when the key is absent from system.properties (the usual case, since
     // AdminGeneralAction never writes content_chunker.* into that file). The fallback only reaches
@@ -901,6 +930,11 @@ public class ChunkVectorJobTest extends UnitFessTestCase {
         @Override
         public boolean isUseOwnTmpDir() {
             return useOwnTmpDir;
+        }
+
+        @Override
+        public String getIndexDictionaryPrefix() {
+            return "";
         }
 
         @Override

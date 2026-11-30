@@ -921,6 +921,47 @@ public class CrawlJobTest extends UnitFessTestCase {
     // Test that the hosts to bypass the proxy for reach the crawler process
     @Test
     public void test_executeCrawler_passesNonProxyHosts() throws Exception {
+        final String original = System.getProperty("http.nonProxyHosts");
+        System.setProperty("http.nonProxyHosts", "localhost|127.*");
+        final List<String> capturedCmdList;
+        try {
+            capturedCmdList = captureCrawlerCommandList();
+        } finally {
+            if (original == null) {
+                System.clearProperty("http.nonProxyHosts");
+            } else {
+                System.setProperty("http.nonProxyHosts", original);
+            }
+        }
+
+        assertTrue(capturedCmdList.toString(), capturedCmdList.contains("-Dhttp.nonProxyHosts=localhost|127.*"));
+    }
+
+    // Test that the dictionary path the index settings are built from reaches the crawler process,
+    // which creates the document index when it is missing
+    @Test
+    public void test_executeCrawler_passesDictionaryPath() throws Exception {
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            List<String> capturedCmdList = captureCrawlerCommandList();
+            assertTrue(capturedCmdList.toString(),
+                    capturedCmdList.contains("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"));
+
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            capturedCmdList = captureCrawlerCommandList();
+            assertFalse(capturedCmdList.toString(),
+                    capturedCmdList.stream().anyMatch(s -> s != null && s.startsWith("-Dfess.dictionary.path=")));
+        } finally {
+            if (original == null) {
+                System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            } else {
+                System.setProperty(Constants.FESS_DICTIONARY_PATH, original);
+            }
+        }
+    }
+
+    private List<String> captureCrawlerCommandList() throws Exception {
         final List<String> capturedCmdList = new ArrayList<>();
         final File webappDir = Files.createTempDirectory("webapp").toFile();
         webappDir.deleteOnExit();
@@ -985,24 +1026,21 @@ public class CrawlJobTest extends UnitFessTestCase {
             public boolean isUseOwnTmpDir() {
                 return false;
             }
+
+            @Override
+            public String getIndexDictionaryPrefix() {
+                return "";
+            }
         });
 
-        final String original = System.getProperty("http.nonProxyHosts");
-        System.setProperty("http.nonProxyHosts", "localhost|127.*");
         try {
             crawlJob.executeCrawler();
             fail("JobProcessingException expected");
         } catch (final JobProcessingException e) {
             // expected
-        } finally {
-            if (original == null) {
-                System.clearProperty("http.nonProxyHosts");
-            } else {
-                System.setProperty("http.nonProxyHosts", original);
-            }
         }
-
-        assertTrue(capturedCmdList.toString(), capturedCmdList.contains("-Dhttp.nonProxyHosts=localhost|127.*"));
+        assertFalse("the command list must be captured", capturedCmdList.isEmpty());
+        return capturedCmdList;
     }
 
     // Test that the command written to the INFO log masks a secret given as a -D option, while the process gets it

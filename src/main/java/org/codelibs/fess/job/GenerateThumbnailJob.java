@@ -120,7 +120,7 @@ public class GenerateThumbnailJob extends ExecJob {
     protected void executeThumbnailGenerator() {
         final List<String> cmdList = new ArrayList<>();
         final String cpSeparator = SystemUtils.IS_OS_WINDOWS ? ";" : ":";
-        final ServletContext servletContext = ComponentUtil.getComponent(ServletContext.class);
+        final ServletContext servletContext = getServletContext();
         final ProcessHelper processHelper = ComponentUtil.getProcessHelper();
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
 
@@ -198,6 +198,7 @@ public class GenerateThumbnailJob extends ExecJob {
         addFessSystemProperties(cmdList);
         addFessCustomSystemProperties(cmdList, fessConfig.getJobSystemPropertyFilterPattern());
         addSystemProperty(cmdList, Constants.FESS_CONF_PATH, null, null);
+        addDictionaryPathProperty(cmdList);
         addSystemProperty(cmdList, Constants.FESS_HOME, null, null);
         cmdList.add("-Dfess." + getExecuteType() + ".process=true");
         if (logFilePath == null) {
@@ -291,6 +292,16 @@ public class GenerateThumbnailJob extends ExecJob {
                 deleteTempDir(ownTmpDir);
             }
         }
+    }
+
+    /**
+     * Gets the servlet context used to resolve webapp paths for the child
+     * process classpath. Overridable seam for tests.
+     *
+     * @return the servlet context
+     */
+    protected ServletContext getServletContext() {
+        return ComponentUtil.getComponent(ServletContext.class);
     }
 
     @Override

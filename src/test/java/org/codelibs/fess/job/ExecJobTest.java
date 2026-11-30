@@ -32,6 +32,8 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.helper.JobHelper;
 import org.codelibs.fess.helper.ProcessHelper;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -81,6 +83,10 @@ public class ExecJobTest extends UnitFessTestCase {
         // Expose protected methods for testing
         public void testAddSystemProperty(List<String> cmdList, String name, String defaultValue, String appendValue) {
             super.addSystemProperty(cmdList, name, defaultValue, appendValue);
+        }
+
+        public void testAddDictionaryPathProperty(List<String> cmdList) {
+            super.addDictionaryPathProperty(cmdList);
         }
 
         public void testAddFessConfigProperties(List<String> cmdList) {
@@ -387,6 +393,78 @@ public class ExecJobTest extends UnitFessTestCase {
 
         // Clean up
         System.clearProperty("test.property");
+    }
+
+    // The index settings concatenate fess.dictionary.path with a file name, so a child JVM that creates
+    // an index must see the value the web JVM was started with, not an empty one.
+    @Test
+    public void test_addDictionaryPathProperty() {
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            final List<String> cmdList = new ArrayList<>();
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            execJob.testAddDictionaryPathProperty(cmdList);
+            assertEquals(List.of("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"), cmdList);
+
+            cmdList.clear();
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            execJob.testAddDictionaryPathProperty(cmdList);
+            assertTrue(cmdList.toString(), cmdList.isEmpty());
+        } finally {
+            restoreDictionaryPath(original);
+        }
+    }
+
+    // SearchEngineClient appends index.dictionary.prefix to the property in the web JVM and again in
+    // the child, so the child must get the value as it was before the prefix was appended: whatever
+    // the start-up value, the child has to end up with the same resolved path as the web JVM.
+    @Test
+    public void test_addDictionaryPathProperty_childResolvesToSamePathWithPrefix() {
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexDictionaryPrefix() {
+                return "fess";
+            }
+        };
+        final var searchEngineClient = new SearchEngineClient() {
+            @Override
+            protected void resolveDictionaryPath(final FessConfig config) {
+                super.resolveDictionaryPath(config);
+            }
+        };
+        ComponentUtil.setFessConfig(fessConfig);
+        try {
+            for (final String startValue : new String[] { "/opt/dictionary", "/opt/dictionary/", "/opt/fess/", "", null }) {
+                restoreDictionaryPath(startValue);
+                searchEngineClient.resolveDictionaryPath(fessConfig);
+                final String parentPath = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+
+                final List<String> cmdList = new ArrayList<>();
+                execJob.testAddDictionaryPathProperty(cmdList);
+                final String option = "-D" + Constants.FESS_DICTIONARY_PATH + "=";
+                final String passed =
+                        cmdList.stream().filter(s -> s.startsWith(option)).map(s -> s.substring(option.length())).findFirst().orElse(null);
+
+                restoreDictionaryPath(passed);
+                searchEngineClient.resolveDictionaryPath(fessConfig);
+                assertEquals("start value: " + startValue + ", passed: " + cmdList, parentPath,
+                        System.getProperty(Constants.FESS_DICTIONARY_PATH));
+            }
+        } finally {
+            ComponentUtil.setFessConfig(null);
+            restoreDictionaryPath(original);
+        }
+    }
+
+    private static void restoreDictionaryPath(final String value) {
+        if (value == null) {
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+        } else {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, value);
+        }
     }
 
     // Test addFessConfigProperties method

@@ -269,6 +269,51 @@ public class SuggestJobTest extends UnitFessTestCase {
         }
     }
 
+    // The suggest creator opens SearchEngineClient, which creates the document index when it is
+    // missing from settings built with fess.dictionary.path, so the child JVM must get that value.
+    @Test
+    public void test_executeSuggestCreator_passesDictionaryPath() {
+        createRequiredDirectories();
+        // createSystemProperties() resolves jobHelper, which test_app.xml does not define
+        ComponentUtil.register(new org.codelibs.fess.helper.JobHelper(), "jobHelper");
+        // The container's mock ServletContext resolves no real path, so the test one is given through the seam.
+        suggestJob = new SuggestJob() {
+            @Override
+            protected ServletContext getServletContext() {
+                return mockServletContext;
+            }
+        };
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            List<String> cmdList = captureSuggestCreatorCommandList();
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"));
+
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            cmdList = captureSuggestCreatorCommandList();
+            assertFalse(cmdList.toString(), cmdList.stream().anyMatch(s -> s != null && s.startsWith("-Dfess.dictionary.path=")));
+        } finally {
+            if (original == null) {
+                System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            } else {
+                System.setProperty(Constants.FESS_DICTIONARY_PATH, original);
+            }
+        }
+    }
+
+    private List<String> captureSuggestCreatorCommandList() {
+        mockProcessHelper = new MockProcessHelper();
+        ComponentUtil.register(mockProcessHelper, "processHelper");
+        try {
+            suggestJob.executeSuggestCreator();
+        } catch (final JobProcessingException e) {
+            // MockJobProcess cannot be built without a process; the command is captured before that
+        }
+        final List<String> cmdList = mockProcessHelper.getLastCommandList();
+        assertNotNull(cmdList);
+        return cmdList;
+    }
+
     // Test executeSuggestCreator with local Fesen
     @Test
     public void test_executeSuggestCreator_withLocalFesen() {
@@ -819,6 +864,11 @@ public class SuggestJobTest extends UnitFessTestCase {
         @Override
         public boolean isUseOwnTmpDir() {
             return useOwnTmpDir;
+        }
+
+        @Override
+        public String getIndexDictionaryPrefix() {
+            return "";
         }
 
         @Override
