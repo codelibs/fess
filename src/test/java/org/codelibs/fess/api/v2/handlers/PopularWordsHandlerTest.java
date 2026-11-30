@@ -18,13 +18,19 @@ package org.codelibs.fess.api.v2.handlers;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
+import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
+import org.codelibs.fess.helper.PopularWordHelper;
+import org.codelibs.fess.helper.VirtualHostHelper;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import jakarta.servlet.AsyncContext;
@@ -99,6 +105,57 @@ public class PopularWordsHandlerTest extends UnitFessTestCase {
             assertTrue(res.status == 500, "unexpected status " + res.status + ": " + body);
             assertTrue(body.contains("\"code\":\"internal_error\""), body);
         }
+    }
+
+    @Test
+    public void test_popularWords_withoutLabel_leavesTagsAndExcludesToTheConfiguration() throws Exception {
+        final List<Object[]> calls = registerRecordingHelpers(null);
+        final CapturingResponse res = new CapturingResponse();
+        new PopularWordsHandler().handle(new StubRequest("/api/v2/popular-words"), res);
+        assertEquals(200, res.status, res.body());
+        assertEquals(1, calls.size());
+        // null makes PopularWordHelper apply suggest.popular.word.tags and suggest.popular.word.excludes
+        assertNull(calls.get(0)[0]);
+        assertNull(calls.get(0)[1]);
+    }
+
+    @Test
+    public void test_popularWords_withLabel_usesTheRequestedTags() throws Exception {
+        final List<Object[]> calls = registerRecordingHelpers(null);
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("label", new String[] { "sgblbl" });
+        new PopularWordsHandler().handle(new StubRequest("/api/v2/popular-words", params), new CapturingResponse());
+        assertEquals(1, calls.size());
+        Assertions.assertArrayEquals(new String[] { "sgblbl" }, (String[]) calls.get(0)[0]);
+        assertNull(calls.get(0)[1]);
+    }
+
+    @Test
+    public void test_popularWords_virtualHostWithoutLabel_usesTheVirtualHostTag() throws Exception {
+        final List<Object[]> calls = registerRecordingHelpers("vhost1");
+        new PopularWordsHandler().handle(new StubRequest("/api/v2/popular-words"), new CapturingResponse());
+        assertEquals(1, calls.size());
+        Assertions.assertArrayEquals(new String[] { "vhost1" }, (String[]) calls.get(0)[0]);
+        assertNull(calls.get(0)[1]);
+    }
+
+    private static List<Object[]> registerRecordingHelpers(final String virtualHostKey) {
+        final List<Object[]> calls = new ArrayList<>();
+        ComponentUtil.register(new VirtualHostHelper() {
+            @Override
+            public String getVirtualHostKey() {
+                return virtualHostKey;
+            }
+        }, "virtualHostHelper");
+        ComponentUtil.register(new PopularWordHelper() {
+            @Override
+            public List<String> getWordList(final SearchRequestType searchRequestType, final String seed, final String[] tags,
+                    final String[] roles, final String[] fields, final String[] excludes) {
+                calls.add(new Object[] { tags, excludes });
+                return List.of("zsgbpop1");
+            }
+        }, "popularWordHelper");
+        return calls;
     }
 
     /** Minimal HttpServletResponse stub — local copy of SearchApiV2ManagerTest.CapturingResponse. */
