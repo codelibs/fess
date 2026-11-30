@@ -614,33 +614,25 @@ public class SuggestHelperTest extends UnitFessTestCase {
 
     /**
      * A renamed elevate word is stored under its new word only, so walking the stored words does not reach the old
-     * word: the elevate words of the suggest settings are deleted as a whole as well.
+     * word: the old word is deleted from the suggest settings by itself.
      */
     @Test
-    public void test_deleteAllElevateWord_deletesTheWordsThatAreNoLongerStoredFromTheSettings() {
-        ComponentUtil.register(new ElevateWordBhv() {
-            @Override
-            public org.dbflute.cbean.result.ListResultBean<ElevateWord> selectList(
-                    final org.dbflute.bhv.readable.CBCall<org.codelibs.fess.opensearch.config.cbean.ElevateWordCB> cbLambda) {
-                return new org.dbflute.cbean.result.ListResultBean<>();
-            }
-        }, ElevateWordBhv.class.getCanonicalName());
-        final List<String> calls = new ArrayList<>();
+    public void test_deleteRenamedElevateWord_deletesOnlyAChangedOldWord() {
+        final List<String> deleted = new ArrayList<>();
         final SuggestHelper helper = new SuggestHelper() {
             @Override
-            protected void deleteAllElevateWordSettings() {
-                calls.add("deleteAllElevateWordSettings");
-            }
-
-            @Override
-            public synchronized void refresh() {
-                calls.add("refresh");
+            public void deleteElevateWord(final String word, final boolean apply) {
+                deleted.add(word + ":" + apply);
             }
         };
 
-        helper.deleteAllElevateWord(false);
+        helper.deleteRenamedElevateWord("zsgbold", "zsgbnew", false);
+        helper.deleteRenamedElevateWord("Fess", "fess", true);
+        helper.deleteRenamedElevateWord("same", "same", false);
+        helper.deleteRenamedElevateWord(null, "word", false);
+        helper.deleteRenamedElevateWord("", "word", false);
 
-        assertEquals(List.of("deleteAllElevateWordSettings", "refresh"), calls);
+        assertEquals(List.of("zsgbold:false", "Fess:true"), deleted);
     }
 
     // Mock classes

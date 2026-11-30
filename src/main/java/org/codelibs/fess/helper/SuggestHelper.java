@@ -553,18 +553,7 @@ public class SuggestHelper {
         for (final ElevateWord elevateWord : list) {
             suggester.indexer().deleteElevateWord(elevateWord.getSuggestWord(), apply);
         }
-        deleteAllElevateWordSettings();
         refresh();
-    }
-
-    /**
-     * Deletes every elevate word from the suggest settings.
-     * The loop of {@link #deleteAllElevateWord(boolean)} only reaches the words that are stored now, so a word that is
-     * no longer stored, such as the old word of a renamed elevate word, would stay in the settings and be indexed again
-     * when all suggest words are deleted.
-     */
-    protected void deleteAllElevateWordSettings() {
-        suggester.settings().elevateWord().deleteAll();
     }
 
     /**
@@ -576,6 +565,22 @@ public class SuggestHelper {
     public void deleteElevateWord(final String word, final boolean apply) {
         suggester.indexer().deleteElevateWord(word, apply);
         refresh();
+    }
+
+    /**
+     * Deletes the old word of an elevate word whose word was changed by an update.
+     * {@link #deleteAllElevateWord(boolean)} only reaches the words that are stored now, so the old word would stay in
+     * the suggest settings and be indexed again when all suggest words are deleted. Call it before the elevate words
+     * are stored again.
+     *
+     * @param oldWord The word before the update (may be null).
+     * @param newWord The word after the update.
+     * @param apply   true to apply the changes immediately.
+     */
+    public void deleteRenamedElevateWord(final String oldWord, final String newWord, final boolean apply) {
+        if (StringUtil.isNotBlank(oldWord) && !oldWord.equals(newWord)) {
+            deleteElevateWord(oldWord, apply);
+        }
     }
 
     /**
