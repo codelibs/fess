@@ -702,21 +702,38 @@ public class ChunkVectorHelper {
      * can tell "unset" apart from "checked and matches"), this one always returns a concrete, valid
      * token: the {@code doc.json} placeholder it feeds has no such "skip" state, so an unset, blank,
      * non-numeric, non-positive, or over-{@link #MAX_KNN_DIMENSION} value falls back to the
-     * documented default ({@code 768}) instead, with a WARN -- mirroring {@link
-     * #getKnnConfigToken(String, String, Set)}'s guard for the method/engine/space_type placeholders.
-     * This is also what keeps an operator-controlled value (e.g. clearing the property to an empty
-     * string rather than deleting it) from ever reaching {@code
-     * SearchEngineClient#substitutePlaceholders} unvalidated.
+     * documented default ({@code 768}) instead. A blank, non-numeric, non-positive, or
+     * over-the-cap value is WARNed -- mirroring {@link #getKnnConfigToken(String, String, Set)}'s
+     * guard for the method/engine/space_type placeholders. This is also what keeps an
+     * operator-controlled value (e.g. clearing the property to an empty string rather than deleting
+     * it) from ever reaching {@code SearchEngineClient#substitutePlaceholders} unvalidated.
+     *
+     * <p>An unset value is WARNed only while content chunking is enabled. Most installations never
+     * enable it, and for them the default is simply the dimension of a field nothing writes to. With
+     * chunking enabled the default is a guess: the dimension is fixed when the index is created, so
+     * if the embedding model produces vectors of another size, none of them can be stored and every
+     * document ends {@code content_chunk_status=fail}.</p>
      *
      * @return the dimension as a validated positive-integer string (default {@code 768})
      */
     public String getKnnDimension() {
-        return getKnnConfigPositiveInt(AbstractEmbeddingClient.EMBEDDING_DIMENSION_PROPERTY, "768", MAX_KNN_DIMENSION);
+        final String key = AbstractEmbeddingClient.EMBEDDING_DIMENSION_PROPERTY;
+        final String defaultValue = "768";
+        if (StringUtil.isBlank(ComponentUtil.getFessConfig().getSystemProperty(key, null)) && isContentChunkerEnabled()) {
+            // Evaluated for every index definition read at startup, so reported once.
+            LogUtil.warnOnce(logger, key + ":unset", """
+                    [ChunkVector] {} is not set although {} is true; the {} mapping is created with the default dimension {}. \
+                    Set it to the dimension of the embedding model: the dimension is fixed when the index is created, and \
+                    vectors of any other dimension cannot be stored.""", key, AbstractEmbeddingClient.CONTENT_CHUNKER_ENABLED_PROPERTY,
+                    Constants.CONTENT_CHUNK_VECTOR_FIELD, defaultValue);
+            return defaultValue;
+        }
+        return getKnnConfigPositiveInt(key, defaultValue, MAX_KNN_DIMENSION);
     }
 
     /**
      * Reads a positive-integer knn config value as a string, suitable for direct JSON splicing,
-     * rejecting anything unset, blank, non-numeric, non-positive, or above {@code maxValue} -- an
+     * rejecting anything blank, non-numeric, non-positive, or above {@code maxValue} -- an
      * invalid value must never be spliced into the mapping JSON verbatim: an empty {@code
      * "dimension": ""}, a non-numeric value, or a value the k-NN plugin itself rejects (e.g. above
      * its own {@link #MAX_KNN_DIMENSION} cap) would all 400 at {@code preparePutMapping}, which

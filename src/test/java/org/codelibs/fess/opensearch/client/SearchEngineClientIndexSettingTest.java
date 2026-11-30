@@ -47,8 +47,9 @@ import tools.jackson.databind.ObjectMapper;
  * that keep the shipped mapping's ANN {@code method} block in sync with
  * {@code ChunkVectorHelper}'s query-time score-scale conversion, and that an unset, blank, or
  * out-of-set operator value for any of {@code dimension}/{@code method}/{@code engine}/
- * {@code space_type} always falls back to the documented default (with a WARN) rather than
- * splicing an unvalidated token into the shipped mapping. Also covers
+ * {@code space_type} always falls back to the documented default rather than splicing an
+ * unvalidated token into the shipped mapping -- with a WARN, except for an unset dimension while
+ * content chunking is disabled. Also covers
  * {@code addMissingProperties}, which adds the fields of a bundled non-document mapping that an
  * existing index does not have yet.
  */
@@ -124,6 +125,67 @@ public class SearchEngineClientIndexSettingTest extends UnitFessTestCase {
         final String actual = client.substitutePlaceholders(source, "5", "0-1");
 
         assertEquals("{\"dimension\":\"768\"}", actual);
+    }
+
+    @Test
+    public void test_substitutePlaceholders_dimensionUnsetWithChunkingEnabled_fallsBackTo768WithWarnOnce() {
+        // With content chunking enabled, an unset dimension is a guess baked into the index: a model
+        // of another dimension makes every document fail chunk vector indexing, so it must not be
+        // silent. Index creation reads every index definition, so it is reported once.
+        ComponentUtil.getFessConfig().setSystemProperty("content_chunker.enabled", "true");
+        final SearchEngineClient client = new SearchEngineClient();
+        final String source = "{\"dimension\":\"${fess.content_chunker.embedding.dimension}\"}";
+        final LogCapturingAppender capture = LogCapturingAppender.attach(ChunkVectorHelper.class);
+
+        try {
+            assertEquals("{\"dimension\":\"768\"}", client.substitutePlaceholders(source, "5", "0-1"));
+            assertEquals("{\"dimension\":\"768\"}", client.substitutePlaceholders(source, "5", "0-1"));
+            assertEquals("{\"dimension\":\"768\"}", client.substitutePlaceholders(source, "5", "0-1"));
+
+            final List<String> warnings =
+                    capture.warnings().stream().filter(m -> m.contains("content_chunker.embedding.dimension")).toList();
+            assertEquals(1, warnings.size(), capture.warnings().toString());
+            assertTrue(warnings.get(0).contains("not set"), warnings.get(0));
+            assertTrue(warnings.get(0).contains("768"), warnings.get(0));
+        } finally {
+            capture.detach();
+            ComponentUtil.getFessConfig().setSystemProperty("content_chunker.enabled", null);
+        }
+    }
+
+    @Test
+    public void test_substitutePlaceholders_dimensionUnsetWithChunkingDisabled_fallsBackTo768Silently() {
+        // Most installations never enable content chunking; the field is then never written to, and
+        // its default dimension is not worth a WARN on every startup.
+        final SearchEngineClient client = new SearchEngineClient();
+        final String source = "{\"dimension\":\"${fess.content_chunker.embedding.dimension}\"}";
+        final LogCapturingAppender capture = LogCapturingAppender.attach(ChunkVectorHelper.class);
+
+        try {
+            assertEquals("{\"dimension\":\"768\"}", client.substitutePlaceholders(source, "5", "0-1"));
+            assertTrue(capture.warnings().stream().noneMatch(m -> m.contains("content_chunker.embedding.dimension")),
+                    capture.warnings().toString());
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_substitutePlaceholders_dimensionSetWithChunkingEnabled_doesNotWarn() {
+        ComponentUtil.getFessConfig().setSystemProperty("content_chunker.enabled", "true");
+        ComponentUtil.getFessConfig().setSystemProperty("content_chunker.embedding.dimension", "384");
+        final SearchEngineClient client = new SearchEngineClient();
+        final String source = "{\"dimension\":\"${fess.content_chunker.embedding.dimension}\"}";
+        final LogCapturingAppender capture = LogCapturingAppender.attach(ChunkVectorHelper.class);
+
+        try {
+            assertEquals("{\"dimension\":\"384\"}", client.substitutePlaceholders(source, "5", "0-1"));
+            assertTrue(capture.warnings().stream().noneMatch(m -> m.contains("content_chunker.embedding.dimension")),
+                    capture.warnings().toString());
+        } finally {
+            capture.detach();
+            ComponentUtil.getFessConfig().setSystemProperty("content_chunker.enabled", null);
+        }
     }
 
     @Test
