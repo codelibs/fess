@@ -301,6 +301,40 @@ public class SuggestJobTest extends UnitFessTestCase {
         }
     }
 
+    // fess-suggest reads the fess.suggest.* system properties in the suggest creator too, so the child JVM must get the
+    // same values as the web application, which reads them when it indexes the search logs.
+    @Test
+    public void test_executeSuggestCreator_passesSuggestProperties() {
+        createRequiredDirectories();
+        // createSystemProperties() resolves jobHelper, which test_app.xml does not define
+        ComponentUtil.register(new org.codelibs.fess.helper.JobHelper(), "jobHelper");
+        // The container's mock ServletContext resolves no real path, so the test one is given through the seam.
+        suggestJob = new SuggestJob() {
+            @Override
+            protected ServletContext getServletContext() {
+                return mockServletContext;
+            }
+        };
+        try {
+            System.setProperty("fess.suggest.fragment.filter.enabled", "false");
+            System.setProperty("fess.suggest.compound.enabled", "false");
+            System.setProperty("fess.system.test.suggest.password", "secret-value");
+            final List<String> cmdList = captureSuggestCreatorCommandList();
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.suggest.fragment.filter.enabled=false"));
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.suggest.compound.enabled=false"));
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.system.test.suggest.password=secret-value"));
+
+            // The command written to the log still masks a secret.
+            final List<String> logged = suggestJob.maskCommandForLog(cmdList);
+            assertTrue(logged.toString(), logged.contains("-Dfess.suggest.fragment.filter.enabled=false"));
+            assertFalse(logged.toString(), logged.toString().contains("secret-value"));
+        } finally {
+            System.clearProperty("fess.suggest.fragment.filter.enabled");
+            System.clearProperty("fess.suggest.compound.enabled");
+            System.clearProperty("fess.system.test.suggest.password");
+        }
+    }
+
     private List<String> captureSuggestCreatorCommandList() {
         mockProcessHelper = new MockProcessHelper();
         ComponentUtil.register(mockProcessHelper, "processHelper");

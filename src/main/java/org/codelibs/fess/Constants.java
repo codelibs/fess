@@ -835,6 +835,9 @@ public class Constants extends CoreLibConstants {
     /** Configuration prefix for Fess settings. */
     public static final String FESS_CONFIG_PREFIX = "fess.config.";
 
+    /** System property prefix for the suggest settings read by fess-suggest. */
+    public static final String SUGGEST_PROP_PREFIX = "fess.suggest.";
+
     /** Xerces feature prefix for XML processing. */
     public static final String XERCES_FEATURE_PREFIX = "http://apache.org/xml/features/";
 
