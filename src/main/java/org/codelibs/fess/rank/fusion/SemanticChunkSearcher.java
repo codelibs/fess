@@ -29,6 +29,7 @@ import org.apache.lucene.search.join.ScoreMode;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.embedding.EmbeddingClientManager;
+import org.codelibs.fess.embedding.EmbeddingException;
 import org.codelibs.fess.entity.FacetInfo;
 import org.codelibs.fess.entity.GeoInfo;
 import org.codelibs.fess.entity.HighlightInfo;
@@ -81,11 +82,16 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * <p>Activation requires {@code content_chunker.search.enabled=true} (system
  * property channel) at startup in addition to the chunking pipeline being enabled.
- * The searcher degrades to a no-op (BM25-only fusion result) when the embedding
- * provider is unavailable, when the query is blank, or when the query carries syntax a
+ * The searcher degrades to a no-op (BM25-only fusion result) when embedding is configured
+ * off, when the query is blank, or when the query carries syntax a
  * vector cannot keep (see {@link StructuredQuerySplitter}) — plain keyword or
  * natural-language queries take the semantic branch, field conditions become filters, and
- * a wildcard, prefix or fuzzy term is embedded as it was typed.</p>
+ * a wildcard, prefix or fuzzy term is embedded as it was typed. When the branch applies but
+ * cannot run - the embedding provider is unavailable or fails, or the vector request fails -
+ * it degrades the same way, and its result is flagged as partial so that the fused response
+ * is too. That holds for a search engine that refuses the vector request for lack of capacity
+ * as well: the keyword results are still answered, with HTTP 200, rather than refused as the
+ * main search is.</p>
  */
 public class SemanticChunkSearcher extends AbstractDocumentSearcher {
 
@@ -167,7 +173,17 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
 
     @Override
     protected SearchResult search(final String query, final SearchRequestParams params, final OptionalThing<FessUserBean> userBean) {
-        final OptionalThing<SemanticQueryContext> contextOpt = prepare(query, params);
+        final OptionalThing<SemanticQueryContext> contextOpt;
+        try {
+            contextOpt = prepare(query, params);
+        } catch (final EmbeddingProviderDownException e) {
+            // a known state, reported on every search while it lasts: one line, no stack trace
+            logger.warn("Embedding provider is unavailable; semantic chunk search falls back to keyword-only results.");
+            return failedResult();
+        } catch (final Exception e) {
+            logger.warn("Semantic chunk search could not embed the query; falling back to keyword-only results. query={}", query, e);
+            return failedResult();
+        }
         if (!contextOpt.isPresent()) {
             return emptyResult();
         }
@@ -186,7 +202,7 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
             }
             logger.warn("Semantic chunk search failed (mode={}); falling back to keyword-only results. query={}",
                     context.isAnnMode() ? "ann" : "exact", query, e);
-            return emptyResult();
+            return failedResult();
         }
     }
 
@@ -209,9 +225,17 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
      * that a caller which only wants the query - and never issues a request of its own - can
      * reuse the same gates.</p>
      *
+     * <p>Empty means the branch does not apply to this request: semantic search is off, the query
+     * carries nothing to embed, or embedding is configured off. A branch that applies but cannot
+     * run - the provider is configured but unavailable, or the embedding fails - throws instead, so
+     * that the caller can report the search as partial rather than as complete keyword-only
+     * results.</p>
+     *
      * @param query the assembled query string
      * @param params the search request parameters
      * @return the context, or empty when the semantic branch does not apply
+     * @throws EmbeddingException when the embedding provider is configured but unavailable
+     * @throws RuntimeException when the query cannot be embedded
      */
     protected OptionalThing<SemanticQueryContext> prepare(final String query, final SearchRequestParams params) {
         if (!isSearchEnabled() || StringUtil.isBlank(query)) {
@@ -247,16 +271,14 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
         }
         final EmbeddingClientManager embeddingClientManager = getEmbeddingClientManager();
         if (!embeddingClientManager.available()) {
+            if (isEmbeddingProviderDown(embeddingClientManager)) {
+                // configured and registered, so the semantic results are missing, not off
+                throw new EmbeddingProviderDownException();
+            }
             logger.warn("Embedding provider is unavailable; semantic chunk search falls back to keyword-only results.");
             return OptionalThing.empty();
         }
-        final float[] queryVector;
-        try {
-            queryVector = embedQuery(embeddingClientManager, split.text);
-        } catch (final Exception e) {
-            logger.warn("Failed to embed query for semantic chunk search; falling back to keyword-only results. query={}", query, e);
-            return OptionalThing.empty();
-        }
+        final float[] queryVector = embedQuery(embeddingClientManager, split.text);
         if (queryVector == null || queryVector.length == 0) {
             return OptionalThing.empty();
         }
@@ -844,6 +866,23 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
     }
 
     /**
+     * Tells an embedding provider that is down from embedding that is configured off, once
+     * {@link EmbeddingClientManager#available()} has said no.
+     *
+     * <p>Content chunking enabled and a client registered under the configured name means the
+     * operator asked for semantic results: the periodic availability check of the provider has
+     * found it unreachable. Anything else - content chunking disabled, the name {@code none}, no
+     * such client - is a configuration in which this branch does not apply.</p>
+     *
+     * @param embeddingClientManager the embedding client manager
+     * @return true when the provider is configured but unavailable
+     */
+    protected boolean isEmbeddingProviderDown(final EmbeddingClientManager embeddingClientManager) {
+        return ComponentUtil.getComponent(ChunkVectorHelper.class).isContentChunkerEnabled()
+                && embeddingClientManager.hasConfiguredClient();
+    }
+
+    /**
      * Builds an empty search result, degrading the fused response to the other
      * searchers' results.
      *
@@ -851,6 +890,40 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
      */
     protected SearchResult emptyResult() {
         return SearchResult.create().build();
+    }
+
+    /**
+     * Thrown by {@link #prepare(String, SearchRequestParams)} when the configured embedding
+     * provider is reported unavailable. It is a known state that lasts until the availability check
+     * sees the provider again, and it would be logged on every search meanwhile, so it carries no
+     * stack trace.
+     */
+    protected static class EmbeddingProviderDownException extends EmbeddingException {
+
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Creates the exception.
+         */
+        public EmbeddingProviderDownException() {
+            super("Embedding provider is unavailable.");
+        }
+
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
+    }
+
+    /**
+     * Builds the result of a semantic branch that applied to the request but could not run: empty,
+     * and flagged as partial, so that the fused response says that the semantic results are
+     * missing rather than presenting the other searchers' results as complete.
+     *
+     * @return an empty result flagged as partial
+     */
+    protected SearchResult failedResult() {
+        return SearchResult.create().partialResults(true).build();
     }
 
     /**
