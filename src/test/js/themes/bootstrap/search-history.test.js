@@ -435,6 +435,26 @@ describe("suggest arrow keys next to the recent searches", () => {
     expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
   });
 
+  it.each(["", "   "])("opens the recent searches on ArrowDown right after the box was emptied (%j) and keeps them open", async (text) => {
+    const { input, dd } = mountBoth();
+    input.focus();
+    input.value = "he";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150); // the suggest is shown
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    key(input, "ArrowDown"); // within the suggest's debounce time
+    await vi.advanceTimersByTimeAsync(0);
+    expect(input.value).toBe(text); // no stale candidate written
+    expect(historyCalls().length).toBe(1);
+    expect(dd.querySelector(".search-history-item")).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(500); // the emptied box's timer must not close or replace the history
+    expect(dd.classList.contains("d-none")).toBe(false);
+    expect(options(dd).length).toBe(2);
+    expect(suggestCalls().length).toBe(1);
+  });
+
   it("keeps the selected recent-searches entry highlighted when the suggest keys handle a blur", async () => {
     const { input, dd } = mountBoth();
     await open(input);
@@ -526,6 +546,26 @@ describe("header search box", () => {
     h.dd.dispatchEvent(new MouseEvent("mouseleave"));
     expect(options(h.dd).map((li) => li.classList.contains("active"))).toEqual([true, false]);
     expect(h.input.getAttribute("aria-activedescendant")).toBe("query-history-0");
+  });
+
+  it.each(["", "   "])("opens the recent searches on ArrowDown right after the header box was emptied (%j) and keeps them open", async (text) => {
+    const h = await attachHeader();
+    h.input.focus();
+    h.input.value = "he";
+    h.input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150); // the suggest is shown
+    expect(h.dd.querySelectorAll(".list-group-item").length).toBe(2);
+    h.input.value = text;
+    h.input.dispatchEvent(new Event("input"));
+    key(h.input, "ArrowDown"); // within the suggest's debounce time
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.input.value).toBe(text);
+    expect(h.dd.querySelector(".search-history-item")).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.dd.classList.contains("d-none")).toBe(false);
+    expect(options(h.dd).length).toBe(2);
+    expect(h.api.get.mock.calls.filter((c) => c[0] === "/suggest-words").length).toBe(1);
   });
 
   it("opens on ArrowDown in the empty header box alongside the header suggest keys", async () => {

@@ -2500,6 +2500,45 @@ describe.each(["attachSuggest", "header"])("suggest arrow keys — %s", (kind) =
     });
   });
 
+  describe("an emptied box and Escape", () => {
+    it.each(["", "   "])("closes the list at once when the box is emptied (%j), so ArrowDown walks nothing", async (text) => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = text;
+      box.input.dispatchEvent(new Event("input"));
+      expect(box.isShown()).toBe(false); // not after the debounce
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "ArrowUp");
+      expect(selection(box)).toEqual({ value: text, active: -1, activedescendant: null });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.isShown()).toBe(false);
+      expect(box.suggestCalls().length).toBe(1);
+    });
+
+    it("emptying the box cancels the fetch that typing scheduled", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      box.input.value = "";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(1);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("Escape cancels the fetch that typing scheduled, so the list does not come back", async () => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input")); // a fetch for "hel" is now scheduled
+      pressKey(box.input, "Escape");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(1);
+      expect(box.isShown()).toBe(false);
+    });
+  });
+
   describe("the typed text and the selected candidate", () => {
     it("typing while a candidate is selected drops the selection and keeps what was typed", async () => {
       const box = await mountSuggestBox(kind);

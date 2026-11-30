@@ -1708,6 +1708,8 @@ function bindSuggestKeys(input, dropdown, { open, hide, choose, cancelPending })
         if (!isListShown) return;
         // type=search clears the box on Escape unless the key is prevented.
         ev.preventDefault();
+        // A fetch scheduled by typing would reopen the list that is being closed.
+        cancelPending();
         restoreSelection();
         hide();
         return;
@@ -1802,6 +1804,9 @@ export function attachSuggest(input, dropdown, opts = {}) {
   input.addEventListener("input", () => {
     if (timer) clearTimeout(timer);
     const v = input.value.trim();
+    // An emptied box closes the list at once: waiting for the debounce would leave the old
+    // candidates on screen for the arrow keys to walk (an empty box belongs to the recent-searches list).
+    if (v === "") { clear(); return; }
     timer = setTimeout(() => render(v), 150);
   });
   input.addEventListener("blur", () => setTimeout(clear, 120));
@@ -2417,6 +2422,8 @@ export function attach() {
     input.addEventListener("input", () => {
       if (suggestTimer) clearTimeout(suggestTimer);
       const v = input.value.trim();
+      // See attachSuggest: an emptied box closes the list at once.
+      if (v === "") { suggestTimer = null; hideSuggest(); return; }
       suggestTimer = setTimeout(() => showSuggest(v), 150);
     });
     if (dropdown) {
