@@ -2539,6 +2539,141 @@ describe.each(["attachSuggest", "header"])("suggest arrow keys — %s", (kind) =
     });
   });
 
+  // Each /suggest-words answer is held until the test releases it, so a response can arrive after
+  // the event that made it unwanted. The transport ignores any abort, as a mocked api.get does.
+  describe("a response that is no longer wanted", () => {
+    function holdAnswers(box) {
+      const pending = [];
+      box.getMock.mockImplementation((path, params) => (path === "/suggest-words"
+        ? new Promise((resolve) => pending.push({ q: params.q, resolve }))
+        : Promise.resolve({})));
+      return {
+        answer: async (q, words) => {
+          const i = pending.findIndex((p) => p.q === q);
+          pending.splice(i, 1)[0].resolve({ suggest_words: words.map((text) => ({ text })) });
+          await vi.advanceTimersByTimeAsync(0);
+        },
+      };
+    }
+    const shown = (box) => (box.isShown() ? box.items().map((li) => li.textContent) : []);
+
+    it("Escape while the request is in flight: its answer does not reopen the list", async () => {
+      const box = await mountSuggestBox(kind);
+      const net = holdAnswers(box);
+      box.input.value = "he";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150);
+      await net.answer("he", ["he1", "he2"]);
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150); // the request for "hel" is on the wire
+      pressKey(box.input, "Escape");
+      expect(box.isShown()).toBe(false);
+      await net.answer("hel", ["hel1"]);
+      expect(box.isShown()).toBe(false);
+      expect(box.input.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("Escape before any list was shown cancels the scheduled fetch and leaves the key to the browser", async () => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      box.input.dispatchEvent(new Event("input"));
+      const ev = pressKey(box.input, "Escape");
+      expect(ev.defaultPrevented).toBe(false); // type=search may still clear the box
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(0);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("Escape before any list was shown drops the answer of a fetch an arrow key started", async () => {
+      const box = await mountSuggestBox(kind);
+      const net = holdAnswers(box);
+      box.input.value = "he";
+      pressKey(box.input, "ArrowDown");
+      pressKey(box.input, "Escape");
+      await net.answer("he", ["he1"]);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it.skipIf(kind !== "header")("submitting the header form inside the debounce cancels the fetch", async () => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      box.input.dispatchEvent(new Event("input"));
+      box.form.dispatchEvent(new Event("submit", { cancelable: true }));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(0);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("leaving the box inside the debounce cancels the fetch", async () => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      box.input.dispatchEvent(new Event("input"));
+      box.input.dispatchEvent(new Event("blur"));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(box.suggestCalls().length).toBe(0);
+      expect(box.isShown()).toBe(false);
+      expect(box.input.getAttribute("aria-expanded")).not.toBe("true");
+    });
+
+    it("leaving the box while the request is in flight: its answer does not open the list", async () => {
+      const box = await mountSuggestBox(kind);
+      const net = holdAnswers(box);
+      box.input.value = "he";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150);
+      box.input.dispatchEvent(new Event("blur"));
+      await vi.advanceTimersByTimeAsync(500);
+      await net.answer("he", ["he1"]);
+      expect(box.isShown()).toBe(false);
+    });
+
+    it("an older answer that arrives last does not replace the list of the newer text", async () => {
+      const box = await mountSuggestBox(kind);
+      const net = holdAnswers(box);
+      box.input.value = "he0";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150);
+      box.input.value = "he1";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150);
+      await net.answer("he1", ["he1x"]);
+      await net.answer("he0", ["he0x"]);
+      expect(shown(box)).toEqual(["he1x"]);
+    });
+
+    it("an older answer that arrives while the newer text waits for its debounce is not shown", async () => {
+      const box = await mountSuggestBox(kind);
+      const net = holdAnswers(box);
+      box.input.value = "he0";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150);
+      box.input.value = "he1";
+      box.input.dispatchEvent(new Event("input"));
+      await net.answer("he0", ["he0x"]);
+      expect(shown(box)).toEqual([]);
+      await vi.advanceTimersByTimeAsync(150);
+      await net.answer("he1", ["he1x"]);
+      expect(shown(box)).toEqual(["he1x"]);
+    });
+
+    it("a candidate clicked while a request is in flight: its answer does not reopen the list", async () => {
+      const box = await mountSuggestBox(kind);
+      const net = holdAnswers(box);
+      box.input.value = "he";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150);
+      await net.answer("he", ["he1", "he2"]);
+      box.input.value = "hel";
+      box.input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(150);
+      box.items()[0].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      expect(box.input.value).toBe("he1");
+      await net.answer("hel", ["hel1"]);
+      expect(box.isShown()).toBe(false);
+    });
+  });
+
   describe("the typed text and the selected candidate", () => {
     it("typing while a candidate is selected drops the selection and keeps what was typed", async () => {
       const box = await mountSuggestBox(kind);
