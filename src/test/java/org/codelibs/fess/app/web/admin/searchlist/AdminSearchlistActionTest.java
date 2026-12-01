@@ -22,6 +22,7 @@ import java.util.Map;
 
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.web.CrudMode;
+import org.codelibs.fess.helper.LanguageHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
@@ -39,6 +40,25 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
         ComponentUtil.setFessConfig(new TestFessConfig());
+        registerLanguageHelper();
+    }
+
+    /**
+     * Registers a language helper that copies title and content into the fields of a ja or en
+     * document, and detects no language.
+     */
+    private static void registerLanguageHelper() {
+        ComponentUtil.register(new LanguageHelper() {
+            {
+                langFields = new String[] { "title", "content" };
+                supportedLanguages = new String[] { "ja", "en" };
+            }
+
+            @Override
+            public String detectLanguage(final String text) {
+                return null;
+            }
+        }, "languageHelper");
     }
 
     /**
@@ -48,6 +68,11 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
      */
     private static class TestFessConfig extends FessConfig.SimpleImpl {
         private static final long serialVersionUID = 1L;
+
+        @Override
+        public String getIndexFieldLang() {
+            return "lang";
+        }
 
         @Override
         public String getIndexFieldTag() {
@@ -1226,6 +1251,39 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
         final List<Object> storedVector = (List<Object>) stored.get(Constants.CONTENT_CHUNK_VECTOR_FIELD);
         assertFalse(storedVector.isEmpty(),
                 "the fetched entity's own vector must survive; the client's smuggled empty list must be dropped");
+    }
+
+    @Test
+    public void test_update_restoresLanguageFields() throws Exception {
+        // _source does not hold content_ja and title_ja, so the document read for the edit has none
+        final FessConfig testConfig = buildFullFessConfig();
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        final Map<String, Object> fetched = new HashMap<>();
+        fetched.put("doc_id", "d1");
+        fetched.put("_id", "d1-id");
+        fetched.put("url", "https://example.com/a");
+        fetched.put("lang", "ja");
+        fetched.put("content", "本文");
+        fetched.put("_seq_no", 5L);
+        fetched.put("_primary_term", 1L);
+        client.documentToReturn = fetched;
+        final AdminSearchlistAction action = createInjectedAction(client, testConfig);
+        mockTokenRequested(action.getClass());
+
+        final EditForm form = new EditForm();
+        form.crudMode = CrudMode.EDIT;
+        form.doc = new HashMap<>();
+        form.doc.put("doc_id", "d1");
+        form.doc.put("url", "https://example.com/a");
+        form.doc.put("title", "新しいタイトル");
+        form.doc.put("role", "Rguest");
+        form.doc.put("boost", "1.0");
+        form.q = "test-query";
+        action.update(form);
+
+        assertNotNull(client.lastStoredDoc);
+        assertEquals("本文", client.lastStoredDoc.get("content_ja"));
+        assertEquals("新しいタイトル", client.lastStoredDoc.get("title_ja"));
     }
 
     @Test

@@ -110,11 +110,11 @@ public abstract class ScoreBooster {
             bulkRequestBuilder = client.prepareBulk();
         }
         final String index = fessConfig.getIndexDocumentUpdateIndex();
+        // An update rebuilds the document from _source, which does not hold the language fields.
+        final String code = "painless".equals(scriptLang) ? ComponentUtil.getLanguageHelper().appendReindexScript(scriptCode) : scriptCode;
         for (final String id : ids) {
-            bulkRequestBuilder.add(client.prepareUpdate()
-                    .setIndex(index)
-                    .setId(id)
-                    .setScript(new Script(ScriptType.INLINE, scriptLang, scriptCode, params)));
+            bulkRequestBuilder.add(
+                    client.prepareUpdate().setIndex(index).setId(id).setScript(new Script(ScriptType.INLINE, scriptLang, code, params)));
         }
         if (bulkRequestBuilder.numberOfActions() > requestCacheSize) {
             flush();
@@ -146,7 +146,9 @@ public abstract class ScoreBooster {
     }
 
     /**
-     * Creates an update request builder.
+     * Creates an update request builder. An update rebuilds the document from {@code _source}, which does
+     * not hold the language fields such as {@code content_ja}, so a painless script set on the builder
+     * should be passed through {@link org.codelibs.fess.helper.LanguageHelper#appendReindexScript(String)}.
      * @return The update request builder.
      */
     protected UpdateRequestBuilder createUpdateRequestBuilder() {

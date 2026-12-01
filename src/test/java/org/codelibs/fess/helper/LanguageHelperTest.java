@@ -42,29 +42,131 @@ public class LanguageHelperTest extends UnitFessTestCase {
         ComponentUtil.setFessConfig(new MockFessConfig());
     }
 
+    private static final String REINDEX_SCRIPT =
+            "def docLang=ctx._source['lang'];if(docLang instanceof List){docLang=docLang.isEmpty()?null:docLang[0]}" //
+                    + "if(docLang instanceof String){docLang=docLang.toLowerCase(Locale.ROOT).replace('_','-');" //
+                    + "if(['ja','en','zh','ko'].contains(docLang)){" //
+                    + "ctx._source['title_'+docLang]=ctx._source['title'];ctx._source['content_'+docLang]=ctx._source['content']}}";
+
     @Test
     public void test_createScript() {
+        // the language is read from the indexed document by the script, not from the given document
         Map<String, Object> doc = new HashMap<>();
-        assertEquals("aaa", languageHelper.createScript(doc, "aaa").getIdOrCode());
+        assertEquals("aaa;" + REINDEX_SCRIPT, languageHelper.createScript(doc, "aaa").getIdOrCode());
 
         doc.put("lang", "ja");
-        assertEquals("aaa;ctx._source['title_ja']=ctx._source['title'];ctx._source['content_ja']=ctx._source['content']",
-                languageHelper.createScript(doc, "aaa").getIdOrCode());
+        assertEquals("aaa;" + REINDEX_SCRIPT, languageHelper.createScript(doc, "aaa").getIdOrCode());
     }
 
     @Test
     public void test_createScript_hyphenatedLanguage() {
+        languageHelper.supportedLanguages = new String[] { "ja", "zh_CN", "pt_BR" };
         Map<String, Object> doc = new HashMap<>();
         doc.put("lang", "zh-cn");
-        assertEquals("aaa;ctx._source['title_zh-cn']=ctx._source['title'];ctx._source['content_zh-cn']=ctx._source['content']",
+        assertEquals(
+                "aaa;def docLang=ctx._source['lang'];if(docLang instanceof List){docLang=docLang.isEmpty()?null:docLang[0]}"
+                        + "if(docLang instanceof String){docLang=docLang.toLowerCase(Locale.ROOT).replace('_','-');"
+                        + "if(['ja','zh-cn','pt-br'].contains(docLang)){"
+                        + "ctx._source['title_'+docLang]=ctx._source['title'];ctx._source['content_'+docLang]=ctx._source['content']}}",
                 languageHelper.createScript(doc, "aaa").getIdOrCode());
     }
 
     @Test
     public void test_getReindexScriptSource() {
+        assertEquals(REINDEX_SCRIPT, languageHelper.getReindexScriptSource());
+    }
+
+    @Test
+    public void test_getReindexScriptSource_languagesNormalizedAndFiltered() {
+        // a tag is written once, normalized, and only when it can be put into the script as it is
+        languageHelper.langFields = new String[] { "title" };
+        languageHelper.supportedLanguages = new String[] { "zh_CN", "zh-cn", "ZH-TW", "", "x'y", "a\"b" };
         assertEquals(
-                "if(ctx._source.lang!=null){ctx._source['title_'+ctx._source.lang]=ctx._source.title;ctx._source['content_'+ctx._source.lang]=ctx._source.content}",
+                "def docLang=ctx._source['lang'];if(docLang instanceof List){docLang=docLang.isEmpty()?null:docLang[0]}"
+                        + "if(docLang instanceof String){docLang=docLang.toLowerCase(Locale.ROOT).replace('_','-');"
+                        + "if(['zh-cn','zh-tw'].contains(docLang)){ctx._source['title_'+docLang]=ctx._source['title']}}",
                 languageHelper.getReindexScriptSource());
+    }
+
+    @Test
+    public void test_appendReindexScript() {
+        assertEquals("aaa;" + REINDEX_SCRIPT, languageHelper.appendReindexScript("aaa"));
+        assertEquals("aaa;" + REINDEX_SCRIPT, languageHelper.appendReindexScript(" aaa \n"));
+        // painless rejects ";;" and "};"
+        assertEquals("aaa;" + REINDEX_SCRIPT, languageHelper.appendReindexScript("aaa;"));
+        assertEquals("if(x){y}" + REINDEX_SCRIPT, languageHelper.appendReindexScript("if(x){y}"));
+        assertEquals(REINDEX_SCRIPT, languageHelper.appendReindexScript(""));
+        assertEquals(REINDEX_SCRIPT, languageHelper.appendReindexScript(null));
+    }
+
+    @Test
+    public void test_appendReindexScript_nothingToCopy() {
+        languageHelper.langFields = new String[] {};
+        assertEquals("aaa", languageHelper.appendReindexScript("aaa"));
+
+        languageHelper.langFields = new String[] { "title", "content" };
+        languageHelper.supportedLanguages = new String[] {};
+        assertEquals("aaa", languageHelper.appendReindexScript("aaa"));
+    }
+
+    @Test
+    public void test_restoreLanguageFields() {
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("lang", "ja");
+        doc.put("title", "タイトル");
+        doc.put("content", "本文");
+        languageHelper.restoreLanguageFields(doc);
+        assertEquals("タイトル", doc.get("title_ja"));
+        assertEquals("本文", doc.get("content_ja"));
+        assertEquals("ja", doc.get("lang"));
+    }
+
+    @Test
+    public void test_restoreLanguageFields_unnormalizedLanguage() {
+        // a document indexed before the tag was normalized holds zh_CN
+        languageHelper.supportedLanguages = new String[] { "zh_CN" };
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("lang", "zh_CN");
+        doc.put("content", "内容");
+        languageHelper.restoreLanguageFields(doc);
+        assertEquals("内容", doc.get("content_zh-cn"));
+        assertNull(doc.get("content_zh_CN"));
+    }
+
+    @Test
+    public void test_restoreLanguageFields_noOrUnsupportedLanguage() {
+        // no language is detected: the detector is not set, and would throw if it were called
+        languageHelper.setDetector(null);
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("content", "This is an English text.");
+        languageHelper.restoreLanguageFields(doc);
+        assertNull(doc.get("lang"));
+        assertEquals(1, doc.size());
+
+        doc.put("lang", "xx");
+        languageHelper.restoreLanguageFields(doc);
+        assertNull(doc.get("content_xx"));
+        assertEquals(2, doc.size());
+    }
+
+    @Test
+    public void test_restoreLanguageFields_listLanguage() {
+        // a document saved on the search list screen holds lang as a list (index.admin.array.fields)
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("lang", java.util.List.of("ja"));
+        doc.put("content", "本文");
+        languageHelper.restoreLanguageFields(doc);
+        assertEquals("本文", doc.get("content_ja"));
+    }
+
+    @Test
+    public void test_restoreLanguageFields_keepsExistingField() {
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("lang", "ja");
+        doc.put("content", "本文");
+        doc.put("content_ja", "既存");
+        languageHelper.restoreLanguageFields(doc);
+        assertEquals("既存", doc.get("content_ja"));
     }
 
     @Test
@@ -283,7 +385,7 @@ public class LanguageHelperTest extends UnitFessTestCase {
         doc.put("lang", "");
 
         Script result = languageHelper.createScript(doc, "aaa");
-        assertEquals("aaa", result.getIdOrCode());
+        assertEquals("aaa;" + REINDEX_SCRIPT, result.getIdOrCode());
     }
 
     @Test
@@ -292,7 +394,7 @@ public class LanguageHelperTest extends UnitFessTestCase {
         doc.put("lang", null);
 
         Script result = languageHelper.createScript(doc, "aaa");
-        assertEquals("aaa", result.getIdOrCode());
+        assertEquals("aaa;" + REINDEX_SCRIPT, result.getIdOrCode());
     }
 
     @Test
@@ -303,8 +405,10 @@ public class LanguageHelperTest extends UnitFessTestCase {
         doc.put("lang", "ja");
 
         Script result = languageHelper.createScript(doc, "test");
-        assertEquals(
-                "test;ctx._source['title_ja']=ctx._source['title'];ctx._source['content_ja']=ctx._source['content'];ctx._source['description_ja']=ctx._source['description']",
+        assertEquals("test;def docLang=ctx._source['lang'];if(docLang instanceof List){docLang=docLang.isEmpty()?null:docLang[0]}"
+                + "if(docLang instanceof String){docLang=docLang.toLowerCase(Locale.ROOT).replace('_','-');"
+                + "if(['ja','en','zh','ko'].contains(docLang)){ctx._source['title_'+docLang]=ctx._source['title'];"
+                + "ctx._source['content_'+docLang]=ctx._source['content'];ctx._source['description_'+docLang]=ctx._source['description']}}",
                 result.getIdOrCode());
     }
 
@@ -313,7 +417,9 @@ public class LanguageHelperTest extends UnitFessTestCase {
         languageHelper.langFields = new String[] { "title" };
 
         String result = languageHelper.getReindexScriptSource();
-        assertEquals("if(ctx._source.lang!=null){ctx._source['title_'+ctx._source.lang]=ctx._source.title}", result);
+        assertEquals("def docLang=ctx._source['lang'];if(docLang instanceof List){docLang=docLang.isEmpty()?null:docLang[0]}"
+                + "if(docLang instanceof String){docLang=docLang.toLowerCase(Locale.ROOT).replace('_','-');"
+                + "if(['ja','en','zh','ko'].contains(docLang)){ctx._source['title_'+docLang]=ctx._source['title']}}", result);
     }
 
     @Test
@@ -321,8 +427,10 @@ public class LanguageHelperTest extends UnitFessTestCase {
         languageHelper.langFields = new String[] { "title", "content", "description" };
 
         String result = languageHelper.getReindexScriptSource();
-        assertEquals(
-                "if(ctx._source.lang!=null){ctx._source['title_'+ctx._source.lang]=ctx._source.title;ctx._source['content_'+ctx._source.lang]=ctx._source.content;ctx._source['description_'+ctx._source.lang]=ctx._source.description}",
+        assertEquals("def docLang=ctx._source['lang'];if(docLang instanceof List){docLang=docLang.isEmpty()?null:docLang[0]}"
+                + "if(docLang instanceof String){docLang=docLang.toLowerCase(Locale.ROOT).replace('_','-');"
+                + "if(['ja','en','zh','ko'].contains(docLang)){ctx._source['title_'+docLang]=ctx._source['title'];"
+                + "ctx._source['content_'+docLang]=ctx._source['content'];ctx._source['description_'+docLang]=ctx._source['description']}}",
                 result);
     }
 
@@ -429,7 +537,8 @@ public class LanguageHelperTest extends UnitFessTestCase {
         languageHelper.langFields = new String[] {};
 
         String result = languageHelper.getReindexScriptSource();
-        assertEquals("if(ctx._source.lang!=null){}", result);
+        // a statement painless accepts on its own, as the script of a reindex
+        assertEquals("def docLang=null", result);
     }
 
     @Test

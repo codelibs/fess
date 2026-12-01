@@ -65,6 +65,10 @@ public class ChunkVectorHelperTest extends UnitFessTestCase {
         super.setUp(testInfo);
         searchEngineClient = new CapturingSearchEngineClient();
         ComponentUtil.register(searchEngineClient, "searchEngineClient");
+        final LanguageHelper languageHelper = new LanguageHelper();
+        languageHelper.langFields = new String[] { "title", "content" };
+        languageHelper.supportedLanguages = new String[] { "ja", "en" };
+        ComponentUtil.register(languageHelper, "languageHelper");
         helper = new TestableChunkVectorHelper();
     }
 
@@ -327,6 +331,36 @@ public class ChunkVectorHelperTest extends UnitFessTestCase {
         final Map<String, Object> storedB = findStoredDocByContent(List.of("b1"));
         assertEquals(Constants.DONE, storedB.get(Constants.CONTENT_CHUNK_STATUS_FIELD));
         assertEquals("only the healthy document's chunks may be embedded", List.of(List.of("b1")), helper.embedCalls);
+    }
+
+    @Test
+    public void test_storeSafely_restoresLanguageFields() {
+        // the document was read from _source, which does not hold content_ja and title_ja
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final Map<String, Object> doc = baseDoc();
+        doc.put("lang", "ja");
+        doc.put("title", "タイトル");
+        doc.put("content", List.of("チャンク1", "チャンク2"));
+
+        assertTrue(helper.storeSafely(searchEngineClient, fessConfig, doc, "doc-1"));
+
+        assertEquals("タイトル", searchEngineClient.lastStoredDoc.get("title_ja"));
+        assertEquals(List.of("チャンク1", "チャンク2"), searchEngineClient.lastStoredDoc.get("content_ja"));
+    }
+
+    @Test
+    public void test_storeSafely_noLanguage_addsNoLanguageField() {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final Map<String, Object> doc = baseDoc();
+        doc.put("content", "text");
+
+        assertTrue(helper.storeSafely(searchEngineClient, fessConfig, doc, "doc-1"));
+
+        assertFalse(
+                searchEngineClient.lastStoredDoc.keySet()
+                        .stream()
+                        .anyMatch(k -> k.startsWith("content_") && !k.startsWith("content_chunk")),
+                searchEngineClient.lastStoredDoc.toString());
     }
 
     @Test

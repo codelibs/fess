@@ -122,6 +122,7 @@ public class TagUpdaterJobTest extends UnitFessTestCase {
         final LanguageHelper languageHelper = new LanguageHelper() {
             {
                 langFields = new String[] { "content" };
+                supportedLanguages = new String[] { "ja", "en" };
             }
         };
         ComponentUtil.register(languageHelper, "languageHelper");
@@ -229,11 +230,13 @@ public class TagUpdaterJobTest extends UnitFessTestCase {
         assertEquals("fess.update", d1.index());
         assertEquals(List.of("v1", "v2"), paramsOf(d1.script()).get("tag"));
         assertTrue(d1.script().getIdOrCode().startsWith("ctx._source.tag=params.tag;"));
-        assertTrue(d1.script().getIdOrCode().endsWith(";ctx._source['content_ja']=ctx._source['content']"));
+        final String reindexScript = ComponentUtil.getLanguageHelper().getReindexScriptSource();
+        assertTrue(reindexScript.contains("ctx._source['content_'+docLang]=ctx._source['content']"), reindexScript);
+        assertTrue(d1.script().getIdOrCode().endsWith(";" + reindexScript));
         assertTrue(d1.retryOnConflict() > 0);
 
         final UpdateRequest d2 = updateOf("d2");
-        assertEquals("ctx._source.remove('tag')", d2.script().getIdOrCode());
+        assertEquals("ctx._source.remove('tag');" + reindexScript, d2.script().getIdOrCode());
         assertTrue(d2.retryOnConflict() > 0);
 
         assertEquals(List.of("v3"), paramsOf(updateOf("d6").script()).get("tag"));

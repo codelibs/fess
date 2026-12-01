@@ -1837,6 +1837,11 @@ public class ChunkVectorHelper {
      * marked failed via {@link #handleFailure}, logged at WARN) instead of
      * being silently treated as benign forever.
      *
+     * <p>The document was read from {@code _source}, which does not hold the language fields such as
+     * {@code content_ja}, so they are copied again before it is stored
+     * ({@link org.codelibs.fess.helper.LanguageHelper#restoreLanguageFields}); otherwise the document
+     * would no longer be found through the analyzer of its language.</p>
+     *
      * @param searchEngineClient the search engine client
      * @param fessConfig the fess config
      * @param doc the document map to store (must carry {@code _seq_no}/{@code _primary_term})
@@ -1846,6 +1851,7 @@ public class ChunkVectorHelper {
      */
     protected boolean storeSafely(final SearchEngineClient searchEngineClient, final FessConfig fessConfig, final Map<String, Object> doc,
             final String id) {
+        ComponentUtil.getLanguageHelper().restoreLanguageFields(doc);
         try {
             return searchEngineClient.store(fessConfig.getIndexDocumentUpdateIndex(), doc);
         } catch (final SearchEngineClientException e) {
