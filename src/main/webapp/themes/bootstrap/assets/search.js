@@ -1478,6 +1478,12 @@ async function runSearch() {
 }
 
 let suggestTimer = null;
+/**
+ * Number of the header suggest request whose response may still be shown. Anything that makes a response
+ * in flight unwanted (newer text, Escape, blur, the list closed) moves it on, and showSuggest() drops a
+ * response that does not carry it: a transport may ignore an abort, so the number is checked after the await.
+ */
+let suggestSeq = 0;
 /** Key handling of the header suggest (see bindSuggestKeys); set by attach(). */
 let headerSuggestKeys = null;
 /** Guard: prevent duplicate fess:route:change listener registration. */
@@ -1511,13 +1517,14 @@ async function showSuggest(q, isCurrent = () => true) {
     if (inp) inp.setAttribute("aria-expanded", "false");
     return;
   }
+  const seq = ++suggestSeq;
   try {
     const suggestParams = { q, num: 10, fn: ["_default", "content", "title"] };
     if (Array.isArray(state.lang) && state.lang.length > 0) suggestParams.lang = state.lang;
     const labelFilters = (state.fields && state.fields.label) || [];
     if (labelFilters.length > 0) suggestParams.label = labelFilters;
     const env = await api.get("/suggest-words", suggestParams);
-    if (!isCurrent()) return;
+    if (seq !== suggestSeq || !isCurrent()) return;
     const items = env.suggest_words || [];
     // A new response replaces the list the arrow keys were walking: put the typed text back first.
     if (headerSuggestKeys) headerSuggestKeys.restoreSelection();
@@ -1533,11 +1540,18 @@ async function showSuggest(q, isCurrent = () => true) {
 }
 
 function hideSuggest() {
+  suggestSeq++; // a response in flight must not reopen the list
   const dropdown = document.getElementById("suggest-dropdown");
   const inp = document.getElementById("query");
   dropdown.classList.add("d-none");
   if (inp) { inp.setAttribute("aria-expanded", "false"); inp.removeAttribute("aria-activedescendant"); }
   if (headerSuggestKeys) headerSuggestKeys.discardSelection();
+}
+
+/** Drop the header suggest that typing started: the debounce timer and the response of a request in flight. */
+function cancelHeaderSuggest() {
+  if (suggestTimer) { clearTimeout(suggestTimer); suggestTimer = null; }
+  suggestSeq++;
 }
 
 /** How long after a header search the same search submitted again counts as a double submit. */
@@ -1580,7 +1594,8 @@ export function isRepeatedSubmit(query) {
  * it null. Which operations put it back is decided per operation: the owner calls
  * restoreSelection() when a response replaces the list, and discardSelection() (no restore)
  * whenever the list goes away, so a hide function must call discardSelection(). Typing and blur
- * discard it here.
+ * discard it here. Blur and Escape also cancel the pending suggest, so a fetch that typing started
+ * does not open the list over a box that was left or for a list that was dismissed.
  *
  * @param {HTMLInputElement} input
  * @param {HTMLElement} dropdown - the list of `.list-group-item` candidates
@@ -1590,7 +1605,8 @@ export function isRepeatedSubmit(query) {
  *   choose: (text: string) => void,
  *   cancelPending: () => void
  * }} callbacks - open: fetch and show the suggest for `query` (drop the response when `isCurrent()` is
- *   false); hide: close the list; choose: take `text` as the search; cancelPending: cancel the debounce timer
+ *   false); hide: close the list and drop the response of a request in flight; choose: take `text` as the
+ *   search; cancelPending: cancel the debounce timer and drop the response of a request in flight
  * @returns {{ restoreSelection: () => void, discardSelection: () => void }}
  */
 function bindSuggestKeys(input, dropdown, { open, hide, choose, cancelPending }) {
@@ -1705,11 +1721,13 @@ function bindSuggestKeys(input, dropdown, { open, hide, choose, cancelPending })
         return;
       }
       case "Escape": {
+        // A fetch scheduled by typing, or one already on the wire, would open the list after the Escape,
+        // also when no list is shown yet.
+        cancelPending();
+        // Without a list there is nothing of ours to close: the key is left to the browser.
         if (!isListShown) return;
         // type=search clears the box on Escape unless the key is prevented.
         ev.preventDefault();
-        // A fetch scheduled by typing would reopen the list that is being closed.
-        cancelPending();
         restoreSelection();
         hide();
         return;
@@ -1732,9 +1750,13 @@ function bindSuggestKeys(input, dropdown, { open, hide, choose, cancelPending })
     highlight(items(), -1);
   });
   // Typing and leaving the box keep what is in the box: the text is the user's, or the candidate
-  // left in place like Google does. blur discards at once; the lists close on their own delay.
+  // left in place like Google does. blur discards at once and cancels the pending suggest; the lists
+  // close on their own delay.
   input.addEventListener("input", discardSelection);
-  input.addEventListener("blur", discardSelection);
+  input.addEventListener("blur", () => {
+    discardSelection();
+    cancelPending();
+  });
 
   return { restoreSelection, discardSelection };
 }
@@ -1754,7 +1776,15 @@ function bindSuggestKeys(input, dropdown, { open, hide, choose, cancelPending })
 export function attachSuggest(input, dropdown, opts = {}) {
   if (!input || !dropdown) return;
   let timer = null;
+  // Number of the request whose response may still be shown (see suggestSeq of the header).
+  let seq = 0;
+  const cancelPending = () => {
+    clearTimeout(timer);
+    timer = null;
+    seq++;
+  };
   const clear = () => {
+    seq++; // a response in flight must not reopen the list
     while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
     dropdown.classList.add("d-none");
     input.setAttribute("aria-expanded", "false");
@@ -1776,12 +1806,13 @@ export function attachSuggest(input, dropdown, opts = {}) {
   };
   const render = async (q, isCurrent = () => true) => {
     if (!q || q.length < 1) { clear(); return; }
+    const mySeq = ++seq;
     try {
       const params = { q, num: 10, fn: ["_default", "content", "title"] };
       const lang = typeof opts.lang === "function" ? opts.lang() : opts.lang;
       if (Array.isArray(lang) && lang.length > 0) params.lang = lang;
       const env = await api.get("/suggest-words", params);
-      if (!isCurrent()) return;
+      if (mySeq !== seq || !isCurrent()) return;
       const items = env.suggest_words || [];
       // A new response replaces the list the arrow keys were walking: put the typed text back first.
       keys.restoreSelection();
@@ -1802,7 +1833,7 @@ export function attachSuggest(input, dropdown, opts = {}) {
     } catch { /* best-effort */ }
   };
   input.addEventListener("input", () => {
-    if (timer) clearTimeout(timer);
+    cancelPending();
     const v = input.value.trim();
     // An emptied box closes the list at once: waiting for the debounce would leave the old
     // candidates on screen for the arrow keys to walk (an empty box belongs to the recent-searches list).
@@ -1814,7 +1845,7 @@ export function attachSuggest(input, dropdown, opts = {}) {
     open: render,
     hide: clear,
     choose,
-    cancelPending: () => clearTimeout(timer),
+    cancelPending,
   });
 }
 
@@ -1993,7 +2024,7 @@ function ensureRouteListener() {
     const path = (e.detail?.path || "").replace(/\/+$/, "") || "/";
     const inSearch = path === "/" || path === "/search" || path === "/index";
     if (!inSearch) {
-      if (suggestTimer) { clearTimeout(suggestTimer); suggestTimer = null; }
+      cancelHeaderSuggest();
       const dropdown = document.getElementById("suggest-dropdown");
       if (dropdown) dropdown.classList.add("d-none");
     }
@@ -2318,6 +2349,8 @@ export function attach() {
       state.facets = {};
       state.fields = {};
       state.facetQueries = [];
+      // A fetch that typing scheduled just before Enter would open the list over the results.
+      cancelHeaderSuggest();
       hideSuggest();
       // C.16: keep home-search-input in sync when submitting from the header
       syncSearchInputs(q);
@@ -2420,10 +2453,10 @@ export function attach() {
   }
   if (input) {
     input.addEventListener("input", () => {
-      if (suggestTimer) clearTimeout(suggestTimer);
+      cancelHeaderSuggest();
       const v = input.value.trim();
       // See attachSuggest: an emptied box closes the list at once.
-      if (v === "") { suggestTimer = null; hideSuggest(); return; }
+      if (v === "") { hideSuggest(); return; }
       suggestTimer = setTimeout(() => showSuggest(v), 150);
     });
     if (dropdown) {
@@ -2435,9 +2468,7 @@ export function attach() {
           hideSuggest();
           form.dispatchEvent(new Event("submit"));
         },
-        cancelPending: () => {
-          if (suggestTimer) { clearTimeout(suggestTimer); suggestTimer = null; }
-        },
+        cancelPending: cancelHeaderSuggest,
       });
     }
     input.addEventListener("blur", () => setTimeout(hideSuggest, 150));
