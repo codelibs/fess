@@ -49,6 +49,7 @@
                 maxlength="1000"
                 autocomplete="off"
                 aria-label="Search query"
+                data-i18n-aria-label="aria.search_query"
                 data-i18n-placeholder="search.placeholder"
                 role="combobox"
                 aria-expanded="false"
@@ -57,7 +58,7 @@
                 aria-haspopup="listbox">
             <button type="submit" name="search" id="searchButton" class="btn btn-primary" aria-label="Search" data-i18n-aria-label="search.button"><i class="fa fa-search" aria-hidden="true"></i></button>
             <button type="button" class="btn btn-light" id="searchOptionsButton" data-bs-toggle="collapse" data-bs-target="#searchOptions" aria-expanded="false" aria-controls="searchOptions"><i class="fa fa-cog" aria-hidden="true"></i> <span class="visually-hidden" data-i18n="search.options">Options</span></button>
-            <ul class="list-group position-absolute top-100 start-0 end-0 mt-1 d-none shadow-sm" id="suggest-dropdown" role="listbox" aria-label="Search suggestions" data-bs-theme="light"></ul>
+            <ul class="list-group position-absolute top-100 start-0 end-0 mt-1 d-none shadow-sm" id="suggest-dropdown" role="listbox" aria-label="Search suggestions" data-i18n-aria-label="aria.search_suggestions" data-bs-theme="light"></ul>
           </form>
         </div>
         <!-- Below 768px the nav (sign-in, AI search, help) is a menu behind this button. -->
@@ -160,9 +161,11 @@
                          name="q" maxlength="1000" autocomplete="off"
                          data-i18n-placeholder="search.placeholder"
                          role="combobox" aria-expanded="false" aria-controls="home-suggest-dropdown"
-                         aria-autocomplete="list" aria-haspopup="listbox" aria-label="Search query">
+                         aria-autocomplete="list" aria-haspopup="listbox" aria-label="Search query"
+                         data-i18n-aria-label="aria.search_query">
                   <ul class="list-group suggest-dropdown position-absolute top-100 start-0 end-0 mt-1 d-none shadow-sm"
-                      id="home-suggest-dropdown" role="listbox" aria-label="Search suggestions"></ul>
+                      id="home-suggest-dropdown" role="listbox" aria-label="Search suggestions"
+                      data-i18n-aria-label="aria.search_suggestions"></ul>
                 </div>
               </div>
               <!-- Popular words (parity index.jsp:140-156). -->

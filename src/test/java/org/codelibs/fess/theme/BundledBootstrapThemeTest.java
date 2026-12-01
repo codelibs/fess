@@ -1113,6 +1113,40 @@ public class BundledBootstrapThemeTest {
         }
     }
 
+    /**
+     * The search boxes of index.html (header and home) and their suggest lists are named from the bundles,
+     * so a page in another locale does not keep the English "Search query" / "Search suggestions". All 16
+     * bundles must carry both keys.
+     */
+    @Test
+    public void test_indexHtml_namesSearchBoxesAndSuggestListsFromBundles() throws Exception {
+        final String html = Files.readString(THEME_DIR.resolve("index.html"), StandardCharsets.UTF_8);
+        for (final String id : new String[] { "query", "contentQuery" }) {
+            final Matcher box = Pattern.compile("<input[^>]*id=\"" + id + "\"[^>]*>").matcher(html);
+            assertTrue(box.find(), "index.html must contain the search box #" + id);
+            assertTrue(box.group().contains("data-i18n-aria-label=\"aria.search_query\""),
+                    "the search box #" + id + " must be named from aria.search_query");
+        }
+        for (final String id : new String[] { "suggest-dropdown", "home-suggest-dropdown" }) {
+            final Matcher list = Pattern.compile("<ul[^>]*id=\"" + id + "\"[^>]*>").matcher(html);
+            assertTrue(list.find(), "index.html must contain the suggest list #" + id);
+            assertTrue(list.group().contains("data-i18n-aria-label=\"aria.search_suggestions\""),
+                    "the suggest list #" + id + " must be named from aria.search_suggestions");
+        }
+        try (Stream<Path> files = Files.list(THEME_DIR.resolve("i18n"))) {
+            final List<Path> bundles =
+                    files.filter(p -> p.getFileName().toString().startsWith("messages.") && p.getFileName().toString().endsWith(".json"))
+                            .toList();
+            assertEquals(16, bundles.size(), "the bundled theme ships 16 locale bundles");
+            for (final Path p : bundles) {
+                final String json = Files.readString(p, StandardCharsets.UTF_8);
+                assertTrue(json.contains("\"aria.search_query\""), "i18n bundle " + p.getFileName() + " must contain aria.search_query");
+                assertTrue(json.contains("\"aria.search_suggestions\""),
+                        "i18n bundle " + p.getFileName() + " must contain aria.search_suggestions");
+            }
+        }
+    }
+
     @Test
     public void test_chatNavUsesAiMode() throws Exception {
         final String js = Files.readString(THEME_DIR.resolve("assets/app.js"), StandardCharsets.UTF_8);
