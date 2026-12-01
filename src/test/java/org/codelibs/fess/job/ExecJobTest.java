@@ -97,6 +97,10 @@ public class ExecJobTest extends UnitFessTestCase {
             super.addFessSystemProperties(cmdList);
         }
 
+        public void testAddFessSuggestProperties(List<String> cmdList) {
+            super.addFessSuggestProperties(cmdList);
+        }
+
         public void testAddFessCustomSystemProperties(List<String> cmdList, String regex) {
             super.addFessCustomSystemProperties(cmdList, regex);
         }
@@ -511,6 +515,28 @@ public class ExecJobTest extends UnitFessTestCase {
         System.clearProperty(Constants.SYSTEM_PROP_PREFIX + "prop1");
         System.clearProperty(Constants.SYSTEM_PROP_PREFIX + "prop2");
         System.clearProperty("regular.property");
+    }
+
+    // Test addFessSuggestProperties method
+    @Test
+    public void test_addFessSuggestProperties() {
+        List<String> cmdList = new ArrayList<>();
+
+        System.setProperty(Constants.SUGGEST_PROP_PREFIX + "fragment.filter.enabled", "false");
+        System.setProperty(Constants.SUGGEST_PROP_PREFIX + "compound.max.tokens", "3");
+        System.setProperty("fess.suggestion.property", "value3");
+        try {
+            execJob.testAddFessSuggestProperties(cmdList);
+
+            // Should contain only fess.suggest properties
+            assertEquals(2, cmdList.size());
+            assertTrue(cmdList.contains("-Dfess.suggest.fragment.filter.enabled=false"));
+            assertTrue(cmdList.contains("-Dfess.suggest.compound.max.tokens=3"));
+        } finally {
+            System.clearProperty(Constants.SUGGEST_PROP_PREFIX + "fragment.filter.enabled");
+            System.clearProperty(Constants.SUGGEST_PROP_PREFIX + "compound.max.tokens");
+            System.clearProperty("fess.suggestion.property");
+        }
     }
 
     // Test addFessCustomSystemProperties method

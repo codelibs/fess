@@ -326,6 +326,21 @@ public abstract class ExecJob {
     }
 
     /**
+     * Adds all suggest system properties to the command list.
+     * Properties starting with the suggest property prefix are included, so that fess-suggest reads the same
+     * settings in the child process as in this process.
+     *
+     * @param cmdList the command list to add properties to
+     */
+    protected void addFessSuggestProperties(final List<String> cmdList) {
+        System.getProperties()
+                .keySet()
+                .stream()
+                .filter(k -> k != null && k.toString().startsWith(Constants.SUGGEST_PROP_PREFIX))
+                .forEach(k -> addSystemProperty(cmdList, k.toString(), null, null));
+    }
+
+    /**
      * Adds custom system properties that match the given regex pattern to the command list.
      *
      * @param cmdList the command list to add properties to
@@ -423,8 +438,8 @@ public abstract class ExecJob {
      * Returns the command to write to the log: a copy of the command with the value of every sensitive
      * {@code -D<name>=<value>} argument replaced and the userinfo of any URL removed from the other arguments,
      * as {@link SystemUtil#maskSensitiveJvmArgument(String)} does. The command copies the {@code fess.config.*}
-     * and {@code fess.system.*} system properties of this JVM, so a secret given as a JVM option is one of its
-     * arguments.
+     * and {@code fess.system.*} system properties of this JVM (and {@code fess.suggest.*} for the suggest creator),
+     * so a secret given as a JVM option is one of its arguments.
      *
      * @param cmdList the command to start the process with
      * @return the command to log

@@ -445,3 +445,28 @@ a backup restore, by the initial `admin` load at first start, and by any direct 
 administrators creating `Alice` and `alice` at the same moment can both succeed, since no mapped name is stored to
 enforce uniqueness. Folding names at login and in permissions would need a migration of the stored users, roles and
 indexed documents, and is not part of this setting.
+
+**The suggest candidates made from documents change.** Fess 15.10 uses fess-suggest 15.10, which adds a
+candidate for each run of adjacent nouns that the Japanese analyzer finds in a document (`新型コロナ`, `健康診断`;
+fess-suggest#107), and no longer makes a candidate of a meaningless fragment (fess-suggest#108): a word made only
+of the small tsu and the long vowel mark (`ッ`, `ー`), a word without a letter or a digit, the inflected form of an
+adjective that is not a word (`なかっ`, `大き`), and, in a document whose language is `ja` or not set, a single ASCII
+letter or digit or a single hiragana or katakana. Nothing has to be done at the upgrade: the suggest index made by 15.9 is served as it is until the
+Suggest Indexer job runs (every day at 12:00, `0 12 * * *`, unless its schedule was changed; it can also be started
+from the Scheduler screen). The job builds a new suggest index with the new candidates and switches to it. It
+stores the bad words and the elevate words into the new index from their settings, as before, so they carry over
+and no purge is needed.
+
+The new behaviour is controlled by system properties that fess-suggest reads. To get the candidates of 15.9 back,
+set all three of them:
+
+```
+-Dfess.suggest.compound.enabled=false -Dfess.suggest.fragment.filter.enabled=false -Dfess.suggest.fragment.inflection.enabled=false
+```
+
+`fess.suggest.fragment.inflection.enabled` does not depend on `fess.suggest.fragment.filter.enabled`, so the
+inflected forms stay excluded unless it is set too. Add the options to `FESS_JAVA_OPTS` (for a package installation,
+in the environment file, `/etc/default/fess` or `/etc/sysconfig/fess` for rpm), restart Fess, and run the Suggest
+Indexer job. The web application reads them when it adds the words of the search logs, and the Suggest Indexer, a
+separate process, reads them when it builds the index; since 15.10 Fess passes every `-Dfess.suggest.*` option of
+the web application on to that process, as it does for `-Dfess.config.*` and `-Dfess.system.*`.

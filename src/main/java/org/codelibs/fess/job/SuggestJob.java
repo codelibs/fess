@@ -168,6 +168,7 @@ public class SuggestJob extends ExecJob {
 
         addFessConfigProperties(cmdList);
         addFessSystemProperties(cmdList);
+        addFessSuggestProperties(cmdList);
         addFessCustomSystemProperties(cmdList, fessConfig.getJobSystemPropertyFilterPattern());
         addSystemProperty(cmdList, Constants.FESS_CONF_PATH, null, null);
         addDictionaryPathProperty(cmdList);
