@@ -612,6 +612,29 @@ public class SuggestHelperTest extends UnitFessTestCase {
         assertTrue(warnings.get(0), warnings.get(0).contains("stored=null, type=vanilla"));
     }
 
+    /**
+     * A renamed elevate word is stored under its new word only, so walking the stored words does not reach the old
+     * word: the old word is deleted from the suggest settings by itself.
+     */
+    @Test
+    public void test_deleteRenamedElevateWord_deletesOnlyAChangedOldWord() {
+        final List<String> deleted = new ArrayList<>();
+        final SuggestHelper helper = new SuggestHelper() {
+            @Override
+            public void deleteElevateWord(final String word, final boolean apply) {
+                deleted.add(word + ":" + apply);
+            }
+        };
+
+        helper.deleteRenamedElevateWord("zsgbold", "zsgbnew", false);
+        helper.deleteRenamedElevateWord("Fess", "fess", true);
+        helper.deleteRenamedElevateWord("same", "same", false);
+        helper.deleteRenamedElevateWord(null, "word", false);
+        helper.deleteRenamedElevateWord("", "word", false);
+
+        assertEquals(List.of("zsgbold:false", "Fess:true"), deleted);
+    }
+
     // Mock classes
     private static class RecordingSuggestSettings extends SuggestSettings {
         private final Object persisted;

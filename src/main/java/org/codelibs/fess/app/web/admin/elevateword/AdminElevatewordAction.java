@@ -375,9 +375,11 @@ public class AdminElevatewordAction extends FessAdminAction {
         verifyCrudMode(form.crudMode, CrudMode.EDIT, this::asListHtml);
         validate(form, messages -> ComponentUtil.getPermissionHelper().validateEntries(form.permissions, messages), this::asEditHtml);
         verifyToken(this::asEditHtml);
+        final String oldWord = elevateWordService.getElevateWord(form.id).map(ElevateWord::getSuggestWord).orElse(null);
         getElevateWord(form).ifPresent(entity -> {
             try {
                 elevateWordService.store(entity);
+                suggestHelper.deleteRenamedElevateWord(oldWord, entity.getSuggestWord(), false);
                 suggestHelper.deleteAllElevateWord(false);
                 suggestHelper.storeAllElevateWords(false);
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));

@@ -176,6 +176,7 @@ public class ApiAdminElevatewordAction extends FessApiAdminAction {
         final ElevateWord elevateWord = getElevateWord(body).map(entity -> {
             try {
                 elevateWordService.store(writeOnlyIfUnchangedSince(entity, verified));
+                suggestHelper.deleteRenamedElevateWord(verified.getSuggestWord(), entity.getSuggestWord(), false);
                 suggestHelper.deleteAllElevateWord(false);
                 suggestHelper.storeAllElevateWords(false);
             } catch (final SettingChangedConcurrentlyException e) {
