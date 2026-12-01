@@ -410,6 +410,13 @@ carry the guest role (the permission of the setting is added to the roles the co
 make the documents visible to anonymous users) is saved without a permission by a `PUT` that sends `permissions` empty
 (a `POST` always gets the default). Settings already saved with no permission are not changed.
 
+**The permissions of an elevate word no longer accept a `(deny)` entry.** Suggest offers an elevate word to every
+role in its permissions and has no way to hide it from a denied user, so until 15.9 a `(deny)` entry was stored but
+the denied user was still offered the word. The elevate word screen and `POST`/`PUT /api/admin/elevateword/setting`
+now refuse such an entry with a message, and a CSV upload skips a row that has one and logs a WARN naming the word
+(the other rows are imported). An elevate word saved earlier with a `(deny)` entry is kept and behaves as before;
+remove the entry (or limit the allowed roles instead) before you edit it again.
+
 **BCrypt hashes written by other systems verify.** A stored `{bcrypt}` hash with the `$2b$` prefix (Python's bcrypt and many other systems) or the `$2y$` prefix (PHP, `htpasswd -B`) now verifies like a `$2a$` one; before, the login of such a user always failed. New hashes are still written as `$2a$`, and an imported hash is re-hashed at login only when its cost is below `app.password.bcrypt.cost`, as before.
 
 **New setting `authentication.local.username.policy` (default `preserved`) to refuse local user names that differ

@@ -275,6 +275,12 @@ public class ElevateWordService extends FessAppService {
                     // skip
                     continue;
                 }
+                if (split(getValue(list, 2), ",").get(stream -> stream.anyMatch(permissionHelper::isDenyEntry))) {
+                    // suggest offers an elevate word to every role it lists and cannot hide it from a denied one
+                    logger.warn("Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord={}",
+                            suggestWord);
+                    continue;
+                }
                 try {
                     final String[] permissions = split(getValue(list, 2), ",").get(stream -> stream.map(permissionHelper::encode)
                             .filter(StringUtil::isNotBlank)

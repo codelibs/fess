@@ -419,6 +419,34 @@ public class PermissionHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_isDenyEntry() {
+        assertTrue(permissionHelper.isDenyEntry("(deny){user}bob"));
+        assertTrue(permissionHelper.isDenyEntry("(DENY){group}dev"));
+        assertTrue(permissionHelper.isDenyEntry("  (deny){role}x "));
+        assertTrue(permissionHelper.isDenyEntry("(allow)(deny){role}x"));
+        assertTrue(permissionHelper.isDenyEntry("(deny)(allow){role}x"));
+        assertTrue(permissionHelper.isDenyEntry("(deny) {user}bob"));
+        // encode() drops a deny without a user, group or role marker; it is still a deny entry
+        assertTrue(permissionHelper.isDenyEntry("(deny)bob"));
+        assertFalse(permissionHelper.isDenyEntry("{user}bob"));
+        assertFalse(permissionHelper.isDenyEntry("(allow){role}x"));
+        assertFalse(permissionHelper.isDenyEntry("(allow)(allow){role}x"));
+        assertFalse(permissionHelper.isDenyEntry("{user}(deny)"));
+        assertFalse(permissionHelper.isDenyEntry("denied"));
+        assertFalse(permissionHelper.isDenyEntry(""));
+        assertFalse(permissionHelper.isDenyEntry(null));
+    }
+
+    @Test
+    public void test_hasDenyEntry() {
+        assertTrue(permissionHelper.hasDenyEntry("{group}sgbg\n(deny){user}sgbu2"));
+        assertTrue(permissionHelper.hasDenyEntry("{role}guest\r\n(Deny){user}bob\r\n"));
+        assertFalse(permissionHelper.hasDenyEntry("{role}guest\n(allow){user}bob"));
+        assertFalse(permissionHelper.hasDenyEntry(""));
+        assertFalse(permissionHelper.hasDenyEntry(null));
+    }
+
+    @Test
     public void test_decode_deniedPrefixNeedsTypedName() {
         assertEquals("Developers", permissionHelper.decode("Developers"));
         assertEquals("Dev", permissionHelper.decode("Dev"));
