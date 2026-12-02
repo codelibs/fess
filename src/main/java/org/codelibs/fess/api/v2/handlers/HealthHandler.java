@@ -19,8 +19,10 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.api.v2.V2ErrorCode;
 import org.codelibs.fess.entity.PingResponse;
 import org.codelibs.fess.util.ComponentUtil;
@@ -111,7 +113,14 @@ public class HealthHandler {
             // so this is reported like a red cluster rather than as an internal error: the
             // documented response set for this endpoint has no 500, and a monitoring client
             // reading error.details.engine has nothing to show when the snapshot is dropped.
-            logger.warn("/api/v2/health: the search engine is not reachable", e);
+            if (V2EnvelopeWriter.isSearchEngineUnavailable(e)) {
+                // One line per poll, as every other v2 endpoint logs it: a monitor polls this endpoint every few
+                // seconds for as long as the engine is away, and a stack trace per poll buries the log.
+                final Throwable root = ExceptionUtils.getRootCause(e);
+                logger.warn("/api/v2/health: the search engine is not reachable: {}{}", e, root == null ? "" : " (cause: " + root + ")");
+            } else {
+                logger.warn("/api/v2/health: the search engine is not reachable", e);
+            }
             final Map<String, Object> engine = new LinkedHashMap<>();
             engine.put("status", UNAVAILABLE_STATUS);
             engine.put("ping_status", PING_STATUS_ERROR);
