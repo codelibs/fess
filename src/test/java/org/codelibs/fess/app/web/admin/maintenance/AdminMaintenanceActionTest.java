@@ -32,6 +32,9 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.web.response.HtmlResponse;
+import org.lastaflute.web.validation.VaErrorHook;
+import org.lastaflute.web.validation.VaMore;
+import org.lastaflute.web.validation.ValidationSuccess;
 
 public class AdminMaintenanceActionTest extends UnitFessTestCase {
 
@@ -177,9 +180,11 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
 
     @Test
     public void test_reloadDocIndex_isIgnoredWithoutThePlugins() {
-        // the button is hidden without the plugins, so only a hand-made request gets here
+        // the button is hidden without the plugins, so only a hand-made request gets here. ActionForm has
+        // validator annotations: LastaFlute answers 500 if the method returns without calling validate()
         for (final String type : new String[] { "vanilla", "aws", "cloud" }) {
             final List<Class<?>> redirects = new ArrayList<>();
+            final List<Object> validated = new ArrayList<>();
             final AdminMaintenanceAction action = new AdminMaintenanceAction() {
                 {
                     fessConfig = new FessConfig.SimpleImpl() {
@@ -199,6 +204,13 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
                 }
 
                 @Override
+                public ValidationSuccess validate(final Object form, final VaMore<FessMessages> moreValidationLambda,
+                        final VaErrorHook validationErrorLambda) {
+                    validated.add(form);
+                    return null;
+                }
+
+                @Override
                 protected HtmlResponse redirect(final Class<?> actionType) {
                     redirects.add(actionType);
                     return HtmlResponse.undefined();
@@ -207,6 +219,7 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
 
             action.reloadDocIndex(new ActionForm());
 
+            assertEquals(type, 1, validated.size());
             assertEquals(type, 1, redirects.size());
             assertTrue(type, AdminMaintenanceAction.class.isAssignableFrom(redirects.get(0)));
         }
