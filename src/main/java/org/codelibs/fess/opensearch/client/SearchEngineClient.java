@@ -61,6 +61,7 @@ import org.codelibs.curl.CurlResponse;
 import org.codelibs.fesen.client.EngineInfo;
 import org.codelibs.fesen.client.EngineInfo.EngineType;
 import org.codelibs.fesen.client.HttpClient;
+import org.codelibs.fesen.client.node.NodeUnavailableException;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.entity.FacetInfo;
 import org.codelibs.fess.entity.GeoInfo;
@@ -2372,6 +2373,12 @@ public class SearchEngineClient implements Client {
                 throw new InvalidQueryException(messages -> messages.addErrorsInvalidQueryParseError(UserMessages.GLOBAL_PROPERTY_KEY),
                         "Invalid query.", e);
             } catch (final OpenSearchException e) {
+                if (e instanceof NodeUnavailableException) {
+                    // Every node of the engine is marked unavailable after earlier failed requests: nothing is wrong
+                    // with the query, so it is not an invalid query (HTTP 400). Like a refused connection, it is not
+                    // wrapped, so that the searcher reports it as a search that could not be executed.
+                    throw e;
+                }
                 if (isCapacityRejection(e)) {
                     // Nothing is wrong with the query, and the search engine is already short of
                     // capacity, so this is neither an invalid query nor worth a stack trace.

@@ -24,6 +24,7 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fesen.client.EngineInfo;
 import org.codelibs.fesen.client.EngineInfo.EngineType;
+import org.codelibs.fesen.client.node.NodeUnavailableException;
 import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.exception.SearchEngineUnavailableException;
@@ -238,6 +239,26 @@ public class SearchEngineClientTest extends UnitFessTestCase {
             assertNull(warnings.get(0).getThrown(), "a closed index is not worth a stack trace");
         } finally {
             capture.detach();
+        }
+    }
+
+    /**
+     * After a few failed requests the engine client marks every node unavailable and throws
+     * NodeUnavailableException, an OpenSearchException. The query is fine then: it must not be thrown as an
+     * InvalidQueryException, which the API answers with HTTP 400 "invalid_request". It is passed on as it is,
+     * like a refused connection.
+     */
+    @Test
+    public void test_search_allNodesUnavailable_isNotAnInvalidQuery() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        final OpenSearchException unavailable = new NodeUnavailableException("All nodes are unavailable: [http://localhost:9200][red]");
+        try {
+            clientSearchFailingWith(unavailable).search("fess.search", builder -> true, (builder, execTime, response) -> response);
+            fail("an unreachable engine must not be answered as a result");
+        } catch (final InvalidQueryException e) {
+            fail("a query must not be called invalid because every node is unavailable: " + e);
+        } catch (final NodeUnavailableException e) {
+            assertSame(unavailable, e);
         }
     }
 
