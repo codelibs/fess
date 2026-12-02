@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.helper;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
@@ -312,7 +313,7 @@ public class LanguageHelper {
         final String script;
         if (statements == null) {
             script = body;
-        } else if (body.isEmpty() || body.endsWith(";") || body.endsWith("}")) {
+        } else if (body.isEmpty() || body.endsWith(";") || endsWithBlock(body)) {
             script = body + statements;
         } else {
             script = body + ";" + statements;
@@ -321,6 +322,48 @@ public class LanguageHelper {
             logger.debug("update script: {}", script);
         }
         return script;
+    }
+
+    /**
+     * Tells whether the code ends with the closing brace of a block ({@code if(x){y}}), after which painless
+     * takes the next statement as it is. A brace that closes an array initializer
+     * ({@code ctx._source.label=new String[]{"a"}}) ends an expression: a statement must follow a semicolon.
+     * Braces inside a string literal are ignored.
+     *
+     * @param code The script code, stripped.
+     * @return true if the code ends with the closing brace of a block.
+     */
+    protected boolean endsWithBlock(final String code) {
+        if (!code.endsWith("}")) {
+            return false;
+        }
+        // Braces inside a string literal do not count. The stack keeps, for each open brace, whether it opens an array initializer.
+        final ArrayDeque<Boolean> openers = new ArrayDeque<>();
+        char quote = 0;
+        char prev = 0; // the last significant char outside a literal
+        boolean lastWasInitializer = false;
+        for (int i = 0; i < code.length(); i++) {
+            final char c = code.charAt(i);
+            if (quote != 0) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '{') {
+                openers.push(prev == ']');
+            } else if (c == '}') {
+                lastWasInitializer = !openers.isEmpty() && openers.pop();
+            }
+            if (!Character.isWhitespace(c)) {
+                prev = c;
+            }
+        }
+        return !lastWasInitializer;
     }
 
     /**
