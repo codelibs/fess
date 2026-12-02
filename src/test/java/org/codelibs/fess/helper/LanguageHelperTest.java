@@ -15,8 +15,13 @@
  */
 package org.codelibs.fess.helper;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.apache.tika.langdetect.optimaize.OptimaizeLangDetector;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -268,6 +273,44 @@ public class LanguageHelperTest extends UnitFessTestCase {
             fail("Should throw NullPointerException without detector");
         } catch (NullPointerException e) {
             // Expected
+        }
+    }
+
+    @Test
+    public void test_detectLanguage_concurrentCalls() throws Exception {
+        // the detector keeps the text it is given until the result is read, and the crawler threads
+        // share one helper: a call must not read the result of the text of another one
+        useBundledDetector();
+        final String[] texts = { "全文検索サーバーは社内の文書をすばやく見つけるのに役立ちます。定期的にクロールして索引を作成します。",
+                "The search server helps a company to find its internal documents quickly. It crawls them and builds an index.",
+                "全文檢索伺服器可以協助企業快速查詢內部文件。系統會定期擷取共用目錄中的檔案並建立索引。" };
+        final String[] expected = { "ja", "en", "zh-tw" };
+        for (int i = 0; i < texts.length; i++) {
+            assertEquals(expected[i], languageHelper.detectLanguage(texts[i]));
+        }
+        final ExecutorService executor = Executors.newFixedThreadPool(8);
+        try {
+            final List<Future<Integer>> futures = new ArrayList<>();
+            for (int t = 0; t < 8; t++) {
+                final int offset = t;
+                futures.add(executor.submit(() -> {
+                    int wrong = 0;
+                    for (int n = 0; n < 500; n++) {
+                        final int i = (offset + n) % texts.length;
+                        if (!expected[i].equals(languageHelper.detectLanguage(texts[i]))) {
+                            wrong++;
+                        }
+                    }
+                    return wrong;
+                }));
+            }
+            int wrong = 0;
+            for (final Future<Integer> future : futures) {
+                wrong += future.get();
+            }
+            assertEquals(0, wrong);
+        } finally {
+            executor.shutdownNow();
         }
     }
 
