@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -76,10 +77,14 @@ public class PluginlessIndexResourcesTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static Set<String> analyzerNames(final String resource) throws IOException {
+    private static Map<String, Object> analyzers(final String resource) throws IOException {
         final Map<String, Object> settings = (Map<String, Object>) parse(resource).get("settings");
         final Map<String, Object> analysis = (Map<String, Object>) settings.get("analysis");
-        return new TreeSet<>(((Map<String, Object>) analysis.get("analyzer")).keySet());
+        return (Map<String, Object>) analysis.get("analyzer");
+    }
+
+    private static Set<String> analyzerNames(final String resource) throws IOException {
+        return new TreeSet<>(analyzers(resource).keySet());
     }
 
     /** Adds every textual value of a field called {@code type}, and of {@code tokenizer} when asked, at any depth. */
@@ -164,6 +169,23 @@ public class PluginlessIndexResourcesTest {
         final Set<String> vanillaOnly = analyzerNames("fess_indices/_vanilla/fess.json");
         vanillaOnly.removeAll(analyzerNames("fess_indices/fess.json"));
         assertEquals(Set.of(), vanillaOnly);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void test_vanillaSearchAnalyzerIsTheIndexAnalyzerPlusSynonyms() throws IOException {
+        // title, content and important_content are indexed with one analyzer and searched with the
+        // other: a filter missing on the search side, such as asciifolding, keeps a word written as on
+        // the page from finding it
+        final Map<String, Object> analyzers = analyzers("fess_indices/_vanilla/fess.json");
+        final Map<String, Object> index = (Map<String, Object>) analyzers.get("standard_analyzer");
+        final Map<String, Object> search = (Map<String, Object>) analyzers.get("standard_search_analyzer");
+        final List<Object> searchFilters = new ArrayList<>((List<Object>) search.get("filter"));
+
+        assertTrue(searchFilters.remove("synonym_filter"));
+        assertEquals(index.get("filter"), searchFilters);
+        assertEquals(index.get("tokenizer"), search.get("tokenizer"));
+        assertEquals(index.get("char_filter"), search.get("char_filter"));
     }
 
     @Test
