@@ -88,6 +88,15 @@ public class FessBoot extends TomcatBoot {
     /** Key of the tomcat configuration file that sets the compression of the responses ({@code on} or {@code off}) */
     protected static final String COMPRESSION_KEY = "tomcat.compression";
 
+    /** Key of the tomcat configuration file that sets how many entries of an Accept-Language list Tomcat reads */
+    protected static final String MAX_LOCALE_COUNT_KEY = "tomcat.maxLocaleCount";
+
+    /**
+     * Entries of an Accept-Language list that Tomcat reads: it throws for a request that sends more, so every page that reads the locale
+     * answered 500 (the login, the admin console). Tomcat 11.0.27 limits it to 10 by default; a browser with six languages sends 12 entries.
+     */
+    protected static final String DEFAULT_MAX_LOCALE_COUNT = "100";
+
     /** Key of the tomcat configuration file that adds types to the compressed responses (comma-separated) */
     protected static final String COMPRESSION_MIME_KEY = "tomcat.compression.mime";
 
@@ -369,6 +378,34 @@ public class FessBoot extends TomcatBoot {
     protected void setupServerConfigIfNeeds() {
         super.setupServerConfigIfNeeds();
         setupCompression(server.getConnector(), configProps);
+        setupMaxLocaleCount(server.getConnector(), configProps);
+    }
+
+    /**
+     * Raises the number of Accept-Language entries that Tomcat reads from its default of 10 to {@value #DEFAULT_MAX_LOCALE_COUNT}, or to
+     * {@code tomcat.maxLocaleCount} of the tomcat configuration file. A value that is not a positive integer is reported and the
+     * default is used.
+     *
+     * @param connector the HTTP connector
+     * @param props the tomcat configuration, or {@code null} when there is none
+     */
+    protected static void setupMaxLocaleCount(final Connector connector, final Properties props) {
+        final String value = props == null ? null : props.getProperty(MAX_LOCALE_COUNT_KEY);
+        int count = Integer.parseInt(DEFAULT_MAX_LOCALE_COUNT);
+        if (value != null && !value.isBlank()) {
+            try {
+                final int configured = Integer.parseInt(value.trim());
+                if (configured > 0) {
+                    count = configured;
+                } else {
+                    throw new NumberFormatException(value);
+                }
+            } catch (final NumberFormatException e) {
+                Logger.getLogger(FessBoot.class.getName())
+                        .warning(MAX_LOCALE_COUNT_KEY + " must be a positive integer, but it is '" + value.trim() + "': using " + count);
+            }
+        }
+        connector.setMaxLocaleCount(count);
     }
 
     /**
