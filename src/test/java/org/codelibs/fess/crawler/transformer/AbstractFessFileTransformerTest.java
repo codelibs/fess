@@ -65,6 +65,8 @@ import org.junit.jupiter.api.TestInfo;
  */
 public class AbstractFessFileTransformerTest extends UnitFessTestCase {
 
+    private static final String DOCX_MIMETYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
     private TestableAbstractFessFileTransformer transformer;
 
     @Override
@@ -341,11 +343,19 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
 
     private Map<String, Object> generateDataWith(final Map<String, Object> headers, final String configParameter,
             final Map<String, String[]> extractedMetadata, final FessConfig fessConfig) {
+        return generateDataWith("application/pdf", headers, configParameter, extractedMetadata, fessConfig);
+    }
+
+    private Map<String, Object> generateDataWith(final String mimeType, final Map<String, Object> headers, final String configParameter,
+            final Map<String, String[]> extractedMetadata, final FessConfig fessConfig) {
         ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
         ComponentUtil.register(new PathMappingHelper(), "pathMappingHelper");
         ComponentUtil.register(new CrawlingConfigHelper(), "crawlingConfigHelper");
         ComponentUtil.register(new SystemHelper(), "systemHelper");
-        ComponentUtil.register(new FileTypeHelper(), "fileTypeHelper");
+        final FileTypeHelper fileTypeHelper = new FileTypeHelper();
+        fileTypeHelper.add("application/pdf", "pdf");
+        fileTypeHelper.add(DOCX_MIMETYPE, "word");
+        ComponentUtil.register(fileTypeHelper, "fileTypeHelper");
         ComponentUtil.register(new DocumentHelper(), "documentHelper");
         final LabelTypeHelper labelTypeHelper = new LabelTypeHelper();
         final Field patternList = ClassUtil.getDeclaredField(LabelTypeHelper.class, "labelTypePatternList");
@@ -383,7 +393,7 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
 
         final ResponseData responseData = new ResponseData();
         responseData.setUrl("http://example.com/doc.pdf");
-        responseData.setMimeType("application/pdf");
+        responseData.setMimeType(mimeType);
         responseData.setCharSet("UTF-8");
         responseData.setContentLength(9L);
         responseData.setSessionId(sessionId);
@@ -636,6 +646,38 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
     public void test_generateData_xRobotsTagNoindex_ignoredByConfigParameter() {
         assertEquals("true", indexingTargetOf(Map.of("X-Robots-Tag", "noindex"), "config.ignore.robots.tags=true"));
         assertEquals("false", indexingTargetOf(Map.of("X-Robots-Tag", "noindex"), "config.ignore.robots.tags=false"));
+    }
+
+    private Map<String, Object> generateDataWithType(final String mimeType, final String... detectedTypes) {
+        return generateDataWith(mimeType, Map.of(), null,
+                detectedTypes.length == 0 ? Map.of() : Map.of(ExtractData.CONTENT_TYPE, detectedTypes), null);
+    }
+
+    @Test
+    public void test_generateData_octetStream_indexesDetectedType() {
+        final Map<String, Object> dataMap = generateDataWithType("application/octet-stream", DOCX_MIMETYPE);
+        assertEquals(DOCX_MIMETYPE, dataMap.get("mimetype"));
+        assertEquals("word", dataMap.get("filetype"));
+    }
+
+    @Test
+    public void test_generateData_octetStream_dropsParametersOfDetectedType() {
+        assertEquals("text/plain", generateDataWithType("application/octet-stream", "text/plain; charset=UTF-8").get("mimetype"));
+    }
+
+    @Test
+    public void test_generateData_octetStream_keptWhenNothingMoreSpecificIsDetected() {
+        assertEquals("application/octet-stream", generateDataWithType("application/octet-stream").get("mimetype"));
+        assertEquals("application/octet-stream",
+                generateDataWithType("application/octet-stream", "application/octet-stream").get("mimetype"));
+        assertEquals("application/octet-stream", generateDataWithType("application/octet-stream", " ").get("mimetype"));
+    }
+
+    @Test
+    public void test_generateData_specificResponseType_isKept() {
+        final Map<String, Object> dataMap = generateDataWithType("application/pdf", DOCX_MIMETYPE);
+        assertEquals("application/pdf", dataMap.get("mimetype"));
+        assertEquals("pdf", dataMap.get("filetype"));
     }
 
     @Test
