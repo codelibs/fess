@@ -10757,7 +10757,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rag.chat.enabled'. <br>
      * The value is, e.g. false <br>
-     * comment: Whether RAG chat feature is enabled.
+     * comment: [Experimental] Whether RAG chat feature is enabled.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getRagChatEnabled();
@@ -10765,7 +10765,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Is the property for the key 'rag.chat.enabled' true? <br>
      * The value is, e.g. false <br>
-     * comment: Whether RAG chat feature is enabled.
+     * comment: [Experimental] Whether RAG chat feature is enabled.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isRagChatEnabled();

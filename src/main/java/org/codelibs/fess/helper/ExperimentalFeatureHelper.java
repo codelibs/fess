@@ -20,6 +20,7 @@ import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.embedding.AbstractEmbeddingClient;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.session.SessionStore;
 import org.codelibs.fess.util.ComponentUtil;
@@ -93,6 +94,12 @@ public class ExperimentalFeatureHelper {
         }
         if (Boolean.parseBoolean(fessConfig.getSystemProperty(ChunkVectorHelper.SEMANTIC_SEARCH_ENABLED_PROPERTY, "false"))) {
             features.add(new Feature("semantic-search", ChunkVectorHelper.SEMANTIC_SEARCH_ENABLED_PROPERTY));
+        }
+        if (Boolean.parseBoolean(fessConfig.getSystemProperty(AbstractEmbeddingClient.CONTENT_CHUNKER_ENABLED_PROPERTY, "false"))) {
+            features.add(new Feature("content-chunker", AbstractEmbeddingClient.CONTENT_CHUNKER_ENABLED_PROPERTY));
+        }
+        if (fessConfig.isRagChatEnabled()) {
+            features.add(new Feature("ai-search-mode", FessConfig.RAG_CHAT_ENABLED));
         }
         return features;
     }

@@ -34,6 +34,8 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
 
     private boolean engineFusion;
 
+    private boolean ragChat;
+
     private String semanticSearch;
 
     private String contentChunker;
@@ -66,6 +68,11 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
             @Override
             public boolean isRankFusionEngineEnabled() {
                 return engineFusion;
+            }
+
+            @Override
+            public boolean isRagChatEnabled() {
+                return ragChat;
             }
 
             @Override
@@ -102,6 +109,8 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
         userTag = true;
         engineFusion = true;
         semanticSearch = "TRUE";
+        contentChunker = "true";
+        ragChat = true;
     }
 
     @Test
@@ -117,13 +126,21 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
                 new Feature("similar-documents", "api.search.similar"), //
                 new Feature("user-tag", "user.tag.enabled"), //
                 new Feature("engine-rank-fusion", "rank.fusion.engine.enabled"), //
-                new Feature("semantic-search", "content_chunker.search.enabled")), helper().getEnabledFeatures());
+                new Feature("semantic-search", "content_chunker.search.enabled"), //
+                new Feature("content-chunker", "content_chunker.enabled"), //
+                new Feature("ai-search-mode", "rag.chat.enabled")), helper().getEnabledFeatures());
     }
 
     @Test
     public void test_getEnabledFeatures_chunkerOnly() {
         contentChunker = "true";
-        assertEquals(List.of(), helper().getEnabledFeatures());
+        assertEquals(List.of(new Feature("content-chunker", "content_chunker.enabled")), helper().getEnabledFeatures());
+    }
+
+    @Test
+    public void test_getEnabledFeatures_aiSearchModeOnly() {
+        ragChat = true;
+        assertEquals(List.of(new Feature("ai-search-mode", "rag.chat.enabled")), helper().getEnabledFeatures());
     }
 
     @Test

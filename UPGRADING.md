@@ -18,11 +18,13 @@ notice any issue, please let us know on the [forum](https://discuss.codelibs.org
 | User tags | `user.tag.enabled` | off |
 | Engine-side rank fusion | `rank.fusion.engine.enabled` | off |
 | Semantic search | `content_chunker.search.enabled` | off |
+| Content chunking | `content_chunker.enabled` | off |
+| AI search mode (RAG chat) | `rag.chat.enabled` | off |
 
-User tags, engine-side rank fusion and semantic search, released in earlier versions, are experimental from 15.10.
-The designation itself changes neither their behaviour nor their settings. Content chunking
-(`content_chunker.enabled`) and the AI search mode that uses it are not experimental. At start, the web
-application writes a WARN for each experimental feature that is enabled; a feature that is off writes nothing.
+User tags, engine-side rank fusion, semantic search, content chunking and the AI search mode, released in earlier
+versions, are experimental from 15.10. The designation itself changes neither their behaviour nor their settings.
+At start, the web application writes a WARN for each experimental feature that is enabled; a feature that is off
+writes nothing.
 `GET /api/v2/documents/{docId}/similar`, new in 15.10, answers `400 invalid_request` unless
 `api.search.similar=true`.
 

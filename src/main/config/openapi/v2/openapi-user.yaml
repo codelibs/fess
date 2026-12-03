@@ -1183,10 +1183,11 @@ paths:
 
   /chat:
     post:
+      x-state: experimental
       tags: [chat]
       summary: One-shot RAG chat completion
       description: |-
-        Synchronous chat completion. The session is identified by
+        **Experimental.** Synchronous chat completion. The session is identified by
         `session_id`; if omitted, the server creates one and returns it.
 
         Rate-limited at `api.chat.rate.limit.per.user.per.minute` (default
@@ -1242,10 +1243,11 @@ paths:
 
   /chat/stream:
     post:
+      x-state: experimental
       tags: [chat]
       summary: Streaming RAG chat completion (SSE)
       description: |-
-        Same request body as `/chat`, but the success response is a
+        **Experimental.** Same request body as `/chat`, but the success response is a
         `text/event-stream` of named events:
 
         - `phase` — pipeline phase transitions
@@ -1326,10 +1328,11 @@ paths:
 
   /chat/sessions/{session_id}:
     delete:
+      x-state: experimental
       tags: [chat]
       summary: Clear the conversation history for a chat session
       description: |-
-        Clear the conversation history for a given chat session. The session
+        **Experimental.** Clear the conversation history for a given chat session. The session
         is identified by `session_id` in the path. Returns `cleared: true`
         on success. Returns `not_found` (404) when no active session matches
         the given id.
