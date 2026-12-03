@@ -295,6 +295,12 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         if (StringUtil.isNotBlank(fileName) && fessConfig.isCrawlerDocumentAppendFilename()) {
             buf.append(' ').append(fileName);
         }
+        if (fessConfig.isCrawlerDocumentAppendFolder()) {
+            final String folderPath = getFolderPath(url);
+            if (StringUtil.isNotBlank(folderPath)) {
+                buf.append(' ').append(folderPath);
+            }
+        }
         final String bodyBase = buf.toString().trim();
         responseData.addMetaData(Extractor.class.getSimpleName(), extractor);
         final String body = documentHelper.getContent(crawlingConfig, responseData, bodyBase, dataMap);
@@ -747,6 +753,38 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         }
 
         return getHost(url);
+    }
+
+    /**
+     * Get the folder path of the URL without the file name.
+     * @param url The URL.
+     * @return The folder path, or empty if the URL has no folder.
+     */
+    protected String getFolderPath(final String url) {
+        if (StringUtil.isBlank(url)) {
+            return StringUtil.EMPTY;
+        }
+
+        String value = url;
+        if (value.startsWith("https:") || value.startsWith("http:")) {
+            int idx = value.lastIndexOf('?');
+            if (idx >= 0) {
+                value = value.substring(0, idx);
+            }
+            idx = value.lastIndexOf('#');
+            if (idx >= 0) {
+                value = value.substring(0, idx);
+            }
+        }
+        if (!ComponentUtil.getProtocolHelper().shouldSkipUrlDecode(value)) {
+            value = decodeUrlAsName(value, value.startsWith("file:"));
+        }
+        final int schemeIdx = value.indexOf("://");
+        final int idx = value.lastIndexOf('/');
+        if (idx <= 0 || (schemeIdx >= 0 && idx <= schemeIdx + 2)) {
+            return StringUtil.EMPTY;
+        }
+        return value.substring(0, idx);
     }
 
     /**
