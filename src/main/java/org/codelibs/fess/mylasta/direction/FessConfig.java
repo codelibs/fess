@@ -7082,7 +7082,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rank.fusion.engine.enabled'. <br>
      * The value is, e.g. false <br>
-     * comment: Whether the search engine performs rank fusion.
+     * comment: [Experimental] Whether the search engine performs rank fusion.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isRankFusionEngineEnabled();
@@ -7352,7 +7352,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'user.tag.enabled'. <br>
      * The value is, e.g. false <br>
-     * comment: Whether logged-in users can tag documents. Each tag belongs to the user who created it.
+     * comment: [Experimental] Whether logged-in users can tag documents. Each tag belongs to the user who created it.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getUserTagEnabled();
@@ -7360,7 +7360,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Is the property for the key 'user.tag.enabled' true? <br>
      * The value is, e.g. false <br>
-     * comment: Whether logged-in users can tag documents. Each tag belongs to the user who created it.
+     * comment: [Experimental] Whether logged-in users can tag documents. Each tag belongs to the user who created it.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isUserTagEnabled();
@@ -11457,7 +11457,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Get the value for the key 'passkey.enabled'. <br>
      * The value is, e.g. false <br>
      * comment: <br>
-     * Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
+     * [Experimental] Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
      * it is enabled but passkey.rp.id or passkey.origins is empty (a warning is logged once), so<br>
      * the relying party has to be named explicitly.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
@@ -11468,7 +11468,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Is the property for the key 'passkey.enabled' true? <br>
      * The value is, e.g. false <br>
      * comment: <br>
-     * Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
+     * [Experimental] Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
      * it is enabled but passkey.rp.id or passkey.origins is empty (a warning is logged once), so<br>
      * the relying party has to be named explicitly.
      * @return The determination, true or false. (if not found, exception but basically no way)

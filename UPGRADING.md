@@ -5,6 +5,27 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.10
 
+**Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
+future release. Migration of the data in the indices or fields that such a feature created is not guaranteed.
+Changes, removals and promotions to a regular feature are announced in the release notes and in this file. If you
+notice any issue, please let us know on the [forum](https://discuss.codelibs.org/c/FessEN/).
+
+| Feature | Enabled by | Default |
+|---|---|---|
+| Passkey (WebAuthn) login | `passkey.enabled` | off |
+| OpenSearch session store | `FESS_SESSION_STORE=opensearch` | off |
+| Similar-documents API | `api.search.similar` | off |
+| User tags | `user.tag.enabled` | off |
+| Engine-side rank fusion | `rank.fusion.engine.enabled` | off |
+| Semantic search | `content_chunker.search.enabled` | off |
+
+User tags, engine-side rank fusion and semantic search, released in earlier versions, are experimental from 15.10.
+The designation itself changes neither their behaviour nor their settings. Content chunking
+(`content_chunker.enabled`) and the AI search mode that uses it are not experimental. At start, the web
+application writes a WARN for each experimental feature that is enabled; a feature that is off writes nothing.
+`GET /api/v2/documents/{docId}/similar`, new in 15.10, answers `400 invalid_request` unless
+`api.search.similar=true`.
+
 **The admin console no longer ships Bootstrap, AdminLTE, jQuery, Popper, moment.js, the date/time pickers or
 the form validator.** Fess 15.9.0 loaded them from `css/admin/` and `js/admin/`. The console now uses its own
 `css/admin/admin.css` and `js/admin/admin.js` (plain JavaScript), Font Awesome 7 Free under
