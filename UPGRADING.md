@@ -5,6 +5,12 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.10
 
+**`rag.chat.permissions` no longer counts permissions named in an access token's request parameter.** A chat
+request made with an access token is judged by the permissions the token was issued with (together with the
+roles it carries from any other source); the values of the token's "parameter name" parameter still select the
+documents that are retrieved. If an application opened a restricted chat by sending the permission in that
+parameter, add the permission to the token instead.
+
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
 future release. Migration of the data in the indices or fields that such a feature created is not guaranteed.
 Changes, removals and promotions to a regular feature are announced in the release notes and in this file. If you

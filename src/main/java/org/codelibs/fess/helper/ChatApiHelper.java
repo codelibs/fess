@@ -269,7 +269,8 @@ public class ChatApiHelper {
      * reach the chat may use it, as before the setting existed. Otherwise the user must hold at
      * least one of the listed permissions among the roles {@code RoleQueryHelper} resolves for
      * this request; those include the guest roles for an anonymous user, so {@code {role}guest}
-     * opens the chat to anonymous use.</p>
+     * opens the chat to anonymous use. A permission named in an access token's request parameter
+     * does not count; that parameter only selects the documents a search returns.</p>
      *
      * @return true if the current user may use the chat
      */
@@ -324,12 +325,14 @@ public class ChatApiHelper {
     }
 
     /**
-     * Resolves the roles of the current request. A seam so tests decide them without a request.
+     * Resolves the roles of the current request that decide whether the chat may be used. An access
+     * token contributes only the permissions it was issued with. A seam so tests decide them without
+     * a request.
      *
      * @return the encoded roles of the current user
      */
     protected Set<String> getCurrentUserRoles() {
-        return ComponentUtil.getRoleQueryHelper().build(SearchRequestType.JSON);
+        return ComponentUtil.getRoleQueryHelper().buildForAccessCheck(SearchRequestType.JSON);
     }
 
     /**

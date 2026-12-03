@@ -705,6 +705,66 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         assertFalse(new FixedUserChatApiHelper(null, true).isChatPermitted());
     }
 
+    // ── rag.chat.permissions and the access token's request parameter ─────────
+
+    /**
+     * Registers a role query helper and an access token service that resolve one token, issued with
+     * the given permissions and naming {@code fessPermissions} as its request parameter, and sends
+     * that parameter with the given value.
+     */
+    private org.codelibs.fess.helper.RoleQueryHelper setUpTokenRequest(final String parameterValue, final String... issuedPermissions) {
+        final org.codelibs.fess.opensearch.config.exentity.AccessToken accessToken =
+                new org.codelibs.fess.opensearch.config.exentity.AccessToken();
+        accessToken.setPermissions(issuedPermissions);
+        accessToken.setParameterName("fessPermissions");
+        ComponentUtil.register(new org.codelibs.fess.app.service.AccessTokenService() {
+            @Override
+            protected org.dbflute.optional.OptionalEntity<java.util.Set<String>> resolvePermissions(
+                    final jakarta.servlet.http.HttpServletRequest request, final boolean withRequestParameter) {
+                return org.dbflute.optional.OptionalEntity.of(collectPermissions(accessToken, request, withRequestParameter));
+            }
+        }, org.codelibs.fess.app.service.AccessTokenService.class.getCanonicalName());
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        final org.codelibs.fess.helper.RoleQueryHelper roleQueryHelper = new org.codelibs.fess.helper.RoleQueryHelper() {
+            @Override
+            protected org.dbflute.optional.OptionalThing<org.codelibs.fess.mylasta.action.FessUserBean> findUserBean(
+                    final org.lastaflute.web.servlet.request.RequestManager requestManager) {
+                return org.dbflute.optional.OptionalThing.empty();
+            }
+        };
+        ComponentUtil.register(roleQueryHelper, "roleQueryHelper");
+        getMockRequest().setParameter("fessPermissions", parameterValue);
+        return roleQueryHelper;
+    }
+
+    @Test
+    public void test_isChatPermitted_roleNamedInTokenParameter_denied() {
+        setChatRestrictions(java.util.Set.of("Rrag-user"), List.of());
+        setUpTokenRequest("Rrag-user", "Rsearch-only");
+        assertFalse(new ChatApiHelper().isChatPermitted(),
+                "a role the caller names in the token's request parameter must not open a restricted chat");
+    }
+
+    @Test
+    public void test_isChatPermitted_roleIssuedOnToken_permitted() {
+        setChatRestrictions(java.util.Set.of("Rrag-user"), List.of());
+        setUpTokenRequest("Rother", "Rrag-user");
+        assertTrue(new ChatApiHelper().isChatPermitted(), "a role the token was issued with must open the chat");
+    }
+
+    @Test
+    public void test_isChatPermitted_leavesSearchRolesWithTokenParameter() {
+        setChatRestrictions(java.util.Set.of("Rrag-user"), List.of());
+        final org.codelibs.fess.helper.RoleQueryHelper roleQueryHelper = setUpTokenRequest("Rrag-user", "Rsearch-only");
+        final ChatApiHelper helper = new ChatApiHelper();
+
+        // the permission check first: the search roles built afterwards still carry the parameter
+        assertFalse(helper.isChatPermitted());
+        assertTrue(roleQueryHelper.build(org.codelibs.fess.entity.SearchRequestParams.SearchRequestType.JSON).contains("Rrag-user"));
+        // and the cached search roles must not leak back into the permission check
+        assertFalse(helper.isChatPermitted());
+    }
+
     @Test
     public void test_getChatFilterQueries_noLabels_empty() {
         setChatRestrictions(java.util.Set.of(), List.of());

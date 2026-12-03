@@ -148,20 +148,54 @@ public class RoleQueryHelper {
      * @return A set of roles.
      */
     public Set<String> build(final SearchRequestType searchRequestType) {
-        final Set<String> roleSet = new HashSet<>();
-        final boolean[] loggedIn = { false };
         final HttpServletRequest request = LaRequestUtil.getOptionalRequest().orElse(null);
-        final FessConfig fessConfig = ComponentUtil.getFessConfig();
-        final boolean isApiRequest =
-                !SearchRequestType.SEARCH.equals(searchRequestType) && !SearchRequestType.ADMIN_SEARCH.equals(searchRequestType);
-
         if (request != null) {
             @SuppressWarnings("unchecked")
             final Set<String> list = (Set<String>) request.getAttribute(USER_ROLES);
             if (list != null) {
                 return list;
             }
+        }
 
+        final Set<String> roleSet = resolveRoles(searchRequestType, request, true);
+
+        if (request != null) {
+            request.setAttribute(USER_ROLES, roleSet);
+        }
+        return roleSet;
+    }
+
+    /**
+     * Builds the roles that decide what the caller may do, as opposed to which documents it may see.
+     *
+     * <p>They are the roles of {@link #build(SearchRequestType)} without the values of an access
+     * token's request parameter: a token contributes only the permissions it was issued with. The
+     * result is not cached, and the roles cached for searching are neither read nor replaced.</p>
+     *
+     * @param searchRequestType The type of the search request.
+     * @return A set of roles.
+     */
+    public Set<String> buildForAccessCheck(final SearchRequestType searchRequestType) {
+        return resolveRoles(searchRequestType, LaRequestUtil.getOptionalRequest().orElse(null), false);
+    }
+
+    /**
+     * Resolves the roles of a request.
+     *
+     * @param searchRequestType The type of the search request.
+     * @param request The HTTP request, or null if there is none.
+     * @param withTokenParameter Whether to add the values of an access token's request parameter.
+     * @return A set of roles.
+     */
+    protected Set<String> resolveRoles(final SearchRequestType searchRequestType, final HttpServletRequest request,
+            final boolean withTokenParameter) {
+        final Set<String> roleSet = new HashSet<>();
+        final boolean[] loggedIn = { false };
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final boolean isApiRequest =
+                !SearchRequestType.SEARCH.equals(searchRequestType) && !SearchRequestType.ADMIN_SEARCH.equals(searchRequestType);
+
+        if (request != null) {
             // request parameter
             if (StringUtil.isNotBlank(parameterKey)) {
                 processParameter(request, roleSet);
@@ -182,7 +216,8 @@ public class RoleQueryHelper {
                 buildByCookieNameMapping(request, roleSet);
             }
 
-            final boolean hasAccessToken = processAccessToken(request, roleSet, isApiRequest);
+            final boolean hasAccessToken = withTokenParameter ? processAccessToken(request, roleSet, isApiRequest)
+                    : processIssuedAccessToken(request, roleSet, isApiRequest);
 
             final RequestManager requestManager = ComponentUtil.getRequestManager();
             try {
@@ -243,9 +278,6 @@ public class RoleQueryHelper {
             logger.debug("roleSet: {}", roleSet.stream().map(LogUtil::sanitize).toList());
         }
 
-        if (request != null) {
-            request.setAttribute(USER_ROLES, roleSet);
-        }
         return roleSet;
     }
 
@@ -272,6 +304,23 @@ public class RoleQueryHelper {
     protected boolean processAccessToken(final HttpServletRequest request, final Set<String> roleSet, final boolean isApiRequest) {
         if (isApiRequest) {
             return ComponentUtil.getComponent(AccessTokenService.class).getPermissions(request).map(p -> {
+                p.forEach(roleSet::add);
+                return true;
+            }).orElse(false);
+        }
+        return false;
+    }
+
+    /**
+     * Processes the access token, taking only the permissions it was issued with.
+     * @param request The HTTP request.
+     * @param roleSet The set of roles.
+     * @param isApiRequest Whether the request is an API request.
+     * @return true if the access token is processed, false otherwise.
+     */
+    protected boolean processIssuedAccessToken(final HttpServletRequest request, final Set<String> roleSet, final boolean isApiRequest) {
+        if (isApiRequest) {
+            return ComponentUtil.getComponent(AccessTokenService.class).getTokenPermissions(request).map(p -> {
                 p.forEach(roleSet::add);
                 return true;
             }).orElse(false);
