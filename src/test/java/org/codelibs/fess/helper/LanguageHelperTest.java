@@ -95,6 +95,21 @@ public class LanguageHelperTest extends UnitFessTestCase {
         // painless rejects ";;" and "};"
         assertEquals("aaa;" + REINDEX_SCRIPT, languageHelper.appendReindexScript("aaa;"));
         assertEquals("if(x){y}" + REINDEX_SCRIPT, languageHelper.appendReindexScript("if(x){y}"));
+        // a brace that closes an array initializer ends an expression (the Label Updater job): a semicolon must separate the statements
+        assertEquals("ctx._source.label=new String[]{\"a\",\"b\"};" + REINDEX_SCRIPT,
+                languageHelper.appendReindexScript("ctx._source.label=new String[]{\"a\",\"b\"}"));
+        assertEquals("ctx._source.label=new String[]{};" + REINDEX_SCRIPT,
+                languageHelper.appendReindexScript("ctx._source.label=new String[]{}"));
+        assertEquals("ctx._source.label=new String[] {\"a\"};" + REINDEX_SCRIPT,
+                languageHelper.appendReindexScript("ctx._source.label=new String[] {\"a\"}"));
+        assertEquals("if(x){ctx._source.label=new String[]{\"a\"}}" + REINDEX_SCRIPT,
+                languageHelper.appendReindexScript("if(x){ctx._source.label=new String[]{\"a\"}}"));
+        // braces inside a string literal are not counted
+        assertEquals("ctx._source.label=new String[]{\"a}\"};" + REINDEX_SCRIPT,
+                languageHelper.appendReindexScript("ctx._source.label=new String[]{\"a}\"}"));
+        assertEquals("ctx._source.label=new String[]{\"a{\"};" + REINDEX_SCRIPT,
+                languageHelper.appendReindexScript("ctx._source.label=new String[]{\"a{\"}"));
+        assertEquals("if(x){y=\"}\"}" + REINDEX_SCRIPT, languageHelper.appendReindexScript("if(x){y=\"}\"}"));
         assertEquals(REINDEX_SCRIPT, languageHelper.appendReindexScript(""));
         assertEquals(REINDEX_SCRIPT, languageHelper.appendReindexScript(null));
     }
