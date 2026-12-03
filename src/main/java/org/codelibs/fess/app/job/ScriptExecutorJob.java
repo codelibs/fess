@@ -134,6 +134,8 @@ public class ScriptExecutorJob implements LaJob {
         } catch (final Throwable t) {
             if (isMissingScriptEngine(scriptType, t)) {
                 reportMissingScriptEngine(id, scriptType, t);
+            } else if (isInterruptedJob(t)) {
+                reportInterruptedJob(id, script, t);
             } else {
                 logger.warn("Failed to execute job: id={}, script={}", id, script, t);
             }
@@ -154,6 +156,36 @@ public class ScriptExecutorJob implements LaJob {
             if (scheduledJob.isLoggingEnabled()) {
                 jobHelper.store(jobLog);
             }
+        }
+    }
+
+    /**
+     * Tells whether a job ended because its thread was interrupted, which is what stopping a running job does.
+     *
+     * @param t the failure
+     * @return true if an {@link InterruptedException} is the failure or one of its causes
+     */
+    protected boolean isInterruptedJob(final Throwable t) {
+        for (Throwable cause = t; cause != null; cause = cause.getCause()) {
+            if (cause instanceof InterruptedException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Reports a job that was interrupted. A stop requested by an operator is not a fault of the job, so the
+     * stack trace is written at debug level only.
+     *
+     * @param id the id of the job
+     * @param script the script of the job
+     * @param t the failure
+     */
+    protected void reportInterruptedJob(final String id, final String script, final Throwable t) {
+        logger.warn("Job was interrupted before it finished: id={}, script={}, message={}", id, script, t.getMessage());
+        if (logger.isDebugEnabled()) {
+            logger.debug("Interrupted job: id={}", id, t);
         }
     }
 
