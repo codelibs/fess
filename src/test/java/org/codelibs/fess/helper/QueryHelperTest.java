@@ -1047,7 +1047,7 @@ public class QueryHelperTest extends UnitFessTestCase {
 
         final RoleQueryHelper pendingHelper = new RoleQueryHelper() {
             @Override
-            public boolean isPermissionPending() {
+            public boolean isPermissionUnresolved() {
                 return true;
             }
         };

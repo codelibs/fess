@@ -237,6 +237,13 @@ crawler skipped an invalid include or exclude pattern with a warning in the log,
 the other fields failed when they were used. A configuration that was saved with such a pattern is not
 changed, but cannot be saved again until the pattern is corrected.
 
+**A user whose nested LDAP groups are not resolved is not shown documents that carry a deny entry.** With
+`ldap.group.filter` set, the nested groups of a directory user are resolved in the background after the
+login. While that runs, and for the rest of the session when it fails, a document with any deny entry is left
+out of the results of that user, because the group it denies may be one of those not resolved. Until 15.9 such
+a document was returned. The log names the user and the cause of a failed resolution; the user sees the
+documents again after logging in once the directory answers the group search.
+
 **A permission entry written with full-width characters is refused.** On the permission field of the admin
 screens and the admin API, `（deny）{user}name` or `(deny)｛user｝name` (full-width parentheses or braces, as a
 Japanese keyboard types them) is rejected with a message asking for the half-width spelling, such as
