@@ -102,6 +102,9 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
 
     private static final Pattern SMB_SCHEME_PREFIX_PATTERN = Pattern.compile("^smb.?:/+");
 
+    /** The content type of a response that says nothing about what the content is. */
+    private static final String OCTET_STREAM_MIMETYPE = "application/octet-stream";
+
     /**
      * The mapping for meta content.
      */
@@ -162,9 +165,11 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         final Map<String, Object> dataMap = new HashMap<>();
         final Map<String, Object> metaDataMap = new HashMap<>();
         String content;
+        final String indexMimeType;
         try (final InputStream in = responseData.getResponseBody()) {
             final ExtractData extractData = getExtractData(extractor, in, createExtractParams(responseData, crawlingConfig));
             content = extractData.getContent();
+            indexMimeType = getIndexMimeType(mimeType, extractData);
             if (fessConfig.isCrawlerDocumentFileIgnoreEmptyContent() && StringUtil.isBlank(content)) {
                 return null;
             }
@@ -343,10 +348,10 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         // TODO anchor
         putResultDataBody(dataMap, fessConfig.getIndexFieldAnchor(), StringUtil.EMPTY);
         // mimetype
-        putResultDataBody(dataMap, fessConfig.getIndexFieldMimetype(), mimeType);
+        putResultDataBody(dataMap, fessConfig.getIndexFieldMimetype(), indexMimeType);
         if (fileTypeHelper != null) {
             // filetype
-            putResultDataBody(dataMap, fessConfig.getIndexFieldFiletype(), fileTypeHelper.get(mimeType));
+            putResultDataBody(dataMap, fessConfig.getIndexFieldFiletype(), fileTypeHelper.get(indexMimeType));
         }
         // content_length
         putResultDataBody(dataMap, fessConfig.getIndexFieldContentLength(), Long.toString(responseData.getContentLength()));
@@ -627,6 +632,26 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             params.put(TikaExtractor.NORMALIZE_TEXT, Constants.TRUE.equalsIgnoreCase(keepOriginalBody) ? Constants.FALSE : Constants.TRUE);
         }
         return params;
+    }
+
+    /**
+     * Get the MIME type to index. A response typed as application/octet-stream does not say what the content is, so the
+     * type that the extractor detected is indexed instead. Any other type of the response is indexed as it is.
+     * @param mimeType The MIME type of the response.
+     * @param extractData The extracted data.
+     * @return The MIME type to index.
+     */
+    protected String getIndexMimeType(final String mimeType, final ExtractData extractData) {
+        if (!OCTET_STREAM_MIMETYPE.equalsIgnoreCase(mimeType)) {
+            return mimeType;
+        }
+        final String[] values = extractData.getValues(ExtractData.CONTENT_TYPE);
+        if (values == null || values.length == 0) {
+            return mimeType;
+        }
+        // parameters such as charset are not part of the indexed type
+        final String detectedType = StringUtils.substringBefore(values[0], ";").trim();
+        return detectedType.isEmpty() ? mimeType : detectedType;
     }
 
     /**
