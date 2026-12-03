@@ -267,6 +267,15 @@ out of the results of that user, because the group it denies may be one of those
 a document was returned. The log names the user and the cause of a failed resolution; the user sees the
 documents again after logging in once the directory answers the group search.
 
+**A directory search that ends with an error is a failed search.** When the directory stops a search at a size
+limit, a time limit or another error after it has sent some entries, Fess now fails the search. Until 15.9 the
+entries received so far were used as the whole answer. A user whose nested groups exceed such a limit, for
+example the page size of Active Directory, is therefore treated as one whose nested groups are not resolved
+(above) instead of silently holding only part of them. Narrow `ldap.group.filter`, or raise the limit that was
+reached: one set on the directory, or `ldap.search.time.limit`, which Fess sends with each search. When it is
+the lookup of the user's own entry that ends this way, the login fails with an error, as it does when the
+directory does not answer; until 15.9 the user was logged in without any group.
+
 **A permission entry written with full-width characters is refused.** On the permission field of the admin
 screens and the admin API, `（deny）{user}name` or `(deny)｛user｝name` (full-width parentheses or braces, as a
 Japanese keyboard types them) is rejected with a message asking for the half-width spelling, such as
