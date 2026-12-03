@@ -37,6 +37,7 @@ import javax.naming.CommunicationException;
 import javax.naming.Context;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
+import javax.naming.PartialResultException;
 import javax.naming.TimeLimitExceededException;
 import javax.naming.directory.Attribute;
 import javax.naming.directory.Attributes;
@@ -1910,7 +1911,7 @@ public class LdapManager {
 
             final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
             final long startTime = systemHelper.getCurrentTimeAsLong();
-            final List<SearchResult> list = Collections.list(holder.get().search(baseDn, filter, controls));
+            final List<SearchResult> list = readAll(holder.get().search(baseDn, filter, controls));
             if (logger.isDebugEnabled()) {
                 logger.debug("LDAP search completed: time={}ms, baseDn={}, filter={}", systemHelper.getCurrentTimeAsLong() - startTime,
                         baseDn, filter);
@@ -1925,6 +1926,35 @@ public class LdapManager {
             }
             throw new LdapOperationException("Failed to search " + baseDn + " with " + filter, e);
         }
+    }
+
+    /**
+     * Reads every result of a search, failing if the directory did not send all of them.
+     *
+     * <p>{@code hasMore()} and not {@code hasMoreElements()}: a search the directory ends with an error, such
+     * as an exceeded size or time limit, reports it only there, while {@code hasMoreElements()}, which
+     * {@code Collections.list} uses, answers false and the results read so far pass for the whole answer. A
+     * group missing from them is a deny entry that is never applied.</p>
+     *
+     * <p>A {@link PartialResultException} is not such an error: it says that continuation references were
+     * returned and not followed, as a search from the root of an Active Directory domain does.</p>
+     *
+     * @param results the results of a search
+     * @return the results
+     * @throws NamingException if the search failed before all results were read
+     */
+    private static List<SearchResult> readAll(final NamingEnumeration<SearchResult> results) throws NamingException {
+        final List<SearchResult> list = new ArrayList<>();
+        try {
+            while (results.hasMore()) {
+                list.add(results.next());
+            }
+        } catch (final PartialResultException e) {
+            if (logger.isDebugEnabled()) {
+                logger.debug("LDAP search returned references that are not followed.", e);
+            }
+        }
+        return list;
     }
 
     /**

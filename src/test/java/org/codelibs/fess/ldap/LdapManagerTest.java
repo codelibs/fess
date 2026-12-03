@@ -15,10 +15,15 @@
  */
 package org.codelibs.fess.ldap;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Hashtable;
+import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -29,6 +34,9 @@ import javax.naming.Context;
 import javax.naming.NameNotFoundException;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
+import javax.naming.PartialResultException;
+import javax.naming.SizeLimitExceededException;
+import javax.naming.TimeLimitExceededException;
 import javax.naming.directory.BasicAttribute;
 import javax.naming.directory.BasicAttributes;
 import javax.naming.directory.InitialDirContext;
@@ -37,6 +45,7 @@ import javax.naming.directory.SearchResult;
 
 import org.apache.logging.log4j.Level;
 import org.codelibs.fess.entity.FessUser;
+import org.codelibs.fess.entity.FessUser.PermissionState;
 import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -1661,6 +1670,117 @@ public class LdapManagerTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * The directory can end a search with an error after it has sent some of the entries. What arrived
+     * is not the answer: a group missing from it is a deny entry the search filter never sees.
+     */
+    @Test
+    public void test_search_cutShort_isFailure() throws Exception {
+        final List<NamingException> cuts = List.of(new SizeLimitExceededException(), new TimeLimitExceededException());
+        for (final NamingException cut : cuts) {
+            final CapturingDirContext context = new CapturingDirContext();
+            context.results = new CutShortSearchResults(cut, "cn=sales,dc=example,dc=com");
+            final AtomicBoolean consumed = new AtomicBoolean();
+
+            assertThrows(LdapOperationException.class, () -> directory(context).search("dc=example,dc=com", "(cn=*)", null,
+                    () -> new Hashtable<>(), result -> consumed.set(true)));
+            assertFalse(consumed.get(), cut.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * A search from the root of an Active Directory domain returns continuation references, which the
+     * provider reports as a {@link PartialResultException} after the last entry. The entries are the answer.
+     */
+    @Test
+    public void test_search_unfollowedReferral_keepsEntries() throws Exception {
+        final CapturingDirContext context = new CapturingDirContext();
+        context.results = new CutShortSearchResults(new PartialResultException(), "cn=sales,dc=example,dc=com");
+        final List<String> names = new ArrayList<>();
+
+        directory(context).search("dc=example,dc=com", "(cn=*)", null, () -> new Hashtable<>(),
+                result -> result.forEach(entry -> names.add(entry.getName())));
+
+        assertEquals(List.of("cn=sales,dc=example,dc=com"), names);
+    }
+
+    @Test
+    public void test_updateSubRoles_cutShortSearch_isNotResolved() throws Exception {
+        final CapturingDirContext context = new CapturingDirContext();
+        context.results = new CutShortSearchResults(new SizeLimitExceededException(), "cn=all-staff,dc=example,dc=com");
+        final LdapUser ldapUser = new LdapUser(new Hashtable<>(), "alice");
+        ldapUser.setPermissionState(PermissionState.PENDING);
+        final AtomicBoolean published = new AtomicBoolean();
+
+        directory(context).updateSubRoles(ldapUser, "dc=example,dc=com", Set.of("cn=sales,dc=example,dc=com"), "(member=%s)",
+                new HashSet<>(), new HashSet<>(), roles -> published.set(true));
+
+        assertEquals(PermissionState.FAILED, ldapUser.getPermissionState());
+        assertFalse(published.get());
+    }
+
+    /** The lookup of the account itself must not turn into a user who is a member of nothing. */
+    @Test
+    public void test_getRoles_cutShortAccountSearch_isFailure() throws Exception {
+        final CapturingDirContext context = new CapturingDirContext();
+        context.results = new CutShortSearchResults(new TimeLimitExceededException());
+
+        assertThrows(LdapOperationException.class, () -> directory(context).getRoles(new LdapUser(new Hashtable<>(), "alice"),
+                "dc=example,dc=com", "(uid=%s)", "", roles -> {}));
+    }
+
+    private static LdapManager directory(final CapturingDirContext context) {
+        final LdapManager ldapManager = new CapturingLdapManager(context);
+        ldapManager.init();
+        return ldapManager;
+    }
+
+    /**
+     * Results that end in an error, behaving like the JDK provider: {@link #hasMore()} reports the error
+     * and {@link #hasMoreElements()} swallows it and answers false.
+     */
+    private static class CutShortSearchResults extends EmptySearchResults {
+        private final NamingException cut;
+
+        private final Iterator<String> names;
+
+        CutShortSearchResults(final NamingException cut, final String... names) {
+            this.cut = cut;
+            this.names = List.of(names).iterator();
+        }
+
+        @Override
+        public boolean hasMoreElements() {
+            try {
+                return hasMore();
+            } catch (final NamingException e) {
+                return false;
+            }
+        }
+
+        @Override
+        public boolean hasMore() throws NamingException {
+            if (names.hasNext()) {
+                return true;
+            }
+            throw cut;
+        }
+
+        @Override
+        public SearchResult nextElement() {
+            return next();
+        }
+
+        @Override
+        public SearchResult next() {
+            final String name = names.next();
+            final SearchResult result = new SearchResult(name, null, new BasicAttributes());
+            // the group walk reads the full name, which a result only has when the provider set one
+            result.setNameInNamespace(name);
+            return result;
+        }
+    }
+
     /** An {@link LdapManager} whose directory context is a {@link CapturingDirContext}. */
     private static class CapturingLdapManager extends LdapManager {
         private final CapturingDirContext context;
@@ -1685,6 +1805,8 @@ public class LdapManagerTest extends UnitFessTestCase {
 
         NamingException searchException;
 
+        NamingEnumeration<SearchResult> results;
+
         CapturingDirContext() throws NamingException {
             super(true); // lazy: do not resolve an initial context
         }
@@ -1698,7 +1820,7 @@ public class LdapManagerTest extends UnitFessTestCase {
             if (searchException != null) {
                 throw searchException;
             }
-            return new EmptySearchResults();
+            return results != null ? results : new EmptySearchResults();
         }
 
         @Override
@@ -1720,12 +1842,12 @@ public class LdapManagerTest extends UnitFessTestCase {
         }
 
         @Override
-        public boolean hasMore() {
+        public boolean hasMore() throws NamingException {
             return false;
         }
 
         @Override
-        public SearchResult next() {
+        public SearchResult next() throws NamingException {
             throw new NoSuchElementException();
         }
 
