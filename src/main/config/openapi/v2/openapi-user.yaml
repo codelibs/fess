@@ -505,9 +505,13 @@ paths:
     parameters:
       - { $ref: '#/components/parameters/DocId' }
     get:
+      x-state: experimental
       tags: [search]
       summary: Documents whose content resembles a document
       description: |-
+        **Experimental.** Disabled by default: while `api.search.similar` is not `true`, the
+        endpoint answers `400 invalid_request`.
+
         Returns the documents that have the same content signature as the
         given document, that is, the same or nearly the same content, so that a
         client can offer a "similar documents" link next to a hit. The signature
@@ -937,10 +941,11 @@ paths:
 
   /auth/passkey/login/options:
     post:
+      x-state: experimental
       tags: [auth]
       summary: Start a passkey login
       description: |-
-        Returns the options for `navigator.credentials.get` (binary values
+        **Experimental.** Returns the options for `navigator.credentials.get` (binary values
         are unpadded Base64url) and keeps their challenge in the session for
         five minutes. No credential is listed, so the answer is the same
         whoever asks. Takes no body. Creates a session when there is none.
@@ -974,10 +979,11 @@ paths:
 
   /auth/passkey/login/verify:
     post:
+      x-state: experimental
       tags: [auth]
       summary: Log in with a passkey
       description: |-
-        Verifies the assertion against the challenge of the session (which
+        **Experimental.** Verifies the assertion against the challenge of the session (which
         is used up whatever the outcome) and the stored passkey, then logs
         in its local user the way `/auth/login` does: the session id is
         rotated, a fresh CSRF token is issued and `return_to` follows the
@@ -1013,10 +1019,11 @@ paths:
 
   /auth/passkey:
     get:
+      x-state: experimental
       tags: [auth]
       summary: List the current user's passkeys
       description: |-
-        Lists the passkeys of the signed-in user, oldest first, without any
+        **Experimental.** Lists the passkeys of the signed-in user, oldest first, without any
         key material. `can_register` is `true` only for a local user
         (`fess_user` row); a directory or SSO session gets an empty list and
         `false`, and cannot register a passkey.
@@ -1035,10 +1042,11 @@ paths:
 
   /auth/passkey/register/options:
     post:
+      x-state: experimental
       tags: [auth]
       summary: Start registering a passkey
       description: |-
-        Re-checks `current_password` against the local password, on the
+        **Experimental.** Re-checks `current_password` against the local password, on the
         per-user bucket of the password change (`429 rate_limited` when it
         is spent; the bucket is keyed by the user name alone, so wrong
         passwords here also lock `POST /auth/password`, but not the
@@ -1074,10 +1082,11 @@ paths:
 
   /auth/passkey/register/verify:
     post:
+      x-state: experimental
       tags: [auth]
       summary: Finish registering a passkey
       description: |-
-        Verifies the response of `navigator.credentials.create` against the
+        **Experimental.** Verifies the response of `navigator.credentials.create` against the
         challenge of the session (used up whatever the outcome) and stores
         the passkey. A missing, too long (over 64 code points) or invalid
         label (control or bidirectional formatting characters) answers
@@ -1111,10 +1120,11 @@ paths:
 
   /auth/passkey/{credentialId}:
     delete:
+      x-state: experimental
       tags: [auth]
       summary: Delete one of the current user's passkeys
       description: |-
-        A malformed id, an id nobody has, another user's passkey and a
+        **Experimental.** A malformed id, an id nobody has, another user's passkey and a
         session that is not a local user's all answer the same `404`.
         Requires `X-Fess-CSRF-Token`.
       operationId: authPasskeyDeleteV2
@@ -1466,6 +1476,8 @@ paths:
 
   /tags:
     get:
+      x-state: experimental
+      description: '**Experimental.**'
       tags: [tag]
       summary: List the caller's tags
       operationId: tagsListV2
@@ -1483,10 +1495,11 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
     post:
+      x-state: experimental
       tags: [tag]
       summary: Create a tag
       description: |-
-        Creates a tag of the caller. The name is NFKC-normalized, whitespace
+        **Experimental.** Creates a tag of the caller. The name is NFKC-normalized, whitespace
         runs collapse to one space and the ends are trimmed; it then has 1 to
         `user.tag.name.max.length` characters and no control or format
         characters. A caller has at most `user.tag.max.tags` tags
@@ -1524,10 +1537,11 @@ paths:
     parameters:
       - { $ref: '#/components/parameters/TagId' }
     put:
+      x-state: experimental
       tags: [tag]
       summary: Rename a tag or change whether it is shared
       description: |-
-        Only the owner can change a tag: the shared tag of another user is
+        **Experimental.** Only the owner can change a tag: the shared tag of another user is
         `forbidden` (403) and a tag the caller cannot see is `not_found` (404).
         A new `name` renames the tag, which gives it a new `id` and `value`;
         the documents carrying the old value get the new one when the tag
@@ -1562,10 +1576,11 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalServerError' }
     delete:
+      x-state: experimental
       tags: [tag]
       summary: Delete a tag
       description: |-
-        Deletes a tag of the caller. The documents lose its value when the tag
+        **Experimental.** Deletes a tag of the caller. The documents lose its value when the tag
         queue is next processed. The shared tag of another user is `forbidden`
         (403) and a tag the caller cannot see is `not_found` (404). A delete
         that keeps losing a race with another writer is `conflict` (409) and
@@ -1593,10 +1608,11 @@ paths:
     parameters:
       - { $ref: '#/components/parameters/DocId' }
     get:
+      x-state: experimental
       tags: [tag]
       summary: List the tags of a document
       description: |-
-        Returns the tags on the document's URL that the caller can see and
+        **Experimental.** Returns the tags on the document's URL that the caller can see and
         the caller's own tags that are not on it. The document is resolved
         with the caller's roles; a document the caller cannot search is
         `not_found` (404).
@@ -1616,10 +1632,11 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
     post:
+      x-state: experimental
       tags: [tag]
       summary: Put a tag of the caller on a document
       description: |-
-        Adds the document's URL to a tag of the caller, given by `id`, or by
+        **Experimental.** Adds the document's URL to a tag of the caller, given by `id`, or by
         `name`, in which case a private tag of the name is created when the
         caller has none (counted against `user.tag.max.tags`). A tag holds at
         most `user.tag.max.paths` URLs (`invalid_request`). Another user's
@@ -1659,10 +1676,11 @@ paths:
       - { $ref: '#/components/parameters/DocId' }
       - { $ref: '#/components/parameters/TagId' }
     delete:
+      x-state: experimental
       tags: [tag]
       summary: Take a tag of the caller off a document
       description: |-
-        Removes the document's URL from a tag of the caller. Another user's
+        **Experimental.** Removes the document's URL from a tag of the caller. Another user's
         tag is `forbidden` (403) or, when not visible, `not_found` (404).
       operationId: documentTagsRemoveV2
       security: [{ sessionCookie: [] }]
@@ -2416,6 +2434,7 @@ components:
                     - user_favorite
                     - search_history
                     - search_export
+                    - similar_documents
                     - user_tag
                     - popular_word
                     - suggest_search_log
@@ -2447,6 +2466,11 @@ components:
                       description: |-
                         `true` when `GET /documents/export` is available
                         (`api.search.export`).
+                    similar_documents:
+                      type: boolean
+                      description: |-
+                        `true` when `GET /documents/{docId}/similar` is available
+                        (`api.search.similar`).
                     user_tag:
                       type: boolean
                       description: |-

@@ -302,6 +302,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 10 */
     String API_SEARCH_EXPORT_RATE_LIMIT_PER_MINUTE = "api.search.export.rate.limit.per.minute";
 
+    /** The key of the configuration. e.g. false */
+    String API_SEARCH_SIMILAR = "api.search.similar";
+
     /** The key of the configuration. e.g. 30 */
     String API_SEARCH_SIMILAR_RATE_LIMIT_PER_MINUTE = "api.search.similar.rate.limit.per.minute";
 
@@ -3130,6 +3133,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getApiSearchExportRateLimitPerMinuteAsInteger();
+
+    /**
+     * Get the value for the key 'api.search.similar'. <br>
+     * The value is, e.g. false <br>
+     * comment: [Experimental] Whether to enable the similar-documents API (/api/v2/documents/{docId}/similar).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getApiSearchSimilar();
+
+    /**
+     * Is the property for the key 'api.search.similar' true? <br>
+     * The value is, e.g. false <br>
+     * comment: [Experimental] Whether to enable the similar-documents API (/api/v2/documents/{docId}/similar).
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isApiSearchSimilar();
 
     /**
      * Get the value for the key 'api.search.similar.rate.limit.per.minute'. <br>
@@ -7063,7 +7082,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rank.fusion.engine.enabled'. <br>
      * The value is, e.g. false <br>
-     * comment: Whether the search engine performs rank fusion.
+     * comment: [Experimental] Whether the search engine performs rank fusion.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isRankFusionEngineEnabled();
@@ -7333,7 +7352,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'user.tag.enabled'. <br>
      * The value is, e.g. false <br>
-     * comment: Whether logged-in users can tag documents. Each tag belongs to the user who created it.
+     * comment: [Experimental] Whether logged-in users can tag documents. Each tag belongs to the user who created it.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getUserTagEnabled();
@@ -7341,7 +7360,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Is the property for the key 'user.tag.enabled' true? <br>
      * The value is, e.g. false <br>
-     * comment: Whether logged-in users can tag documents. Each tag belongs to the user who created it.
+     * comment: [Experimental] Whether logged-in users can tag documents. Each tag belongs to the user who created it.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isUserTagEnabled();
@@ -11438,7 +11457,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Get the value for the key 'passkey.enabled'. <br>
      * The value is, e.g. false <br>
      * comment: <br>
-     * Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
+     * [Experimental] Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
      * it is enabled but passkey.rp.id or passkey.origins is empty (a warning is logged once), so<br>
      * the relying party has to be named explicitly.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
@@ -11449,7 +11468,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Is the property for the key 'passkey.enabled' true? <br>
      * The value is, e.g. false <br>
      * comment: <br>
-     * Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
+     * [Experimental] Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
      * it is enabled but passkey.rp.id or passkey.origins is empty (a warning is logged once), so<br>
      * the relying party has to be named explicitly.
      * @return The determination, true or false. (if not found, exception but basically no way)
@@ -11825,6 +11844,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
         public Integer getApiSearchExportRateLimitPerMinuteAsInteger() {
             return getAsInteger(FessConfig.API_SEARCH_EXPORT_RATE_LIMIT_PER_MINUTE);
+        }
+
+        public String getApiSearchSimilar() {
+            return get(FessConfig.API_SEARCH_SIMILAR);
+        }
+
+        public boolean isApiSearchSimilar() {
+            return is(FessConfig.API_SEARCH_SIMILAR);
         }
 
         public String getApiSearchSimilarRateLimitPerMinute() {
@@ -15828,6 +15855,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.API_SEARCH_EXPORT_MAX_SIZE, "1000");
             defaultMap.put(FessConfig.API_SEARCH_EXPORT_FIELDS, "title,url_link,last_modified,content_length,filetype");
             defaultMap.put(FessConfig.API_SEARCH_EXPORT_RATE_LIMIT_PER_MINUTE, "10");
+            defaultMap.put(FessConfig.API_SEARCH_SIMILAR, "false");
             defaultMap.put(FessConfig.API_SEARCH_SIMILAR_RATE_LIMIT_PER_MINUTE, "30");
             defaultMap.put(FessConfig.API_JSON_RESPONSE_HEADERS, "Referrer-Policy:strict-origin-when-cross-origin");
             defaultMap.put(FessConfig.API_JSON_RESPONSE_EXCEPTION_INCLUDED, "false");
