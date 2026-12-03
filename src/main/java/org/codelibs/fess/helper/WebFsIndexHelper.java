@@ -197,6 +197,8 @@ public class WebFsIndexHelper {
             final long maxCount = webConfig.getMaxAccessCount() != null ? webConfig.getMaxAccessCount() : maxAccessCount;
             crawlerContext.setMaxAccessCount(maxCount);
 
+            crawlerContext.setMaxCrawlDelayMillis(ComponentUtil.getFessConfig().getCrawlerMaxCrawlDelayMsAsInteger());
+
             webConfig.initializeClientFactory(() -> crawler.getClientFactory());
             final Map<String, String> configParamMap = webConfig.getConfigParameterMap(ConfigName.CONFIG);
 

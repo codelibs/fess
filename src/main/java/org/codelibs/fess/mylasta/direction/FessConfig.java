@@ -452,6 +452,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. false */
     String CRAWLER_IGNORE_ROBOTS_TAGS = "crawler.ignore.robots.tags";
 
+    /** The key of the configuration. e.g. 60000 */
+    String CRAWLER_MAX_CRAWL_DELAY_MS = "crawler.max.crawl.delay.ms";
+
     /** The key of the configuration. e.g. true */
     String CRAWLER_IGNORE_CONTENT_EXCEPTION = "crawler.ignore.content.exception";
 
@@ -3809,6 +3812,23 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isCrawlerIgnoreRobotsTags();
+
+    /**
+     * Get the value for the key 'crawler.max.crawl.delay.ms'. <br>
+     * The value is, e.g. 60000 <br>
+     * comment: Upper limit (milliseconds) of the wait for the Crawl-delay and Request-rate of robots.txt in web crawling. 0 disables the wait.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerMaxCrawlDelayMs();
+
+    /**
+     * Get the value for the key 'crawler.max.crawl.delay.ms' as {@link Integer}. <br>
+     * The value is, e.g. 60000 <br>
+     * comment: Upper limit (milliseconds) of the wait for the Crawl-delay and Request-rate of robots.txt in web crawling. 0 disables the wait.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getCrawlerMaxCrawlDelayMsAsInteger();
 
     /**
      * Get the value for the key 'crawler.ignore.content.exception'. <br>
@@ -12174,6 +12194,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return is(FessConfig.CRAWLER_IGNORE_ROBOTS_TAGS);
         }
 
+        public String getCrawlerMaxCrawlDelayMs() {
+            return get(FessConfig.CRAWLER_MAX_CRAWL_DELAY_MS);
+        }
+
+        public Integer getCrawlerMaxCrawlDelayMsAsInteger() {
+            return getAsInteger(FessConfig.CRAWLER_MAX_CRAWL_DELAY_MS);
+        }
+
         public String getCrawlerIgnoreContentException() {
             return get(FessConfig.CRAWLER_IGNORE_CONTENT_EXCEPTION);
         }
@@ -15907,6 +15935,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.CRAWLER_DATA_ENV_PARAM_KEY_PATTERN, "^FESS_ENV_.*");
             defaultMap.put(FessConfig.CRAWLER_IGNORE_ROBOTS_TXT, "false");
             defaultMap.put(FessConfig.CRAWLER_IGNORE_ROBOTS_TAGS, "false");
+            defaultMap.put(FessConfig.CRAWLER_MAX_CRAWL_DELAY_MS, "60000");
             defaultMap.put(FessConfig.CRAWLER_IGNORE_CONTENT_EXCEPTION, "true");
             defaultMap.put(FessConfig.CRAWLER_FAILURE_URL_STATUS_CODES, "404,403,410,401,5xx");
             defaultMap.put(FessConfig.CRAWLER_SYSTEM_MONITOR_INTERVAL, "60");
