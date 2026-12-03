@@ -419,6 +419,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. false */
     String CRAWLER_DOCUMENT_APPEND_FILENAME = "crawler.document.append.filename";
 
+    /** The key of the configuration. e.g. false */
+    String CRAWLER_DOCUMENT_APPEND_FOLDER = "crawler.document.append.folder";
+
     /** The key of the configuration. e.g. 20 */
     String CRAWLER_DOCUMENT_MAX_ALPHANUM_TERM_SIZE = "crawler.document.max.alphanum.term.size";
 
@@ -3679,6 +3682,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isCrawlerDocumentAppendFilename();
+
+    /**
+     * Get the value for the key 'crawler.document.append.folder'. <br>
+     * The value is, e.g. false <br>
+     * comment: Whether to append folder path to documents.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerDocumentAppendFolder();
+
+    /**
+     * Is the property for the key 'crawler.document.append.folder' true? <br>
+     * The value is, e.g. false <br>
+     * comment: Whether to append folder path to documents.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isCrawlerDocumentAppendFolder();
 
     /**
      * Get the value for the key 'crawler.document.max.alphanum.term.size'. <br>
@@ -12110,6 +12129,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return is(FessConfig.CRAWLER_DOCUMENT_APPEND_FILENAME);
         }
 
+        public String getCrawlerDocumentAppendFolder() {
+            return get(FessConfig.CRAWLER_DOCUMENT_APPEND_FOLDER);
+        }
+
+        public boolean isCrawlerDocumentAppendFolder() {
+            return is(FessConfig.CRAWLER_DOCUMENT_APPEND_FOLDER);
+        }
+
         public String getCrawlerDocumentMaxAlphanumTermSize() {
             return get(FessConfig.CRAWLER_DOCUMENT_MAX_ALPHANUM_TERM_SIZE);
         }
@@ -15895,6 +15922,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_USE_SITE_ENCODING_ON_ENGLISH, "false");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_APPEND_DATA, "true");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_APPEND_FILENAME, "false");
+            defaultMap.put(FessConfig.CRAWLER_DOCUMENT_APPEND_FOLDER, "false");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_MAX_ALPHANUM_TERM_SIZE, "20");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_MAX_SYMBOL_TERM_SIZE, "10");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_DUPLICATE_TERM_REMOVED, "false");
