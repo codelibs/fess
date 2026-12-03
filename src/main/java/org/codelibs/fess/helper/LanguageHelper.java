@@ -160,7 +160,11 @@ public class LanguageHelper {
             return null;
         }
         final String target = getDetectText(text);
-        final LanguageResult result = detector.detect(target);
+        final LanguageResult result;
+        // the detector keeps the text it is given until the result is read, and the crawler threads share it
+        synchronized (detector) {
+            result = detector.detect(target);
+        }
         if (logger.isDebugEnabled()) {
             logger.debug("detected lang:{}({}) from {}", result, result.getRawScore(), target);
         }
