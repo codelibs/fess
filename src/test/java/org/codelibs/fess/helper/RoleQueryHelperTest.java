@@ -740,34 +740,41 @@ public class RoleQueryHelperTest extends UnitFessTestCase {
      * lack the groups that are not resolved yet, and the role filter needs to know that.
      */
     @Test
-    public void test_isPermissionPending_whileTheUserIsPending() {
+    public void test_isPermissionUnresolved_whileTheUserIsPending() {
         final RoleQueryHelper roleQueryHelper = roleQueryHelperOf(org.codelibs.fess.entity.FessUser.PermissionState.PENDING);
         getMockRequest();
 
-        assertFalse(roleQueryHelper.isPermissionPending(), "nothing is built yet");
+        assertFalse(roleQueryHelper.isPermissionUnresolved(), "nothing is built yet");
         final Set<String> roleSet = roleQueryHelper.build(SearchRequestType.JSON);
 
         assertTrue(roleSet.contains("2direct"), String.valueOf(roleSet));
-        assertTrue(roleQueryHelper.isPermissionPending());
+        assertTrue(roleQueryHelper.isPermissionUnresolved());
         // the roles are cached in the request, and so is what they were built from
         roleQueryHelper.build(SearchRequestType.JSON);
-        assertTrue(roleQueryHelper.isPermissionPending());
+        assertTrue(roleQueryHelper.isPermissionUnresolved());
     }
 
     @Test
-    public void test_isPermissionPending_resolvedAndFailedAreNot() {
-        for (final org.codelibs.fess.entity.FessUser.PermissionState state : new org.codelibs.fess.entity.FessUser.PermissionState[] {
-                org.codelibs.fess.entity.FessUser.PermissionState.RESOLVED, org.codelibs.fess.entity.FessUser.PermissionState.FAILED }) {
-            final RoleQueryHelper roleQueryHelper = roleQueryHelperOf(state);
-            getMockRequest();
-            roleQueryHelper.build(SearchRequestType.JSON);
-            assertFalse(roleQueryHelper.isPermissionPending(), String.valueOf(state));
-        }
+    public void test_isPermissionUnresolved_afterTheResolutionFailed() {
+        // a failed resolution leaves the groups that were not resolved missing for the rest of the session, so a
+        // document that denies one of them must stay left out
+        final RoleQueryHelper roleQueryHelper = roleQueryHelperOf(org.codelibs.fess.entity.FessUser.PermissionState.FAILED);
+        getMockRequest();
+        roleQueryHelper.build(SearchRequestType.JSON);
+        assertTrue(roleQueryHelper.isPermissionUnresolved());
     }
 
     @Test
-    public void test_isPermissionPending_noRequest() {
-        assertFalse(new RoleQueryHelper().isPermissionPending());
+    public void test_isPermissionUnresolved_resolvedIsNot() {
+        final RoleQueryHelper roleQueryHelper = roleQueryHelperOf(org.codelibs.fess.entity.FessUser.PermissionState.RESOLVED);
+        getMockRequest();
+        roleQueryHelper.build(SearchRequestType.JSON);
+        assertFalse(roleQueryHelper.isPermissionUnresolved());
+    }
+
+    @Test
+    public void test_isPermissionUnresolved_noRequest() {
+        assertFalse(new RoleQueryHelper().isPermissionUnresolved());
     }
 
     @Test
