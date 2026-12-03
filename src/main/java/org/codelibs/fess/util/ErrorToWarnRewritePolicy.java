@@ -27,7 +27,7 @@ import org.apache.logging.log4j.core.config.plugins.PluginFactory;
 import org.apache.logging.log4j.core.impl.Log4jLogEvent;
 
 /**
- * Log4j rewrite policy that converts ERROR level log events to WARN level for specified loggers.
+ * Log4j rewrite policy that converts ERROR and FATAL level log events to WARN level for specified loggers.
  * This policy is useful for downgrading the severity of log events from certain loggers
  * to prevent them from being treated as critical errors.
  */
@@ -47,7 +47,7 @@ public class ErrorToWarnRewritePolicy implements RewritePolicy {
     }
 
     /**
-     * Rewrites log events by converting ERROR level to WARN level for matching loggers.
+     * Rewrites log events by converting ERROR and FATAL level to WARN level for matching loggers.
      *
      * @param event the log event to potentially rewrite
      * @return the original event or a new event with WARN level if conversion applied
@@ -61,7 +61,7 @@ public class ErrorToWarnRewritePolicy implements RewritePolicy {
         for (final String name : loggerNames) {
             if (loggerName.startsWith(name)) {
                 final Level sourceLevel = event.getLevel();
-                if (sourceLevel != Level.ERROR) {
+                if (sourceLevel != Level.ERROR && sourceLevel != Level.FATAL) {
                     return event;
                 }
                 return new Log4jLogEvent.Builder(event).setLevel(Level.WARN).build();
