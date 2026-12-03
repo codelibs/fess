@@ -1107,6 +1107,7 @@
             "truncate20_filter",
             "cjk_bigram",
             "lowercase",
+            "asciifolding",
             "stopword_en_filter",
             "synonym_filter",
             "english_keywords",

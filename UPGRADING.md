@@ -122,6 +122,14 @@ To get the previous result sizes, put the word in double quotes (`"common"`), or
 the whole installation with `query.boost.fuzzy.min.length=-1` in `fess_config.properties` (a negative
 value never adds it).
 
+**On a plain OpenSearch, a word written with accents now finds the page that contains it.** With
+`search_engine.type=vanilla` or `aws` (or the deprecated `cloud`), `title`, `content` and `important_content` are
+indexed with the accents folded away, but until 15.9 the analyzer used for searching them did not fold, so a query
+such as `Grüße` or `toàn văn` missed them. The analyzer is part of the settings of the document index, so an index
+created before the upgrade keeps the old one: run Admin > Maintenance > Reindex with "Replace Aliases" checked, which
+creates a new document index with the 15.10 settings and copies the documents into it. No re-crawl is needed. The
+default search engine type is not affected.
+
 **A document that the extractor takes for a zip bomb is now recorded as a failure URL.** Until 15.9 such a
 document was indexed without its content and nothing was recorded (fess#3757). The extractor takes a document
 for a zip bomb when its extracted text is longer than `maxUncompressionSize` (10,000,000 characters) and also
