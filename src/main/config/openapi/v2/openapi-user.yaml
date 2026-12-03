@@ -1480,9 +1480,11 @@ paths:
   /tags:
     get:
       x-state: experimental
-      description: '**Experimental.**'
       tags: [tag]
       summary: List the caller's tags
+      description: |-
+        **Experimental.** Lists the tags that the caller owns; tags that other users share are not
+        listed. A request to a virtual host lists only the tags of that host.
       operationId: tagsListV2
       security: [{ sessionCookie: [] }]
       responses:
