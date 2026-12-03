@@ -520,7 +520,12 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         return false;
     }
 
-    private boolean hasNoIndexDirective(final String value) {
+    /**
+     * Check whether a line of an X-Robots-Tag header asks every crawler not to index the document.
+     * @param value The value of one X-Robots-Tag header line.
+     * @return true if the line has a noindex (or none) directive and does not name a crawler.
+     */
+    public static boolean hasNoIndexDirective(final String value) {
         final String directives = value.toLowerCase(Locale.ROOT);
         final Matcher botPrefix = ROBOTS_BOT_PREFIX_PATTERN.matcher(directives);
         if (botPrefix.find() && !ROBOTS_VALUE_DIRECTIVES.contains(botPrefix.group(1))) {
