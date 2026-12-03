@@ -364,6 +364,39 @@ public class LoginActionTest extends UnitFessTestCase {
         assertFalse(ldapAction.isThrottled(limiter, "198.51.100.25", "admin"));
     }
 
+    /**
+     * While the search engine is down the directory is still asked, and a right password still signs in: giving the
+     * attempt back would let the form be used to guess directory passwords without limit.
+     */
+    @Test
+    public void test_anAttemptTheDirectoryAnsweredKeepsItsAddressSlot() {
+        final LoginAction ldapAction = actionWithDirectory("ldap://localhost:389", -1);
+        final String ip = "198.51.100.30";
+        int admitted = 0;
+        for (int i = 0; i < 1500; i++) {
+            if (!ldapAction.isThrottled(limiter, ip, "user" + i)) {
+                admitted++;
+                ldapAction.forgiveUncheckedAttempt(limiter, ip, "user" + i);
+            }
+        }
+        assertEquals(1000, admitted);
+    }
+
+    /** Without a directory, and for a name reserved from it, nothing was checked: the slot is given back. */
+    @Test
+    public void test_anAttemptNobodyCheckedGivesItsAddressSlotBack() {
+        final LoginAction localAction = actionWithDirectory("", -1);
+        for (int i = 0; i < 1500; i++) {
+            assertFalse(localAction.isThrottled(limiter, "198.51.100.31", "user" + i));
+            localAction.forgiveUncheckedAttempt(limiter, "198.51.100.31", "user" + i);
+        }
+        final LoginAction ldapAction = actionWithDirectory("ldap://localhost:389", -1);
+        for (int i = 0; i < 1500; i++) {
+            assertFalse(ldapAction.isThrottled(limiter, "198.51.100.32", "admin"));
+            ldapAction.forgiveUncheckedAttempt(limiter, "198.51.100.32", "admin");
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Passkey button of the login page
     // -----------------------------------------------------------------------

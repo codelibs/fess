@@ -199,14 +199,30 @@ public class LoginAction extends FessLoginAction {
             if (!V2EnvelopeWriter.isSearchEngineUnavailable(e)) {
                 throw e;
             }
-            // The credentials were not checked, because the users cannot be read: that is not a failed login, and
-            // not worth a stack trace either. Say so on the form and give back the address slot the attempt took.
+            // The local users cannot be read: that is not a failed login, and not worth a stack trace either. Say so on
+            // the form.
             logger.warn("[login] the search engine is unavailable: username={}, reason={}", LogUtil.sanitize(username),
                     LogUtil.sanitize(e.getMessage()));
-            limiter.release(LoginRateLimiter.Scope.IP, clientIp);
+            forgiveUncheckedAttempt(limiter, clientIp, username);
             throwValidationError(messages -> messages.addErrorsSearchEngineUnavailable(GLOBAL), () -> asIndexPage(form));
         }
         return redirect(getClass());
+    }
+
+    /**
+     * Gives back the address slot of an attempt that could not be finished because the users cannot be read, unless
+     * the directory was asked about it. The directory is asked first, so with one configured the password has been
+     * tried against it, and a right one signs in: giving the slot back would leave guessing at directory passwords
+     * unlimited for as long as the search engine is down. A name reserved from the directory is never asked about.
+     *
+     * @param limiter the limiter shared with the v2 login
+     * @param clientIp the client address
+     * @param username the submitted user name
+     */
+    protected void forgiveUncheckedAttempt(final LoginRateLimiter limiter, final String clientIp, final String username) {
+        if (StringUtil.isBlank(fessConfig.getLdapProviderUrl()) || fessConfig.isReservedLoginName(username)) {
+            limiter.release(LoginRateLimiter.Scope.IP, clientIp);
+        }
     }
 
     /**
