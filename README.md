@@ -31,7 +31,7 @@ See the [Installation Guide](https://fess.codelibs.org/stable/install/index.html
 
 ## Getting Started
 
-There are two ways to try Fess: download and install it yourself, or run it with [Docker](https://www.docker.com/products/docker-engine).
+There are two ways to try Fess: download and install it yourself, or run it with [Docker](https://www.docker.com/products/docker-engine). For a step-by-step walkthrough from installation to your first search, see [TUTORIAL.md](TUTORIAL.md).
 
 ### Download and Install/Run
 

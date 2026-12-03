@@ -45,6 +45,7 @@ import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.TagType;
 import org.codelibs.fess.query.QueryFieldConfig;
+import org.codelibs.fess.rank.fusion.AbstractDocumentSearcher;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.FacetResponse;
 import org.codelibs.fess.util.FacetResponse.Field;
@@ -124,6 +125,7 @@ public class SearchHandler {
             // one as a searcher failure: it logs a stack trace and, with engine-side fusion, falls back to Fess.
             params.getPageSize();
             params.getStartPosition();
+            final String groupBy = getGroupBy(request, fessConfig);
             searchHelper.search(params, data, OptionalThing.empty());
             // A search request rewriter can send the search elsewhere (e.g. a bang to another
             // search engine); the client is told where instead of being given results.
@@ -136,7 +138,8 @@ public class SearchHandler {
             }
             final OptionalThing<FessUserBean> userBean = getSavedUserBean();
             final String userId = resolveUserId(userBean);
-            final Map<String, Object> payload = buildPayload(params.getQuery(), data, getVisibleTagTypes(data, userId), userId);
+            final Map<String, Object> payload =
+                    buildPayload(params.getQuery(), data, getVisibleTagTypes(data, userId), userId, groupBy);
             // Evaluated per search: a user whose group and role permissions are still loading or
             // failed sees fewer results.
             payload.put("permission_state",
@@ -165,6 +168,27 @@ public class SearchHandler {
         } catch (final Exception e) {
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(response, e, logger, "/api/v2/search");
         }
+    }
+
+    /**
+     * Reads the {@code group_by} parameter and declares it to the search. Only {@code host} is
+     * grouped: any other value is ignored rather than sent to the search engine as a field name.
+     * The value names the group on the wire; the index field behind it comes from the
+     * configuration.
+     *
+     * @param request the incoming HTTP request
+     * @param fessConfig the Fess configuration
+     * @return the group field, or {@code null} when the search is not grouped
+     */
+    protected String getGroupBy(final HttpServletRequest request, final FessConfig fessConfig) {
+        final String groupBy = V2ParamValidator.checkMaxLength(request.getParameter("group_by"),
+                fessConfig.getApiParamMaxLengthOrDefault(), "group_by");
+        if (!"host".equals(groupBy)) {
+            return null;
+        }
+        final String hostField = fessConfig.getIndexFieldHost();
+        request.setAttribute(AbstractDocumentSearcher.GROUP_BY_ATTRIBUTE, hostField);
+        return hostField;
     }
 
     /**
@@ -274,10 +298,11 @@ public class SearchHandler {
      * @param data the populated render data returned by the search helper
      * @param visibleTagTypes the tag types the caller can see, keyed by tag value
      * @param userId the logged-in user, or null
+     * @param groupBy the field the results are grouped by, or {@code null}
      * @return the ordered payload map ready for envelope serialization
      */
     private Map<String, Object> buildPayload(final String query, final SearchRenderData data, final Map<String, TagType> visibleTagTypes,
-            final String userId) {
+            final String userId, final String groupBy) {
         final RelatedQueryHelper relatedQueryHelper = ComponentUtil.getRelatedQueryHelper();
         final RelatedContentHelper relatedContentHelper = ComponentUtil.getRelatedContentHelper();
 
@@ -306,6 +331,9 @@ public class SearchHandler {
         payload.put("related_query", relatedQueryHelper.getRelatedQueries(query));
         payload.put("related_contents", relatedContentHelper.getRelatedContents(query));
         payload.put("data", filterDocuments(data.getDocumentItems(), visibleTagTypes, userId));
+        if (groupBy != null) {
+            payload.put("groups", buildGroups(data.getDocumentItems(), groupBy, visibleTagTypes, userId));
+        }
 
         final FacetResponse facetResponse = data.getFacetResponse();
         if (facetResponse != null && facetResponse.hasFacetResponse()) {
@@ -313,6 +341,45 @@ public class SearchHandler {
             payload.put("facet_query", buildFacetQuery(facetResponse));
         }
         return payload;
+    }
+
+    /**
+     * Builds the groups of a grouped search. A hit of a grouped search stands for its group, so
+     * its {@code group_docs} are the documents of the group; only fields the API may return are
+     * kept, as for the hits themselves.
+     *
+     * @param docs the raw hits of the search
+     * @param groupBy the field the results are grouped by
+     * @param visibleTagTypes the tag types the caller can see, keyed by tag value
+     * @param userId the logged-in user, or null
+     * @return the groups, in the order of their best hit
+     */
+    private List<Map<String, Object>> buildGroups(final List<Map<String, Object>> docs, final String groupBy,
+            final Map<String, TagType> visibleTagTypes, final String userId) {
+        if (docs == null || docs.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        final List<Map<String, Object>> groups = new ArrayList<>(docs.size());
+        for (final Map<String, Object> doc : docs) {
+            final Object groupDocsValue = doc.get(AbstractDocumentSearcher.GROUP_DOCS_FIELD);
+            if (!(groupDocsValue instanceof final List<?> rawGroupDocs)) {
+                continue;
+            }
+            final List<Map<String, Object>> groupDocs = new ArrayList<>(rawGroupDocs.size());
+            for (final Object groupDoc : rawGroupDocs) {
+                if (groupDoc instanceof final Map<?, ?> map) {
+                    @SuppressWarnings("unchecked")
+                    final Map<String, Object> groupDocMap = (Map<String, Object>) map;
+                    groupDocs.add(groupDocMap);
+                }
+            }
+            final Map<String, Object> group = new LinkedHashMap<>();
+            group.put("host", doc.get(groupBy));
+            group.put("count", doc.get(AbstractDocumentSearcher.GROUP_COUNT_FIELD));
+            group.put("data", filterDocuments(groupDocs, visibleTagTypes, userId));
+            groups.add(group);
+        }
+        return groups;
     }
 
     /**
