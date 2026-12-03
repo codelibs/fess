@@ -157,10 +157,11 @@ public class AdminMaintenanceAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse reloadDocIndex(final ActionForm form) {
+        // ActionForm has validator annotations, so validate() must be called even for an ignored request
+        validate(form, messages -> {}, this::asIndexHtml);
         if (fessConfig.isFesenPluginless()) {
             return redirect(getClass());
         }
-        validate(form, messages -> {}, this::asIndexHtml);
         verifyToken(this::asIndexHtml);
         final CoordinatorHelper coordinator = ComponentUtil.getCoordinatorHelper();
         if (!coordinator.tryStartOperation("reload_doc_index")) {
