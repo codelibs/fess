@@ -69,6 +69,8 @@
 	</component>
 	<component name="staticThemeResponder" class="org.codelibs.fess.theme.StaticThemeResponder">
 	</component>
+	<component name="experimentalFeatureHelper" class="org.codelibs.fess.helper.ExperimentalFeatureHelper">
+	</component>
 	<component name="sessionDataSerializer" class="org.codelibs.fess.session.SessionDataSerializer">
 	</component>
 	<component name="sessionStore" class="org.codelibs.fess.session.SessionStore">
