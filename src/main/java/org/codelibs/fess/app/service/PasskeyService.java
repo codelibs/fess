@@ -674,6 +674,11 @@ public class PasskeyService {
     /**
      * Rejects a sign count that does not increase, unless one of the counts is zero (an
      * authenticator without a counter, as synced passkeys are, always presents zero).
+     *
+     * @param passkey the stored passkey
+     * @param presentedSignCount the sign count presented by the authenticator
+     * @param credentialId the credential ID, used in the log message
+     * @throws PasskeyException when the sign count does not increase
      */
     protected void checkSignCount(final Passkey passkey, final long presentedSignCount, final String credentialId) {
         final long storedSignCount = signCountOf(passkey);
@@ -739,6 +744,9 @@ public class PasskeyService {
 
     /**
      * Whether a write failed because the document changed, or already exists.
+     *
+     * @param t the failure of the write, may be null
+     * @return true if the failure or one of its causes is a version conflict
      */
     protected boolean isVersionConflict(final Throwable t) {
         Throwable cur = t;
