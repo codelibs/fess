@@ -508,6 +508,9 @@ paths:
       tags: [search]
       summary: Documents whose content resembles a document
       description: |-
+        Disabled by default: while `api.search.similar` is not `true`, the
+        endpoint answers `400 invalid_request`.
+
         Returns the documents that have the same content signature as the
         given document, that is, the same or nearly the same content, so that a
         client can offer a "similar documents" link next to a hit. The signature
@@ -2416,6 +2419,7 @@ components:
                     - user_favorite
                     - search_history
                     - search_export
+                    - similar_documents
                     - user_tag
                     - popular_word
                     - suggest_search_log
@@ -2447,6 +2451,11 @@ components:
                       description: |-
                         `true` when `GET /documents/export` is available
                         (`api.search.export`).
+                    similar_documents:
+                      type: boolean
+                      description: |-
+                        `true` when `GET /documents/{docId}/similar` is available
+                        (`api.search.similar`).
                     user_tag:
                       type: boolean
                       description: |-

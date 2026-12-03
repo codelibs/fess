@@ -453,6 +453,8 @@ public class UiConfigHandler {
             features.put("search_history", cfg.isSearchHistoryEnabled() && searchLogEnabled);
             // search_export: whether GET /api/v2/documents/export is available, so the theme shows the export links.
             features.put("search_export", cfg.isApiSearchExport());
+            // similar_documents: whether GET /api/v2/documents/{doc_id}/similar is available.
+            features.put("similar_documents", cfg.isApiSearchSimilar());
             // user_tag: whether logged-in users can manage their tags and put them on documents
             // (/api/v2/tags and /api/v2/documents/{doc_id}/tags), and whether hits carry tags.
             features.put("user_tag", cfg.isUserTagEnabled());
