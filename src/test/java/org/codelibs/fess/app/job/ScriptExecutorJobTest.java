@@ -25,6 +25,7 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.exception.ScriptEngineException;
 import org.codelibs.fess.helper.JobHelper;
 import org.codelibs.fess.helper.SystemHelper;
@@ -266,6 +267,25 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
 
         assertEquals(2, warnings.size());
         assertNotNull(warnings.get(0).getThrown());
+    }
+
+    @Test
+    public void test_process_stoppedJob_warnsWithoutStackTrace() {
+        final ScriptEngineFactory factory = new ScriptEngineFactory();
+        factory.add("groovy", new ScriptEngine() {
+            @Override
+            public Object evaluate(final String template, final Map<String, Object> paramMap) {
+                throw new JobProcessingException("Crawler Process terminated.", new InterruptedException());
+            }
+        });
+
+        final List<LogEvent> warnings = runFailingJob("stopped-job-1", factory, 1);
+
+        assertEquals(1, warnings.size());
+        assertNull(warnings.get(0).getThrown());
+        final String message = warnings.get(0).getMessage().getFormattedMessage();
+        assertTrue(message, message.contains("stopped-job-1"));
+        assertTrue(message, message.contains("Crawler Process terminated."));
     }
 
     private ScheduledJob createTestScheduledJob(final String id, final boolean loggingEnabled) {
