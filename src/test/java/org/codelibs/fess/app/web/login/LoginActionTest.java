@@ -597,6 +597,47 @@ public class LoginActionTest extends UnitFessTestCase {
     }
 
     /**
+     * The directory accepts the password and then fails the search for the user's groups: the session the login has
+     * bound the user to is dropped, and the form says the login failed instead of answering HTTP 500.
+     */
+    @Test
+    public void test_login_aDirectoryFailingAfterTheBindLeavesNobodySignedIn() throws Exception {
+        final java.util.concurrent.atomic.AtomicInteger logouts = new java.util.concurrent.atomic.AtomicInteger();
+        final LoginAction loginAction =
+                tokenAction(localUser(), recordingUserService(new java.util.ArrayList<>()), new java.util.ArrayList<>());
+        final java.lang.reflect.Field assistField = org.codelibs.fess.app.web.base.FessBaseAction.class.getDeclaredField("fessLoginAssist");
+        assistField.setAccessible(true);
+        assistField.set(loginAction, new FindingAssist() {
+            @Override
+            public org.lastaflute.web.response.HtmlResponse loginRedirect(
+                    final org.lastaflute.web.login.credential.LoginCredential credential,
+                    final org.lastaflute.web.login.option.LoginOpCall opLambda,
+                    final org.lastaflute.web.login.redirect.LoginRedirectSuccessCall oneArgLambda) {
+                throw new org.codelibs.fess.exception.LdapOperationException("Failed to search", new RuntimeException("size limit"));
+            }
+
+            @Override
+            public void logout() {
+                logouts.incrementAndGet();
+            }
+        });
+        ComponentUtil.register(limiter, "loginRateLimiter");
+        ComponentUtil.register(new org.codelibs.fess.helper.RateLimitHelper(), "rateLimitHelper");
+        final LoginForm form = new LoginForm();
+        form.username = "alice";
+        form.password = "secret";
+
+        // the rate limit is per client address: without one every attempt is refused before the directory is asked
+        getMockRequest().setRemoteAddr("198.51.100.40");
+
+        mockTokenRequested(loginAction.getClass());
+        assertValidationError(() -> loginAction.login(form)).handle(data -> {
+            data.requiredMessageOf("_global", "errors.login.failure");
+        });
+        assertEquals(1, logouts.get());
+    }
+
+    /**
      * A directory (LDAP) session sent to the new-password page while {@code ldap.admin.enabled} is off cannot change
      * its password, since Fess cannot change the directory: it is shown the change-failed error, and the local user
      * of the same name is left as it is.
