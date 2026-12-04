@@ -681,10 +681,35 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             // exceeds the maximum content length ends here too, which is the common case. This
             // is the only place the loss can be reported, so it is reported at a level an
             // operator watching the crawler log will see.
-            logger.warn("Could not extract a text, indexing the document without content: url={}, extractor={}",
-                    CredentialUrlUtil.removeUserInfo(params.get(ExtractData.URL)), extractor.getClass().getSimpleName(), e);
+            // A broken or encrypted document is expected among crawled files: the message names the
+            // reason, and the stack trace is written at debug level only.
+            final String url = CredentialUrlUtil.removeUserInfo(params.get(ExtractData.URL));
+            logger.warn("Could not extract a text, indexing the document without content: url={}, extractor={}, reason={}", url,
+                    extractor.getClass().getSimpleName(), getExtractionFailureReason(e));
+            if (logger.isDebugEnabled()) {
+                logger.debug("Could not extract a text: url={}", url, e);
+            }
         }
         return new ExtractData();
+    }
+
+    /**
+     * Describes why a text could not be extracted: the message of the exception and, if it has causes, the
+     * root cause, on a single line and without the user name and password of any url they quote. An exception
+     * without a message is described by its class name.
+     *
+     * @param e the exception thrown by the extractor
+     * @return the reason
+     */
+    protected String getExtractionFailureReason(final Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        final String message = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
+        final String reason = root == e ? message : message + " (" + root + ")";
+        // the messages of parser errors can span several lines
+        return CredentialUrlUtil.removeUserInfoInText(reason.replaceAll("\\R+", " "));
     }
 
     /**
