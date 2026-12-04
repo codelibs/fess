@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javax.naming.CommunicationException;
@@ -658,6 +659,11 @@ public class LdapManagerTest extends UnitFessTestCase {
 
     /** The configuration the nested-group tests share: a group DN yields a group-typed role. */
     private void registerGroupResolvingConfig() {
+        registerGroupResolvingConfig(false);
+    }
+
+    /** The shared configuration of the group tests, with or without {@code ldap.samaccountname.group}. */
+    private void registerGroupResolvingConfig(final boolean samaccountnameGroup) {
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
             @Override
             public String getLdapMemberofAttribute() {
@@ -706,7 +712,7 @@ public class LdapManagerTest extends UnitFessTestCase {
 
             @Override
             public boolean isLdapSamaccountnameGroup() {
-                return false;
+                return samaccountnameGroup;
             }
         });
     }
@@ -1727,6 +1733,230 @@ public class LdapManagerTest extends UnitFessTestCase {
 
         assertThrows(LdapOperationException.class, () -> directory(context).getRoles(new LdapUser(new Hashtable<>(), "alice"),
                 "dc=example,dc=com", "(uid=%s)", "", roles -> {}));
+    }
+
+    // ========================================================================
+    // Tests for the sAMAccountName of a group (ldap.samaccountname.group)
+    // ========================================================================
+
+    /**
+     * The sAMAccountName permissions of the direct groups do not depend on the nested-group walk: with a
+     * blank ldap.group.filter they still have to be looked up, off the login thread.
+     */
+    @Test
+    public void test_getRoles_blankGroupFilter_looksUpSamAccountNamesInTheBackground() {
+        registerGroupResolvingConfig(true);
+        final List<String> lookedUp = new ArrayList<>();
+        final List<Runnable> scheduled = new ArrayList<>();
+        final LdapManager ldapManager = new LdapManager() {
+            @Override
+            protected void search(final String baseDn, final String filter, final String[] returningAttrs,
+                    final Supplier<Hashtable<String, String>> envSupplier, final SearchConsumer consumer) {
+                try {
+                    consumer.accept(List.of(memberOfResult("CN=group1,OU=group,DC=example,DC=com")));
+                } catch (final NamingException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+
+            @Override
+            protected void scheduleSubRoleUpdate(final LdapUser user, final String bindDn, final Set<String> subRoleSet,
+                    final String groupFilter, final Set<String> roleSet, final Set<String> sAMAccountGroupNameSet,
+                    final Consumer<String[]> lazyLoading) {
+                scheduled.add(() -> updateSubRoles(user, bindDn, subRoleSet, groupFilter, roleSet, sAMAccountGroupNameSet, lazyLoading));
+            }
+
+            @Override
+            protected OptionalEntity<String> getSAMAccountGroupName(final String bindDn, final String groupName) {
+                lookedUp.add(groupName);
+                return OptionalEntity.of(groupName + "sam");
+            }
+        };
+        ldapManager.fessConfig = ComponentUtil.getFessConfig();
+        final LdapUser ldapUser = new LdapUser(new Hashtable<>(), "testuser");
+        final AtomicReference<String[]> published = new AtomicReference<>();
+
+        final String[] direct = ldapManager.getRoles(ldapUser, "dc=example,dc=com", "(uid=%s)", "", published::set);
+
+        assertEquals(List.of("2group1"), List.of(direct));
+        assertTrue(lookedUp.isEmpty(), lookedUp.toString());
+        assertEquals(1, scheduled.size());
+        assertEquals(PermissionState.PENDING, ldapUser.getPermissionState());
+
+        scheduled.get(0).run();
+
+        assertEquals(List.of("group1"), lookedUp);
+        assertEquals(Set.of("2group1", "2group1sam"), Set.of(published.get()));
+        assertEquals(PermissionState.RESOLVED, ldapUser.getPermissionState());
+    }
+
+    /** A user whose direct entries are all roles has no group to look up, so nothing is scheduled. */
+    @Test
+    public void test_getRoles_blankGroupFilter_withoutADirectGroup_schedulesNothing() {
+        registerGroupResolvingConfig(true);
+        final AtomicBoolean scheduled = new AtomicBoolean(false);
+        final LdapManager ldapManager = new LdapManager() {
+            @Override
+            protected void search(final String baseDn, final String filter, final String[] returningAttrs,
+                    final Supplier<Hashtable<String, String>> envSupplier, final SearchConsumer consumer) {
+                try {
+                    consumer.accept(List.of(memberOfResult("CN=admin,OU=Role,DC=example,DC=com")));
+                } catch (final NamingException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+
+            @Override
+            protected void scheduleSubRoleUpdate(final LdapUser user, final String bindDn, final Set<String> subRoleSet,
+                    final String groupFilter, final Set<String> roleSet, final Set<String> sAMAccountGroupNameSet,
+                    final Consumer<String[]> lazyLoading) {
+                scheduled.set(true);
+            }
+        };
+        ldapManager.fessConfig = ComponentUtil.getFessConfig();
+        final LdapUser ldapUser = new LdapUser(new Hashtable<>(), "testuser");
+
+        ldapManager.getRoles(ldapUser, "dc=example,dc=com", "(uid=%s)", "", roles -> {});
+
+        assertFalse(scheduled.get());
+        assertEquals(PermissionState.RESOLVED, ldapUser.getPermissionState());
+    }
+
+    /** A sAMAccountName that could not be read may be the one a document denies. */
+    @Test
+    public void test_updateSubRoles_failedSamAccountNameSearch_isNotResolved() throws Exception {
+        final List<NamingException> failures =
+                List.of(new CommunicationException(), new TimeLimitExceededException(), new NamingException("refused"));
+        for (final NamingException failure : failures) {
+            final CapturingDirContext context = new CapturingDirContext();
+            context.searchException = failure;
+
+            assertSamAccountNameLookupFails(samDirectory(context), failure.getClass().getSimpleName());
+        }
+    }
+
+    /** The same when the failure only shows up while the results are read. */
+    @Test
+    public void test_updateSubRoles_cutShortSamAccountNameSearch_isNotResolved() throws Exception {
+        final CapturingDirContext context = new CapturingDirContext();
+        context.results = new CutShortSearchResults(new TimeLimitExceededException());
+
+        assertSamAccountNameLookupFails(samDirectory(context), "cut short");
+    }
+
+    /** The lookup binds on its own; a bind that fails leaves the name as unread as a failed search does. */
+    @Test
+    public void test_updateSubRoles_failedSamAccountNameBind_isNotResolved() {
+        registerGroupResolvingConfig(true);
+        final LdapManager ldapManager = new LdapManager() {
+            @Override
+            protected Hashtable<String, String> createSearchEnv() {
+                return new Hashtable<>();
+            }
+
+            @Override
+            protected DirContextHolder getDirContext(final Supplier<Hashtable<String, String>> envSupplier) {
+                throw new LdapOperationException("Failed to create DirContext.");
+            }
+        };
+        ldapManager.fessConfig = ComponentUtil.getFessConfig();
+
+        assertSamAccountNameLookupFails(ldapManager, "bind");
+    }
+
+    /** The lookups for the nested groups report a failure in the same way as those for the direct ones. */
+    @Test
+    public void test_updateSubRoles_failedSamAccountNameSearchOfANestedGroup_isNotResolved() throws Exception {
+        final CapturingDirContext context = new CapturingDirContext();
+        context.searchException = new CommunicationException();
+        registerGroupResolvingConfig(true);
+        final LdapManager ldapManager = new CapturingLdapManager(context) {
+            @Override
+            protected Hashtable<String, String> createSearchEnv() {
+                return new Hashtable<>();
+            }
+
+            @Override
+            protected int getSearchTimeLimit() {
+                return 0;
+            }
+
+            @Override
+            protected void search(final String baseDn, final String filter, final String[] returningAttrs,
+                    final Supplier<Hashtable<String, String>> envSupplier, final SearchConsumer consumer) {
+                try {
+                    consumer.accept(List.of(groupResult("CN=parent,OU=group,DC=example,DC=com")));
+                } catch (final NamingException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        ldapManager.fessConfig = ComponentUtil.getFessConfig();
+        final LdapUser ldapUser = new LdapUser(new Hashtable<>(), "alice");
+        ldapUser.setPermissionState(PermissionState.PENDING);
+        final AtomicBoolean published = new AtomicBoolean();
+
+        ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", Set.of("CN=group1"), "(member=%s)", new HashSet<>(), new HashSet<>(),
+                roles -> published.set(true));
+
+        assertEquals(PermissionState.FAILED, ldapUser.getPermissionState());
+        assertFalse(published.get());
+    }
+
+    /**
+     * Answers that simply carry no sAMAccountName are the whole answer: no entry (a directory other than
+     * Active Directory), no entry but continuation references (a search from the root of an Active
+     * Directory domain), or an entry without the attribute.
+     */
+    @Test
+    public void test_updateSubRoles_groupWithoutSamAccountName_isResolved() throws Exception {
+        final List<NamingEnumeration<SearchResult>> answers =
+                List.of(new EmptySearchResults(), new CutShortSearchResults(new PartialResultException()),
+                        new CutShortSearchResults(new PartialResultException(), "cn=sales,dc=example,dc=com"));
+        for (final NamingEnumeration<SearchResult> answer : answers) {
+            final CapturingDirContext context = new CapturingDirContext();
+            context.results = answer;
+            final LdapManager ldapManager = samDirectory(context);
+            final LdapUser ldapUser = new LdapUser(new Hashtable<>(), "alice");
+            ldapUser.setPermissionState(PermissionState.PENDING);
+            final AtomicReference<String[]> published = new AtomicReference<>();
+
+            ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", Set.of(), "", new HashSet<>(Set.of("2sales")), Set.of("sales"),
+                    published::set);
+
+            assertEquals(PermissionState.RESOLVED, ldapUser.getPermissionState());
+            assertEquals(List.of("2sales"), List.of(published.get()));
+        }
+    }
+
+    /** A directory whose sAMAccountName lookups run against the given context. */
+    private LdapManager samDirectory(final CapturingDirContext context) {
+        registerGroupResolvingConfig(true);
+        final LdapManager ldapManager = new CapturingLdapManager(context) {
+            @Override
+            protected Hashtable<String, String> createSearchEnv() {
+                return new Hashtable<>();
+            }
+
+            @Override
+            protected int getSearchTimeLimit() {
+                return 0;
+            }
+        };
+        ldapManager.fessConfig = ComponentUtil.getFessConfig();
+        return ldapManager;
+    }
+
+    private void assertSamAccountNameLookupFails(final LdapManager ldapManager, final String message) {
+        final LdapUser ldapUser = new LdapUser(new Hashtable<>(), "alice");
+        ldapUser.setPermissionState(PermissionState.PENDING);
+        final AtomicBoolean published = new AtomicBoolean();
+
+        ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", Set.of(), "", new HashSet<>(Set.of("2sales")), Set.of("sales"),
+                roles -> published.set(true));
+
+        assertEquals(message, PermissionState.FAILED, ldapUser.getPermissionState());
+        assertFalse(published.get(), message);
     }
 
     private static LdapManager directory(final CapturingDirContext context) {
