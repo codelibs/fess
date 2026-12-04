@@ -843,6 +843,40 @@ public class FessCrawlerThreadTest extends UnitFessTestCase {
         assertTrue(queued.isEmpty(), "a nofollow page must not queue its links when it is re-crawled unchanged: " + queued);
     }
 
+    /**
+     * Re-crawls an unchanged page whose HEAD response carries the given X-Robots-Tag, and returns the
+     * fields of the indexed document that the re-crawl updated.
+     */
+    private List<String> recrawlUnchangedWithRobotsTag(final String configParameter, final String robotsTag) {
+        final CrawlEnvironment env = setUpCrawlEnvironment(indexedDocument(INDEXED_LAST_MODIFIED, "\"v1\""));
+        env.webConfig.setTimeToLive(60);
+        env.webConfig.setConfigParameter(configParameter);
+        env.client.headResponse = headResponse(200, new Date(java.time.Instant.parse(INDEXED_LAST_MODIFIED).toEpochMilli()));
+        env.client.headResponse.addMetaData("X-Robots-Tag", robotsTag);
+
+        assertFalse(env.thread.isContentUpdated(env.client, urlQueue(PAGE_URL)));
+        assertEquals(1, env.thread.unchangedCalls.size());
+        assertEquals(1, env.thread.storedChildUrls.size());
+        return env.indexingHelper.updatedFields;
+    }
+
+    @Test
+    public void test_isContentUpdated_unchangedNoindexHeaderPageDoesNotExtendTheDocument() {
+        assertEquals(List.of(), recrawlUnchangedWithRobotsTag("", "noindex"));
+        assertEquals(List.of(), recrawlUnchangedWithRobotsTag("", "none"));
+    }
+
+    @Test
+    public void test_isContentUpdated_unchangedPageWithARuleForAnotherCrawlerExtendsTheDocument() {
+        assertEquals(List.of("expires"), recrawlUnchangedWithRobotsTag("", "otherbot: noindex"));
+        assertEquals(List.of("expires"), recrawlUnchangedWithRobotsTag("", "noarchive"));
+    }
+
+    @Test
+    public void test_isContentUpdated_unchangedNoindexHeaderPageIsExtendedWhenRobotsTagsAreIgnored() {
+        assertEquals(List.of("expires"), recrawlUnchangedWithRobotsTag("config.ignore.robots.tags=true", "noindex"));
+    }
+
     @Test
     public void test_isContentUpdated_changedHeadIsAPlainGet() {
         final CrawlEnvironment env = setUpCrawlEnvironment(indexedDocument(INDEXED_LAST_MODIFIED, "\"v1\""));
