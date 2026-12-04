@@ -31,8 +31,17 @@ public class FessTesseractOCRConfigTest extends UnitFessTestCase {
     }
 
     static FessConfig createFessConfig(final boolean enabled, final String language, final String timeout) {
+        return createFessConfig(enabled, language, timeout, "0");
+    }
+
+    static FessConfig createFessConfig(final boolean enabled, final String language, final String timeout, final String pdfMaxSize) {
         return new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getCrawlerDocumentOcrPdfMaxSize() {
+                return pdfMaxSize;
+            }
 
             @Override
             public boolean isCrawlerDocumentOcrEnabled() {
