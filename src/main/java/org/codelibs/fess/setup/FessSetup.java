@@ -895,9 +895,10 @@ public final class FessSetup {
         try {
             Downloader.readString(URI.create(url));
             checks.add(new Diagnostics.Check(Diagnostics.Status.OK, "reachable", "yes"));
-            checks.add(
-                    Diagnostics.engineVersion(Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/nodes?h=version")))));
             final ComponentDefinition opensearch = definitions.get("opensearch");
+            checks.add(
+                    Diagnostics.engineVersion(Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/nodes?h=version"))),
+                            bundledPluginVersion(opensearch)));
             final List<String> required = opensearch.list("plugin.artifacts").stream().map(FessSetup::artifactIdOf).toList();
             checks.add(Diagnostics.enginePlugins(required,
                     Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/plugins?h=component")))));
@@ -1407,10 +1408,15 @@ public final class FessSetup {
         }
     }
 
+    /** The version of the engine plugins that this build installs unless {@code --version} names another. */
+    private static String bundledPluginVersion(final ComponentDefinition opensearch) {
+        return opensearch.get("plugin.version");
+    }
+
     private static void installPlugins(final ComponentDefinition definition, final Path home, final Map<String, String> options,
             final PrintStream out) throws SetupException {
         final String repository = definition.get("plugin.repository");
-        final String version = options.getOrDefault("version", definition.get("plugin.version"));
+        final String version = options.getOrDefault("version", bundledPluginVersion(definition));
         final List<String> artifacts = definition.list("plugin.artifacts");
         // Report every plugin that cannot be installed, not just the first: an old installation
         // has all four at the wrong version, and fixing them one run at a time would take four runs.
