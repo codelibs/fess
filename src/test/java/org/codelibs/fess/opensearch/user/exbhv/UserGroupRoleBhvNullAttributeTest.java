@@ -16,6 +16,7 @@
 package org.codelibs.fess.opensearch.user.exbhv;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.codelibs.fess.opensearch.user.exentity.Group;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
  * Tests that an attribute without a value, as the admin API stores for {@code "attributes":{"gidNumber":null}},
  * is neither written to a user, group or role document nor breaks the read of one that already holds it.
  * Such a document made every list of its kind, and the admin user form, fail with a NullPointerException.
+ * A value that is not a string, which only a direct write to the index leaves, is read as a string.
  */
 public class UserGroupRoleBhvNullAttributeTest extends UnitFessTestCase {
 
@@ -71,6 +73,41 @@ public class UserGroupRoleBhvNullAttributeTest extends UnitFessTestCase {
         assertEquals("eng", role.getName());
         assertFalse(role.getAttributes().containsKey("gidNumber"));
         assertEquals("x@example.com", role.getAttributes().get("mail"));
+    }
+
+    private static Map<String, Object> sourceWithNonString(final String name) {
+        final Map<String, Object> source = new HashMap<>();
+        source.put("name", name);
+        source.put("gidNumber", 5);
+        source.put("mail", List.of("x@example.com"));
+        return source;
+    }
+
+    @Test
+    public void test_createEntity_user_readsNonStringAttribute() {
+        final User user = new UserBhv().createEntity(sourceWithNonString("alice"), User.class);
+
+        assertEquals("5", user.getAttributes().get("gidNumber"));
+        // an array does not break the read; its value stays visible, as text
+        assertTrue(user.getAttributes().get("mail").contains("x@example.com"));
+    }
+
+    @Test
+    public void test_createEntity_group_readsNonStringAttribute() {
+        final Group group = new GroupBhv().createEntity(sourceWithNonString("sales"), Group.class);
+
+        assertEquals("5", group.getAttributes().get("gidNumber"));
+        // an array does not break the read; its value stays visible, as text
+        assertTrue(group.getAttributes().get("mail").contains("x@example.com"));
+    }
+
+    @Test
+    public void test_createEntity_role_readsNonStringAttribute() {
+        final Role role = new RoleBhv().createEntity(sourceWithNonString("eng"), Role.class);
+
+        assertEquals("5", role.getAttributes().get("gidNumber"));
+        // an array does not break the read; its value stays visible, as text
+        assertTrue(role.getAttributes().get("mail").contains("x@example.com"));
     }
 
     @Test
