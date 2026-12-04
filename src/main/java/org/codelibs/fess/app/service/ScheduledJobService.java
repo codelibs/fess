@@ -20,6 +20,7 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.beans.util.BeanUtil;
+import org.codelibs.core.lang.ThreadUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.pager.SchedulerPager;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -45,6 +46,9 @@ public class ScheduledJobService extends FessAppService {
     }
 
     private static final Logger logger = LogManager.getLogger(ScheduledJobService.class);
+
+    /** The time in milliseconds that {@link #stopIfRunning(ScheduledJob)} waits for a stopped job to end. */
+    protected long jobStopTimeout = 30_000L;
 
     /**
      * The behavior for scheduled jobs.
@@ -99,6 +103,40 @@ public class ScheduledJobService extends FessAppService {
      */
     public OptionalEntity<ScheduledJob> getScheduledJob(final String id) {
         return scheduledJobBhv.selectByPK(id);
+    }
+
+    /**
+     * Stops a scheduled job if it is running, and waits for it to end. Called before a job is deleted: a job
+     * that is no longer registered cannot be stopped, and its process keeps running.
+     *
+     * <p>A stop only interrupts the thread of the job and returns, so the job is waited for here. A script
+     * that ignores the interrupt keeps running.</p>
+     *
+     * @param scheduledJob The scheduled job to stop.
+     * @return true if the job is not running, false if it could not be stopped or is still running after
+     *         {@link #jobStopTimeout}.
+     */
+    public boolean stopIfRunning(final ScheduledJob scheduledJob) {
+        if (!scheduledJob.isRunning()) {
+            return true;
+        }
+        final String id = scheduledJob.getId();
+        logger.info("Stopping a running job: id={}", id);
+        try {
+            scheduledJob.stop();
+        } catch (final Exception e) {
+            logger.warn("Failed to stop a job: id={}", id, e);
+            return false;
+        }
+        final long deadline = System.currentTimeMillis() + jobStopTimeout;
+        while (scheduledJob.isRunning()) {
+            if (System.currentTimeMillis() >= deadline) {
+                logger.warn("The job is still running: id={}, timeout={}ms", id, jobStopTimeout);
+                return false;
+            }
+            ThreadUtil.sleep(100L);
+        }
+        return true;
     }
 
     /**

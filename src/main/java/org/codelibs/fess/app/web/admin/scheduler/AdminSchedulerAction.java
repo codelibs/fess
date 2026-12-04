@@ -363,6 +363,10 @@ public class AdminSchedulerAction extends FessAdminAction {
         validate(form, messages -> {}, () -> asDetailsHtml(id));
         verifyToken(() -> asDetailsHtml(id));
         scheduledJobService.getScheduledJob(id).ifPresent(entity -> {
+            // the screen offers no Delete for a running job, but the job may have started since it was shown
+            if (!scheduledJobService.stopIfRunning(entity)) {
+                throwValidationError(messages -> messages.addErrorsFailedToStopJob(GLOBAL, entity.getName()), () -> asDetailsHtml(id));
+            }
             try {
                 scheduledJobService.delete(entity);
                 saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));

@@ -223,7 +223,7 @@ public class ApiAdminSchedulerAction extends FessApiAdminAction {
     }
 
     /**
-     * Deletes a scheduler setting by ID.
+     * Deletes a scheduler setting by ID. A running job is stopped first, and is not deleted when it does not stop.
      *
      * @param id the ID of the scheduler setting to delete
      * @return JSON response indicating success or failure
@@ -235,6 +235,9 @@ public class ApiAdminSchedulerAction extends FessApiAdminAction {
             throwValidationErrorApi(messages -> messages.addErrorsCrudCouldNotFindCrudTable(GLOBAL, id));
             return null;
         });
+        if (!scheduledJobService.stopIfRunning(entity)) {
+            throwValidationErrorApi(messages -> messages.addErrorsFailedToStopJob(GLOBAL, entity.getName()));
+        }
         try {
             scheduledJobService.delete(entity);
             saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));
