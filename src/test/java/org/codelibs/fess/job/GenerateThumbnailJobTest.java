@@ -194,6 +194,18 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
         assertTrue(result.contains("Session Id: " + thumbnailJob.sessionId));
     }
 
+    @Test
+    public void test_execute_stoppedJobIsNotReportedAsFinished() {
+        final GenerateThumbnailJob job = new GenerateThumbnailJob() {
+            @Override
+            protected void executeThumbnailGenerator() {
+                throw new org.codelibs.fess.exception.JobProcessingException("terminated", new InterruptedException());
+            }
+        };
+
+        org.junit.jupiter.api.Assertions.assertThrows(org.codelibs.fess.exception.JobProcessingException.class, job::execute);
+    }
+
     // Test execute with exception
     @Test
     public void test_execute_withException() {

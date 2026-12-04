@@ -202,6 +202,18 @@ public class PythonJobTest extends UnitFessTestCase {
         assertEquals("custom-session-123", pythonJob.sessionId);
     }
 
+    @Test
+    public void test_execute_stoppedJobIsNotReportedAsFinished() {
+        final PythonJob job = new PythonJob() {
+            @Override
+            protected void executePython() {
+                throw new org.codelibs.fess.exception.JobProcessingException("terminated", new InterruptedException());
+            }
+        };
+
+        org.junit.jupiter.api.Assertions.assertThrows(org.codelibs.fess.exception.JobProcessingException.class, job::execute);
+    }
+
     // Test execute with process failure
     @Test
     public void test_execute_processFailure() {

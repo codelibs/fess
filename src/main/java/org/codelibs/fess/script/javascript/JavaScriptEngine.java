@@ -25,6 +25,7 @@ import javax.script.Compilable;
 import javax.script.CompiledScript;
 import javax.script.ScriptException;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -166,8 +167,13 @@ public class JavaScriptEngine extends AbstractScriptEngine {
         } catch (final Exception e) {
             final String truncatedScript =
                     template.length() > maxScriptLogLength ? template.substring(0, maxScriptLogLength) + "..." : template;
-            logger.warn("Failed to evaluate JavaScript: job={}, script(length={})={}, parameterKeys={}", describeCurrentJob(),
-                    template.length(), truncatedScript, safeParamMap.keySet(), e);
+            if (ExceptionUtils.indexOfType(e, InterruptedException.class) < 0) {
+                logger.warn("Failed to evaluate JavaScript: job={}, script(length={})={}, parameterKeys={}", describeCurrentJob(),
+                        template.length(), truncatedScript, safeParamMap.keySet(), e);
+            } else if (logger.isDebugEnabled()) {
+                // a stopped job: whoever ran the script reports it
+                logger.debug("Script was interrupted: job={}", describeCurrentJob(), e);
+            }
             logScriptExecution(template, "failure:" + e.getClass().getSimpleName());
             // A failure has to leave the method as a failure. Returning null made it
             // indistinguishable from a script that evaluates to null, and a scheduled job whose

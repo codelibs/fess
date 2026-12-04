@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -119,6 +120,10 @@ public class PythonJob extends ExecJob {
         try {
             executePython();
         } catch (final Exception e) {
+            if (ExceptionUtils.indexOfType(e, InterruptedException.class) >= 0) {
+                // the job was stopped: let the scheduler record it as such instead of as finished
+                throw e;
+            }
             logger.warn("Failed to run python command.", e);
             resultBuf.append(e.getMessage()).append("\n");
         } finally {
