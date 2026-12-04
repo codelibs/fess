@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.ClassUtil;
@@ -264,6 +265,46 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         } finally {
             capture.detach();
         }
+    }
+
+    /**
+     * A broken document is a handled case: the warning names the reason, down to the root cause,
+     * and carries no stack trace.
+     */
+    @Test
+    public void test_getExtractData_namesTheReasonWithoutAStackTrace() {
+        final Map<String, String> params = new HashMap<>();
+        params.put(ExtractData.URL, "file:/share/broken.pdf");
+        final Extractor failing = (in, p) -> {
+            throw new ExtractException("Failed to load PDF.", new IOException("Missing root object specification in trailer."));
+        };
+        final LogCapturingAppender capture = LogCapturingAppender.attach(AbstractFessFileTransformer.class);
+        try {
+            transformer.getExtractData(failing, new ByteArrayInputStream(new byte[0]), params);
+            assertEquals(1, capture.eventsAt(Level.WARN).size());
+            assertNull(capture.eventsAt(Level.WARN).get(0).getThrown());
+            final String message = capture.eventsAt(Level.WARN).get(0).getMessage().getFormattedMessage();
+            assertTrue(message.contains("file:/share/broken.pdf"), message);
+            assertTrue(message.contains("Failed to load PDF."), message);
+            assertTrue(message.contains("Missing root object specification in trailer."), message);
+            assertTrue(capture.eventsAt(Level.DEBUG).stream().anyMatch(event -> event.getThrown() != null),
+                    "the stack trace stays available at debug level");
+        } finally {
+            capture.detach();
+        }
+    }
+
+    /**
+     * The warning stays on one line even when the messages of the exceptions span several lines, quotes no
+     * password, and names the class of an exception that has no message.
+     */
+    @Test
+    public void test_getExtractionFailureReason() {
+        assertEquals("Failed to parse. (java.io.IOException: line 1 line 2)",
+                transformer.getExtractionFailureReason(new ExtractException("Failed to parse.", new IOException("line 1\r\nline 2"))));
+        assertEquals("Could not read http://example.com/a.pdf",
+                transformer.getExtractionFailureReason(new ExtractException("Could not read http://user:secret@example.com/a.pdf")));
+        assertEquals("java.lang.IllegalStateException", transformer.getExtractionFailureReason(new IllegalStateException()));
     }
 
     /**
