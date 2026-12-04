@@ -68,15 +68,30 @@ public class DiagnosticsTest {
      */
     @Test
     public void test_engineVersion_reportsAMixedCluster() {
-        final Check ok = Diagnostics.engineVersion(List.of("3.8.0"));
+        final Check ok = Diagnostics.engineVersion(List.of("3.8.0"), "3.8.0");
         assertEquals(Status.OK, ok.status());
         assertTrue(ok.detail().contains("3.8.0"), ok.detail());
 
-        final Check mixed = Diagnostics.engineVersion(List.of("3.8.0", "2.19.1"));
+        final Check mixed = Diagnostics.engineVersion(List.of("3.8.0", "2.19.1"), "3.8.0");
         assertEquals(Status.WARN, mixed.status());
         assertTrue(mixed.detail().contains("2.19.1"), mixed.detail());
 
-        assertEquals(Status.FAIL, Diagnostics.engineVersion(List.of()).status());
+        assertEquals(Status.FAIL, Diagnostics.engineVersion(List.of(), "3.8.0").status());
+    }
+
+    /**
+     * "install opensearch-plugins" fails on an engine of another version, a patch release included,
+     * so the check must not call such an engine fine.
+     */
+    @Test
+    public void test_engineVersion_reportsAnEngineThatTheBundledPluginsDoNotFit() {
+        final Check older = Diagnostics.engineVersion(List.of("3.10.0"), "3.10.1");
+        assertEquals(Status.WARN, older.status());
+        assertTrue(older.detail().startsWith("3.10.0 "), older.detail());
+        assertTrue(older.detail().contains("OpenSearch 3.10.1"), older.detail());
+        assertTrue(older.detail().contains("--version 3.10.0"), older.detail());
+
+        assertEquals(Status.WARN, Diagnostics.engineVersion(List.of("3.10.2"), "3.10.1").status());
     }
 
     @Test

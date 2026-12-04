@@ -88,12 +88,18 @@ public final class Diagnostics {
     }
 
     /**
-     * Reports the engine version, and whether the cluster agrees on one.
+     * Reports the engine version, whether the cluster agrees on one, and whether it is the one
+     * whose plugins "install opensearch-plugins" installs.
+     *
+     * <p>An engine only accepts a plugin built for exactly its own version, so on any other engine
+     * that command fails unless it is given {@code --version}. Such an engine can run Fess with the
+     * plugins of its own version, so this is a warning.</p>
      *
      * @param versions the distinct versions the nodes report
+     * @param pluginVersion the plugin version "install opensearch-plugins" installs without {@code --version}
      * @return the check
      */
-    public static Check engineVersion(final List<String> versions) {
+    public static Check engineVersion(final List<String> versions, final String pluginVersion) {
         if (versions.isEmpty()) {
             return new Check(Status.FAIL, "engine version", "no node reported a version");
         }
@@ -101,7 +107,12 @@ public final class Diagnostics {
             // Fess talks to whichever node answers, so a mixed cluster is not a detail.
             return new Check(Status.WARN, "engine version", "nodes disagree: " + String.join(", ", versions));
         }
-        return new Check(Status.OK, "engine version", versions.get(0));
+        final String version = versions.get(0);
+        if (!version.equals(pluginVersion)) {
+            return new Check(Status.WARN, "engine version", version + " (this Fess installs the engine plugins for OpenSearch "
+                    + pluginVersion + "; for this engine, fess-setup install opensearch-plugins needs --version " + version + ")");
+        }
+        return new Check(Status.OK, "engine version", version);
     }
 
     /**
