@@ -523,7 +523,9 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
 
     @Test
     public void test_defaultLabelAndSort_forTheLoggedInUser() throws Exception {
-        final String body = handleWithDefaults(OptionalThing.of(new FessUserBean(new StubFessUser("carol", "staff"))));
+        final String body = handleWithDefaults(OptionalThing.of(new FessUserBean(new StubFessUser("carol", "staff"))),
+                java.util.List.of(Map.of(Constants.ITEM_VALUE, "intranet", Constants.ITEM_LABEL, "Intranet"),
+                        Map.of(Constants.ITEM_VALUE, "news", Constants.ITEM_LABEL, "News")));
         assertTrue(body.contains("\"default_label_values\":[\"intranet\",\"news\"]"), body);
         assertTrue(body.contains("\"default_sort\":\"last_modified.desc\""), body);
     }
@@ -540,6 +542,19 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
         final String body = handleWithDefaults(OptionalThing.of(new FessUserBean(new StubFessUser("carol", "staff"))), java.util.List.of());
         assertTrue(body.contains("\"default_label_values\":[]"), body);
         assertTrue(body.contains("\"default_sort\":\"last_modified.desc\""), body);
+    }
+
+    @Test
+    public void test_defaultLabelValues_onlyThoseOffered() throws Exception {
+        final String body = handleWithDefaults(OptionalThing.of(new FessUserBean(new StubFessUser("carol", "staff"))));
+        assertTrue(body.contains("\"default_label_values\":[\"intranet\"]"), body);
+    }
+
+    @Test
+    public void test_defaultLabelValues_emptyWhenNoneOfThemIsOffered() throws Exception {
+        final String body = handleWithDefaults(OptionalThing.of(new FessUserBean(new StubFessUser("carol", "staff"))),
+                java.util.List.of(Map.of(Constants.ITEM_VALUE, "public", Constants.ITEM_LABEL, "Public")));
+        assertTrue(body.contains("\"default_label_values\":[]"), body);
     }
 
     /** Runs the handler with label.value and sort.value bound to the "staff" role and one visible label. */

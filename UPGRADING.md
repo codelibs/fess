@@ -263,6 +263,11 @@ therefore fetches again every such file indexed by 15.9 or earlier** (its indexe
 indexes it with the later time; later crawls skip it until one of the two times moves again. The same one-time refetch
 follows when a Samba server is later upgraded from 4.22 or earlier to 4.23 or later.
 
+**A default label that is not offered to a user is no longer pre-selected.** `default_label_values` of
+`/api/v2/ui/config` now holds only the values of `label.value` that `label_options` offers to the caller. Until
+15.9 all of them were sent as long as any label was offered, so the search page could narrow a search to a label
+that the user's permissions, language or virtual host do not show.
+
 **The static files of a theme are revalidated instead of being cached for a day.** Until 15.9 the files under
 `/themes/<name>/` were sent with `Cache-Control: public, max-age=86400`, so a browser kept the scripts and
 stylesheets of the version it had loaded for up to 24 hours after an upgrade. They are now sent with

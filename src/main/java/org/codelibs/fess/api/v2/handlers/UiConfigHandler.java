@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.LocaleUtils;
 import org.apache.logging.log4j.LogManager;
@@ -570,9 +572,11 @@ public class UiConfigHandler {
             final OptionalThing<FessUserBean> userBean = getSavedUserBean();
             // The label and sort the search UI pre-selects for this user (label.value /
             // sort.value). /api/v2/search does not apply them, so API clients see no change.
-            // The default labels are sent only when label_options offers labels, so a default for
-            // a label the user cannot see is not sent either.
-            payload.put("default_label_values", labelOptions.isEmpty() ? List.of() : Arrays.asList(cfg.getDefaultLabelValues(userBean)));
+            // Only the default labels that label_options offers are sent, so a default for a label
+            // the user cannot see is not sent either.
+            final Set<Object> offeredLabels = labelOptions.stream().map(option -> option.get("value")).collect(Collectors.toSet());
+            payload.put("default_label_values",
+                    Arrays.stream(cfg.getDefaultLabelValues(userBean)).filter(offeredLabels::contains).toList());
             payload.put("default_sort", cfg.getDefaultSortForUser(userBean));
             payload.put("theme", themePayload);
             // /ui/config is exempt from login.required so that a caller who is not signed in can read login_required
