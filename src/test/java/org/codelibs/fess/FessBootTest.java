@@ -80,6 +80,28 @@ public class FessBootTest extends UnitFessTestCase {
         assertEquals(100, connector.getMaxLocaleCount());
     }
 
+    @Test
+    public void test_setupAcceptLanguageParser() {
+        final String key = "org.apache.tomcat.util.http.parser.StandardAcceptLanguageParser";
+        final String original = System.getProperty(key);
+        try {
+            System.clearProperty(key);
+            FessBoot.setupAcceptLanguageParser();
+            assertEquals("true", System.getProperty(key));
+
+            // a value given on the command line is kept
+            System.setProperty(key, "false");
+            FessBoot.setupAcceptLanguageParser();
+            assertEquals("false", System.getProperty(key));
+        } finally {
+            if (original == null) {
+                System.clearProperty(key);
+            } else {
+                System.setProperty(key, original);
+            }
+        }
+    }
+
     // Test placeholder for future implementation
     @Test
     public void test_placeholder() {

@@ -92,10 +92,14 @@ public class FessBoot extends TomcatBoot {
     protected static final String MAX_LOCALE_COUNT_KEY = "tomcat.maxLocaleCount";
 
     /**
-     * Entries of an Accept-Language list that Tomcat reads: it throws for a request that sends more, so every page that reads the locale
-     * answered 500 (the login, the admin console). Tomcat 11.0.27 limits it to 10 by default; a browser with six languages sends 12 entries.
+     * Entries of an Accept-Language list that Tomcat reads. Tomcat limits it to 10 by default, and a browser with six languages sends 12
+     * entries: 11.0.27 threw for such a request, so every page that reads the locale answered 500 (the login, the admin console), and
+     * 11.0.29 drops the entries over the limit.
      */
     protected static final String DEFAULT_MAX_LOCALE_COUNT = "100";
+
+    /** System property of Tomcat that selects the Accept-Language parser that builds the locales with {@code Locale.forLanguageTag} */
+    protected static final String STANDARD_ACCEPT_LANGUAGE_PARSER = "org.apache.tomcat.util.http.parser.StandardAcceptLanguageParser";
 
     /** Key of the tomcat configuration file that adds types to the compressed responses (comma-separated) */
     protected static final String COMPRESSION_MIME_KEY = "tomcat.compression.mime";
@@ -260,12 +264,27 @@ public class FessBoot extends TomcatBoot {
     //                                                                        ============
 
     /**
+     * Selects Tomcat's standard Accept-Language parser, unless the system property is already set. The parser that Tomcat uses by default
+     * discards the script of a language tag since 11.0.29: {@code zh-Hant} arrives as {@code zh} and {@code sr-Latn} as
+     * {@code sr}, so a Traditional Chinese reader is answered in English or shown Simplified Chinese. It reads the property once, when its
+     * request class is loaded.
+     */
+    protected static void setupAcceptLanguageParser() {
+        if (System.getProperty(STANDARD_ACCEPT_LANGUAGE_PARSER) == null) {
+            System.setProperty(STANDARD_ACCEPT_LANGUAGE_PARSER, Boolean.TRUE.toString());
+        }
+    }
+
+    /**
      * Main method to start the Fess application.
      * Sets up system properties, configures Tomcat, and starts the server.
      *
      * @param args command line arguments (not used)
      */
     public static void main(final String[] args) {
+        // before Tomcat loads its request class, which reads the property once
+        setupAcceptLanguageParser();
+
         // update java.io.tmpdir
         final String tempPath = System.getProperty(FESS_TEMP_PATH);
         if (tempPath != null) {
