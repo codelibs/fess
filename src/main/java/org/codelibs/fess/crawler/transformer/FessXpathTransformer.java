@@ -20,9 +20,11 @@ import static org.codelibs.core.stream.StreamUtil.stream;
 import java.io.BufferedInputStream;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -85,7 +87,7 @@ import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
+import org.w3c.dom.Text;
 import org.xml.sax.InputSource;
 
 import jakarta.annotation.PostConstruct;
@@ -290,9 +292,9 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
                         // Prune a deep clone, not the live node, since document is shared with
                         // child-URL/anchor extraction (see currentDocument) - pruning in place would
                         // silently drop <A> links nested under pruned nodes (e.g. //H1, //H2, //H3).
-                        value = pruneNode(value.cloneNode(true), getCrawlingConfig(responseData));
+                        value = pruneNode(deepCloneNode(value), getCrawlingConfig(responseData));
                     }
-                    putResultDataBody(dataMap, entry.getKey(), value != null ? value.getTextContent() : null);
+                    putResultDataBody(dataMap, entry.getKey(), value != null ? getTextContentIteratively(value) : null);
                     break;
                 }
             } catch (final XPathExpressionException e) {
@@ -860,7 +862,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
                 if (buf == null) {
                     buf = new StringBuilder(1000);
                 }
-                Node node = list.get(i).cloneNode(true);
+                Node node = deepCloneNode(list.get(i));
                 if (useGoogleOffOn) {
                     node = processGoogleOffOn(node, new ValueHolder<>(true));
                 }
@@ -877,24 +879,93 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
     }
 
     /**
-     * Recursively parses text content from a node and its children.
+     * Makes a deep clone of a node. {@link Node#cloneNode(boolean)} recurses into the children, which overflows
+     * the stack of the crawler thread on a deeply nested document, so the descendants of an element are copied
+     * one by one.
+     *
+     * @param node the node to clone
+     * @return the clone of the node and its descendants
+     */
+    protected Node deepCloneNode(final Node node) {
+        if (node.getNodeType() != Node.ELEMENT_NODE) {
+            return node.cloneNode(true);
+        }
+        final Node root = node.cloneNode(false);
+        // pairs of a cloned child and its cloned parent, an element always before its own children
+        final List<Node[]> childList = new ArrayList<>();
+        final Deque<Node[]> stack = new ArrayDeque<>();
+        stack.push(new Node[] { node, root });
+        while (!stack.isEmpty()) {
+            final Node[] pair = stack.pop();
+            for (Node child = pair[0].getFirstChild(); child != null; child = child.getNextSibling()) {
+                final Node clone = child.cloneNode(false);
+                childList.add(new Node[] { clone, pair[1] });
+                stack.push(new Node[] { child, clone });
+            }
+        }
+        // attach from the end, while the parent is still detached: the DOM walks up to the root on every insertion
+        for (int i = childList.size() - 1; i >= 0; i--) {
+            final Node[] pair = childList.get(i);
+            pair[1].insertBefore(pair[0], pair[1].getFirstChild());
+        }
+        return root;
+    }
+
+    /**
+     * Returns the node that follows a node in document order within a subtree.
+     *
+     * @param node the current node
+     * @param root the root of the subtree
+     * @return the next node, or null at the end of the subtree
+     */
+    private static Node getNextNode(final Node node, final Node root) {
+        if (node.getFirstChild() != null) {
+            return node.getFirstChild();
+        }
+        for (Node current = node; current != null && current != root; current = current.getParentNode()) {
+            if (current.getNextSibling() != null) {
+                return current.getNextSibling();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the same text as {@link Node#getTextContent()}, which recurses into the descendants of an element and
+     * so overflows the stack of the crawler thread on a deeply nested one.
+     *
+     * @param node the node to read
+     * @return the text content of the node
+     */
+    private static String getTextContentIteratively(final Node node) {
+        if (node.getNodeType() != Node.ELEMENT_NODE) {
+            return node.getTextContent();
+        }
+        final StringBuilder buf = new StringBuilder();
+        for (Node current = node.getFirstChild(); current != null; current = getNextNode(current, node)) {
+            if (current.getNodeType() == Node.CDATA_SECTION_NODE
+                    || current.getNodeType() == Node.TEXT_NODE && !((Text) current).isElementContentWhitespace()) {
+                buf.append(current.getNodeValue());
+            }
+        }
+        return buf.toString();
+    }
+
+    /**
+     * Parses text content from a node and its descendants, without recursion.
      *
      * @param node the node to parse
      * @param buf the StringBuilder to append content to
      */
     protected void parseTextContent(final Node node, final StringBuilder buf) {
-        if (node.hasChildNodes()) {
-            final NodeList nodeList = node.getChildNodes();
-            for (int i = 0; i < nodeList.getLength(); i++) {
-                final Node childNode = nodeList.item(i);
-                parseTextContent(childNode, buf);
-            }
-        } else if (node.getNodeType() == Node.TEXT_NODE) {
-            final String value = node.getTextContent();
-            if (value != null) {
-                final String content = value.trim();
-                if (content.length() > 0) {
-                    buf.append(' ').append(content);
+        for (Node current = node; current != null; current = getNextNode(current, node)) {
+            if (!current.hasChildNodes() && current.getNodeType() == Node.TEXT_NODE) {
+                final String value = current.getTextContent();
+                if (value != null) {
+                    final String content = value.trim();
+                    if (content.length() > 0) {
+                        buf.append(' ').append(content);
+                    }
                 }
             }
         }
@@ -908,12 +979,10 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
      * @return the processed node
      */
     protected Node processGoogleOffOn(final Node node, final ValueHolder<Boolean> flag) {
-        final NodeList nodeList = node.getChildNodes();
-        List<Node> removedNodeList = null;
-        for (int i = 0; i < nodeList.getLength(); i++) {
-            final Node childNode = nodeList.item(i);
-            if (childNode.getNodeType() == Node.COMMENT_NODE) {
-                final String comment = childNode.getNodeValue().trim();
+        final List<Node> removedNodeList = new ArrayList<>();
+        for (Node current = node.getFirstChild(); current != null; current = getNextNode(current, node)) {
+            if (current.getNodeType() == Node.COMMENT_NODE) {
+                final String comment = current.getNodeValue().trim();
                 if (comment.startsWith("googleoff:")) {
                     flag.setValue(false);
                 } else if (comment.startsWith("googleon:")) {
@@ -921,19 +990,12 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
                 }
             }
 
-            if (!flag.getValue() && childNode.getNodeType() == Node.TEXT_NODE) {
-                if (removedNodeList == null) {
-                    removedNodeList = new ArrayList<>();
-                }
-                removedNodeList.add(childNode);
-            } else {
-                processGoogleOffOn(childNode, flag);
+            if (!flag.getValue() && current.getNodeType() == Node.TEXT_NODE) {
+                removedNodeList.add(current);
             }
         }
 
-        if (removedNodeList != null) {
-            removedNodeList.stream().forEach(n -> node.removeChild(n));
-        }
+        removedNodeList.forEach(n -> n.getParentNode().removeChild(n));
 
         return node;
     }
@@ -996,24 +1058,20 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
      * @return the pruned node
      */
     protected Node pruneNodeByTags(final Node node, final PrunedTag[] prunedTags) {
-        final NodeList nodeList = node.getChildNodes();
-        final List<Node> childNodeList = new ArrayList<>();
-        final List<Node> removedNodeList = new ArrayList<>();
-        for (int i = 0; i < nodeList.getLength(); i++) {
-            final Node childNode = nodeList.item(i);
-            if (isPrunedTag(childNode, prunedTags)) {
-                removedNodeList.add(childNode);
-            } else {
-                childNodeList.add(childNode);
+        final Deque<Node> stack = new ArrayDeque<>();
+        stack.push(node);
+        while (!stack.isEmpty()) {
+            final Node parent = stack.pop();
+            Node child = parent.getFirstChild();
+            while (child != null) {
+                final Node next = child.getNextSibling();
+                if (isPrunedTag(child, prunedTags)) {
+                    parent.removeChild(child);
+                } else {
+                    stack.push(child);
+                }
+                child = next;
             }
-        }
-
-        for (final Node childNode : removedNodeList) {
-            node.removeChild(childNode);
-        }
-
-        for (final Node childNode : childNodeList) {
-            pruneNodeByTags(childNode, prunedTags);
         }
 
         return node;

@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import javax.xml.transform.OutputKeys;
@@ -67,6 +68,7 @@ import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.MemoryUtil;
+import org.codelibs.fess.util.PrunedTag;
 import org.codelibs.nekohtml.parsers.DOMParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -830,6 +832,78 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
         assertFalse(pnString.contains("<DIV class=\"barcls\">"));
         assertFalse(pnString.contains("bar"));
         ComponentUtil.setFessConfig(null);
+    }
+
+    /**
+     * The content of a deeply nested document is extracted on a thread with a small stack: cloning, google
+     * off/on handling, pruning and reading the text do not recurse.
+     */
+    @Test
+    public void test_getSingleNodeValue_deeplyNested() throws Exception {
+        final int depth = 20000;
+        final Document document = getDocument("<html><body>first" + "<div>".repeat(depth)
+                + "second<!--googleoff: index-->hidden<!--googleon: index--><script>code</script>third" + "</div>".repeat(depth)
+                + "last</body></html>");
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        final PrunedTag[] prunedTags = PrunedTag.parse("script");
+        final AtomicReference<Object> result = new AtomicReference<>();
+        final Thread thread = new Thread(null, () -> {
+            try {
+                result.set(transformer.getSingleNodeValue(document, "//BODY", node -> transformer.pruneNodeByTags(node, prunedTags)));
+            } catch (final Throwable e) {
+                result.set(e);
+            }
+        }, "deeplyNested", 512L * 1024L);
+        thread.start();
+        thread.join();
+        assertEquals("first second third last", result.get());
+        // the document itself is left as it was
+        assertEquals(1, document.getElementsByTagName("SCRIPT").getLength());
+    }
+
+    /**
+     * The text of an element that a field rule selects, such as a heading for important_content, is read without
+     * recursion too: the whole transform of a deeply nested heading runs on a thread with a small stack.
+     */
+    @Test
+    public void test_transform_deeplyNestedHeading() throws Exception {
+        final int depth = 20000;
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        transformer.init();
+        transformer.addFieldRule("important_content", "//H1", true);
+        final String sessionId = registerCrawlingHelpers();
+        final ResponseData responseData =
+                createHtmlResponseData(sessionId, "http://example.com/", "<html><body><h1> first " + "<span>".repeat(depth)
+                        + "second<!--note--><script>code</script> third" + "</span>".repeat(depth) + " last </h1></body></html>");
+        final AtomicReference<Object> result = new AtomicReference<>();
+        final Thread thread = new Thread(null, () -> {
+            try {
+                result.set(transformer.transform(responseData).getRawData());
+            } catch (final Throwable e) {
+                result.set(e);
+            }
+        }, "deeplyNestedHeading", 512L * 1024L);
+        thread.start();
+        thread.join();
+        if (result.get() instanceof final Throwable e) {
+            throw new AssertionError(e);
+        }
+        // the same as Node#getTextContent(): untrimmed pieces in document order, without comments
+        assertEquals(" first second third last ", ((Map<?, ?>) result.get()).get("important_content"));
+    }
+
+    @Test
+    public void test_deepCloneNode() throws Exception {
+        final Document document =
+                getDocument("<html><body class=\"top\"><div id=\"a\">one<span>two</span><!--note-->three</div><p>four</p></body></html>");
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        final Node body = document.getElementsByTagName("BODY").item(0);
+
+        final Node clone = transformer.deepCloneNode(body);
+
+        assertNull(clone.getParentNode());
+        assertTrue(clone.isEqualNode(body));
+        assertEquals(getXmlString(body), getXmlString(clone));
     }
 
     @Test
