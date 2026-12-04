@@ -35,7 +35,8 @@ import org.junit.jupiter.api.TestInfo;
 
 /**
  * Covers the version check of {@code PUT /api/admin/user/setting}: the body must carry the version of
- * the user it was read from, as the edit form of the admin screen does.
+ * the user it was read from, as the edit form of the admin screen does. Also covers the attribute
+ * validation of {@code POST /api/admin/user/setting}.
  */
 public class ApiAdminUserActionTest extends UnitFessTestCase {
 
@@ -128,6 +129,28 @@ public class ApiAdminUserActionTest extends UnitFessTestCase {
 
         assertValidationError(() -> action.put$setting(body)).handle(data -> {
             data.requiredMessageOf("_global", "errors.user_changed_concurrently");
+        });
+        assertTrue(encoded.isEmpty());
+        assertTrue(stored.isEmpty());
+    }
+
+    @Test
+    public void test_post_invalidAttributeIsRefusedAndNothingIsStored() throws Exception {
+        ComponentUtil.register(new LdapManager() {
+            @Override
+            public void validateUserAttributes(final Class<?> type, final Map<String, String> attributes, final Consumer<String> consumer) {
+                consumer.accept("gidNumber");
+            }
+        }, "ldapManager");
+        final ApiAdminUserAction action = createAction(4);
+        final CreateBody body = new CreateBody();
+        body.name = "bob";
+        body.password = "newPassword1";
+        body.confirmPassword = "newPassword1";
+        body.attributes = Map.of("gidNumber", "abc");
+
+        assertValidationError(() -> action.post$setting(body)).handle(data -> {
+            data.requiredMessageOf("attributes.gidNumber", "errors.property_type_long");
         });
         assertTrue(encoded.isEmpty());
         assertTrue(stored.isEmpty());
