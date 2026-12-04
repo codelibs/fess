@@ -313,6 +313,37 @@ public class SessionStoreTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_save_shortTimeoutTouchesAfterQuarterOfIt() throws Exception {
+        final Map<String, Object> args = saveArgs(null, null, "a");
+        args.put("maxInactiveInterval", 60);
+        final Map<String, Object> first = store.save(args);
+        final long firstPersistedAt = (Long) first.get("persistedAt");
+        store.calls.clear();
+
+        store.now += 14_999L;
+        final Map<String, Object> early = saveArgs((String) first.get("digest"), firstPersistedAt, "a");
+        early.put("maxInactiveInterval", 60);
+        assertEquals(firstPersistedAt, store.save(early).get("persistedAt"));
+        assertTrue(store.calls.isEmpty());
+
+        store.now += 1L;
+        final Map<String, Object> due = saveArgs((String) first.get("digest"), firstPersistedAt, "a");
+        due.put("maxInactiveInterval", 60);
+        assertEquals(store.now, store.save(due).get("persistedAt"));
+        assertEquals(List.of("touch"), store.calls);
+        assertEquals(store.now + 60_000L, store.docs.get(store.hashId(SESSION_ID)).get("expiredTime"));
+    }
+
+    @Test
+    public void test_calculateTouchInterval() throws Exception {
+        assertEquals(15_000L, store.calculateTouchInterval(60));
+        assertEquals(60_000L, store.calculateTouchInterval(240));
+        assertEquals(60_000L, store.calculateTouchInterval(1800));
+        assertEquals(60_000L, store.calculateTouchInterval(0));
+        assertEquals(60_000L, store.calculateTouchInterval(-1));
+    }
+
+    @Test
     public void test_save_unknownPersistedAtCreatesAndUpdatesOnConflict() throws Exception {
         final Map<String, Object> first = store.save(saveArgs(null, null, "a"));
         store.calls.clear();

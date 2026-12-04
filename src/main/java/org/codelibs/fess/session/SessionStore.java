@@ -68,7 +68,8 @@ import jakarta.servlet.ServletContext;
  *   digest, persistedAt}} to {@code {digest, persistedAt, skippedNames}} or, when the session is gone from the store,
  *   {@code {gone=true}}. The attributes are written only when their digest differs from the {@code digest}
  *   the caller already knows; otherwise only the expiry is touched, and only when the last write is older
- *   than {@value #TOUCH_INTERVAL_MS} ms. A session that was stored before ({@code persistedAt} greater than
+ *   than {@value #TOUCH_INTERVAL_MS} ms, or than a quarter of {@code maxInactiveInterval} if that is shorter, so that
+ *   a session in use does not expire in the store under a short timeout. A session that was stored before ({@code persistedAt} greater than
  *   zero) is only ever updated, never created: if its document is missing, it was deleted (logout, a new
  *   session id, a password change) or expired on another node, and writing it again would log the old
  *   session id in on every node, so the result is {@code gone} and the caller must drop the session.</li>
@@ -378,7 +379,7 @@ public class SessionStore {
         final boolean stored = isStored(args);
         if (stored && digest.equals(args.get(DIGEST))) {
             final Object persistedAt = args.get("persistedAt");
-            if (now - ((Number) persistedAt).longValue() < TOUCH_INTERVAL_MS) {
+            if (now - ((Number) persistedAt).longValue() < calculateTouchInterval(maxInactiveInterval)) {
                 return result(digest, ((Number) persistedAt).longValue(), skippedNames);
             }
             return touchSession(id, lastAccessedTime, expiredTime) ? result(digest, now, skippedNames) : gone();
@@ -446,6 +447,18 @@ public class SessionStore {
     // ===================================================================================
     //                                                                              Helper
     //                                                                              ======
+
+    /**
+     * Calculates how long an unchanged session may go unwritten. The stored expiry counts from the last write, so a
+     * session expires in the store up to this much earlier than its last access alone would have it.
+     *
+     * @param maxInactiveInterval the maximum inactive interval in seconds.
+     * @return the interval in milliseconds, at most {@value #TOUCH_INTERVAL_MS} and at most a quarter of a positive
+     *         maximum inactive interval.
+     */
+    protected long calculateTouchInterval(final int maxInactiveInterval) {
+        return maxInactiveInterval > 0 ? Math.min(TOUCH_INTERVAL_MS, maxInactiveInterval * 1000L / 4) : TOUCH_INTERVAL_MS;
+    }
 
     /**
      * Calculates when a session expires.
