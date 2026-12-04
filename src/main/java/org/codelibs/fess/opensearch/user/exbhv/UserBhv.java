@@ -62,7 +62,7 @@ public class UserBhv extends BsUserBhv {
                     .filter(e -> isAttribute(e.getKey()))
                     // a stored null (an attribute sent as null) is no value; Collectors.toMap cannot hold it
                     .filter(e -> e.getValue() != null)
-                    .map(e -> new Pair<>(e.getKey(), (String) e.getValue()))
+                    .map(e -> new Pair<>(e.getKey(), DfTypeUtil.toString(e.getValue())))
                     .collect(Collectors.toMap(Pair::getFirst, Pair::getSecond)));
             return result;
         } catch (InstantiationException | IllegalAccessException e) {
