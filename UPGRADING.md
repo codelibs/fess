@@ -348,6 +348,15 @@ form again with a message instead of a system error, and it is not counted as a 
 rate limit. A monitor that treated `500` from these pages as "engine down" has to accept `503`.
 Like the v2 API's, the 503 of these pages carries `Retry-After: 5`.
 
+**Fess now stops the processes of its running jobs when it is shut down.** The crawler, the Suggest Indexer, the
+thumbnail generator, the chunk vector indexer and a Python job run in processes of their own. Until 15.9 stopping
+Fess did not stop them: after a `SIGTERM` to the Fess process, a running crawler kept crawling. Fess now kills the
+processes that are still running before it exits, as stopping the job does, so a crawl cut off this way does not
+finish and has to be started again. As before, the shutdown does not complete the job log of such a run. To let the
+processes run on, set `job.stop.processes.on.shutdown=false` in `fess_config.properties`. The setting cannot keep
+them running where whatever stops Fess ends them too, as the systemd unit of the deb and rpm packages and stopping a
+container do.
+
 **Fess creates a new index, `fess_user.passkey`, when it starts.** Passkey (WebAuthn) login for local
 users is new in 15.10 (fess#3795) and is off by default, but the index is created and used whether or not it is
 on: deleting a user, creating or renaming one, and opening a user's details on the admin screen all

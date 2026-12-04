@@ -242,6 +242,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g.  */
     String JOB_SYSTEM_PROPERTY_FILTER_PATTERN = "job.system.property.filter.pattern";
 
+    /** The key of the configuration. e.g. true */
+    String JOB_STOP_PROCESSES_ON_SHUTDOWN = "job.stop.processes.on.shutdown";
+
     /** The key of the configuration. e.g. 0 */
     String PROCESSORS = "processors";
 
@@ -2841,6 +2844,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getJobSystemPropertyFilterPatternAsInteger();
+
+    /**
+     * Get the value for the key 'job.stop.processes.on.shutdown'. <br>
+     * The value is, e.g. true <br>
+     * comment: Whether Fess stops the processes of its jobs (crawler, suggest, thumbnail and so on) when it is shut down.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getJobStopProcessesOnShutdown();
+
+    /**
+     * Is the property for the key 'job.stop.processes.on.shutdown' true? <br>
+     * The value is, e.g. true <br>
+     * comment: Whether Fess stops the processes of its jobs (crawler, suggest, thumbnail and so on) when it is shut down.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isJobStopProcessesOnShutdown();
 
     /**
      * Get the value for the key 'processors'. <br>
@@ -11706,6 +11725,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.JOB_SYSTEM_PROPERTY_FILTER_PATTERN);
         }
 
+        public String getJobStopProcessesOnShutdown() {
+            return get(FessConfig.JOB_STOP_PROCESSES_ON_SHUTDOWN);
+        }
+
+        public boolean isJobStopProcessesOnShutdown() {
+            return is(FessConfig.JOB_STOP_PROCESSES_ON_SHUTDOWN);
+        }
+
         public String getProcessors() {
             return get(FessConfig.PROCESSORS);
         }
@@ -15834,6 +15861,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.JOB_MAX_CRAWLER_PROCESSES, "0");
             defaultMap.put(FessConfig.JOB_DEFAULT_SCRIPT, "javascript");
             defaultMap.put(FessConfig.JOB_SYSTEM_PROPERTY_FILTER_PATTERN, "");
+            defaultMap.put(FessConfig.JOB_STOP_PROCESSES_ON_SHUTDOWN, "true");
             defaultMap.put(FessConfig.PROCESSORS, "0");
             defaultMap.put(FessConfig.JAVA_COMMAND_PATH, "java");
             defaultMap.put(FessConfig.PYTHON_COMMAND_PATH, "python");
