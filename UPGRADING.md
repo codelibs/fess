@@ -163,6 +163,34 @@ indexed whatever its size, and only a document that expands by more than that is
 Failure URL for `Suspected zip bomb`. Raise `maxCompressionRatio` in that file if you have to index a more
 compressible document, or lower it to be stricter.
 
+**The text extraction fixes of 15.10 reach an indexed document only when it is crawled again.** What 15.9 or
+earlier indexed stays as it is until then:
+
+* a document read by the Tika extractor (an Office file, for example; PDF files are read by another extractor)
+  whose declared charset lacks some of its characters, such as Japanese text declared as `ISO-8859-1` in the
+  `Content-Type` header, or `㈱` or `①` in a text declared as Shift_JIS or EUC-JP: those characters were indexed as
+  `?` or as a substitute (fess-crawler#262);
+* an HTML file that is not crawled over HTTP, such as one on a file system or a share: the words of adjacent
+  table cells and blocks were joined, and the source of scripts and style sheets became searchable text
+  (fess-crawler#263);
+* XML, XHTML, RDF and FreeMind documents: the text of adjacent elements was joined into one word, values of the
+  XML declaration and of namespace declarations were part of the content, and the text of CDATA sections could
+  be lost (fess-crawler#264);
+* RSS and Atom feeds: the title and the text of an entry without a link were missing (fess-crawler#265);
+* RSS and Atom feeds with a document type declaration (`<!DOCTYPE ...>`): they were indexed with no text
+  (fess-crawler#268);
+* RTF files without a font table: text before the first paragraph break could be lost (fess-crawler#266);
+* a document served as `application/octet-stream`: it was indexed with that `mimetype` and file type instead of
+  the ones detected from its content, so it is missing under its file type in the `filetype` facet (fess#4011).
+
+A web or file crawl skips a document that has not changed. With "Check Last Modified" on in the General settings
+(the default), a document whose `Last-Modified` header or file time is not later than the indexed `last_modified`,
+or whose server answers `304 Not Modified`, is not extracted again, and only its expiration date is extended.
+Reindex does not help, because it copies the text that is already stored. To apply the fixes, turn "Check Last
+Modified" off, run the crawl of the configurations concerned, and turn it on again; while it is off, every crawl
+fetches every page and file again. Alternatively, delete the documents concerned from the index, and the next
+crawl fetches them as new ones.
+
 **A re-crawl now removes the document of a page that answers 404 or 410.** Until 15.9 only a 404 answer to the
 HEAD request, sent for a document that has a `last_modified`, deleted the indexed document. A 410 (Gone), and a 404
 or 410 for a document without `last_modified` (the site sends no `Last-Modified` header), only added a failure URL,
