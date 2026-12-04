@@ -109,6 +109,18 @@ public class SuggestJobTest extends UnitFessTestCase {
         // The real behavior depends on the actual SuggestJob implementation
     }
 
+    @Test
+    public void test_execute_stoppedJobIsNotReportedAsFinished() {
+        final SuggestJob job = new SuggestJob() {
+            @Override
+            protected void executeSuggestCreator() {
+                throw new org.codelibs.fess.exception.JobProcessingException("terminated", new InterruptedException());
+            }
+        };
+
+        org.junit.jupiter.api.Assertions.assertThrows(org.codelibs.fess.exception.JobProcessingException.class, job::execute);
+    }
+
     // Test execute method with failure
     @Test
     public void test_execute_failure() {

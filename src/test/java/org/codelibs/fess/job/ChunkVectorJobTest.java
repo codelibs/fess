@@ -121,6 +121,18 @@ public class ChunkVectorJobTest extends UnitFessTestCase {
         assertEquals(15, chunkVectorJob.sessionId.length());
     }
 
+    @Test
+    public void test_execute_stoppedJobIsNotReportedAsFinished() {
+        final ChunkVectorJob job = new ChunkVectorJob() {
+            @Override
+            protected void executeChunkVectorIndexer() {
+                throw new org.codelibs.fess.exception.JobProcessingException("terminated", new InterruptedException());
+            }
+        };
+
+        org.junit.jupiter.api.Assertions.assertThrows(org.codelibs.fess.exception.JobProcessingException.class, job::execute);
+    }
+
     // Test execute method with failure
     @Test
     public void test_execute_failure() {

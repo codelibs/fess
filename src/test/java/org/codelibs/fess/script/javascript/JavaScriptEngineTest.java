@@ -265,6 +265,19 @@ public class JavaScriptEngineTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_evaluate_interruptionIsNotReportedAsAFailedScript() {
+        final LogCapturingAppender capture = LogCapturingAppender.attach(JavaScriptEngine.class);
+        try {
+            org.junit.jupiter.api.Assertions.assertThrows(ScriptEngineException.class, () -> javaScriptEngine
+                    .evaluate("java.lang.Thread.currentThread().interrupt(); java.lang.Thread.sleep(1000); return 1;", new HashMap<>()));
+            assertTrue(capture.warnings().isEmpty(), "stopping a job must not warn about its script: " + capture.warnings());
+        } finally {
+            capture.detach();
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     public void test_evaluate_failureWarnsWithoutAJob() {
         // Document boosts, crawler field scripts and path mappings run outside the scheduler.
         final LogCapturingAppender capture = LogCapturingAppender.attach(JavaScriptEngine.class);

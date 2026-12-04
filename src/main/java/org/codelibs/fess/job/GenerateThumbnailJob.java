@@ -23,6 +23,7 @@ import java.util.List;
 
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.SystemUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -98,6 +99,10 @@ public class GenerateThumbnailJob extends ExecJob {
         try {
             executeThumbnailGenerator();
         } catch (final Exception e) {
+            if (ExceptionUtils.indexOfType(e, InterruptedException.class) >= 0) {
+                // the job was stopped: let the scheduler record it as such instead of as finished
+                throw e;
+            }
             logger.warn("Failed to generate thumbnails.", e);
             resultBuf.append(e.getMessage()).append("\n");
         } finally {
