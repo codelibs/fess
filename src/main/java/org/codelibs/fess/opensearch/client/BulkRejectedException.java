@@ -61,6 +61,7 @@ public class BulkRejectedException extends SearchEngineClientException {
 
     /**
      * Checks whether a failure URL has been stored for each of the rejected documents.
+     * fess-ds-git looks this method up by name, so it must not be renamed.
      *
      * @return true if this failure needs no other failure URL
      */

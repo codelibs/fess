@@ -79,7 +79,8 @@ import org.junit.jupiter.api.TestInfo;
 public class IndexUpdateCallbackImplRejectionTest extends UnitFessTestCase {
 
     private static final String MAPPING_ERROR = "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [size] "
-            + "of type [long]. Preview of field's value: 'SECRET-FIELD-VALUE'\"}";
+            + "of type [long]. Preview of field's value: 'SECRET-FIELD-VALUE'\",\"caused_by\":{\"type\":\"illegal_argument_exception\","
+            + "\"reason\":\"Value [SECRET-FIELD-VALUE] is out of range for a long\"}}";
 
     private final List<FailureUrl> stored = new ArrayList<>();
 
