@@ -16,16 +16,23 @@
 package org.codelibs.fess.helper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.lucene.search.TotalHits;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
+import org.codelibs.fess.opensearch.client.BulkRejectedException.RejectedDocument;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.thumbnail.ThumbnailManager;
@@ -74,18 +81,25 @@ public class IndexingHelper {
     private static final Pattern OPENSEARCH_EXCEPTION_PATTERN =
             Pattern.compile("OpenSearch exception \\[type=([^,\\]]+), reason=(.*)\\]", Pattern.DOTALL);
 
-    /** The preview of a field value that the search engine appends to a mapping error. */
-    private static final Pattern PREVIEW_PATTERN =
-            Pattern.compile("\\s*Preview of field's value:.*?(?=\\s*\\(caused by:|$)", Pattern.DOTALL);
+    /** What the search engine appends to a reason to show the rejected value, or the first bytes of a term that is too long. */
+    private static final Pattern VALUE_PREVIEW_PATTERN =
+            Pattern.compile("\\s*(?:Preview of field's value:|The prefix of the first immense term is).*", Pattern.DOTALL);
 
-    /** The preview of a field value in the failure message of a bulk response, which ends the message of the exception that carries it. */
-    private static final Pattern BULK_PREVIEW_PATTERN = Pattern.compile("\\s*Preview of field's value: '.*?'(?=\\]\\])", Pattern.DOTALL);
+    /** The error types whose reason, apart from the preview of a value, is made of fixed text and names. */
+    private static final Set<String> REASON_ERROR_TYPES =
+            Set.of("mapper_parsing_exception", "strict_dynamic_mapping_exception", "cluster_block_exception");
 
-    /** The number parser's message, which repeats the value that could not be parsed. */
-    private static final Pattern INPUT_STRING_PATTERN = Pattern.compile("For input string: \".*?\"(?=\\)|\\]|\\s|$)", Pattern.DOTALL);
+    /** The start of the reason of a term that is too long, which the search engine reports as an illegal argument. */
+    private static final String IMMENSE_TERM_REASON = "Document contains at least one immense term in field=";
+
+    /** What is shown instead of a reason that may repeat a value of the document. */
+    private static final String OMITTED_REASON = "<omitted>";
 
     /** The maximum length of the reason in the log. */
     private static final int MAX_REASON_LENGTH = 500;
+
+    /** The maximum number of URLs of rejected documents in the message of the exception. */
+    private static final int MAX_REJECTED_URLS = 10;
 
     /** Interval between requests in milliseconds */
     protected long requestInterval = 500;
@@ -97,6 +111,7 @@ public class IndexingHelper {
      *
      * @param searchEngineClient the search engine client to use for indexing
      * @param docList the list of documents to be indexed
+     * @throws BulkRejectedException if the search engine rejects documents of the bulk request
      * @throws SearchEngineClientException if the bulk indexing operation fails
      */
     public void sendDocuments(final SearchEngineClient searchEngineClient, final DocList docList) {
@@ -139,7 +154,10 @@ public class IndexingHelper {
                         });
                 if (response.hasFailures()) {
                     logFailedItems(docList, response);
-                    throw new SearchEngineClientException(withoutFieldValues(response.buildFailureMessage()));
+                    // a caller may log this failure for the document that filled the batch, so the rejected ones are named here
+                    throw new BulkRejectedException(
+                            "Rejected documents: " + getRejectedUrls(docList, response) + "\n" + buildFailureMessage(response),
+                            getRejectedDocuments(docList, response));
                 }
             }
             if (logger.isInfoEnabled()) {
@@ -176,58 +194,123 @@ public class IndexingHelper {
             }
             final Failure failure = item.getFailure();
             final Object url = aligned ? docList.get(i).get(urlField) : null;
-            final Throwable cause = failure.getCause();
-            final String type;
-            final String reason;
-            final Matcher matcher =
-                    cause != null && cause.getMessage() != null ? OPENSEARCH_EXCEPTION_PATTERN.matcher(cause.getMessage()) : null;
-            if (matcher != null && matcher.matches()) {
-                type = matcher.group(1);
-                reason = matcher.group(2);
-            } else {
-                type = cause != null ? cause.getClass().getSimpleName() : "unknown";
-                reason = failure.getMessage();
-            }
-            logger.warn("Failed to index a document: url={}, id={}, status={}, type={}, reason={}",
-                    CredentialUrlUtil.removeUserInfoInText(String.valueOf(url)), failure.getId(), failure.getStatus(), type,
-                    abbreviateReason(reason, cause));
+            logger.warn("Failed to index a document: url={}, id={}, {}", CredentialUrlUtil.removeUserInfoInText(String.valueOf(url)),
+                    failure.getId(), describeFailure(failure));
         }
     }
 
     /**
-     * Builds the reason of a rejection for the log. The preview of the field value that the search engine
-     * adds to a mapping error is removed, because it is a part of the document content.
+     * Describes why the search engine rejected a document, without the document content.
      *
-     * @param reason the reason reported by the search engine
+     * @param failure the failure of the bulk item
+     * @return the status, the error type and the reason
+     */
+    private String describeFailure(final Failure failure) {
+        final Throwable cause = failure.getCause();
+        final Matcher matcher = matchOpenSearchException(cause);
+        return "status=" + failure.getStatus() + ", type=" + getErrorType(cause) + ", reason="
+                + abbreviateReason(matcher != null ? matcher.group(2) : null, cause);
+    }
+
+    private Matcher matchOpenSearchException(final Throwable t) {
+        if (t == null || t.getMessage() == null) {
+            return null;
+        }
+        final Matcher matcher = OPENSEARCH_EXCEPTION_PATTERN.matcher(t.getMessage());
+        return matcher.matches() ? matcher : null;
+    }
+
+    private String getErrorType(final Throwable t) {
+        if (t == null) {
+            return "unknown";
+        }
+        final Matcher matcher = matchOpenSearchException(t);
+        return matcher != null ? matcher.group(1) : t.getClass().getSimpleName();
+    }
+
+    /**
+     * Builds the failure message of a bulk response without the document content. The message of
+     * {@link BulkResponse#buildFailureMessage()} is not used, because it repeats every cause of a rejection.
+     * The crawler logs the exception that carries this message and stores it as a failure URL.
+     *
+     * @param response the bulk response that has failures
+     * @return the index, the ID and the description of every failed item
+     */
+    private String buildFailureMessage(final BulkResponse response) {
+        final BulkItemResponse[] items = response.getItems();
+        return IntStream.range(0, items.length).filter(i -> items[i].isFailed()).mapToObj(i -> {
+            final Failure failure = items[i].getFailure();
+            return "\n[" + i + "]: index [" + failure.getIndex() + "], id [" + failure.getId() + "], message [" + describeFailure(failure)
+                    + "]";
+        }).collect(Collectors.joining("", "failure in bulk execution:", ""));
+    }
+
+    /**
+     * Collects the documents that the search engine rejected in a bulk request.
+     *
+     * @param docList the documents that were sent
+     * @param response the bulk response that has failures
+     * @return the rejected documents, or an empty list if the response items cannot be matched with the documents
+     */
+    protected List<RejectedDocument> getRejectedDocuments(final DocList docList, final BulkResponse response) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final BulkItemResponse[] items = response.getItems();
+        // the items are in the order of the requests
+        if (docList.size() != items.length) {
+            return List.of();
+        }
+        return IntStream.range(0, items.length).filter(i -> items[i].isFailed()).mapToObj(i -> {
+            final Map<String, Object> doc = docList.get(i);
+            return new RejectedDocument(Objects.toString(doc.get(fessConfig.getIndexFieldUrl()), null),
+                    Objects.toString(doc.get(fessConfig.getIndexFieldConfigId()), null), describeFailure(items[i].getFailure()));
+        }).toList();
+    }
+
+    /**
+     * Lists the URLs of the documents that the search engine rejected in a bulk request, without their userinfo.
+     * Only the first ones are listed, followed by the number of the others.
+     *
+     * @param docList the documents that were sent
+     * @param response the bulk response that has failures
+     * @return the comma separated URLs, or "unknown" if the response items cannot be matched with the documents
+     */
+    protected String getRejectedUrls(final DocList docList, final BulkResponse response) {
+        final String urlField = ComponentUtil.getFessConfig().getIndexFieldUrl();
+        final BulkItemResponse[] items = response.getItems();
+        // the items are in the order of the requests
+        if (docList.size() != items.length) {
+            return "unknown";
+        }
+        final int[] rejected = IntStream.range(0, items.length).filter(i -> items[i].isFailed()).toArray();
+        final String urls = Arrays.stream(rejected)
+                .limit(MAX_REJECTED_URLS)
+                .mapToObj(i -> CredentialUrlUtil.removeUserInfoInText(String.valueOf(docList.get(i).get(urlField))))
+                .collect(Collectors.joining(", "));
+        return rejected.length > MAX_REJECTED_URLS ? urls + " and " + (rejected.length - MAX_REJECTED_URLS) + " more" : urls;
+    }
+
+    /**
+     * Builds the reason of a rejection for the log, the exception and the failure URL. The search engine repeats
+     * values of the document in many of its messages, so only a reason that is known to be made of fixed text and
+     * names is kept, without the preview of a value that is appended to it. Of the root cause, only the error type
+     * is added.
+     *
+     * @param reason the reason reported by the search engine, or null if there is none
      * @param cause the exception of the rejection
-     * @return the reason to log
+     * @return the reason to show
      */
     protected String abbreviateReason(final String reason, final Throwable cause) {
-        final StringBuilder buf = new StringBuilder(StringUtils.defaultString(reason));
+        final String text = VALUE_PREVIEW_PATTERN.matcher(StringUtils.defaultString(reason)).replaceAll("");
+        final boolean kept = REASON_ERROR_TYPES.contains(getErrorType(cause)) || text.startsWith(IMMENSE_TERM_REASON);
+        final StringBuilder buf = new StringBuilder(kept ? text : OMITTED_REASON);
         Throwable root = cause;
         while (root != null && root.getCause() != null && root.getCause() != root) {
             root = root.getCause();
         }
-        if (root != null && root != cause && root.getMessage() != null) {
-            final Matcher matcher = OPENSEARCH_EXCEPTION_PATTERN.matcher(root.getMessage());
-            buf.append(" (caused by: ").append(matcher.matches() ? matcher.group(2) : root.getMessage()).append(')');
+        if (root != cause) {
+            buf.append(" (caused by: ").append(getErrorType(root)).append(')');
         }
-        return StringUtils.abbreviate(withoutInputString(PREVIEW_PATTERN.matcher(buf).replaceAll("")), MAX_REASON_LENGTH);
-    }
-
-    /**
-     * Removes the field values that the search engine repeats in the failure message of a bulk response,
-     * so that the exception, which the crawler logs and stores as a failure URL, does not carry document content.
-     *
-     * @param message the failure message of the bulk response
-     * @return the message without the field values
-     */
-    protected String withoutFieldValues(final String message) {
-        return withoutInputString(BULK_PREVIEW_PATTERN.matcher(message).replaceAll(""));
-    }
-
-    private String withoutInputString(final CharSequence message) {
-        return INPUT_STRING_PATTERN.matcher(message).replaceAll("For input string: <omitted>");
+        return StringUtils.abbreviate(buf.toString(), MAX_REASON_LENGTH);
     }
 
     /**

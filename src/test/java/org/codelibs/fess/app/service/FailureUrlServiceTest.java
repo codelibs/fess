@@ -32,6 +32,7 @@ import org.codelibs.fess.opensearch.config.cbean.FailureUrlCB;
 import org.codelibs.fess.opensearch.config.exbhv.FailureUrlBhv;
 import org.codelibs.fess.opensearch.config.exentity.FailureUrl;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CsvUtil;
@@ -176,6 +177,19 @@ public class FailureUrlServiceTest extends UnitFessTestCase {
                 service(bhv).store(null, "x.Error", URL, new ContainerNotAvailableException(new RuntimeException()), null);
         assertNull(stored);
         assertEquals(0, bhv.indexed.size());
+    }
+
+    @Test
+    public void test_store_ignoresRejectionThatIsAlreadyRecorded() throws Exception {
+        final StubBhv bhv = new StubBhv();
+        final BulkRejectedException rejection = new BulkRejectedException("rejected", List.of());
+        // as a web or file crawl gets it: nothing has been stored for the rejected documents
+        assertNotNull(service(bhv).store(null, "x.Error", URL, rejection));
+        assertNotNull(service(bhv).store(null, "x.Error", URL, new RuntimeException(rejection)));
+        rejection.setRecorded();
+        assertNull(service(bhv).store(null, "x.Error", URL, rejection));
+        assertNull(service(bhv).store(null, "x.Error", URL, new RuntimeException(new IllegalStateException(rejection))));
+        assertEquals(2, bhv.indexed.size());
     }
 
     @Test

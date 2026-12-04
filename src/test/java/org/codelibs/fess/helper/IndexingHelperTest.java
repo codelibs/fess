@@ -28,6 +28,8 @@ import org.codelibs.fess.app.service.WebConfigService;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
+import org.codelibs.fess.opensearch.client.BulkRejectedException.RejectedDocument;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.thumbnail.ThumbnailManager;
 import org.codelibs.fess.unit.LogCapturingAppender;
@@ -201,12 +203,65 @@ public class IndexingHelperTest extends UnitFessTestCase {
             assertTrue(warning.contains("id=002"), warning);
             assertTrue(warning.contains("mapper_parsing_exception"), warning);
             assertTrue(warning.contains("failed to parse field [content]"), warning);
-            assertTrue(warning.contains("Can't get text on a START_OBJECT"), warning);
+            assertTrue(warning.contains("(caused by: illegal_state_exception)"), warning);
             assertFalse(warning.contains("SECRET-BODY-TEXT"), warning);
             assertTrue(appender.messagesAt(Level.ERROR).isEmpty());
         } finally {
             appender.detach();
         }
+    }
+
+    @Test
+    public void test_sendDocuments_namesTheRejectedDocumentsInTheException() throws Exception {
+        documentSizeByQuery = 0L;
+        final String mappingError = "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse\"}";
+        final IndexResponse.Builder indexed = new IndexResponse.Builder();
+        indexed.setShardId(new ShardId("fess.update", "uuid", 0));
+        indexed.setId("001");
+        indexed.setVersion(1L);
+        indexed.setResult(Result.CREATED);
+        final BulkItemResponse[] items = new BulkItemResponse[] { failedItem(0, "002", mappingError, RestStatus.BAD_REQUEST),
+                new BulkItemResponse(1, OpType.INDEX, indexed.build()), failedItem(2, "003", mappingError, RestStatus.BAD_REQUEST) };
+        final SearchEngineClient client = clientReturning(new BulkResponse(items, 0L));
+        ComponentUtil.register(client, "searchEngineClient");
+        final DocList docList = new DocList();
+        docList.add(new HashMap<>(Map.of("_id", "002", "config_id", "D01", "url", "smb://user:SECRETPW@test.com/002")));
+        docList.add(new HashMap<>(Map.of("_id", "001", "config_id", "D02", "url", "http://test.com/001")));
+        docList.add(new HashMap<>(Map.of("_id", "003", "config_id", "D01", "url", "http://test.com/003")));
+
+        final SearchEngineClientException e =
+                Assertions.assertThrows(SearchEngineClientException.class, () -> indexingHelper.sendDocuments(client, docList));
+
+        assertTrue(e.getMessage().startsWith("Rejected documents: smb://test.com/002, http://test.com/003\n"), e.getMessage());
+        assertFalse(e.getMessage().contains("SECRETPW"), e.getMessage());
+        final List<RejectedDocument> rejected = ((BulkRejectedException) e).getRejectedDocuments();
+        assertEquals(List.of("smb://user:SECRETPW@test.com/002", "http://test.com/003"),
+                rejected.stream().map(RejectedDocument::url).toList());
+        assertEquals(List.of("D01", "D01"), rejected.stream().map(RejectedDocument::configId).toList());
+        assertTrue(rejected.get(0).reason().startsWith("status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse"),
+                rejected.get(0).reason());
+        assertFalse(((BulkRejectedException) e).isRecorded());
+    }
+
+    @Test
+    public void test_sendDocuments_limitsTheRejectedDocumentsInTheException() throws Exception {
+        documentSizeByQuery = 0L;
+        final String mappingError = "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse\"}";
+        final BulkItemResponse[] items = new BulkItemResponse[12];
+        final DocList docList = new DocList();
+        for (int i = 0; i < items.length; i++) {
+            items[i] = failedItem(i, "id" + i, mappingError, RestStatus.BAD_REQUEST);
+            docList.add(new HashMap<>(Map.of("_id", "id" + i, "config_id", "D01", "url", "http://test.com/" + i)));
+        }
+        final SearchEngineClient client = clientReturning(new BulkResponse(items, 0L));
+        ComponentUtil.register(client, "searchEngineClient");
+
+        final SearchEngineClientException e =
+                Assertions.assertThrows(SearchEngineClientException.class, () -> indexingHelper.sendDocuments(client, docList));
+
+        assertTrue(e.getMessage().startsWith("Rejected documents: http://test.com/0, http://test.com/1, "), e.getMessage());
+        assertTrue(e.getMessage().contains("http://test.com/9 and 2 more\n"), e.getMessage());
+        assertEquals(12, ((BulkRejectedException) e).getRejectedDocuments().size());
     }
 
     @Test
@@ -237,6 +292,166 @@ public class IndexingHelperTest extends UnitFessTestCase {
         } finally {
             appender.detach();
         }
+    }
+
+    /**
+     * Sends a document that is rejected with the given error, which is a response of OpenSearch 3.10.1, and checks
+     * the warning, the message of the exception and the reason that is stored as a failure URL.
+     */
+    private void assertRejection(final String errorJson, final RestStatus status, final String value, final String description)
+            throws Exception {
+        documentSizeByQuery = 0L;
+        final BulkItemResponse[] items = new BulkItemResponse[] { failedItem(0, "002", errorJson, status) };
+        final SearchEngineClient client = clientReturning(new BulkResponse(items, 0L));
+        ComponentUtil.register(client, "searchEngineClient");
+        final DocList docList = new DocList();
+        docList.add(new HashMap<>(Map.of("_id", "002", "config_id", "D01", "url", "http://test.com/002")));
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(IndexingHelper.class);
+        try {
+            final BulkRejectedException e =
+                    Assertions.assertThrows(BulkRejectedException.class, () -> indexingHelper.sendDocuments(client, docList));
+            final List<String> warnings = appender.messagesAt(Level.WARN);
+            assertEquals(1, warnings.size(), warnings.toString());
+            final String reason = e.getRejectedDocuments().get(0).reason();
+            assertFalse(warnings.get(0).contains(value), warnings.get(0));
+            assertFalse(e.getMessage().contains(value), e.getMessage());
+            assertFalse(reason.contains(value), reason);
+            assertEquals("Failed to index a document: url=http://test.com/002, id=002, " + description, warnings.get(0));
+            assertEquals(
+                    "Rejected documents: http://test.com/002\nfailure in bulk execution:\n[0]: index [fess.update], id [002], message ["
+                            + description + "]",
+                    e.getMessage());
+            assertEquals(description, reason);
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionDate() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [date] of type [date] in document with id 'date-url'. Preview of field's value: 'ftp://app:MARKERSECRET@files.example.com/a'\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"failed to parse date field [ftp://app:MARKERSECRET@files.example.com/a] with format [date_optional_time]\",\"caused_by\":{\"type\":\"date_time_parse_exception\",\"reason\":\"Text 'ftp://app:MARKERSECRET@files.example.com/a' could not be parsed at index 0\"}}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [date] of type [date] in document with id 'date-url'. (caused by: date_time_parse_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionDateWithSeveralFormats() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [date_def] of type [date] in document with id 'date-default'. Preview of field's value: 'ftp://app:MARKERSECRET@files.example.com/a'\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"failed to parse date field [ftp://app:MARKERSECRET@files.example.com/a] with format [strict_date_optional_time||epoch_millis]\",\"caused_by\":{\"type\":\"date_time_parse_exception\",\"reason\":\"Failed to parse with all enclosed parsers\"}}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [date_def] of type [date] in document with id 'date-default'. (caused by: date_time_parse_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionNumberOutOfRange() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [int] of type [integer] in document with id 'int-range-str'. Preview of field's value: '99999999999'\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"Value [99999999999] is out of range for an integer\"}}",
+                RestStatus.BAD_REQUEST, "99999999999",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [int] of type [integer] in document with id 'int-range-str'. (caused by: illegal_argument_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionNumberOutOfRangeOfTheParser() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [int] of type [integer] in document with id 'int-range'. Preview of field's value: '99999999999'\",\"caused_by\":{\"type\":\"input_coercion_exception\",\"reason\":\"Numeric value (99999999999) out of range of `int` (-2147483648 - 2147483647)\\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #19]\",\"caused_by\":{\"type\":\"input_coercion_exception\",\"reason\":\"Numeric value (99999999999) out of range of `int` (-2147483648 - 2147483647)\\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #19]\"}}}",
+                RestStatus.BAD_REQUEST, "99999999999",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [int] of type [integer] in document with id 'int-range'. (caused by: input_coercion_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionValueThatLooksLikeThePreview() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [long] of type [long] in document with id 'long-quote'. Preview of field's value: 'x']] Preview of field's value: MARKERSECRET'\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"For input string: \\\"x']] Preview of field's value: MARKERSECRET\\\"\"}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [long] of type [long] in document with id 'long-quote'. (caused by: illegal_argument_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionIp() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [ip] of type [ip] in document with id 'ip'. Preview of field's value: 'MARKERSECRET'\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"'MARKERSECRET' is not an IP string literal.\"}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [ip] of type [ip] in document with id 'ip'. (caused by: illegal_argument_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionBoolean() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [bool] of type [boolean] in document with id 'bool'. Preview of field's value: 'MARKERSECRET'\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"Failed to parse value [MARKERSECRET] as only [true] or [false] are allowed.\"}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [bool] of type [boolean] in document with id 'bool'. (caused by: illegal_argument_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionGeoPoint() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [geo] of type [geo_point]\",\"caused_by\":{\"type\":\"parse_exception\",\"reason\":\"unsupported symbol [M] in geohash [MARKERSECRET]\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"unsupported symbol [M] in geohash [MARKERSECRET]\"}}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [geo] of type [geo_point] (caused by: illegal_argument_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionDateRange() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [drange] of type [date_range] in document with id 'drange'. Preview of field's value: 'MARKERSECRET'\",\"caused_by\":{\"type\":\"parse_exception\",\"reason\":\"failed to parse date field [MARKERSECRET] with format [strict_date_optional_time||epoch_millis]: [failed to parse date field [MARKERSECRET] with format [strict_date_optional_time||epoch_millis]]\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"failed to parse date field [MARKERSECRET] with format [strict_date_optional_time||epoch_millis]\",\"caused_by\":{\"type\":\"date_time_parse_exception\",\"reason\":\"Failed to parse with all enclosed parsers\"}}}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [drange] of type [date_range] in document with id 'drange'. (caused by: date_time_parse_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionCompletion() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"weight must be an integer, but was [MARKERSECRET]\"}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse (caused by: illegal_argument_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionVectorDimension() throws Exception {
+        assertRejection(
+                "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse field [vec] of type [knn_vector] in document with id 'vec-dim'. Preview of field's value: 'null'\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"Vector dimension mismatch. Expected: 3, Given: 2\"}}",
+                RestStatus.BAD_REQUEST, "Preview of",
+                "status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse field [vec] of type [knn_vector] in document with id 'vec-dim'. (caused by: illegal_argument_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionImmenseTerm() throws Exception {
+        assertRejection(
+                "{\"type\":\"illegal_argument_exception\",\"reason\":\"Document contains at least one immense term in field=\\\"kw\\\" (whose UTF8 encoding is longer than the max length 32766), all of which were skipped.  Please correct the analyzer to not produce such terms.  The prefix of the first immense term is: '[77, 65, 82, 75, 69, 82, 83, 69, 67, 82, 69, 84, 77, 65, 82, 75, 69, 82, 83, 69, 67, 82, 69, 84, 77, 65, 82, 75, 69, 82]...', original message: bytes can be at most 32766 in length; got 48000\",\"caused_by\":{\"type\":\"max_bytes_length_exceeded_exception\",\"reason\":\"bytes can be at most 32766 in length; got 48000\"}}",
+                RestStatus.BAD_REQUEST, "77, 65, 82",
+                "status=BAD_REQUEST, type=illegal_argument_exception, reason=Document contains at least one immense term in field=\"kw\" (whose UTF8 encoding is longer than the max length 32766), all of which were skipped.  Please correct the analyzer to not produce such terms. (caused by: max_bytes_length_exceeded_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionIngestDateProcessor() throws Exception {
+        assertRejection(
+                "{\"type\":\"illegal_argument_exception\",\"reason\":\"unable to parse date [MARKERSECRET%zz]\",\"caused_by\":{\"type\":\"illegal_argument_exception\",\"reason\":\"failed to parse date field [MARKERSECRET%zz] with format [iso8601]\",\"caused_by\":{\"type\":\"date_time_parse_exception\",\"reason\":\"Text 'MARKERSECRET%zz' could not be parsed at index 0\"}}}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=illegal_argument_exception, reason=<omitted> (caused by: date_time_parse_exception)");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionIngestFailProcessor() throws Exception {
+        assertRejection("{\"type\":\"fail_processor_exception\",\"reason\":\"rejected MARKERSECRET%zz\"}", RestStatus.INTERNAL_SERVER_ERROR,
+                "MARKERSECRET", "status=INTERNAL_SERVER_ERROR, type=fail_processor_exception, reason=<omitted>");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionStrictMapping() throws Exception {
+        assertRejection(
+                "{\"type\":\"strict_dynamic_mapping_exception\",\"reason\":\"mapping set to strict, dynamic introduction of [extra] within [strict] is not allowed\"}",
+                RestStatus.BAD_REQUEST, "MARKERSECRET",
+                "status=BAD_REQUEST, type=strict_dynamic_mapping_exception, reason=mapping set to strict, dynamic introduction of [extra] within [strict] is not allowed");
+    }
+
+    @Test
+    public void test_sendDocuments_describesRejectionWriteBlock() throws Exception {
+        assertRejection(
+                "{\"type\":\"cluster_block_exception\",\"reason\":\"index [fess.update] blocked by: [FORBIDDEN/8/index write (api)];\"}",
+                RestStatus.FORBIDDEN, "SECRET",
+                "status=FORBIDDEN, type=cluster_block_exception, reason=index [fess.update] blocked by: [FORBIDDEN/8/index write (api)];");
     }
 
     @Test
