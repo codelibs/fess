@@ -16,10 +16,13 @@
 package org.codelibs.fess.helper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -87,6 +90,9 @@ public class IndexingHelper {
     /** The maximum length of the reason in the log. */
     private static final int MAX_REASON_LENGTH = 500;
 
+    /** The maximum number of URLs of rejected documents in the message of the exception. */
+    private static final int MAX_REJECTED_URLS = 10;
+
     /** Interval between requests in milliseconds */
     protected long requestInterval = 500;
 
@@ -139,7 +145,9 @@ public class IndexingHelper {
                         });
                 if (response.hasFailures()) {
                     logFailedItems(docList, response);
-                    throw new SearchEngineClientException(withoutFieldValues(response.buildFailureMessage()));
+                    // a caller may record this failure for the document that filled the batch, so the rejected ones are named here
+                    throw new SearchEngineClientException("Rejected documents: " + getRejectedUrls(docList, response) + "\n"
+                            + withoutFieldValues(response.buildFailureMessage()));
                 }
             }
             if (logger.isInfoEnabled()) {
@@ -192,6 +200,29 @@ public class IndexingHelper {
                     CredentialUrlUtil.removeUserInfoInText(String.valueOf(url)), failure.getId(), failure.getStatus(), type,
                     abbreviateReason(reason, cause));
         }
+    }
+
+    /**
+     * Lists the URLs of the documents that the search engine rejected in a bulk request, without their userinfo.
+     * Only the first ones are listed, followed by the number of the others.
+     *
+     * @param docList the documents that were sent
+     * @param response the bulk response that has failures
+     * @return the comma separated URLs, or "unknown" if the response items cannot be matched with the documents
+     */
+    protected String getRejectedUrls(final DocList docList, final BulkResponse response) {
+        final String urlField = ComponentUtil.getFessConfig().getIndexFieldUrl();
+        final BulkItemResponse[] items = response.getItems();
+        // the items are in the order of the requests
+        if (docList.size() != items.length) {
+            return "unknown";
+        }
+        final int[] rejected = IntStream.range(0, items.length).filter(i -> items[i].isFailed()).toArray();
+        final String urls = Arrays.stream(rejected)
+                .limit(MAX_REJECTED_URLS)
+                .mapToObj(i -> CredentialUrlUtil.removeUserInfoInText(String.valueOf(docList.get(i).get(urlField))))
+                .collect(Collectors.joining(", "));
+        return rejected.length > MAX_REJECTED_URLS ? urls + " and " + (rejected.length - MAX_REJECTED_URLS) + " more" : urls;
     }
 
     /**

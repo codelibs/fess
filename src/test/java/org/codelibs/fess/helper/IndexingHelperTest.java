@@ -210,6 +210,51 @@ public class IndexingHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_sendDocuments_namesTheRejectedDocumentsInTheException() throws Exception {
+        documentSizeByQuery = 0L;
+        final String mappingError = "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse\"}";
+        final IndexResponse.Builder indexed = new IndexResponse.Builder();
+        indexed.setShardId(new ShardId("fess.update", "uuid", 0));
+        indexed.setId("001");
+        indexed.setVersion(1L);
+        indexed.setResult(Result.CREATED);
+        final BulkItemResponse[] items = new BulkItemResponse[] { failedItem(0, "002", mappingError, RestStatus.BAD_REQUEST),
+                new BulkItemResponse(1, OpType.INDEX, indexed.build()), failedItem(2, "003", mappingError, RestStatus.BAD_REQUEST) };
+        final SearchEngineClient client = clientReturning(new BulkResponse(items, 0L));
+        ComponentUtil.register(client, "searchEngineClient");
+        final DocList docList = new DocList();
+        docList.add(new HashMap<>(Map.of("_id", "002", "config_id", "D01", "url", "smb://user:SECRETPW@test.com/002")));
+        docList.add(new HashMap<>(Map.of("_id", "001", "config_id", "D02", "url", "http://test.com/001")));
+        docList.add(new HashMap<>(Map.of("_id", "003", "config_id", "D01", "url", "http://test.com/003")));
+
+        final SearchEngineClientException e =
+                Assertions.assertThrows(SearchEngineClientException.class, () -> indexingHelper.sendDocuments(client, docList));
+
+        assertTrue(e.getMessage().startsWith("Rejected documents: smb://test.com/002, http://test.com/003\n"), e.getMessage());
+        assertFalse(e.getMessage().contains("SECRETPW"), e.getMessage());
+    }
+
+    @Test
+    public void test_sendDocuments_limitsTheRejectedDocumentsInTheException() throws Exception {
+        documentSizeByQuery = 0L;
+        final String mappingError = "{\"type\":\"mapper_parsing_exception\",\"reason\":\"failed to parse\"}";
+        final BulkItemResponse[] items = new BulkItemResponse[12];
+        final DocList docList = new DocList();
+        for (int i = 0; i < items.length; i++) {
+            items[i] = failedItem(i, "id" + i, mappingError, RestStatus.BAD_REQUEST);
+            docList.add(new HashMap<>(Map.of("_id", "id" + i, "config_id", "D01", "url", "http://test.com/" + i)));
+        }
+        final SearchEngineClient client = clientReturning(new BulkResponse(items, 0L));
+        ComponentUtil.register(client, "searchEngineClient");
+
+        final SearchEngineClientException e =
+                Assertions.assertThrows(SearchEngineClientException.class, () -> indexingHelper.sendDocuments(client, docList));
+
+        assertTrue(e.getMessage().startsWith("Rejected documents: http://test.com/0, http://test.com/1, "), e.getMessage());
+        assertTrue(e.getMessage().contains("http://test.com/9 and 2 more\n"), e.getMessage());
+    }
+
+    @Test
     public void test_sendDocuments_keepsFieldValuesOutOfTheLogAndTheException() throws Exception {
         documentSizeByQuery = 0L;
         final String numberError =
