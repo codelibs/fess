@@ -120,6 +120,7 @@ public class ApiAdminUserAction extends FessApiAdminAction {
     @Execute
     public JsonResponse<ApiResult> post$setting(final CreateBody body) {
         validateApi(body, messages -> {});
+        validateAttributes(body.attributes, this::throwValidationErrorApi);
         verifyRolesAndGroups(body, roleService, groupService, this::throwValidationErrorApi);
         verifyPassword(body, true);
         body.crudMode = CrudMode.CREATE;
