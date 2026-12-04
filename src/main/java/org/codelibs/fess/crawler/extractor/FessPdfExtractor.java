@@ -40,6 +40,7 @@ import jakarta.annotation.PostConstruct;
  * When Tesseract OCR is available, a PDF from which PDFBox extracts no text is extracted again by tikaExtractor,
  * which runs Tesseract OCR on the rendered pages. The retry runs when crawler.document.ocr.enabled is true,
  * or when the crawl config gives tika.tesseract.config, which also turns OCR on for images.
+ * A PDF larger than crawler.document.ocr.pdf.max.size is not retried, so it is indexed without OCR.
  */
 public class FessPdfExtractor extends PdfExtractor {
 
@@ -47,6 +48,9 @@ public class FessPdfExtractor extends PdfExtractor {
 
     /** The default OCR config, which crawler.document.ocr.* settings are applied to. */
     protected TesseractOCRConfig tesseractOCRConfig;
+
+    /** The maximum size in bytes of a PDF to be OCR'd. There is no limit if it is 0 or less. */
+    protected long ocrPdfMaxSize;
 
     /**
      * Default constructor for FessPdfExtractor.
@@ -62,6 +66,7 @@ public class FessPdfExtractor extends PdfExtractor {
     public void init() {
         final boolean enabled = ComponentUtil.getFessConfig().isCrawlerDocumentOcrEnabled();
         tesseractOCRConfig = crawlerContainer.getComponent("tesseractOCRConfig");
+        ocrPdfMaxSize = parseOcrPdfMaxSize(ComponentUtil.getFessConfig().getCrawlerDocumentOcrPdfMaxSize());
         final TikaExtractor tikaExtractor = crawlerContainer.getComponent("tikaExtractor");
         // crawler.document.ocr.enabled may be off while a crawl config turns OCR on, so the fallback is set
         // whenever Tesseract can run, and extractTextByFallback decides for each PDF.
@@ -88,7 +93,26 @@ public class FessPdfExtractor extends PdfExtractor {
             }
             return content;
         }
+        if (ocrPdfMaxSize > 0 && file.length() > ocrPdfMaxSize) {
+            // A PDF attached to another file has no URL but a file name.
+            logger.info("Skipped OCR of a PDF larger than crawler.document.ocr.pdf.max.size: url={}, filename={}, size={}, maxSize={}",
+                    params != null ? CredentialUrlUtil.removeUserInfo(params.get(ExtractData.URL)) : null,
+                    params != null ? params.get(ExtractData.RESOURCE_NAME_KEY) : null, file.length(), ocrPdfMaxSize);
+            return content;
+        }
         return super.extractTextByFallback(file, params, content);
+    }
+
+    private static long parseOcrPdfMaxSize(final String value) {
+        if (StringUtil.isBlank(value)) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (final NumberFormatException e) {
+            logger.warn("Invalid crawler.document.ocr.pdf.max.size, so the size of a PDF to be OCR'd is not limited: value={}", value);
+            return 0L;
+        }
     }
 
     /**
