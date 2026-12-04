@@ -26,6 +26,7 @@ import org.codelibs.fess.app.service.PasskeyService;
 import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.app.web.base.FessLoginAction;
 import org.codelibs.fess.app.web.base.login.LocalUserCredential;
+import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.util.ComponentUtil;
@@ -195,6 +196,13 @@ public class LoginAction extends FessLoginAction {
             activityHelper.loginFailure(OptionalThing.of(new LocalUserCredential(username, password)));
             recordFailure(limiter, clientIp, username);
             throwValidationError(messages -> messages.addErrorsLoginError(GLOBAL), () -> asIndexPage(form));
+        } catch (final LdapOperationException e) {
+            // The bind succeeded and the user is bound to the session already, but the directory could not tell what
+            // the user may see: that is not a failed login, and the session must not be left half-made, as in
+            // /api/v2/auth/login.
+            logger.warn("[login] could not resolve the permissions of the user: username={}", LogUtil.sanitize(username), e);
+            fessLoginAssist.logout();
+            throwValidationError(messages -> messages.addErrorsLoginFailure(GLOBAL), () -> asIndexPage(form));
         } catch (final RuntimeException e) {
             if (!V2EnvelopeWriter.isSearchEngineUnavailable(e)) {
                 throw e;
