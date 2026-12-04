@@ -18,6 +18,7 @@ package org.codelibs.fess.opensearch.config.exbhv;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.RandomUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.ThreadUtil;
@@ -58,7 +59,11 @@ public class ScheduledJobBhv extends BsScheduledJobBhv {
                 ThreadUtil.sleep(RandomUtils.nextLong(500, 5000));
             }
         }
-        logger.warn("Failed to select a job by {}", id, lastException);
+        // One line with the root cause: every scheduled job comes here each time it fires while the search engine is away,
+        // and the stack trace of each attempt is available at DEBUG.
+        final Throwable root = ExceptionUtils.getRootCause(lastException);
+        logger.warn("Failed to select a job: id={}, reason={}{}", id, lastException,
+                root == null || root == lastException ? "" : " (cause: " + root + ")");
         return OptionalEntity.empty();
     }
 }
