@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -29,6 +30,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.lucene.search.TotalHits;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
+import org.codelibs.fess.opensearch.client.BulkRejectedException.RejectedDocument;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.thumbnail.ThumbnailManager;
@@ -103,6 +106,7 @@ public class IndexingHelper {
      *
      * @param searchEngineClient the search engine client to use for indexing
      * @param docList the list of documents to be indexed
+     * @throws BulkRejectedException if the search engine rejects documents of the bulk request
      * @throws SearchEngineClientException if the bulk indexing operation fails
      */
     public void sendDocuments(final SearchEngineClient searchEngineClient, final DocList docList) {
@@ -145,9 +149,9 @@ public class IndexingHelper {
                         });
                 if (response.hasFailures()) {
                     logFailedItems(docList, response);
-                    // a caller may record this failure for the document that filled the batch, so the rejected ones are named here
-                    throw new SearchEngineClientException("Rejected documents: " + getRejectedUrls(docList, response) + "\n"
-                            + withoutFieldValues(response.buildFailureMessage()));
+                    // a caller may log this failure for the document that filled the batch, so the rejected ones are named here
+                    throw new BulkRejectedException("Rejected documents: " + getRejectedUrls(docList, response) + "\n"
+                            + withoutFieldValues(response.buildFailureMessage()), getRejectedDocuments(docList, response));
                 }
             }
             if (logger.isInfoEnabled()) {
@@ -184,22 +188,52 @@ public class IndexingHelper {
             }
             final Failure failure = item.getFailure();
             final Object url = aligned ? docList.get(i).get(urlField) : null;
-            final Throwable cause = failure.getCause();
-            final String type;
-            final String reason;
-            final Matcher matcher =
-                    cause != null && cause.getMessage() != null ? OPENSEARCH_EXCEPTION_PATTERN.matcher(cause.getMessage()) : null;
-            if (matcher != null && matcher.matches()) {
-                type = matcher.group(1);
-                reason = matcher.group(2);
-            } else {
-                type = cause != null ? cause.getClass().getSimpleName() : "unknown";
-                reason = failure.getMessage();
-            }
-            logger.warn("Failed to index a document: url={}, id={}, status={}, type={}, reason={}",
-                    CredentialUrlUtil.removeUserInfoInText(String.valueOf(url)), failure.getId(), failure.getStatus(), type,
-                    abbreviateReason(reason, cause));
+            logger.warn("Failed to index a document: url={}, id={}, {}", CredentialUrlUtil.removeUserInfoInText(String.valueOf(url)),
+                    failure.getId(), describeFailure(failure));
         }
+    }
+
+    /**
+     * Describes why the search engine rejected a document, without the document content.
+     *
+     * @param failure the failure of the bulk item
+     * @return the status, the error type and the reason
+     */
+    private String describeFailure(final Failure failure) {
+        final Throwable cause = failure.getCause();
+        final String type;
+        final String reason;
+        final Matcher matcher =
+                cause != null && cause.getMessage() != null ? OPENSEARCH_EXCEPTION_PATTERN.matcher(cause.getMessage()) : null;
+        if (matcher != null && matcher.matches()) {
+            type = matcher.group(1);
+            reason = matcher.group(2);
+        } else {
+            type = cause != null ? cause.getClass().getSimpleName() : "unknown";
+            reason = failure.getMessage();
+        }
+        return "status=" + failure.getStatus() + ", type=" + type + ", reason=" + abbreviateReason(reason, cause);
+    }
+
+    /**
+     * Collects the documents that the search engine rejected in a bulk request.
+     *
+     * @param docList the documents that were sent
+     * @param response the bulk response that has failures
+     * @return the rejected documents, or an empty list if the response items cannot be matched with the documents
+     */
+    protected List<RejectedDocument> getRejectedDocuments(final DocList docList, final BulkResponse response) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final BulkItemResponse[] items = response.getItems();
+        // the items are in the order of the requests
+        if (docList.size() != items.length) {
+            return List.of();
+        }
+        return IntStream.range(0, items.length).filter(i -> items[i].isFailed()).mapToObj(i -> {
+            final Map<String, Object> doc = docList.get(i);
+            return new RejectedDocument(Objects.toString(doc.get(fessConfig.getIndexFieldUrl()), null),
+                    Objects.toString(doc.get(fessConfig.getIndexFieldConfigId()), null), describeFailure(items[i].getFailure()));
+        }).toList();
     }
 
     /**

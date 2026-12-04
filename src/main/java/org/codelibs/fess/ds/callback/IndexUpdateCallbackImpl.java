@@ -27,8 +27,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.stream.StreamUtil;
+import org.codelibs.fess.app.service.FailureUrlService;
 import org.codelibs.fess.entity.DataStoreParams;
 import org.codelibs.fess.exception.DataStoreException;
+import org.codelibs.fess.helper.CrawlingConfigHelper;
 import org.codelibs.fess.helper.CrawlingInfoHelper;
 import org.codelibs.fess.helper.IndexingHelper;
 import org.codelibs.fess.helper.SearchLogHelper;
@@ -36,7 +38,10 @@ import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.ingest.IngestFactory;
 import org.codelibs.fess.ingest.Ingester;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
+import org.codelibs.fess.opensearch.client.BulkRejectedException.RejectedDocument;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
+import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.DocList;
 import org.codelibs.fess.util.DocumentUtil;
@@ -170,7 +175,7 @@ public class IndexUpdateCallbackImpl implements IndexUpdateCallback {
             }
 
             if (docList.getContentSize() >= maxDocumentRequestSize || docList.size() >= maxDocumentCacheSize) {
-                indexingHelper.sendDocuments(searchEngineClient, docList);
+                sendDocuments(indexingHelper, searchEngineClient);
             }
             executeTime += processingTime;
         }
@@ -251,8 +256,53 @@ public class IndexUpdateCallbackImpl implements IndexUpdateCallback {
             if (!docList.isEmpty()) {
                 final IndexingHelper indexingHelper = ComponentUtil.getIndexingHelper();
                 final SearchEngineClient searchEngineClient = ComponentUtil.getSearchEngineClient();
-                indexingHelper.sendDocuments(searchEngineClient, docList);
+                sendDocuments(indexingHelper, searchEngineClient);
             }
+        }
+    }
+
+    /**
+     * Sends the cached documents. The cache is shared by all data configurations of a job, so a failure
+     * of the request is not a failure of the document that filled it. The failure URLs of rejected
+     * documents are therefore stored here, for each of them.
+     *
+     * @param indexingHelper the indexing helper
+     * @param searchEngineClient the search engine client
+     * @throws BulkRejectedException if the search engine rejects documents
+     */
+    private void sendDocuments(final IndexingHelper indexingHelper, final SearchEngineClient searchEngineClient) {
+        try {
+            indexingHelper.sendDocuments(searchEngineClient, docList);
+        } catch (final BulkRejectedException e) {
+            storeFailureUrls(e);
+            // still thrown: the data store counts it or stops the crawl, and a failed commit keeps the old documents
+            throw e;
+        }
+    }
+
+    /**
+     * Stores a failure URL for each rejected document, under its own URL and crawling configuration,
+     * and marks the exception so that {@link FailureUrlService} stores nothing else for it. If one of them
+     * cannot be stored, the exception is left unmarked and the caller records it as any other failure.
+     *
+     * @param e the exception that has the rejected documents
+     */
+    protected void storeFailureUrls(final BulkRejectedException e) {
+        final List<RejectedDocument> rejectedDocuments = e.getRejectedDocuments();
+        if (rejectedDocuments.isEmpty() || rejectedDocuments.stream().anyMatch(d -> d.url() == null)) {
+            return;
+        }
+        try {
+            final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
+            final CrawlingConfigHelper crawlingConfigHelper = ComponentUtil.getCrawlingConfigHelper();
+            for (final RejectedDocument document : rejectedDocuments) {
+                failureUrlService.store(crawlingConfigHelper.getCrawlingConfig(document.configId()),
+                        SearchEngineClientException.class.getCanonicalName(), document.url(),
+                        new SearchEngineClientException("Failed to index a document: " + document.reason()));
+            }
+            e.setRecorded();
+        } catch (final Exception ex) {
+            logger.warn("Failed to store the failure URLs of {} rejected documents.", rejectedDocuments.size(), ex);
         }
     }
 

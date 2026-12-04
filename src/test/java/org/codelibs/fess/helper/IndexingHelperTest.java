@@ -28,6 +28,8 @@ import org.codelibs.fess.app.service.WebConfigService;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
+import org.codelibs.fess.opensearch.client.BulkRejectedException.RejectedDocument;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.thumbnail.ThumbnailManager;
 import org.codelibs.fess.unit.LogCapturingAppender;
@@ -232,6 +234,13 @@ public class IndexingHelperTest extends UnitFessTestCase {
 
         assertTrue(e.getMessage().startsWith("Rejected documents: smb://test.com/002, http://test.com/003\n"), e.getMessage());
         assertFalse(e.getMessage().contains("SECRETPW"), e.getMessage());
+        final List<RejectedDocument> rejected = ((BulkRejectedException) e).getRejectedDocuments();
+        assertEquals(List.of("smb://user:SECRETPW@test.com/002", "http://test.com/003"),
+                rejected.stream().map(RejectedDocument::url).toList());
+        assertEquals(List.of("D01", "D01"), rejected.stream().map(RejectedDocument::configId).toList());
+        assertTrue(rejected.get(0).reason().startsWith("status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse"),
+                rejected.get(0).reason());
+        assertFalse(((BulkRejectedException) e).isRecorded());
     }
 
     @Test
@@ -252,6 +261,7 @@ public class IndexingHelperTest extends UnitFessTestCase {
 
         assertTrue(e.getMessage().startsWith("Rejected documents: http://test.com/0, http://test.com/1, "), e.getMessage());
         assertTrue(e.getMessage().contains("http://test.com/9 and 2 more\n"), e.getMessage());
+        assertEquals(12, ((BulkRejectedException) e).getRejectedDocuments().size());
     }
 
     @Test
