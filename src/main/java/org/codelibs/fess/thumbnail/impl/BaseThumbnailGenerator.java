@@ -23,7 +23,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -423,7 +422,8 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
             urls.add(documentUrl);
             // A data store has no URL of its own in its configuration. A file it lists keeps the crawled URL
             // as the thumbnail, which is the document itself when a path mapping turns it into the document URL.
-            if (config instanceof DataConfig && documentUrl != null && documentUrl.equals(replaceByCrawlPathMappings(thumbnailUrl))) {
+            if (config instanceof DataConfig && documentUrl != null && !isSameHost(documentUrl, thumbnailUrl)
+                    && documentUrl.equals(replaceByCrawlPathMappings(thumbnailUrl))) {
                 urls.add(thumbnailUrl);
             }
         }
@@ -431,14 +431,11 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
     }
 
     private String replaceByCrawlPathMappings(final String url) {
-        final PathMappingHelper pathMappingHelper = ComponentUtil.getPathMappingHelper();
-        final String key = "thumbnail:" + UUID.randomUUID();
+        // an instance of its own: the map of the shared one is not made for the threads of this process
+        final PathMappingHelper pathMappingHelper = new PathMappingHelper();
+        final String key = "thumbnail";
         pathMappingHelper.setPathMappingList(key, loadCrawlPathMappings());
-        try {
-            return pathMappingHelper.replaceUrl(key, url);
-        } finally {
-            pathMappingHelper.removePathMappingList(key);
-        }
+        return pathMappingHelper.replaceUrl(key, url);
     }
 
     /**

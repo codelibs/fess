@@ -35,7 +35,6 @@ import org.codelibs.fess.crawler.entity.RequestData;
 import org.codelibs.fess.crawler.entity.ResponseData;
 import org.codelibs.fess.helper.CrawlingConfigHelper;
 import org.codelibs.fess.helper.IndexingHelper;
-import org.codelibs.fess.helper.PathMappingHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
@@ -738,7 +737,6 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
                 };
             }
         }, "crawlingConfigHelper");
-        ComponentUtil.register(new PathMappingHelper(), "pathMappingHelper");
         final TestThumbnailGenerator generator = new TestThumbnailGenerator() {
             @Override
             protected List<PathMapping> loadCrawlPathMappings() {
