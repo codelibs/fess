@@ -28,6 +28,13 @@ writes nothing.
 `GET /api/v2/documents/{docId}/similar`, new in 15.10, answers `400 invalid_request` unless
 `api.search.similar=true`.
 
+**Thumbnail images on another host are no longer fetched.** The thumbnail of a document, such as the image named
+by the `og:image` of a page, is fetched only when its scheme and host are those of the document or of the URLs
+(or paths) of the crawl configuration; an `https` image of an `http` page counts as the same host. This also applies
+to every redirect. To fetch images on other hosts, for example from a CDN, set
+`thumbnail.fetch.other.host.enabled=true` in `fess_config.properties`; they are then fetched over `http` or `https`
+without the request headers, authentication and cookies of the crawl configuration.
+
 **The admin console no longer ships Bootstrap, AdminLTE, jQuery, Popper, moment.js, the date/time pickers or
 the form validator.** Fess 15.9.0 loaded them from `css/admin/` and `js/admin/`. The console now uses its own
 `css/admin/admin.css` and `js/admin/admin.js` (plain JavaScript), Font Awesome 7 Free under

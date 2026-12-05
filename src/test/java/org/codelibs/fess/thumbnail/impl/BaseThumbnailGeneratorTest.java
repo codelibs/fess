@@ -18,9 +18,11 @@ package org.codelibs.fess.thumbnail.impl;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import org.apache.commons.io.FileUtils;
@@ -624,6 +626,156 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
         }
     }
 
+    /** A factory whose client records what it is asked for, answering from the given redirects. */
+    private static CrawlerClientFactory recordingFactory(final List<String> requested, final Map<String, String> redirects) {
+        final CrawlerClient client = new CrawlerClient() {
+            @Override
+            public void setInitParameterMap(final Map<String, Object> params) {
+                // nothing
+            }
+
+            @Override
+            public ResponseData execute(final RequestData data) {
+                requested.add(data.getUrl());
+                final ResponseData responseData = new ResponseData();
+                responseData.setUrl(data.getUrl());
+                responseData.setRedirectLocation(redirects.get(data.getUrl()));
+                return responseData;
+            }
+        };
+        final CrawlerClientFactory factory = new CrawlerClientFactory();
+        factory.addClient(".*", client);
+        return factory;
+    }
+
+    /** What the client of the crawl configuration was asked for when the thumbnail of a document was processed. */
+    private List<String> requestedWithTheCrawlConfiguration(final String thumbnailUrl, final String documentUrl, final String configUrls,
+            final Map<String, String> redirects) {
+        final List<String> requested = new ArrayList<>();
+        registerThumbnailDocument(thumbnailUrl, documentUrl, configUrls, false, recordingFactory(requested, redirects));
+        try {
+            new TestThumbnailGenerator().process("doc1", responseData -> true);
+        } finally {
+            clearThumbnailDocument();
+        }
+        return requested;
+    }
+
+    @Test
+    public void test_process_sameHostAsTheDocument() {
+        assertEquals(List.of("http://example.com/img/a.png"),
+                requestedWithTheCrawlConfiguration("http://example.com/img/a.png", PAGE_URL, null, Map.of()));
+        assertEquals(List.of("HTTP://Example.com:80/a.png"),
+                requestedWithTheCrawlConfiguration("HTTP://Example.com:80/a.png", PAGE_URL, null, Map.of()));
+        assertEquals(List.of("https://example.com/a.png"),
+                requestedWithTheCrawlConfiguration("https://example.com/a.png", PAGE_URL, null, Map.of()));
+        assertEquals(List.of("smb://server/share/a.png"),
+                requestedWithTheCrawlConfiguration("smb://server/share/a.png", "smb://server/share/a.png", null, Map.of()));
+    }
+
+    /** The URL of a document can be rewritten by a path mapping, while the thumbnail keeps the crawled one. */
+    @Test
+    public void test_process_sameHostAsTheCrawlConfiguration() {
+        assertEquals(List.of("file:/data/docs/a.pdf"), requestedWithTheCrawlConfiguration("file:/data/docs/a.pdf",
+                "http://intranet.example.com/docs/a.pdf", "file:///data/docs/", Map.of()));
+        assertEquals(List.of("http://crawled.example.com/a.png"), requestedWithTheCrawlConfiguration("http://crawled.example.com/a.png",
+                "http://public.example.com/page.html", "http://start.example.com/\nhttp://crawled.example.com/", Map.of()));
+    }
+
+    @Test
+    public void test_process_otherHostIsNotFetched() {
+        for (final String thumbnailUrl : List.of("http://other.example.net/a.png", "http://example.com:8080/a.png",
+                "http://example.com.other.example.net/a.png", "http://example.com@other.example.net/a.png",
+                "http://other.example.net#@example.com/a.png", "//other.example.net/a.png", "file:/etc/a.png", "smb://example.com/a.png")) {
+            assertEquals(thumbnailUrl, List.of(),
+                    requestedWithTheCrawlConfiguration(thumbnailUrl, PAGE_URL, "http://example.com/", Map.of()));
+        }
+        assertEquals(List.of(), requestedWithTheCrawlConfiguration("file:////other/share/a.png", "file:////server/share/page.html",
+                "file:////server/share/", Map.of()));
+        // no downgrade: what the crawl configuration sends over https is not sent in the clear
+        assertEquals(List.of(), requestedWithTheCrawlConfiguration("http://example.com/a.png", "https://example.com/page.html",
+                "https://example.com/", Map.of()));
+    }
+
+    @Test
+    public void test_process_redirectToOtherHostIsNotFollowed() {
+        assertEquals(List.of("http://example.com/a.png"), requestedWithTheCrawlConfiguration("http://example.com/a.png", PAGE_URL, null,
+                Map.of("http://example.com/a.png", "http://other.example.net/b.png")));
+    }
+
+    @Test
+    public void test_process_otherHostIsFetchedWithoutTheCrawlConfigurationWhenEnabled() {
+        final List<String> withConfig = new ArrayList<>();
+        final List<String> without = new ArrayList<>();
+        registerThumbnailDocument("http://example.com/a.png", PAGE_URL, null, true,
+                recordingFactory(withConfig, Map.of("http://example.com/a.png", "http://other.example.net/b.png")));
+        final TestThumbnailGenerator otherHost = new TestThumbnailGenerator() {
+            @Override
+            protected CrawlerClientFactory createOtherHostClientFactory(final CrawlingConfig config) {
+                return recordingFactory(without, Map.of("http://other.example.net/b.png", "http://example.com/c.png"));
+            }
+        };
+        try {
+            assertTrue(otherHost.process("doc1", responseData -> true));
+        } finally {
+            clearThumbnailDocument();
+        }
+        assertEquals(List.of("http://example.com/a.png", "http://example.com/c.png"), withConfig);
+        assertEquals(List.of("http://other.example.net/b.png"), without);
+    }
+
+    @Test
+    public void test_process_onlyHttpIsFetchedFromAnotherHost() {
+        final List<String> requested = new ArrayList<>();
+        registerThumbnailDocument("file:/etc/a.png", PAGE_URL, null, true, recordingFactory(requested, Map.of()));
+        try {
+            assertFalse(new TestThumbnailGenerator().process("doc1", responseData -> true));
+        } finally {
+            clearThumbnailDocument();
+        }
+        assertEquals(List.of(), requested);
+    }
+
+    @Test
+    public void test_otherHostClientParameters() {
+        final WebConfig webConfig = new WebConfig();
+        webConfig.setConfigParameter("client.proxyHost=proxy.example.com\nclient.proxyPort=3128\n"
+                + "client.proxyUsername=user\nclient.proxyPassword=pass\nclient.robotsTxtEnabled=false\n"
+                + "client.accessTimeout=10\nclient.cookies=a");
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            @Override
+            public boolean isCrawlerIgnoreRobotsTxt() {
+                return false;
+            }
+
+            @Override
+            public String getUserAgentName() {
+                return "Fess/Test";
+            }
+
+            @Override
+            public String getAppEncryptPropertyPattern() {
+                return ".*password|.*key|.*token|.*secret";
+            }
+
+            @Override
+            public String getAppCipherKey() {
+                return "0123456789abcdef";
+            }
+        });
+        try {
+            final Map<String, Object> params = new TestThumbnailGenerator().getOtherHostClientParameters(webConfig);
+            assertEquals("proxy.example.com", params.get("proxyHost"));
+            assertEquals("3128", params.get("proxyPort"));
+            assertNotNull(params.get("proxyCredentials"));
+            assertEquals("false", params.get("robotsTxtEnabled"));
+            assertEquals("Fess/Test", params.get("userAgent"));
+            assertEquals(Set.of("proxyHost", "proxyPort", "proxyCredentials", "robotsTxtEnabled", "userAgent"), params.keySet());
+        } finally {
+            ComponentUtil.setFessConfig(null);
+        }
+    }
+
     private void assertNoUserInfo(final LogCapturingAppender appender) {
         for (final LogEvent event : appender.events()) {
             final String message = event.getMessage().getFormattedMessage();
@@ -634,7 +786,14 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
         }
     }
 
+    private static final String PAGE_URL = "http://example.com/page.html";
+
     private void registerThumbnailDocument(final String thumbnailUrl, final CrawlerClientFactory clientFactory) {
+        registerThumbnailDocument(thumbnailUrl, PAGE_URL, null, false, clientFactory);
+    }
+
+    private void registerThumbnailDocument(final String thumbnailUrl, final String documentUrl, final String configUrls,
+            final boolean otherHostEnabled, final CrawlerClientFactory clientFactory) {
         clearThumbnailDocument();
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
             @Override
@@ -646,6 +805,16 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
             public String getIndexFieldConfigId() {
                 return "config_id";
             }
+
+            @Override
+            public String getIndexFieldUrl() {
+                return "url";
+            }
+
+            @Override
+            public boolean isThumbnailFetchOtherHostEnabled() {
+                return otherHostEnabled;
+            }
         });
         ComponentUtil.register(new SearchEngineClient(), "searchEngineClient");
         ComponentUtil.register(new IndexingHelper() {
@@ -654,18 +823,21 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
                 final Map<String, Object> doc = new HashMap<>();
                 doc.put("thumbnail", thumbnailUrl);
                 doc.put("config_id", "W1");
+                doc.put("url", documentUrl);
                 return doc;
             }
         }, "indexingHelper");
         ComponentUtil.register(new CrawlingConfigHelper() {
             @Override
             public CrawlingConfig getCrawlingConfig(final String configId) {
-                return new WebConfig() {
+                final WebConfig webConfig = new WebConfig() {
                     @Override
                     public CrawlerClientFactory initializeClientFactory(final Supplier<CrawlerClientFactory> creator) {
                         return clientFactory;
                     }
                 };
+                webConfig.setUrls(configUrls);
+                return webConfig;
             }
         }, "crawlingConfigHelper");
     }
