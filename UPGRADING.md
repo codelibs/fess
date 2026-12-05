@@ -111,6 +111,16 @@ compressed page can reveal the session token it contains. If a reverse proxy in 
 compresses, or you want the previous behavior, set `tomcat.compression=off` in `tomcat_config.properties`;
 `tomcat.compression.mime=text/html,application/json` there adds the types of pages and JSON.
 
+**Thumbnail images on another host are no longer fetched.** The thumbnail of a document, such as the image named
+by the `og:image` of a page, is fetched only when its scheme and host are those of the document or of the URLs
+(or paths) of the crawl configuration; an `https` image of an `http` page counts as the same host. This also applies
+to every redirect. For a data store crawl, the thumbnail also counts when the crawling path mappings turn it into
+the document URL. A document whose thumbnail is skipped loses its `thumbnail` field. To fetch images on other
+hosts, for example from a CDN, set `thumbnail.fetch.other.host.enabled=true` in `fess_config.properties` and crawl
+those documents again; they are then fetched over `http` or `https` without the request headers, authentication and
+cookies of the crawl configuration. Fess then requests any such address a crawled page names, including ones that
+only the server can reach.
+
 **A search result whose URL has a scheme outside `search.result.link.schemes` is no longer linked or
 redirected.** The setting is new in 15.10 (fess#3777). Its default is the list the bootstrap theme
 accepted until now:

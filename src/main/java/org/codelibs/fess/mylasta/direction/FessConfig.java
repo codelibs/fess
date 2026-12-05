@@ -1711,6 +1711,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. true */
     String THUMBNAIL_CRAWLER_ENABLED = "thumbnail.crawler.enabled";
 
+    /** The key of the configuration. e.g. false */
+    String THUMBNAIL_FETCH_OTHER_HOST_ENABLED = "thumbnail.fetch.other.host.enabled";
+
     /** The key of the configuration. e.g. 60 */
     String THUMBNAIL_SYSTEM_MONITOR_INTERVAL = "thumbnail.system.monitor.interval";
 
@@ -9054,6 +9057,28 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     boolean isThumbnailCrawlerEnabled();
 
     /**
+     * Get the value for the key 'thumbnail.fetch.other.host.enabled'. <br>
+     * The value is, e.g. false <br>
+     * comment: Whether a thumbnail image on a host other than the one of its document is fetched. When true, it is <br>
+     * fetched over http or https without the request headers, authentication and cookies of the crawl configuration. <br>
+     * This lets Fess request any http or https address that a crawled page names, including ones that only the server <br>
+     * can reach.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getThumbnailFetchOtherHostEnabled();
+
+    /**
+     * Is the property for the key 'thumbnail.fetch.other.host.enabled' true? <br>
+     * The value is, e.g. false <br>
+     * comment: Whether a thumbnail image on a host other than the one of its document is fetched. When true, it is <br>
+     * fetched over http or https without the request headers, authentication and cookies of the crawl configuration. <br>
+     * This lets Fess request any http or https address that a crawled page names, including ones that only the server <br>
+     * can reach.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isThumbnailFetchOtherHostEnabled();
+
+    /**
      * Get the value for the key 'thumbnail.system.monitor.interval'. <br>
      * The value is, e.g. 60 <br>
      * comment: Interval for system monitor in thumbnail processing.
@@ -14653,6 +14678,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return is(FessConfig.THUMBNAIL_CRAWLER_ENABLED);
         }
 
+        public String getThumbnailFetchOtherHostEnabled() {
+            return get(FessConfig.THUMBNAIL_FETCH_OTHER_HOST_ENABLED);
+        }
+
+        public boolean isThumbnailFetchOtherHostEnabled() {
+            return is(FessConfig.THUMBNAIL_FETCH_OTHER_HOST_ENABLED);
+        }
+
         public String getThumbnailSystemMonitorInterval() {
             return get(FessConfig.THUMBNAIL_SYSTEM_MONITOR_INTERVAL);
         }
@@ -16349,6 +16382,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.THUMBNAIL_GENERATOR_INTERVAL, "0");
             defaultMap.put(FessConfig.THUMBNAIL_GENERATOR_TARGETS, "all");
             defaultMap.put(FessConfig.THUMBNAIL_CRAWLER_ENABLED, "true");
+            defaultMap.put(FessConfig.THUMBNAIL_FETCH_OTHER_HOST_ENABLED, "false");
             defaultMap.put(FessConfig.THUMBNAIL_SYSTEM_MONITOR_INTERVAL, "60");
             defaultMap.put(FessConfig.USER_CODE_REQUEST_PARAMETER, "userCode");
             defaultMap.put(FessConfig.USER_CODE_MIN_LENGTH, "20");
