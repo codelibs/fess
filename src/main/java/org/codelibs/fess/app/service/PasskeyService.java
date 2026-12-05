@@ -672,8 +672,9 @@ public class PasskeyService {
     }
 
     /**
-     * Rejects a sign count that does not increase, unless one of the counts is zero (an
-     * authenticator without a counter, as synced passkeys are, always presents zero).
+     * Rejects a sign count that does not increase over a stored count other than zero, including one
+     * that falls back to zero (WebAuthn, authentication ceremony). An authenticator without a counter,
+     * as synced passkeys are, always presents zero, so its stored count stays zero and is not checked.
      *
      * @param passkey the stored passkey
      * @param presentedSignCount the sign count presented by the authenticator
@@ -682,7 +683,7 @@ public class PasskeyService {
      */
     protected void checkSignCount(final Passkey passkey, final long presentedSignCount, final String credentialId) {
         final long storedSignCount = signCountOf(passkey);
-        if (storedSignCount != 0L && presentedSignCount != 0L && presentedSignCount <= storedSignCount) {
+        if (storedSignCount != 0L && presentedSignCount <= storedSignCount) {
             throw new PasskeyException("reason=sign_count_not_increased, credentialId=" + abbreviate(credentialId) + ", stored="
                     + storedSignCount + ", presented=" + presentedSignCount);
         }
@@ -817,8 +818,8 @@ public class PasskeyService {
 
         /**
          * Verifies the ceremonies; attestation is not checked (attestation {@code none}). The counter
-         * rule of webauthn4j rejects a count that stays at zero against a non-zero stored one; the
-         * rule of {@link PasskeyService#checkSignCount} is applied instead.
+         * is not judged here: {@link PasskeyService#checkSignCount} does it, against the stored passkey
+         * as it is when it is updated, and reports the refusal like the other ones.
          */
         static final WebAuthnManager MANAGER = createManager();
 
