@@ -415,6 +415,16 @@ processes run on, set `job.stop.processes.on.shutdown=false` in `fess_config.pro
 them running where whatever stops Fess ends them too, as the systemd unit of the deb and rpm packages and stopping a
 container do.
 
+**A job log left as running is marked as failed after about 10 minutes.** A running job now updates its job log
+every minute (until 15.9: every hour), and every instance checks the logs when it starts and then every minute: a
+running log that was not updated for 10 minutes gets the status `fail` with the result `No response from Job.`, on
+whichever instance the job ran. Until 15.9 only the Log Purger job did this, once a day, after 2 hours without an
+update. An instance with `scheduler.target.name` set no longer deletes the running logs of that name when it starts;
+they are kept and marked as failed in the same way. Where an instance loses the search engine for 10 minutes while
+the others do not, its running jobs are shown as failed until they update their logs again. While instances of 15.9
+and 15.10 run against the same indices, a job running on a 15.9 instance is shown as failed between its hourly
+updates. Marking a log does not stop any process.
+
 **Fess creates a new index, `fess_user.passkey`, when it starts.** Passkey (WebAuthn) login for local
 users is new in 15.10 (fess#3795) and is off by default, but the index is created and used whether or not it is
 on: deleting a user, creating or renaming one, and opening a user's details on the admin screen all

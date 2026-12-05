@@ -17,6 +17,8 @@ package org.codelibs.fess.app.service;
 
 import java.util.List;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.codelibs.core.beans.util.BeanUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.pager.JobLogPager;
@@ -35,7 +37,9 @@ import jakarta.annotation.Resource;
  * Provides functionality to create, read, update, and delete job log entries,
  * as well as manage job status and perform cleanup operations.
  */
-public class JobLogService {
+public class JobLogService extends FessAppService {
+
+    private static final Logger logger = LogManager.getLogger(JobLogService.class);
 
     /**
      * Behavior class for job log database operations.
@@ -58,9 +62,10 @@ public class JobLogService {
 
     /**
      * Time interval in milliseconds after which jobs are considered expired.
-     * Default is 2 hours (2 * 60 * 60 * 1000L).
+     * A running job updates its log at the monitor interval of {@code JobHelper}, so this has to be several times
+     * longer than that interval. Default is 10 minutes.
      */
-    protected long expiredJobInterval = 2 * 60 * 60 * 1000L; // 2hours
+    protected long expiredJobInterval = 10 * 60 * 1000L;
 
     /**
      * Retrieves a paginated list of job logs based on the provided pager configuration.
@@ -169,24 +174,43 @@ public class JobLogService {
 
     /**
      * Updates the status of expired jobs that haven't finished.
-     * Jobs that have been running longer than the expired job interval
-     * without an end time are marked as failed.
+     * Running jobs whose log has not been updated for the expired job interval
+     * are marked as failed.
      */
     public void updateStatus() {
         final long expiry = ComponentUtil.getSystemHelper().getCurrentTimeAsLong() - expiredJobInterval;
-        final List<JobLog> list = jobLogBhv.selectList(cb -> {
+        jobLogBhv.selectCursor(cb -> {
             cb.query().bool((must, should, mustNot, filter) -> {
                 must.setLastUpdated_LessEqual(expiry);
                 mustNot.setEndTime_Exists();
             });
-        });
-        if (!list.isEmpty()) {
-            list.forEach(jobLog -> {
-                jobLog.setJobStatus(Constants.FAIL);
-                jobLog.setScriptResult("No response from Job.");
-                jobLog.setEndTime(ComponentUtil.getSystemHelper().getCurrentTimeAsLong());
+        }, this::markAsExpired);
+    }
+
+    /**
+     * Marks a job log as failed, unless it was written since it was read: by the job itself, which is then still
+     * alive, or by another instance. A failed write does not stop the check of the other logs.
+     *
+     * @param jobLog the job log, as it was read from the index
+     */
+    protected void markAsExpired(final JobLog jobLog) {
+        jobLog.setJobStatus(Constants.FAIL);
+        jobLog.setScriptResult("No response from Job.");
+        jobLog.setEndTime(ComponentUtil.getSystemHelper().getCurrentTimeAsLong());
+        try {
+            jobLogBhv.update(jobLog, op -> {
+                op.setIfSeqNo(jobLog.asDocMeta().seqNo());
+                op.setIfPrimaryTerm(jobLog.asDocMeta().primaryTerm());
+                op.setRefreshPolicy(Constants.TRUE);
             });
-            jobLogBhv.batchUpdate(list);
+            logger.warn("Marked a job with no response as failed: id={}, name={}, target={}, lastUpdated={}", jobLog.getId(),
+                    jobLog.getJobName(), jobLog.getTarget(), jobLog.getLastUpdated());
+        } catch (final RuntimeException e) {
+            if (isVersionConflict(e)) {
+                logger.debug("The job log was written since it was read: id={}", jobLog.getId(), e);
+            } else {
+                logger.warn("Failed to mark a job as failed: id={}", jobLog.getId(), e);
+            }
         }
     }
 
