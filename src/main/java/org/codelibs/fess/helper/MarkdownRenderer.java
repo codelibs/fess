@@ -80,11 +80,7 @@ public class MarkdownRenderer {
                 .allowAttributes("href")
                 .onElements("a")
                 .requireRelNofollowOnLinks()
-                // Images - only allow http/https protocols
-                .allowElements("img")
-                .allowUrlProtocols("http", "https")
-                .allowAttributes("src", "alt", "title")
-                .onElements("img")
+                // No images: the browser would load them as soon as it shows the answer
                 // Span and div for formatting
                 .allowElements("span", "div")
                 // Class attributes for styling code blocks
