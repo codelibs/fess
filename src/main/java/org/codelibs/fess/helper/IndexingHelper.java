@@ -353,7 +353,7 @@ public class IndexingHelper {
                 }
             }
             if (logger.isDebugEnabled()) {
-                logger.debug("{} => {}", queryBuilder, docs);
+                logger.debug("{} => {}", CredentialUrlUtil.removeUserInfoInText(queryBuilder.toString()), docs);
             }
         }
         if (!docIdList.isEmpty()) {
