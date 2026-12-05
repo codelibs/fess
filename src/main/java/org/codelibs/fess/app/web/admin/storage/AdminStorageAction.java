@@ -84,7 +84,6 @@ public class AdminStorageAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE, ROLE + VIEW })
     public HtmlResponse index() {
-        saveToken();
         return asListHtml(StringUtil.EMPTY);
     }
 
@@ -97,7 +96,6 @@ public class AdminStorageAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE, ROLE + VIEW })
     public ActionResponse list(final OptionalThing<String> id) {
-        saveToken();
         return id.filter(StringUtil::isNotBlank).map(s -> asListHtml(decodePath(s))).orElse(redirect(getClass()));
     }
 
@@ -172,6 +170,7 @@ public class AdminStorageAction extends FessAdminAction {
         if (StringUtil.isEmpty(pi.getName())) {
             throwValidationError(messages -> messages.addErrorsStorageFileNotFound(GLOBAL), () -> asListHtml(encodeId(pi.getPath())));
         }
+        verifyToken(() -> asListHtml(encodeId(pi.getPath())));
         final String objectName = getObjectName(pi.getPath(), pi.getName());
         try {
             deleteObject(objectName);
@@ -210,7 +209,6 @@ public class AdminStorageAction extends FessAdminAction {
     @Secured({ ROLE })
     public HtmlResponse editTags(final TagForm form) {
         validate(form, messages -> {}, () -> asEditTagsHtml(form.path, form.name));
-        saveToken();
         return asEditTagsHtml(form.path, form.name);
     }
 
@@ -224,6 +222,7 @@ public class AdminStorageAction extends FessAdminAction {
     @Secured({ ROLE })
     public HtmlResponse updateTags(final TagForm form) {
         validate(form, messages -> {}, () -> asEditTagsHtml(form.path, form.name));
+        verifyToken(() -> asEditTagsHtml(form.path, form.name));
         final String objectName = getObjectName(form.path, form.name);
         try {
             updateObjectTags(objectName, form.tags);
@@ -516,6 +515,7 @@ public class AdminStorageAction extends FessAdminAction {
     }
 
     private HtmlResponse asListHtml(final String path) {
+        saveToken();
         return asHtml(path_AdminStorage_AdminStorageJsp).useForm(ItemForm.class).renderWith(data -> {
             RenderDataUtil.register(data, "endpoint", fessConfig.getStorageEndpoint());
             RenderDataUtil.register(data, "bucket", fessConfig.getStorageBucket());
@@ -530,6 +530,7 @@ public class AdminStorageAction extends FessAdminAction {
     }
 
     private HtmlResponse asEditTagsHtml(final String path, final String name) {
+        saveToken();
         return asHtml(path_AdminStorage_AdminStorageTagEditJsp).renderWith(data -> {
             RenderDataUtil.register(data, "endpoint", fessConfig.getStorageEndpoint());
             RenderDataUtil.register(data, "bucket", fessConfig.getStorageBucket());
