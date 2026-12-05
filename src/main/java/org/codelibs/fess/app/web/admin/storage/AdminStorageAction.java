@@ -118,7 +118,7 @@ public class AdminStorageAction extends FessAdminAction {
         } catch (final StorageException e) {
             logger.warn("Failed to upload {}", form.uploadFile.getFileName(), e);
             throwValidationError(messages -> messages.addErrorsStorageFileUploadFailure(GLOBAL, form.uploadFile.getFileName()),
-                    () -> asListHtml(encodeId(form.path)));
+                    () -> asListHtml(form.path));
 
         }
         saveInfo(messages -> messages.addSuccessUploadFileToStorage(GLOBAL, form.uploadFile.getFileName()));
@@ -136,7 +136,7 @@ public class AdminStorageAction extends FessAdminAction {
     public ActionResponse download(final String id) {
         final PathInfo pi = convertToItem(id);
         if (StringUtil.isEmpty(pi.getName())) {
-            throwValidationError(messages -> messages.addErrorsStorageFileNotFound(GLOBAL), () -> asListHtml(encodeId(pi.getPath())));
+            throwValidationError(messages -> messages.addErrorsStorageFileNotFound(GLOBAL), () -> asListHtml(pi.getPath()));
         }
         final StreamResponse response = new StreamResponse(StringUtil.EMPTY);
         final String name = pi.getName();
@@ -152,7 +152,7 @@ public class AdminStorageAction extends FessAdminAction {
             } catch (final StorageException e) {
                 logger.warn("Failed to download {}", pi.getName(), e);
                 throwValidationError(messages -> messages.addErrorsStorageFileDownloadFailure(GLOBAL, pi.getName()),
-                        () -> asListHtml(encodeId(pi.getPath())));
+                        () -> asListHtml(pi.getPath()));
             }
         });
     }
@@ -168,16 +168,15 @@ public class AdminStorageAction extends FessAdminAction {
     public HtmlResponse delete(final String id) {
         final PathInfo pi = convertToItem(id);
         if (StringUtil.isEmpty(pi.getName())) {
-            throwValidationError(messages -> messages.addErrorsStorageFileNotFound(GLOBAL), () -> asListHtml(encodeId(pi.getPath())));
+            throwValidationError(messages -> messages.addErrorsStorageFileNotFound(GLOBAL), () -> asListHtml(pi.getPath()));
         }
-        verifyToken(() -> asListHtml(encodeId(pi.getPath())));
+        verifyToken(() -> asListHtml(pi.getPath()));
         final String objectName = getObjectName(pi.getPath(), pi.getName());
         try {
             deleteObject(objectName);
         } catch (final StorageException e) {
             logger.warn("Failed to delete {}", pi.getName(), e);
-            throwValidationError(messages -> messages.addErrorsFailedToDeleteFile(GLOBAL, pi.getName()),
-                    () -> asListHtml(encodeId(pi.getPath())));
+            throwValidationError(messages -> messages.addErrorsFailedToDeleteFile(GLOBAL, pi.getName()), () -> asListHtml(pi.getPath()));
         }
         saveInfo(messages -> messages.addSuccessDeleteFile(GLOBAL, pi.getName()));
         return redirectWith(getClass(), moreUrl("list/" + encodeId(pi.getPath())));

@@ -25,6 +25,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
+import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.token.exception.DoubleSubmittedRequestException;
 
 public class AdminStorageActionTest extends UnitFessTestCase {
@@ -120,10 +121,32 @@ public class AdminStorageActionTest extends UnitFessTestCase {
 
         assertValidationError(() -> action.delete(objectId())).handle(data -> {
             data.requiredMessageOf("_global", "{errors.failed_to_delete_file}");
-            data.hookError();
+            final HtmlResponse response = (HtmlResponse) data.hookError();
+            // the directory the file was in, as the forms of the list send it back
+            assertEquals("dir", validateHtmlData(response).required("path", String.class));
         });
 
         assertTokenVerified();
+        assertTokenSaved(action.getClass());
+    }
+
+    @Test
+    public void test_index_savesTheTokenOfItsForms() throws Exception {
+        useAStorageTypeNoPluginServes();
+        final AdminStorageAction action = storageAction();
+
+        action.index();
+
+        assertTokenSaved(action.getClass());
+    }
+
+    @Test
+    public void test_editTags_savesTheTokenOfItsForm() throws Exception {
+        useAStorageTypeNoPluginServes();
+        final AdminStorageAction action = storageAction();
+
+        action.editTags(tagForm());
+
         assertTokenSaved(action.getClass());
     }
 }
