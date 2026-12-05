@@ -288,12 +288,19 @@ crawler skipped an invalid include or exclude pattern with a warning in the log,
 the other fields failed when they were used. A configuration that was saved with such a pattern is not
 changed, but cannot be saved again until the pattern is corrected.
 
-**A user whose nested LDAP groups are not resolved is not shown documents that carry a deny entry.** With
+**A user whose LDAP groups are not all resolved is not shown documents that carry a deny entry.** With
 `ldap.group.filter` set, the nested groups of a directory user are resolved in the background after the
-login. While that runs, and for the rest of the session when it fails, a document with any deny entry is left
-out of the results of that user, because the group it denies may be one of those not resolved. Until 15.9 such
-a document was returned. The log names the user and the cause of a failed resolution; the user sees the
-documents again after logging in once the directory answers the group search.
+login, and with `ldap.samaccountname.group=true` so is the `sAMAccountName` of the groups. While that runs,
+and for the rest of the session when it fails, a document with any deny entry is left out of the results of
+that user, because the group it denies may be one of those not resolved. Until 15.9 such a document was
+returned. The log names the user and the cause of a failed resolution; the user sees the documents again
+after logging in once the directory answers the group searches.
+
+**`ldap.samaccountname.group=true` also applies when `ldap.group.filter` is blank.** Until 15.9 the
+`sAMAccountName` of the groups was then never looked up, so documents allowed only to such a name were
+missing and documents that deny it were returned. A lookup that fails, for example because the account of
+`ldap.admin.security.principal` cannot bind or search, was only logged until 15.9; it is now a failed
+resolution as described above. A group whose entry has no `sAMAccountName` is not a failure.
 
 **A directory search that ends with an error is a failed search.** When the directory stops a search at a size
 limit, a time limit or another error after it has sent some entries, Fess now fails the search. Until 15.9 the
