@@ -831,6 +831,35 @@ public class ApiResult {
     }
 
     /**
+     * API response carrying the running state of the maintenance operations.
+     */
+    public static class ApiMaintenanceResponse extends ApiResponse {
+        /** The state of each operation. */
+        protected List<Map<String, Object>> operations;
+
+        /**
+         * Default constructor for ApiMaintenanceResponse.
+         */
+        public ApiMaintenanceResponse() {
+        }
+
+        /**
+         * Sets the state of each operation.
+         * @param operations The state of each operation.
+         * @return This ApiMaintenanceResponse instance.
+         */
+        public ApiMaintenanceResponse operations(final List<Map<String, Object>> operations) {
+            this.operations = operations;
+            return this;
+        }
+
+        @Override
+        public ApiResult result() {
+            return new ApiResult(this);
+        }
+    }
+
+    /**
      * API response carrying a list of themes.
      */
     public static class ApiThemeResponse extends ApiResponse {
