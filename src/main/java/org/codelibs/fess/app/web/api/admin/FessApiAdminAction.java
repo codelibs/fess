@@ -18,6 +18,7 @@ package org.codelibs.fess.app.web.api.admin;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
+import org.codelibs.fess.app.web.api.ApiResult;
 import org.codelibs.fess.app.web.api.ApiResult.ApiErrorResponse;
 import org.codelibs.fess.app.web.api.ApiResult.Status;
 import org.codelibs.fess.app.web.api.FessApiAction;
@@ -26,6 +27,7 @@ import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.util.ComponentUtil;
 import org.lastaflute.web.response.ActionResponse;
+import org.lastaflute.web.response.JsonResponse;
 import org.lastaflute.web.ruts.process.ActionRuntime;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -166,12 +168,21 @@ public abstract class FessApiAdminAction extends FessApiAction {
     public ActionResponse hookBefore(final ActionRuntime runtime) {
         activityHelper.access(getAuditUser(), runtime.getRequestPath(), runtime.getExecuteMethod().getName());
         if (requiresEnginePlugins() && fessConfig.isFesenPluginless()) {
-            return asJson(
-                    new ApiErrorResponse().message("This API is not available when the search engine runs without the CodeLibs plugins.")
-                            .status(Status.FAILED)
-                            .result()).httpStatus(HttpServletResponse.SC_NOT_FOUND);
+            return asPluginsRequiredResponse();
         }
         return super.hookBefore(runtime);
+    }
+
+    /**
+     * Creates the answer to a request for something that works only with the CodeLibs plugins of the
+     * search engine.
+     *
+     * @return JSON response with HTTP 404
+     */
+    protected JsonResponse<ApiResult> asPluginsRequiredResponse() {
+        return asJson(new ApiErrorResponse().message("This API is not available when the search engine runs without the CodeLibs plugins.")
+                .status(Status.FAILED)
+                .result()).httpStatus(HttpServletResponse.SC_NOT_FOUND);
     }
 
     /**
