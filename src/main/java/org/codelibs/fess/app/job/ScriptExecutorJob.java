@@ -142,19 +142,22 @@ public class ScriptExecutorJob implements LaJob {
             jobLog.setJobStatus(Constants.FAIL);
             jobLog.setScriptResult(systemHelper.abbreviateLongText(t.getLocalizedMessage()));
         } finally {
-            if (task != null) {
-                try {
-                    task.stop();
-                } catch (final Exception e) {
-                    logger.warn("Failed to stop job: {}", jobLog, e);
-                }
-            }
             jobLog.setEndTime(ComponentUtil.getSystemHelper().getCurrentTimeAsLong());
             if (logger.isDebugEnabled()) {
                 logger.debug("jobLog={}", jobLog);
             }
-            if (scheduledJob.isLoggingEnabled()) {
-                jobHelper.store(jobLog);
+            try {
+                if (scheduledJob.isLoggingEnabled()) {
+                    jobHelper.store(jobLog);
+                }
+            } finally {
+                if (task != null) {
+                    // TimeoutManager removes a canceled task, and keeps a stopped one. A run of the task that is
+                    // still in progress restarts it when it returns, so it is canceled after the result is
+                    // stored, which leaves less room for that. The monitor does not write a log that has an end
+                    // time.
+                    task.cancel();
+                }
             }
         }
     }
