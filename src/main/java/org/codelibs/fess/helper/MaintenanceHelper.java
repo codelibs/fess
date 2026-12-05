@@ -23,7 +23,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -34,10 +37,13 @@ import org.apache.logging.log4j.Logger;
 import org.codelibs.core.io.CopyUtil;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.curl.CurlResponse;
+import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthResponse;
+import org.codelibs.fesen.opensearch.core.action.ActionListener;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl;
+import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.IpAddressUtil;
@@ -50,6 +56,18 @@ public class MaintenanceHelper {
 
     private static final Logger logger = LogManager.getLogger(MaintenanceHelper.class);
 
+    /** Name of the lock of the document reindex. */
+    public static final String REINDEX = "reindex";
+
+    /** Name of the lock of the reload of the document index. */
+    public static final String RELOAD_DOC_INDEX = "reload_doc_index";
+
+    /** Name of the lock of the removal of the crawler indices. */
+    public static final String CLEAR_CRAWLER_INDEX = "clear_crawler_index";
+
+    /** Name of the lock of the rebuild of the configuration indices. */
+    public static final String REINDEX_CONFIG = "reindex_config";
+
     private static final String[] CAT_NAMES =
             { "aliases", "allocation", "count", "fielddata", "health", "indices", "master", "nodeattrs", "nodes", "pending_tasks",
                     "plugins", "recovery", "repositories", "thread_pool", "shards", "segments", "snapshots", "templates" };
@@ -58,6 +76,233 @@ public class MaintenanceHelper {
      * Default constructor.
      */
     public MaintenanceHelper() {
+    }
+
+    /**
+     * Result of a request to start a maintenance operation.
+     */
+    public enum Outcome {
+        /** The operation was started; it runs asynchronously. */
+        STARTED,
+        /** The operation is already running, so nothing was started. */
+        ALREADY_RUNNING,
+        /** The operation could not be started. */
+        FAILED
+    }
+
+    /**
+     * Result of a request to start a maintenance operation.
+     *
+     * @param outcome what happened
+     * @param hostname the host running the operation when it is already running, otherwise null
+     * @param fromIndex the source index of a reindex that could not be started, otherwise null
+     * @param toIndex the destination index of a reindex that could not be started, otherwise null
+     */
+    public record OperationResult(Outcome outcome, String hostname, String fromIndex, String toIndex) {
+    }
+
+    /**
+     * Running state of a maintenance operation.
+     *
+     * @param name the name of the operation
+     * @param running true if an active instance holds the lock of the operation
+     * @param hostname the host running the operation, null if it is not running
+     * @param createdTime the time the operation was started, null if it is not running
+     */
+    public record OperationStatus(String name, boolean running, String hostname, Long createdTime) {
+    }
+
+    /**
+     * Starts to copy the documents into a new index.
+     *
+     * @param replaceAliases whether to replace aliases after reindexing
+     * @param resetDictionaries whether to reset dictionaries during reindexing
+     * @param numberOfShards the number of shards for the new index
+     * @param autoExpandReplicas the auto expand replicas setting for the new index
+     * @return the result of the request
+     */
+    public OperationResult startReindex(final boolean replaceAliases, final boolean resetDictionaries, final String numberOfShards,
+            final String autoExpandReplicas) {
+        final CoordinatorHelper coordinator = coordinator();
+        if (!coordinator.tryStartOperation(REINDEX)) {
+            return alreadyRunning(coordinator, REINDEX);
+        }
+
+        try {
+            final SearchEngineClient client = searchEngineClient();
+            final String docIndex = "fess";
+            final String fromIndex = fessConfig().getIndexDocumentUpdateIndex();
+            final String toIndex = docIndex + "." + new SimpleDateFormat(Constants.DOCUMENT_INDEX_SUFFIX_PATTERN).format(new Date());
+            if (!client.createIndex(docIndex, toIndex, numberOfShards, autoExpandReplicas, resetDictionaries)) {
+                coordinator.completeOperation(REINDEX);
+                return new OperationResult(Outcome.FAILED, null, fromIndex, toIndex);
+            }
+            client.admin()
+                    .cluster()
+                    .prepareHealth(toIndex)
+                    .setWaitForYellowStatus()
+                    .execute(reindexListener(coordinator, client, fromIndex, toIndex, replaceAliases));
+        } catch (final Exception e) {
+            coordinator.completeOperation(REINDEX);
+            throw e;
+        }
+        return started();
+    }
+
+    /**
+     * Creates the listener that copies the documents once the new index is ready and releases the
+     * lock of the reindex.
+     *
+     * @param coordinator the helper holding the lock
+     * @param client the search engine client
+     * @param fromIndex the index to copy from
+     * @param toIndex the new index
+     * @param replaceAliases whether to replace aliases after reindexing
+     * @return the listener of the health request of the new index
+     */
+    protected ActionListener<ClusterHealthResponse> reindexListener(final CoordinatorHelper coordinator, final SearchEngineClient client,
+            final String fromIndex, final String toIndex, final boolean replaceAliases) {
+        return ActionListener.wrap(response -> {
+            try {
+                client.addMapping("fess", "doc", toIndex);
+                if (client.copyDocIndex(fromIndex, toIndex, replaceAliases) && replaceAliases && !client.updateAlias(toIndex)) {
+                    logger.warn("Failed to update aliases for {} and {}", fromIndex, toIndex);
+                }
+            } catch (final Exception e) {
+                // not left to wrap(), which would hand it to the failure handler and release the lock twice
+                logger.warn("Failed to reindex from {} to {}", fromIndex, toIndex, e);
+            } finally {
+                coordinator.completeOperation(REINDEX);
+            }
+        }, e -> {
+            coordinator.completeOperation(REINDEX);
+            logger.warn("Failed to reindex from {} to {}", fromIndex, toIndex, e);
+        });
+    }
+
+    /**
+     * Reloads the document index by closing and reopening it, which makes the search engine read
+     * the dictionaries again. The caller must not request this when the search engine runs without
+     * the CodeLibs plugins, as there are no dictionaries to reload.
+     *
+     * @return the result of the request
+     */
+    public OperationResult reloadDocIndex() {
+        final CoordinatorHelper coordinator = coordinator();
+        if (!coordinator.tryStartOperation(RELOAD_DOC_INDEX)) {
+            return alreadyRunning(coordinator, RELOAD_DOC_INDEX);
+        }
+        try {
+            final SearchEngineClient client = searchEngineClient();
+            client.flushConfigFiles(() -> {
+                final String docIndex = fessConfig().getIndexDocumentUpdateIndex();
+                client.admin().indices().prepareClose(docIndex).execute(ActionListener.wrap(res -> {
+                    logger.info("Closing index: {}", docIndex);
+                    client.admin().indices().prepareOpen(docIndex).execute(ActionListener.wrap(res2 -> {
+                        logger.info("Opened index: {}", docIndex);
+                        coordinator.completeOperation(RELOAD_DOC_INDEX);
+                    }, e -> {
+                        logger.warn("Failed to open index: {}", docIndex, e);
+                        coordinator.completeOperation(RELOAD_DOC_INDEX);
+                    }));
+                }, e -> {
+                    logger.warn("Failed to close index: {}", docIndex, e);
+                    coordinator.completeOperation(RELOAD_DOC_INDEX);
+                }));
+            });
+        } catch (final Exception e) {
+            coordinator.completeOperation(RELOAD_DOC_INDEX);
+            throw e;
+        }
+        return started();
+    }
+
+    /**
+     * Deletes the crawler indices, that is the queue, data and filter indices.
+     *
+     * @return the result of the request
+     */
+    public OperationResult clearCrawlerIndex() {
+        final CoordinatorHelper coordinator = coordinator();
+        if (!coordinator.tryStartOperation(CLEAR_CRAWLER_INDEX)) {
+            return alreadyRunning(coordinator, CLEAR_CRAWLER_INDEX);
+        }
+        try {
+            final String crawlerIndex = fessConfig().getIndexDocumentCrawlerIndex();
+            searchEngineClient().admin()
+                    .indices()
+                    .prepareDelete(crawlerIndex + ".queue", crawlerIndex + ".data", crawlerIndex + ".filter")
+                    .execute(ActionListener.wrap(res -> {
+                        logger.info("Deleted .crawler indices.");
+                        coordinator.completeOperation(CLEAR_CRAWLER_INDEX);
+                    }, e -> {
+                        logger.warn("Failed to delete .crawler.* indices.", e);
+                        coordinator.completeOperation(CLEAR_CRAWLER_INDEX);
+                    }));
+        } catch (final Exception e) {
+            coordinator.completeOperation(CLEAR_CRAWLER_INDEX);
+            throw e;
+        }
+        return started();
+    }
+
+    /**
+     * Rebuilds the selected configuration indices with the latest mappings in a background thread.
+     *
+     * @param loadBulkData whether to load the bundled bulk data
+     * @param targetPrefixes the prefixes of the indices to rebuild, which must not be empty
+     * @return the result of the request
+     */
+    public OperationResult rebuildConfigIndices(final boolean loadBulkData, final Set<String> targetPrefixes) {
+        final CoordinatorHelper coordinator = coordinator();
+        if (!coordinator.tryStartOperation(REINDEX_CONFIG)) {
+            return alreadyRunning(coordinator, REINDEX_CONFIG);
+        }
+
+        new Thread(() -> {
+            try {
+                if (!searchEngineClient().reindexConfigIndices(loadBulkData, targetPrefixes)) {
+                    logger.warn("Failed to rebuild config indices");
+                }
+            } catch (final Exception e) {
+                logger.warn("Failed to rebuild config indices", e);
+            } finally {
+                coordinator.completeOperation(REINDEX_CONFIG);
+            }
+        }, "rebuild-config-indices").start();
+        return started();
+    }
+
+    /**
+     * Returns the running state of the maintenance operations.
+     *
+     * @return the state of each operation
+     */
+    public List<OperationStatus> getOperationStatuses() {
+        final CoordinatorHelper coordinator = coordinator();
+        return Stream.of(REINDEX, RELOAD_DOC_INDEX, CLEAR_CRAWLER_INDEX, REINDEX_CONFIG)
+                .map(name -> getOperationStatus(coordinator, name))
+                .toList();
+    }
+
+    private OperationStatus getOperationStatus(final CoordinatorHelper coordinator, final String name) {
+        final OperationStatus idle = new OperationStatus(name, false, null, null);
+        if (!coordinator.isOperationRunning(name)) {
+            return idle;
+        }
+        // the operation may end between the two reads, which leaves no information
+        return coordinator.getOperationInfo(name)
+                .map(info -> new OperationStatus(name, true, info.hostname, info.createdTime))
+                .orElse(idle);
+    }
+
+    private OperationResult started() {
+        return new OperationResult(Outcome.STARTED, null, null, null);
+    }
+
+    private OperationResult alreadyRunning(final CoordinatorHelper coordinator, final String name) {
+        final String hostname = coordinator.getOperationInfo(name).map(info -> info.hostname).orElse("unknown");
+        return new OperationResult(Outcome.ALREADY_RUNNING, hostname, null, null);
     }
 
     /**
@@ -326,5 +571,23 @@ public class MaintenanceHelper {
      */
     protected FessConfig fessConfig() {
         return ComponentUtil.getFessConfig();
+    }
+
+    /**
+     * Returns the helper that locks the maintenance operations across the instances.
+     *
+     * @return the coordinator helper
+     */
+    protected CoordinatorHelper coordinator() {
+        return ComponentUtil.getCoordinatorHelper();
+    }
+
+    /**
+     * Returns the search engine client.
+     *
+     * @return the search engine client
+     */
+    protected SearchEngineClient searchEngineClient() {
+        return ComponentUtil.getSearchEngineClient();
     }
 }

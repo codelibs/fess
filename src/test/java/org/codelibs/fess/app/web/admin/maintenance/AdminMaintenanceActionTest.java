@@ -18,9 +18,10 @@ package org.codelibs.fess.app.web.admin.maintenance;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.codelibs.fess.helper.MaintenanceHelper;
+import org.codelibs.fess.helper.MaintenanceHelper.OperationResult;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.direction.FessConfig;
-import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.web.response.HtmlResponse;
@@ -51,10 +52,10 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
                             return type;
                         }
                     };
-                    searchEngineClient = new SearchEngineClient() {
+                    maintenanceHelper = new MaintenanceHelper() {
                         @Override
-                        public void flushConfigFiles(final Runnable callback) {
-                            fail("the index must not be closed and reopened");
+                        public OperationResult reloadDocIndex() {
+                            throw new AssertionError("the index must not be closed and reopened");
                         }
                     };
                 }

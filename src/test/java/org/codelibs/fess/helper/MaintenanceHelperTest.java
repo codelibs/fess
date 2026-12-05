@@ -15,15 +15,29 @@
  */
 package org.codelibs.fess.helper;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import org.codelibs.fesen.opensearch.transport.client.AdminClient;
+import org.codelibs.fess.helper.MaintenanceHelper.OperationResult;
+import org.codelibs.fess.helper.MaintenanceHelper.OperationStatus;
+import org.codelibs.fess.helper.MaintenanceHelper.Outcome;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -177,5 +191,231 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertEquals("cluster_manager", helper.getCatEndpoint("master"));
         assertEquals("health", helper.getCatEndpoint("health"));
         assertEquals("nodes", helper.getCatEndpoint("nodes"));
+    }
+
+    // ===================================================================================
+    //                                                                          Operations
+    //                                                                          ==========
+
+    private static class StubCoordinatorHelper extends CoordinatorHelper {
+
+        boolean acquirable = true;
+
+        final List<String> requested = new ArrayList<>();
+
+        final List<String> released = new ArrayList<>();
+
+        final Map<String, OperationInfo> operations = new HashMap<>();
+
+        @Override
+        public boolean tryStartOperation(final String operationName) {
+            requested.add(operationName);
+            return acquirable;
+        }
+
+        @Override
+        public void completeOperation(final String operationName) {
+            released.add(operationName);
+        }
+
+        @Override
+        public boolean isOperationRunning(final String operationName) {
+            return operations.containsKey(operationName);
+        }
+
+        @Override
+        public Optional<OperationInfo> getOperationInfo(final String operationName) {
+            return Optional.ofNullable(operations.get(operationName));
+        }
+
+        void addOperation(final String name, final String hostname, final long createdTime) {
+            final OperationInfo info = new OperationInfo();
+            info.name = name;
+            info.hostname = hostname;
+            info.createdTime = createdTime;
+            operations.put(name, info);
+        }
+    }
+
+    private static MaintenanceHelper helperWith(final CoordinatorHelper coordinatorHelper, final SearchEngineClient client) {
+        return new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinatorHelper;
+            }
+
+            @Override
+            protected SearchEngineClient searchEngineClient() {
+                return client;
+            }
+        };
+    }
+
+    @Test
+    public void test_startReindex_alreadyRunning() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        coordinator.acquirable = false;
+        coordinator.addOperation("reindex", "host1", 1000L);
+        final MaintenanceHelper helper = helperWith(coordinator, new SearchEngineClient() {
+            @Override
+            public boolean createIndex(final String index, final String indexName, final String numberOfShards,
+                    final String autoExpandReplicas, final boolean uploadConfig) {
+                throw new AssertionError("no index must be created");
+            }
+        });
+
+        final OperationResult result = helper.startReindex(true, false, "5", "0-1");
+
+        assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
+        assertEquals("host1", result.hostname());
+        assertEquals(List.of("reindex"), coordinator.requested);
+        assertTrue(coordinator.released.isEmpty());
+    }
+
+    @Test
+    public void test_startReindex_createIndexFails_releasesLock() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = helperWith(coordinator, new SearchEngineClient() {
+            @Override
+            public boolean createIndex(final String index, final String indexName, final String numberOfShards,
+                    final String autoExpandReplicas, final boolean uploadConfig) {
+                return false;
+            }
+        });
+
+        final OperationResult result = helper.startReindex(true, false, "5", "0-1");
+
+        assertEquals(Outcome.FAILED, result.outcome());
+        assertEquals(ComponentUtil.getFessConfig().getIndexDocumentUpdateIndex(), result.fromIndex());
+        assertTrue(result.toIndex().startsWith("fess."), result.toIndex());
+        assertEquals(List.of("reindex"), coordinator.released);
+    }
+
+    @Test
+    public void test_startReindex_createIndexThrows_releasesLock() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = helperWith(coordinator, new SearchEngineClient() {
+            @Override
+            public boolean createIndex(final String index, final String indexName, final String numberOfShards,
+                    final String autoExpandReplicas, final boolean uploadConfig) {
+                throw new IllegalStateException("config sync failed");
+            }
+        });
+
+        assertThrows(IllegalStateException.class, () -> helper.startReindex(true, false, "5", "0-1"));
+
+        assertEquals(List.of("reindex"), coordinator.released);
+    }
+
+    @Test
+    public void test_alreadyRunning_forOtherOperations() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        coordinator.acquirable = false;
+        final MaintenanceHelper helper = helperWith(coordinator, null);
+
+        final List<OperationResult> results =
+                List.of(helper.reloadDocIndex(), helper.clearCrawlerIndex(), helper.rebuildConfigIndices(false, Set.of("fess_config")));
+
+        for (final OperationResult result : results) {
+            assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
+            assertEquals("unknown", result.hostname());
+        }
+        assertEquals(List.of("reload_doc_index", "clear_crawler_index", "reindex_config"), coordinator.requested);
+        assertTrue(coordinator.released.isEmpty());
+    }
+
+    @Test
+    public void test_getOperationStatuses() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        coordinator.addOperation("clear_crawler_index", "host1", 1000L);
+
+        final List<OperationStatus> statuses = helperWith(coordinator, null).getOperationStatuses();
+
+        assertEquals(List.of("reindex", "reload_doc_index", "clear_crawler_index", "reindex_config"),
+                statuses.stream().map(OperationStatus::name).toList());
+        for (final OperationStatus status : statuses) {
+            if ("clear_crawler_index".equals(status.name())) {
+                assertTrue(status.running());
+                assertEquals("host1", status.hostname());
+                assertEquals(Long.valueOf(1000L), status.createdTime());
+            } else {
+                assertFalse(status.running());
+                assertNull(status.hostname());
+                assertNull(status.createdTime());
+            }
+        }
+    }
+
+    @Test
+    public void test_reindexListener_failingCopy_releasesLockOnce() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final SearchEngineClient client = new SearchEngineClient() {
+            @Override
+            public void addMapping(final String index, final String docType, final String indexName) {
+                throw new IllegalStateException("mapping failed");
+            }
+        };
+
+        helperWith(coordinator, client).reindexListener(coordinator, client, "fess.update", "fess.new", true).onResponse(null);
+
+        // a second release could remove the lock of a reindex accepted in between on this instance
+        assertEquals(List.of("reindex"), coordinator.released);
+    }
+
+    private static SearchEngineClient failingClient() {
+        return new SearchEngineClient() {
+            @Override
+            public void flushConfigFiles(final Runnable callback) {
+                throw new IllegalStateException("flush failed");
+            }
+
+            @Override
+            public AdminClient admin() {
+                throw new IllegalStateException("no connection");
+            }
+        };
+    }
+
+    @Test
+    public void test_reloadDocIndex_throws_releasesLock() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = helperWith(coordinator, failingClient());
+
+        assertThrows(IllegalStateException.class, helper::reloadDocIndex);
+
+        assertEquals(List.of("reload_doc_index"), coordinator.released);
+    }
+
+    @Test
+    public void test_clearCrawlerIndex_throws_releasesLock() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = helperWith(coordinator, failingClient());
+
+        assertThrows(IllegalStateException.class, helper::clearCrawlerIndex);
+
+        assertEquals(List.of("clear_crawler_index"), coordinator.released);
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_throws_releasesLock() throws Exception {
+        final CountDownLatch done = new CountDownLatch(1);
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public void completeOperation(final String operationName) {
+                super.completeOperation(operationName);
+                done.countDown();
+            }
+        };
+        final MaintenanceHelper helper = helperWith(coordinator, new SearchEngineClient() {
+            @Override
+            public boolean reindexConfigIndices(final boolean loadBulkData, final Set<String> targetPrefixes) {
+                throw new IllegalStateException("rebuild failed");
+            }
+        });
+
+        assertEquals(Outcome.STARTED, helper.rebuildConfigIndices(false, Set.of("fess_config")).outcome());
+
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        assertEquals(List.of("reindex_config"), coordinator.released);
     }
 }
