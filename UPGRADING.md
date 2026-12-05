@@ -57,8 +57,11 @@ not set, and an empty option does not hide a variable that is set. Saving the Ge
 `PUT /api/admin/general`) does not store a value that a key gets from the option or the variable when the key is not
 already in `system.properties`, so a later change of the variable takes effect; a different value is stored and wins
 from then on. The child processes inherit the variable. A setting that
-the code reads from `system.properties` directly (for example `oic.client.secret` of the SSO plugins) honours neither the option
-nor the variable; the rule applies wherever the `-D` option of the key is honoured. The values of these variables are masked in System Info.
+the code reads from `system.properties` directly honours neither the option
+nor the variable; the rule applies wherever the `-D` option of the key is honoured. `fess-sso-oidc`, `fess-sso-saml`
+and `fess-sso-spnego` 15.9.0 read most of their settings that way (for example `oic.client.secret`); to give those by
+the option or the variable, use their 15.10.0 releases. `fess-sso-entraid` reads its settings through Fess and
+honours both. The values of these variables are masked in System Info.
 The web application writes a WARN at start for each `-Dfess.config.*` or `-Dfess.system.*` option that carries
 a secret (it names the key and the variable, never the value; an empty option is not reported). A package
 installation (deb, rpm) that starts Fess with systemd reads the environment file (`/etc/default/fess`, `/etc/sysconfig/fess`
