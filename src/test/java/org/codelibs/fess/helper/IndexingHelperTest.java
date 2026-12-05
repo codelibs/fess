@@ -526,6 +526,35 @@ public class IndexingHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_deleteOldDocuments_logDropsUrlUserInfo() {
+        final SearchEngineClient client = new SearchEngineClient() {
+            @Override
+            public List<Map<String, Object>> getDocumentList(final String index, final SearchCondition<SearchRequestBuilder> condition) {
+                return new ArrayList<>();
+            }
+        };
+        ComponentUtil.register(client, "searchEngineClient");
+        documentSizeByQuery = 0L;
+        final DocList docList = new DocList();
+        docList.add(new HashMap<>(Map.of(//
+                "_id", "001", //
+                "config_id", "W01", //
+                "doc_id", "1", //
+                "url", "http://crawluser:s3cretpw@test.com/001"//
+        )));
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(IndexingHelper.class);
+        try {
+            assertEquals(0, indexingHelper.deleteOldDocuments(client, docList));
+            final String messages = appender.messagesAt(Level.DEBUG).toString();
+            assertTrue(messages.contains("http://test.com/001"), messages);
+            assertFalse(messages.contains("s3cretpw"), messages);
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
     public void test_deleteOldDocuments() {
         documentSizeByQuery = 0L;
         final List<String> deletedDocIdList = new ArrayList<>();

@@ -418,6 +418,71 @@ public class SearchEngineClientTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * A query on the url field of a document carries the crawl URL as it is configured, so the
+     * query dumps must not print the user information of it.
+     */
+    @Test
+    public void test_search_queryDslLogDropsUrlUserInfo() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        final LogCapturingAppender capture = LogCapturingAppender.attach(SearchEngineClient.class);
+        try {
+            for (final RuntimeException failure : new RuntimeException[] {
+                    new SearchPhaseExecutionException("query", "all shards failed", ShardSearchFailure.EMPTY_ARRAY),
+                    new OpenSearchException("x") }) {
+                try {
+                    clientSearchFailingWith(failure).search("fess.search", builder -> {
+                        builder.setQuery(QueryBuilders.termQuery("url", "http://crawluser:s3cretpw@test.com/a.html"));
+                        return true;
+                    }, (builder, execTime, response) -> response);
+                    fail("an engine failure must not be answered as a result");
+                } catch (final InvalidQueryException e) {
+                    // expected
+                }
+            }
+            final List<String> messages = capture.messagesAt(Level.DEBUG);
+            for (final String prefix : new String[] { "Query DSL:", "Invalid query", "Cannot process" }) {
+                assertTrue(prefix, messages.stream().anyMatch(m -> m.startsWith(prefix) && m.contains("http://test.com/a.html")));
+            }
+            assertFalse(messages.toString(), messages.toString().contains("s3cretpw"));
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_scrollSearch_queryDslLogDropsUrlUserInfo() {
+        final LogCapturingAppender capture = LogCapturingAppender.attach(SearchEngineClient.class);
+        try {
+            final SearchEngineClient client = new SearchEngineClient() {
+                {
+                    this.client = this;
+                }
+
+                @Override
+                public SearchRequestBuilder prepareSearch(final String... indices) {
+                    return new SearchRequestBuilder(null, SearchAction.INSTANCE);
+                }
+
+                @Override
+                protected void pitSearch(final String index, final String keepAlive, final String searchTimeout,
+                        final SearchRequestBuilder builder, final BooleanFunction<SearchResponse> pageHandler) {
+                    // nothing to page through
+                }
+            };
+            client.scrollSearch("test", builder -> {
+                builder.setQuery(QueryBuilders.termQuery("url", "http://crawluser:s3cretpw@test.com/a.html"));
+                return true;
+            }, (final Map<String, Object> source) -> true);
+            final List<String> messages = capture.messagesAt(Level.DEBUG);
+            assertTrue(messages.toString(),
+                    messages.stream().anyMatch(m -> m.startsWith("Query DSL:") && m.contains("http://test.com/a.html")));
+            assertFalse(messages.toString(), messages.toString().contains("s3cretpw"));
+        } finally {
+            capture.detach();
+        }
+    }
+
     private void assertNoLineSeparator(final LogCapturingAppender capture) {
         final String rendered = String.join("\n", capture.messagesAt(Level.DEBUG));
         assertTrue(rendered, rendered.contains("ERROR forged"));
