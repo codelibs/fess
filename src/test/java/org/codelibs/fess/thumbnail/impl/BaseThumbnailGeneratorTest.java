@@ -35,9 +35,12 @@ import org.codelibs.fess.crawler.entity.RequestData;
 import org.codelibs.fess.crawler.entity.ResponseData;
 import org.codelibs.fess.helper.CrawlingConfigHelper;
 import org.codelibs.fess.helper.IndexingHelper;
+import org.codelibs.fess.helper.PathMappingHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
+import org.codelibs.fess.opensearch.config.exentity.DataConfig;
+import org.codelibs.fess.opensearch.config.exentity.PathMapping;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -707,6 +710,51 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
         assertEquals(List.of(), updatedFields);
         requestedWithTheCrawlConfiguration("http://other.example.net/a.png", PAGE_URL, null, Map.of());
         assertEquals(List.of("thumbnail="), updatedFields);
+    }
+
+    /** A file list data store keeps the crawled URL as the thumbnail, and has no URL of its own in its configuration. */
+    @Test
+    public void test_process_dataStoreDocumentWithMappedUrl() {
+        assertEquals(List.of("smb://server/share/a.pdf"),
+                requestedOfADataStore("smb://server/share/a.pdf", "http://intranet.example.com/share/a.pdf"));
+        assertEquals(List.of(), updatedFields);
+        assertEquals(List.of(), requestedOfADataStore("smb://other/share/a.pdf", "http://intranet.example.com/share/a.pdf"));
+        assertEquals(List.of(), requestedOfADataStore("http://other.example.net/a.png", PAGE_URL));
+    }
+
+    /** As requestedWithTheCrawlConfiguration, for a data store with a path mapping from smb://server/ to the intranet. */
+    private List<String> requestedOfADataStore(final String thumbnailUrl, final String documentUrl) {
+        final List<String> requested = new ArrayList<>();
+        final CrawlerClientFactory clientFactory = recordingFactory(requested, Map.of());
+        registerThumbnailDocument(thumbnailUrl, documentUrl, null, false, clientFactory);
+        ComponentUtil.register(new CrawlingConfigHelper() {
+            @Override
+            public CrawlingConfig getCrawlingConfig(final String configId) {
+                return new DataConfig() {
+                    @Override
+                    public CrawlerClientFactory initializeClientFactory(final Supplier<CrawlerClientFactory> creator) {
+                        return clientFactory;
+                    }
+                };
+            }
+        }, "crawlingConfigHelper");
+        ComponentUtil.register(new PathMappingHelper(), "pathMappingHelper");
+        final TestThumbnailGenerator generator = new TestThumbnailGenerator() {
+            @Override
+            protected List<PathMapping> loadCrawlPathMappings() {
+                final PathMapping pathMapping = new PathMapping();
+                pathMapping.setRegex("smb://server/");
+                pathMapping.setReplacement("http://intranet.example.com/");
+                pathMapping.setProcessType(Constants.PROCESS_TYPE_CRAWLING);
+                return List.of(pathMapping);
+            }
+        };
+        try {
+            generator.process("doc1", responseData -> true);
+        } finally {
+            clearThumbnailDocument();
+        }
+        return requested;
     }
 
     @Test

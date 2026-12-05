@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -42,11 +43,15 @@ import org.codelibs.fess.crawler.exception.CrawlingAccessException;
 import org.codelibs.fess.exception.ThumbnailGenerationException;
 import org.codelibs.fess.helper.CrawlingConfigHelper;
 import org.codelibs.fess.helper.IndexingHelper;
+import org.codelibs.fess.helper.PathMappingHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
+import org.codelibs.fess.opensearch.config.exbhv.PathMappingBhv;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.ConfigName;
+import org.codelibs.fess.opensearch.config.exentity.DataConfig;
 import org.codelibs.fess.opensearch.config.exentity.FileConfig;
+import org.codelibs.fess.opensearch.config.exentity.PathMapping;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.thumbnail.ThumbnailGenerator;
 import org.codelibs.fess.util.ComponentUtil;
@@ -345,7 +350,7 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
             if (client == null) {
                 throw new ThumbnailGenerationException("No CrawlerClient: " + configId + ", url: " + CredentialUrlUtil.removeUserInfo(url));
             }
-            final List<String> documentHostUrls = getDocumentHostUrls(id, config);
+            final List<String> documentHostUrls = getDocumentHostUrls(id, config, url);
             String u = url;
             for (int i = 0; i < maxRedirectCount; i++) {
                 // checked for every redirect as well, so that the next location cannot take the credentials along
@@ -394,9 +399,10 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
      *
      * @param id The document ID.
      * @param config The crawl configuration of the document.
+     * @param thumbnailUrl The thumbnail URL of the document.
      * @return The URLs of the crawl configuration and of the document.
      */
-    protected List<String> getDocumentHostUrls(final String id, final CrawlingConfig config) {
+    protected List<String> getDocumentHostUrls(final String id, final CrawlingConfig config, final String thumbnailUrl) {
         final List<String> urls = new ArrayList<>();
         final String configUrls;
         if (config instanceof final WebConfig webConfig) {
@@ -413,9 +419,39 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
         final Map<String, Object> doc =
                 ComponentUtil.getIndexingHelper().getDocument(ComponentUtil.getSearchEngineClient(), id, new String[] { urlField });
         if (doc != null) {
-            urls.add(DocumentUtil.getValue(doc, urlField, String.class));
+            final String documentUrl = DocumentUtil.getValue(doc, urlField, String.class);
+            urls.add(documentUrl);
+            // A data store has no URL of its own in its configuration. A file it lists keeps the crawled URL
+            // as the thumbnail, which is the document itself when a path mapping turns it into the document URL.
+            if (config instanceof DataConfig && documentUrl != null && documentUrl.equals(replaceByCrawlPathMappings(thumbnailUrl))) {
+                urls.add(thumbnailUrl);
+            }
         }
         return urls;
+    }
+
+    private String replaceByCrawlPathMappings(final String url) {
+        final PathMappingHelper pathMappingHelper = ComponentUtil.getPathMappingHelper();
+        final String key = "thumbnail:" + UUID.randomUUID();
+        pathMappingHelper.setPathMappingList(key, loadCrawlPathMappings());
+        try {
+            return pathMappingHelper.replaceUrl(key, url);
+        } finally {
+            pathMappingHelper.removePathMappingList(key);
+        }
+    }
+
+    /**
+     * Loads the path mappings that the crawler applies to document URLs.
+     *
+     * @return The path mappings.
+     */
+    protected List<PathMapping> loadCrawlPathMappings() {
+        return ComponentUtil.getComponent(PathMappingBhv.class).selectList(cb -> {
+            cb.query().addOrderBy_SortOrder_Asc();
+            cb.query().setProcessType_InScope(List.of(Constants.PROCESS_TYPE_CRAWLING, Constants.PROCESS_TYPE_BOTH));
+            cb.fetchFirst(ComponentUtil.getFessConfig().getPagePathMappingMaxFetchSizeAsInteger());
+        });
     }
 
     /**
