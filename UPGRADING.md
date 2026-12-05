@@ -28,6 +28,11 @@ writes nothing.
 `GET /api/v2/documents/{docId}/similar`, new in 15.10, answers `400 invalid_request` unless
 `api.search.similar=true`.
 
+**Chat answers carry no images.** The `html_content` of a chat answer (`done` event of
+`/api/v2/chat/stream`) no longer keeps `<img>` elements, whether the model wrote them as Markdown or as HTML.
+The bundled theme already left them out. A client of its own that showed them now shows the text without the
+image.
+
 **The admin console no longer ships Bootstrap, AdminLTE, jQuery, Popper, moment.js, the date/time pickers or
 the form validator.** Fess 15.9.0 loaded them from `css/admin/` and `js/admin/`. The console now uses its own
 `css/admin/admin.css` and `js/admin/admin.js` (plain JavaScript), Font Awesome 7 Free under
