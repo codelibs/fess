@@ -777,8 +777,9 @@ paths:
       summary: Log in with username and password
       description: |-
         On success, the servlet session id is rotated, a fresh CSRF token
-        is issued, and the rate-limit buckets for the caller IP and the
-        target user are cleared.
+        is issued, and the per-user rate-limit bucket of the caller IP and
+        the target user is cleared. The per-IP bucket is not cleared; only
+        the slot taken by this request is given back.
 
         Rate limiting has two scopes. The per-IP gate returns `429
         rate_limited` with a `Retry-After` header. The per-user gate is
