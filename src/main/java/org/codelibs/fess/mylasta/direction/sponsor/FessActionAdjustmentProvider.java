@@ -30,6 +30,7 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.misc.Pair;
 import org.codelibs.core.stream.StreamUtil;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.mylasta.direction.FessProp;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.util.DfTypeUtil;
 import org.lastaflute.web.path.ActionAdjustmentProvider;
@@ -114,7 +115,7 @@ public class FessActionAdjustmentProvider implements ActionAdjustmentProvider {
             if (meta.getPropertyName().toLowerCase(Locale.ROOT).endsWith("password")) {
                 return parameter;
             }
-            return parameter.trim().replace("\r\n", "\n").replace('\r', '\n');
+            return FessProp.normalizeFormText(parameter);
         });
     }
 
