@@ -249,6 +249,51 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_transform_prunedTagsBeyondParserDepthLimit() throws Exception {
+        final String sessionId = registerCrawlingHelpers();
+
+        // both pruned tags and their children are far below the depth limit of the HTML parser
+        final String html = "<html><head><title>Test</title></head><body>" + "<div>".repeat(1500) //
+                + "KEEP<nav><div>NAVCHILD<a href=\"http://example.com/nav.html\">NAVLINK</a></div>NAVTAIL</nav>" //
+                + "<script>SCRIPTTEXT</script><footer><div><nav><div>INNERNAV</div></nav>FOOTCHILD</div></footer>" //
+                + "<!--googleoff: index--><div><b>HIDDEN</b></div><!--googleon: index-->" //
+                + "END" + "</div>".repeat(1500) + "<p>AFTER</p></body></html>";
+
+        final ResultData resultData = transformDeepPage(sessionId, html);
+
+        assertEquals("KEEP END AFTER", ((Map<?, ?>) resultData.getRawData()).get("content"));
+        final Set<String> childUrls = resultData.getChildUrlSet().stream().map(RequestData::getUrl).collect(Collectors.toSet());
+        assertEquals(Set.of("http://example.com/nav.html"), childUrls);
+    }
+
+    @Test
+    public void test_transform_configuredPrunedTagsBeyondParserDepthLimit() throws Exception {
+        final String sessionId = registerCrawlingHelpers();
+        final WebConfig webConfig = new WebConfig();
+        webConfig.setId("2");
+        webConfig.setConfigParameter("config.html.pruned.tags=div.ad,span");
+        final String configuredSessionId = ComponentUtil.getCrawlingConfigHelper().store(sessionId + "-pruned", webConfig);
+
+        final String html = "<html><head><title>Test</title></head><body>" + "<section>".repeat(1500) //
+                + "KEEP<div class=\"ad\"><p>ADCHILD</p>ADTAIL</div><span><em>SPANCHILD</em>SPANTAIL</span>" //
+                + "<nav><div>NAVCHILD</div></nav>" + "END" + "</section>".repeat(1500) + "</body></html>";
+
+        final ResultData resultData = transformDeepPage(configuredSessionId, html);
+
+        assertEquals("KEEP NAVCHILD END", ((Map<?, ?>) resultData.getRawData()).get("content"));
+    }
+
+    private ResultData transformDeepPage(final String sessionId, final String html) throws Exception {
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        transformer.init();
+        final Map<String, String> rules = new LinkedHashMap<>();
+        rules.put("//A", "href");
+        transformer.setChildUrlRuleMap(rules);
+        transformer.addFieldRule("title", "//TITLE", true);
+        return transformer.transform(createHtmlResponseData(sessionId, "http://example.com/", html));
+    }
+
+    @Test
     public void test_transform_templateContentIsNotIndexed() throws Exception {
         final String sessionId = registerCrawlingHelpers();
 

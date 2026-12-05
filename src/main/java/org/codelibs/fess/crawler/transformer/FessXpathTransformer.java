@@ -83,6 +83,7 @@ import org.codelibs.fess.util.PrunedTag;
 import org.codelibs.nekohtml.parsers.DOMParser;
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -151,6 +152,12 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
 
     /** Cache for storing parsed pruned tags by configuration ID */
     protected Map<String, PrunedTag[]> prunedTagsCache = new ConcurrentHashMap<>();
+
+    /**
+     * Property of the HTML parser which selects the elements whose content has to stay inside them below its depth
+     * limit. It is given by name because NekoHTML versions without a depth limit accept and ignore it.
+     */
+    private static final String PRESERVE_FILTER_PROPERTY = "http://cyberneko.org/html/properties/max-element-depth/preserve-filter";
 
     /** Compiled regex cache for {@link #convertUrlMap} entries */
     private final Map<String, Pattern> convertUrlPatternCache = new ConcurrentHashMap<>();
@@ -241,6 +248,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
     @Override
     protected void storeData(final ResponseData responseData, final ResultData resultData) {
         final DOMParser parser = getDomParser();
+        final CrawlingConfig prunedTagsConfig = getCrawlingConfig(responseData);
         try (final BufferedInputStream bis = new BufferedInputStream(responseData.getResponseBody())) {
             final byte[] bomBytes = new byte[UTF8_BOM_SIZE];
             bis.mark(UTF8_BOM_SIZE);
@@ -252,6 +260,9 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
             if (responseData.getCharSet() != null) {
                 is.setEncoding(responseData.getCharSet());
             }
+            // the parser limits the depth of the DOM, but what is in a pruned tag has to stay in it to be pruned
+            parser.setProperty(PRESERVE_FILTER_PROPERTY,
+                    (Predicate<Element>) element -> isPrunedTag(element, getPrunedTags(prunedTagsConfig)));
             parser.parse(is);
         } catch (final Exception e) {
             throw new CrawlingAccessException("Could not parse " + responseData.getUrl(), e);
