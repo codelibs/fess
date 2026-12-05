@@ -20,6 +20,7 @@ const state = {
   sort: "",
   lang: [],             // string[] — zero or more language codes; serialised as repeated lang= params
   sdh: "",              // similar_docs_hash for similarity search
+  groupBy: "",          // "host" to group the results by host
   as: {},               // advanced-search conditions from JSP URLs: name -> [values], sent as as.<name>
   facets: {},           // field -> [values]
   fields: {},           // extra field filters (e.g. label)
@@ -1163,6 +1164,47 @@ function renderExportMenu(show) {
   wrap.classList.remove("d-none");
 }
 
+/**
+ * Appends the results grouped by host: one item per host, holding the hits the
+ * search returned for it in ranking order. The API groups the whole result set,
+ * so its groups carry every hit of a host; when it answers flat (an older
+ * server, or scrolling) the hits of the current page are grouped instead.
+ *
+ * @param {HTMLElement} list - the #results list
+ * @param {Object} env - the /search response envelope
+ * @param {Array} data - the hits of the page
+ */
+function renderHostGroups(list, env, data) {
+  let groups = Array.isArray(env.groups) ? env.groups : null;
+  if (!groups || groups.length === 0) {
+    const byHost = new Map();
+    data.forEach(d => {
+      const host = String(d.host || "");
+      if (!byHost.has(host)) byHost.set(host, { host, data: [] });
+      byHost.get(host).data.push(d);
+    });
+    groups = [...byHost.values()];
+  }
+  let order = 0;
+  groups.forEach(group => {
+    const hits = Array.isArray(group.data) ? group.data : [];
+    const host = String(group.host || (hits[0] && (hits[0].site_path || hits[0].site || hits[0].url)) || "");
+    const item = el("li", { className: "result-group", dataset: { host } });
+    item.appendChild(el("h2", {
+      className: "result-group-title fs-5 fw-bold mt-4 mb-2 text-truncate",
+      attrs: { dir: "auto" },
+      text: host
+    }));
+    const sublist = el("ol", { className: "list-unstyled result-group-items" });
+    hits.forEach(d => {
+      order += 1;
+      sublist.appendChild(buildResultCard(d, env.query_id, order));
+    });
+    item.appendChild(sublist);
+    list.appendChild(item);
+  });
+}
+
 function renderResults(env) {
   const list = document.getElementById("results");
   const meta = document.getElementById("results-meta");
@@ -1210,7 +1252,11 @@ function renderResults(env) {
   if (rtEl) rtEl.value = String(state.requestedTime || "");
   // Pass 1-based order; buildResultCard derives the 0-based data-order and
   // /go/ order from it.
-  data.forEach((d, idx) => list.appendChild(buildResultCard(d, env.query_id, idx + 1)));
+  if (state.groupBy === "host") {
+    renderHostGroups(list, env, data);
+  } else {
+    data.forEach((d, idx) => list.appendChild(buildResultCard(d, env.query_id, idx + 1)));
+  }
   list.querySelectorAll("li[data-doc-id]").forEach(li => {
     const btn = li.querySelector(".favorite-btn");
     const docId = li.dataset.docId;
@@ -1313,6 +1359,7 @@ function buildSearchParams() {
     params.lang = state.lang;
   }
   if (state.sdh) params.sdh = state.sdh;
+  if (state.groupBy) params.group_by = state.groupBy;
   for (const [name, values] of Object.entries(state.as)) params["as." + name] = values;
   // Explicit field filters (state.fields: the URL, the label dropdown, the default labels)
   // become one deduplicated fields.* param per field; the API ORs the values of a field.
@@ -2238,6 +2285,8 @@ export function runFromUrl() {
   // but JSP result and paging links carry it in the URL, so take it from there and clear
   // it when the URL has none.
   state.sdh = params.get("sdh") || "";
+  // Group by host when the URL asks for it; any other value means a flat list.
+  state.groupBy = params.get("group_by") === "host" ? "host" : "";
   state.fields = {};
   // Advanced-search conditions (as.q, as.epq, ...) arrive in URLs made by the JSP pages;
   // pass them to the API unchanged.
@@ -3208,6 +3257,7 @@ export function clearSearchState() {
   state.sort          = (cfg && cfg.default_sort) || "";
   state.lang          = [];
   state.sdh           = "";
+  state.groupBy       = "";
   state.as            = {};
   state.facets        = {};
   state.fields        = defaultLabels.length > 0 ? { label: [...defaultLabels] } : {};
