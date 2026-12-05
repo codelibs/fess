@@ -9060,7 +9060,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Get the value for the key 'thumbnail.fetch.other.host.enabled'. <br>
      * The value is, e.g. false <br>
      * comment: Whether a thumbnail image on a host other than the one of its document is fetched. When true, it is <br>
-     * fetched over http or https without the request headers, authentication and cookies of the crawl configuration.
+     * fetched over http or https without the request headers, authentication and cookies of the crawl configuration. <br>
+     * This lets Fess request any http or https address that a crawled page names, including ones that only the server <br>
+     * can reach.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getThumbnailFetchOtherHostEnabled();
@@ -9069,7 +9071,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Is the property for the key 'thumbnail.fetch.other.host.enabled' true? <br>
      * The value is, e.g. false <br>
      * comment: Whether a thumbnail image on a host other than the one of its document is fetched. When true, it is <br>
-     * fetched over http or https without the request headers, authentication and cookies of the crawl configuration.
+     * fetched over http or https without the request headers, authentication and cookies of the crawl configuration. <br>
+     * This lets Fess request any http or https address that a crawled page names, including ones that only the server <br>
+     * can reach.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isThumbnailFetchOtherHostEnabled();

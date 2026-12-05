@@ -686,7 +686,10 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
     public void test_process_otherHostIsNotFetched() {
         for (final String thumbnailUrl : List.of("http://other.example.net/a.png", "http://example.com:8080/a.png",
                 "http://example.com.other.example.net/a.png", "http://example.com@other.example.net/a.png",
-                "http://other.example.net#@example.com/a.png", "//other.example.net/a.png", "file:/etc/a.png", "smb://example.com/a.png")) {
+                "http://other.example.net#@example.com/a.png", "//other.example.net/a.png", "file:/etc/a.png", "smb://example.com/a.png",
+                // an http authority that URL parsers do not read the same way
+                "http://other.example.net@other.example.net@example.com/a.png", "http://other.example.net\\@example.com/a.png",
+                "http://other.example.net @example.com/a.png")) {
             assertEquals(thumbnailUrl, List.of(),
                     requestedWithTheCrawlConfiguration(thumbnailUrl, PAGE_URL, "http://example.com/", Map.of()));
         }
@@ -695,6 +698,15 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
         // no downgrade: what the crawl configuration sends over https is not sent in the clear
         assertEquals(List.of(), requestedWithTheCrawlConfiguration("http://example.com/a.png", "https://example.com/page.html",
                 "https://example.com/", Map.of()));
+    }
+
+    /** The thumbnail field of a skipped document is cleared, so that it is not queued again on every view. */
+    @Test
+    public void test_process_skippedThumbnailIsRemovedFromTheDocument() {
+        requestedWithTheCrawlConfiguration("http://example.com/a.png", PAGE_URL, null, Map.of());
+        assertEquals(List.of(), updatedFields);
+        requestedWithTheCrawlConfiguration("http://other.example.net/a.png", PAGE_URL, null, Map.of());
+        assertEquals(List.of("thumbnail="), updatedFields);
     }
 
     @Test
@@ -788,6 +800,9 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
 
     private static final String PAGE_URL = "http://example.com/page.html";
 
+    /** The field updates the registered document has received, as "field=value". */
+    private final List<String> updatedFields = new ArrayList<>();
+
     private void registerThumbnailDocument(final String thumbnailUrl, final CrawlerClientFactory clientFactory) {
         registerThumbnailDocument(thumbnailUrl, PAGE_URL, null, false, clientFactory);
     }
@@ -825,6 +840,13 @@ public class BaseThumbnailGeneratorTest extends UnitFessTestCase {
                 doc.put("config_id", "W1");
                 doc.put("url", documentUrl);
                 return doc;
+            }
+
+            @Override
+            public boolean updateDocument(final SearchEngineClient searchEngineClient, final String id, final String field,
+                    final Object value) {
+                updatedFields.add(field + "=" + value);
+                return true;
             }
         }, "indexingHelper");
         ComponentUtil.register(new CrawlingConfigHelper() {

@@ -62,6 +62,8 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
 
     private static final Pattern SCHEME_AND_AUTHORITY = Pattern.compile("([A-Za-z][A-Za-z0-9+.\\-]*):(?://([^/?#]*))?");
 
+    private static final Pattern UNCLEAR_HTTP_AUTHORITY = Pattern.compile("[\\\\\\s\\p{Cntrl}]|@.*@");
+
     private static final Pattern UNC_FILE_URL = Pattern.compile("(?i)file:/{4,}([^/?#]+)");
 
     /** Map of conditions for thumbnail generation. */
@@ -343,13 +345,17 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
             if (client == null) {
                 throw new ThumbnailGenerationException("No CrawlerClient: " + configId + ", url: " + CredentialUrlUtil.removeUserInfo(url));
             }
+            final List<String> documentHostUrls = getDocumentHostUrls(id, config);
             String u = url;
             for (int i = 0; i < maxRedirectCount; i++) {
                 // checked for every redirect as well, so that the next location cannot take the credentials along
-                final boolean documentHost = isDocumentHost(id, config, u);
+                final String target = u;
+                final boolean documentHost = documentHostUrls.stream().anyMatch(baseUrl -> isSameHost(baseUrl, target));
                 if (!documentHost && !(ComponentUtil.getFessConfig().isThumbnailFetchOtherHostEnabled() && isHttpUrl(u))) {
                     logger.info("Skipped a thumbnail on a host other than the one of its document: id={}, url={}", id,
                             CredentialUrlUtil.removeUserInfo(u));
+                    // it would be skipped again, so the document is not to be queued on every view
+                    updateThumbnailField(id, StringUtil.EMPTY);
                     throw new ThumbnailGenerationException("Not fetched from another host: " + CredentialUrlUtil.removeUserInfo(u));
                 }
                 try (final CrawlerClientFactory otherHostFactory = documentHost ? null : createOtherHostClientFactory(config);
@@ -381,17 +387,17 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
     }
 
     /**
-     * Checks whether a thumbnail URL is on the host of its document, so that it may be fetched with the
-     * client of the crawl configuration, which sends the request headers and credentials configured there.
-     * The hosts of the crawl configuration count as well as the one of the document URL, because a path
-     * mapping can rewrite the document URL while the thumbnail keeps the crawled one.
+     * Returns the URLs whose hosts count as the one of a document: its thumbnail may be fetched from them
+     * with the client of the crawl configuration, which sends the request headers and credentials
+     * configured there. The URLs of the crawl configuration count as well as the one of the document,
+     * because a path mapping can rewrite the document URL while the thumbnail keeps the crawled one.
      *
      * @param id The document ID.
      * @param config The crawl configuration of the document.
-     * @param url The thumbnail URL.
-     * @return True if the URL has the scheme and authority of the document or of the crawl configuration.
+     * @return The URLs of the crawl configuration and of the document.
      */
-    protected boolean isDocumentHost(final String id, final CrawlingConfig config, final String url) {
+    protected List<String> getDocumentHostUrls(final String id, final CrawlingConfig config) {
+        final List<String> urls = new ArrayList<>();
         final String configUrls;
         if (config instanceof final WebConfig webConfig) {
             configUrls = webConfig.getUrls();
@@ -400,13 +406,16 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
         } else {
             configUrls = null;
         }
-        if (configUrls != null && configUrls.lines().anyMatch(line -> isSameHost(line.trim(), url))) {
-            return true;
+        if (configUrls != null) {
+            configUrls.lines().map(String::trim).forEach(urls::add);
         }
         final String urlField = ComponentUtil.getFessConfig().getIndexFieldUrl();
         final Map<String, Object> doc =
                 ComponentUtil.getIndexingHelper().getDocument(ComponentUtil.getSearchEngineClient(), id, new String[] { urlField });
-        return doc != null && isSameHost(DocumentUtil.getValue(doc, urlField, String.class), url);
+        if (doc != null) {
+            urls.add(DocumentUtil.getValue(doc, urlField, String.class));
+        }
+        return urls;
     }
 
     /**
@@ -436,6 +445,10 @@ public abstract class BaseThumbnailGenerator implements ThumbnailGenerator {
         }
         final String scheme = matcher.group(1).toLowerCase(Locale.ROOT);
         String authority = matcher.group(2) != null ? matcher.group(2) : StringUtil.EMPTY;
+        if (("http".equals(scheme) || "https".equals(scheme)) && UNCLEAR_HTTP_AUTHORITY.matcher(authority).find()) {
+            // which host such a URL names depends on the parser
+            return null;
+        }
         if ("file".equals(scheme)) {
             // file:////server/share names a server although its authority is empty
             final Matcher uncMatcher = UNC_FILE_URL.matcher(url);
