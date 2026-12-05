@@ -842,15 +842,27 @@ public class PasskeyServiceTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_login_counterZeroAfterNonZero_succeeds() {
+    public void test_login_counterZeroAfterNonZero_fails() {
         final NoneAttestationAuthenticator authenticator = new NoneAttestationAuthenticator();
         authenticator.setCountUpEnabled(false);
         final ClientPlatform client = new ClientPlatform(new Origin(ORIGIN), new WebAuthnAuthenticatorAdaptor(authenticator));
         final Passkey passkey = register(client, user("alice"), "laptop");
         passkey.setSignCount(5L);
+        final String response = login(client);
+
+        // a counter that falls back to zero is a count that did not increase, as a copied key would present
+        assertRejected("reason=sign_count_not_increased", () -> service.verifyLogin(session, response));
+        assertEquals(Long.valueOf(5L), service.store.get(passkey.getId()).getSignCount());
+    }
+
+    @Test
+    public void test_login_counterStartsAfterZero_succeeds() {
+        final ClientPlatform client = newClient(ORIGIN);
+        final Passkey passkey = register(client, user("alice"), "laptop");
+        passkey.setSignCount(0L);
 
         assertEquals("alice", service.verifyLogin(session, login(client)));
-        assertEquals(Long.valueOf(5L), service.store.get(passkey.getId()).getSignCount());
+        assertTrue(service.store.get(passkey.getId()).getSignCount() > 0L);
     }
 
     @Test
