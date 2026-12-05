@@ -408,8 +408,11 @@ public class AdminGeneralAction extends FessAdminAction {
         form.ldapProviderUrl = fessConfig.getLdapProviderUrl();
         form.ldapSecurityPrincipal = fessConfig.getLdapSecurityPrincipal();
         form.ldapAdminSecurityPrincipal = fessConfig.getLdapAdminSecurityPrincipal();
+        // Only whether a password is stored matters here. Decrypting it fails the screen and the admin API when it was
+        // encrypted with another app.cipher.key, and the password could then not be entered again.
         form.ldapAdminSecurityCredentials =
-                StringUtil.isNotBlank(fessConfig.getLdapAdminSecurityCredentials()) ? DUMMY_PASSWORD : StringUtil.EMPTY;
+                StringUtil.isNotBlank(fessConfig.getSystemProperty(Constants.LDAP_ADMIN_SECURITY_CREDENTIALS)) ? DUMMY_PASSWORD
+                        : StringUtil.EMPTY;
         form.ldapBaseDn = fessConfig.getLdapBaseDn();
         form.ldapAccountFilter = fessConfig.getLdapAccountFilter();
         form.ldapGroupFilter = fessConfig.getLdapGroupFilter();
