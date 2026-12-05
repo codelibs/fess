@@ -15,9 +15,16 @@
  */
 package org.codelibs.fess.helper;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.codelibs.core.timer.TimeoutTask;
+import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
 import org.codelibs.fess.exception.ScheduledJobException;
 import org.codelibs.fess.helper.JobHelper.MonitorTarget;
+import org.codelibs.fess.opensearch.config.allcommon.EsAbstractEntity.RequestOptionCall;
 import org.codelibs.fess.opensearch.config.exbhv.JobLogBhv;
 import org.codelibs.fess.opensearch.config.exentity.JobLog;
 import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
@@ -128,7 +135,7 @@ public class JobHelperTest extends UnitFessTestCase {
     @Test
     public void test_monitorInterval_defaultValue() {
         JobHelper helper = new JobHelper();
-        assertEquals(3600, helper.monitorInterval); // Default 1 hour
+        assertEquals(60, helper.monitorInterval); // Default 1 minute
     }
 
     @Test
@@ -141,7 +148,83 @@ public class JobHelperTest extends UnitFessTestCase {
         assertNotNull(target);
     }
 
+    @Test
+    public void test_store_holdsLockOfJobLog() {
+        final RecordingJobLogBhv bhv = new RecordingJobLogBhv();
+        ComponentUtil.register(bhv, JobLogBhv.class.getCanonicalName());
+        final JobLog jobLog = new JobLog();
+
+        jobHelper.store(jobLog);
+
+        assertTrue(bhv.lockHeld.get());
+    }
+
+    @Test
+    public void test_monitorTarget_doesNotWriteOverResultBeingStored() throws Exception {
+        final RecordingJobLogBhv bhv = new RecordingJobLogBhv();
+        ComponentUtil.register(bhv, JobLogBhv.class.getCanonicalName());
+        final JobLog jobLog = new JobLog();
+        final MonitorTarget target = new MonitorTarget(jobLog);
+        final Thread monitor = new Thread(target::expired);
+
+        // the job holds the lock while it stores its result
+        synchronized (jobLog) {
+            monitor.start();
+            monitor.join(500L);
+            assertEquals(0, bhv.writes.get());
+            jobLog.setEndTime(System.currentTimeMillis());
+        }
+        monitor.join(5000L);
+
+        assertFalse(monitor.isAlive());
+        assertEquals(0, bhv.writes.get());
+    }
+
+    @Test
+    public void test_monitorTarget_skipsRunWhileWriting() throws Exception {
+        final RecordingJobLogBhv bhv = new RecordingJobLogBhv();
+        bhv.block = new CountDownLatch(1);
+        ComponentUtil.register(bhv, JobLogBhv.class.getCanonicalName());
+        final MonitorTarget target = new MonitorTarget(new JobLog());
+        final Thread first = new Thread(target::expired);
+        first.start();
+        assertTrue(bhv.entered.await(5L, TimeUnit.SECONDS));
+
+        // TimeoutManager submits a task again every second until its previous run returns
+        final Thread second = new Thread(target::expired);
+        second.start();
+        second.join(5000L);
+        final boolean secondReturned = !second.isAlive();
+        bhv.block.countDown();
+        first.join(5000L);
+        second.join(5000L);
+
+        assertTrue(secondReturned);
+        assertEquals(1, bhv.writes.get());
+    }
+
     // Mock classes
+    private static class RecordingJobLogBhv extends JobLogBhv {
+        final AtomicInteger writes = new AtomicInteger();
+        final AtomicBoolean lockHeld = new AtomicBoolean();
+        final CountDownLatch entered = new CountDownLatch(1);
+        volatile CountDownLatch block;
+
+        @Override
+        public void insertOrUpdate(JobLog entity, RequestOptionCall<IndexRequestBuilder> opLambda) {
+            lockHeld.set(Thread.holdsLock(entity));
+            writes.incrementAndGet();
+            entered.countDown();
+            if (block != null) {
+                try {
+                    block.await(5L, TimeUnit.SECONDS);
+                } catch (final InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+    }
+
     private static class MockJobLogBhv extends JobLogBhv {
         @Override
         public void insertOrUpdate(JobLog entity) {
