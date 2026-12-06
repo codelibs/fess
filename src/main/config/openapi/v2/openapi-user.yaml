@@ -993,7 +993,8 @@ paths:
         rotated, a fresh CSRF token is issued and `return_to` follows the
         same rules. Every failure is the same `401 auth_required` as a
         rejected password. Takes a slot of the per-IP login bucket, given
-        back on success.
+        back on success, and when the attempt fails because the search
+        engine cannot be reached.
 
         Exempt from CSRF, like `/auth/login`.
       operationId: authPasskeyLoginVerifyV2

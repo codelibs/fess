@@ -405,6 +405,11 @@ screen that reads the engine ends with the theme's 503 page (a client that does 
 form again with a message instead of a system error, and it is not counted as a failed login or against the
 rate limit. A monitor that treated `500` from these pages as "engine down" has to accept `503`.
 Like the v2 API's, the 503 of these pages carries `Retry-After: 5`.
+A password login through the v2 API that fails this way no longer uses up the per-address allowance either;
+until 15.9 retries during an outage could keep the address refused with `429` for
+`theme.api.login.lockout.seconds` after the engine was back. The passkey login, new in 15.10, gives its slot of
+that allowance back too. With a directory configured, a password login with a name that may go to it still counts
+against the allowance, on the form and on the v2 API.
 
 **Fess now stops the processes of its running jobs when it is shut down.** The crawler, the Suggest Indexer, the
 thumbnail generator, the chunk vector indexer and a Python job run in processes of their own. Until 15.9 stopping
