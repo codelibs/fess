@@ -26,6 +26,7 @@ import java.util.Map;
 import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.codelibs.fesen.opensearch.cluster.health.ClusterHealthStatus;
 import org.codelibs.fess.entity.PingResponse;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -107,6 +108,35 @@ public class HealthHandlerTest extends UnitFessTestCase {
     }
 
     /**
+     * A monitor polls the endpoint for as long as the engine is away, so a refused connection is logged as
+     * one line naming the cause, not as a stack trace per poll.
+     */
+    @Test
+    public void test_health_refusedConnection_logsOneLineWithoutStackTrace() throws Exception {
+        final HealthHandler handler = new HealthHandler() {
+            @Override
+            protected PingResponse ping() {
+                throw new org.codelibs.curl.CurlException("Failed to access to http://localhost:9200/",
+                        new java.net.ConnectException("Connection refused"));
+            }
+        };
+        final LogCapturingAppender appender = LogCapturingAppender.attach(HealthHandler.class);
+        try {
+            final CapturingResponse res = new CapturingResponse();
+            handler.handle(new StubRequest("/api/v2/health"), res);
+            assertEquals(503, res.status, res.body());
+            final java.util.List<org.apache.logging.log4j.core.LogEvent> warnings = appender.eventsAt(org.apache.logging.log4j.Level.WARN);
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(
+                    warnings.get(0).getMessage().getFormattedMessage().contains("(cause: java.net.ConnectException: Connection refused)"),
+                    warnings.get(0).getMessage().getFormattedMessage());
+            assertTrue(warnings.get(0).getThrown() == null, "no stack trace for a refused connection");
+        } finally {
+            appender.detach();
+        }
+    }
+
+    /**
      * An unreachable engine is the outcome an operator most needs the endpoint to report, and
      * the one the exception path used to turn into an undocumented 500 with no engine details.
      */
@@ -114,7 +144,7 @@ public class HealthHandlerTest extends UnitFessTestCase {
     public void test_health_unreachableEngine_isServiceUnavailableWithDetails() throws Exception {
         final HealthHandler handler = new HealthHandler() {
             @Override
-            protected org.codelibs.fess.entity.PingResponse ping() {
+            protected PingResponse ping() {
                 throw new IllegalStateException("node is not available");
             }
         };

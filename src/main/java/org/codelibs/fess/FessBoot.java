@@ -88,6 +88,19 @@ public class FessBoot extends TomcatBoot {
     /** Key of the tomcat configuration file that sets the compression of the responses ({@code on} or {@code off}) */
     protected static final String COMPRESSION_KEY = "tomcat.compression";
 
+    /** Key of the tomcat configuration file that sets how many entries of an Accept-Language list Tomcat reads */
+    protected static final String MAX_LOCALE_COUNT_KEY = "tomcat.maxLocaleCount";
+
+    /**
+     * Entries of an Accept-Language list that Tomcat reads. Tomcat limits it to 10 by default, and a browser with six languages sends 12
+     * entries: 11.0.27 threw for such a request, so every page that reads the locale answered 500 (the login, the admin console), and
+     * 11.0.29 drops the entries over the limit.
+     */
+    protected static final String DEFAULT_MAX_LOCALE_COUNT = "100";
+
+    /** System property of Tomcat that selects the Accept-Language parser that builds the locales with {@code Locale.forLanguageTag} */
+    protected static final String STANDARD_ACCEPT_LANGUAGE_PARSER = "org.apache.tomcat.util.http.parser.StandardAcceptLanguageParser";
+
     /** Key of the tomcat configuration file that adds types to the compressed responses (comma-separated) */
     protected static final String COMPRESSION_MIME_KEY = "tomcat.compression.mime";
 
@@ -251,12 +264,27 @@ public class FessBoot extends TomcatBoot {
     //                                                                        ============
 
     /**
+     * Selects Tomcat's standard Accept-Language parser, unless the system property is already set. The parser that Tomcat uses by default
+     * discards the script of a language tag since 11.0.29: {@code zh-Hant} arrives as {@code zh} and {@code sr-Latn} as
+     * {@code sr}, so a Traditional Chinese reader is answered in English or shown Simplified Chinese. It reads the property once, when its
+     * request class is loaded.
+     */
+    protected static void setupAcceptLanguageParser() {
+        if (System.getProperty(STANDARD_ACCEPT_LANGUAGE_PARSER) == null) {
+            System.setProperty(STANDARD_ACCEPT_LANGUAGE_PARSER, Boolean.TRUE.toString());
+        }
+    }
+
+    /**
      * Main method to start the Fess application.
      * Sets up system properties, configures Tomcat, and starts the server.
      *
      * @param args command line arguments (not used)
      */
     public static void main(final String[] args) {
+        // before Tomcat loads its request class, which reads the property once
+        setupAcceptLanguageParser();
+
         // update java.io.tmpdir
         final String tempPath = System.getProperty(FESS_TEMP_PATH);
         if (tempPath != null) {
@@ -369,6 +397,34 @@ public class FessBoot extends TomcatBoot {
     protected void setupServerConfigIfNeeds() {
         super.setupServerConfigIfNeeds();
         setupCompression(server.getConnector(), configProps);
+        setupMaxLocaleCount(server.getConnector(), configProps);
+    }
+
+    /**
+     * Raises the number of Accept-Language entries that Tomcat reads from its default of 10 to {@value #DEFAULT_MAX_LOCALE_COUNT}, or to
+     * {@code tomcat.maxLocaleCount} of the tomcat configuration file. A value that is not a positive integer is reported and the
+     * default is used.
+     *
+     * @param connector the HTTP connector
+     * @param props the tomcat configuration, or {@code null} when there is none
+     */
+    protected static void setupMaxLocaleCount(final Connector connector, final Properties props) {
+        final String value = props == null ? null : props.getProperty(MAX_LOCALE_COUNT_KEY);
+        int count = Integer.parseInt(DEFAULT_MAX_LOCALE_COUNT);
+        if (value != null && !value.isBlank()) {
+            try {
+                final int configured = Integer.parseInt(value.trim());
+                if (configured > 0) {
+                    count = configured;
+                } else {
+                    throw new NumberFormatException(value);
+                }
+            } catch (final NumberFormatException e) {
+                Logger.getLogger(FessBoot.class.getName())
+                        .warning(MAX_LOCALE_COUNT_KEY + " must be a positive integer, but it is '" + value.trim() + "': using " + count);
+            }
+        }
+        connector.setMaxLocaleCount(count);
     }
 
     /**

@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -35,6 +34,7 @@ import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.llm.LlmClient;
 import org.codelibs.fess.llm.LlmClientManager;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.mylasta.direction.FessProp;
 import org.codelibs.fess.mylasta.mail.TestmailPostcard;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.ThemeSettingsUtil;
@@ -328,11 +328,11 @@ public class AdminGeneralAction extends FessAdminAction {
             // which means the stored password was left untouched.
             fessConfig.setSystemProperty("spnego.preauth.password", form.spnegoPreauthPassword);
         }
-        fessConfig.setSystemProperty("spnego.allow.basic", String.valueOf(isCheckboxEnabled(form.spnegoAllowBasic)));
-        fessConfig.setSystemProperty("spnego.allow.unsecure.basic", String.valueOf(isCheckboxEnabled(form.spnegoAllowUnsecureBasic)));
-        fessConfig.setSystemProperty("spnego.prompt.ntlm", String.valueOf(isCheckboxEnabled(form.spnegoPromptNtlm)));
-        fessConfig.setSystemProperty("spnego.allow.localhost", String.valueOf(isCheckboxEnabled(form.spnegoAllowLocalhost)));
-        fessConfig.setSystemProperty("spnego.allow.delegation", String.valueOf(isCheckboxEnabled(form.spnegoAllowDelegation)));
+        fessConfig.setSystemPropertyAsBoolean("spnego.allow.basic", isCheckboxEnabled(form.spnegoAllowBasic));
+        fessConfig.setSystemPropertyAsBoolean("spnego.allow.unsecure.basic", isCheckboxEnabled(form.spnegoAllowUnsecureBasic));
+        fessConfig.setSystemPropertyAsBoolean("spnego.prompt.ntlm", isCheckboxEnabled(form.spnegoPromptNtlm));
+        fessConfig.setSystemPropertyAsBoolean("spnego.allow.localhost", isCheckboxEnabled(form.spnegoAllowLocalhost));
+        fessConfig.setSystemPropertyAsBoolean("spnego.allow.delegation", isCheckboxEnabled(form.spnegoAllowDelegation));
         fessConfig.setSystemProperty("spnego.allowed.realms", form.spnegoAllowedRealms);
         fessConfig.setSystemProperty("spnego.logger.level", form.spnegoLoggerLevel);
 
@@ -351,7 +351,7 @@ public class AdminGeneralAction extends FessAdminAction {
         fessConfig.setSystemProperty("entraid.default.groups", form.entraidDefaultGroups);
         fessConfig.setSystemProperty("entraid.default.roles", form.entraidDefaultRoles);
         fessConfig.setSystemProperty("entraid.permission.fields", form.entraidPermissionFields);
-        fessConfig.setSystemProperty("entraid.use.ds", String.valueOf(isCheckboxEnabled(form.entraidUseDs)));
+        fessConfig.setSystemPropertyAsBoolean("entraid.use.ds", isCheckboxEnabled(form.entraidUseDs));
 
         fessConfig.storeSystemProperties();
         ComponentUtil.getLdapManager().updateConfig();
@@ -408,8 +408,11 @@ public class AdminGeneralAction extends FessAdminAction {
         form.ldapProviderUrl = fessConfig.getLdapProviderUrl();
         form.ldapSecurityPrincipal = fessConfig.getLdapSecurityPrincipal();
         form.ldapAdminSecurityPrincipal = fessConfig.getLdapAdminSecurityPrincipal();
+        // Only whether a password is stored matters here. Decrypting it fails the screen and the admin API when it was
+        // encrypted with another app.cipher.key, and the password could then not be entered again.
         form.ldapAdminSecurityCredentials =
-                StringUtil.isNotBlank(fessConfig.getLdapAdminSecurityCredentials()) ? DUMMY_PASSWORD : StringUtil.EMPTY;
+                StringUtil.isNotBlank(fessConfig.getSystemProperty(Constants.LDAP_ADMIN_SECURITY_CREDENTIALS)) ? DUMMY_PASSWORD
+                        : StringUtil.EMPTY;
         form.ldapBaseDn = fessConfig.getLdapBaseDn();
         form.ldapAccountFilter = fessConfig.getLdapAccountFilter();
         form.ldapGroupFilter = fessConfig.getLdapGroupFilter();
@@ -570,8 +573,7 @@ public class AdminGeneralAction extends FessAdminAction {
      * @return the normalized value; empty when no entry is left
      */
     static String normalizeCommaSeparatedValue(final String value) {
-        return stream(value.split(","))
-                .get(stream -> stream.map(String::trim).filter(StringUtil::isNotBlank).distinct().collect(Collectors.joining(",")));
+        return FessProp.normalizeCommaSeparatedValue(value);
     }
 
     private boolean isRagSectionVisible() {

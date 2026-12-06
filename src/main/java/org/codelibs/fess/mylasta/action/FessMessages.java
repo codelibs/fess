@@ -458,6 +458,9 @@ public class FessMessages extends FessLabels {
     /** The key of the message: A permission entry must not start with an invisible character (such as a zero-width space or a byte order mark), or have one right after (allow) or (deny). Delete it and write the entry as {0} or {1}. */
     public static final String ERRORS_invalid_permission_invisible = "{errors.invalid_permission_invisible}";
 
+    /** The key of the message: The permissions of an elevate word cannot have a (deny) entry, because suggest cannot hide a word from a denied user. Remove the (deny) entry. */
+    public static final String ERRORS_elevate_word_deny_permission = "{errors.elevate_word_deny_permission}";
+
     /** The key of the message: Failed to upload theme: {0} */
     public static final String ERRORS_failed_to_upload_theme = "{errors.failed_to_upload_theme}";
 
@@ -2820,6 +2823,20 @@ public class FessMessages extends FessLabels {
     public FessMessages addErrorsInvalidPermissionInvisible(String property, String arg0, String arg1) {
         assertPropertyNotNull(property);
         add(property, new UserMessage(ERRORS_invalid_permission_invisible, arg0, arg1));
+        return this;
+    }
+
+    /**
+     * Add the created action message for the key 'errors.elevate_word_deny_permission' with parameters.
+     * <pre>
+     * message: The permissions of an elevate word cannot have a (deny) entry, because suggest cannot hide a word from a denied user. Remove the (deny) entry.
+     * </pre>
+     * @param property The property name for the message. (NotNull)
+     * @return this. (NotNull)
+     */
+    public FessMessages addErrorsElevateWordDenyPermission(String property) {
+        assertPropertyNotNull(property);
+        add(property, new UserMessage(ERRORS_elevate_word_deny_permission));
         return this;
     }
 

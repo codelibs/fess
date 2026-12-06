@@ -23,6 +23,7 @@ import java.util.List;
 
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.SystemUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -98,6 +99,10 @@ public class GenerateThumbnailJob extends ExecJob {
         try {
             executeThumbnailGenerator();
         } catch (final Exception e) {
+            if (ExceptionUtils.indexOfType(e, InterruptedException.class) >= 0) {
+                // the job was stopped: let the scheduler record it as such instead of as finished
+                throw e;
+            }
             logger.warn("Failed to generate thumbnails.", e);
             resultBuf.append(e.getMessage()).append("\n");
         } finally {
@@ -120,7 +125,7 @@ public class GenerateThumbnailJob extends ExecJob {
     protected void executeThumbnailGenerator() {
         final List<String> cmdList = new ArrayList<>();
         final String cpSeparator = SystemUtils.IS_OS_WINDOWS ? ";" : ":";
-        final ServletContext servletContext = ComponentUtil.getComponent(ServletContext.class);
+        final ServletContext servletContext = getServletContext();
         final ProcessHelper processHelper = ComponentUtil.getProcessHelper();
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
 
@@ -198,6 +203,7 @@ public class GenerateThumbnailJob extends ExecJob {
         addFessSystemProperties(cmdList);
         addFessCustomSystemProperties(cmdList, fessConfig.getJobSystemPropertyFilterPattern());
         addSystemProperty(cmdList, Constants.FESS_CONF_PATH, null, null);
+        addDictionaryPathProperty(cmdList);
         addSystemProperty(cmdList, Constants.FESS_HOME, null, null);
         cmdList.add("-Dfess." + getExecuteType() + ".process=true");
         if (logFilePath == null) {
@@ -291,6 +297,16 @@ public class GenerateThumbnailJob extends ExecJob {
                 deleteTempDir(ownTmpDir);
             }
         }
+    }
+
+    /**
+     * Gets the servlet context used to resolve webapp paths for the child
+     * process classpath. Overridable seam for tests.
+     *
+     * @return the servlet context
+     */
+    protected ServletContext getServletContext() {
+        return ComponentUtil.getComponent(ServletContext.class);
     }
 
     @Override

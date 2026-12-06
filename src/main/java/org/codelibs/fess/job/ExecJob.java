@@ -274,6 +274,30 @@ public abstract class ExecJob {
     }
 
     /**
+     * Adds {@code fess.dictionary.path} to the command list so that a child process creating an
+     * index builds its analyzer settings from the same dictionary path as this process.
+     *
+     * <p>SearchEngineClient has already appended {@code index.dictionary.prefix} to the property
+     * here and appends it again in the child, so the prefix is removed before the value is passed.
+     * Nothing is passed when no dictionary path is set.</p>
+     *
+     * @param cmdList the command list to add the property to
+     */
+    protected void addDictionaryPathProperty(final List<String> cmdList) {
+        String dictionaryPath = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        if (dictionaryPath == null) {
+            return;
+        }
+        final String prefix = ComponentUtil.getFessConfig().getIndexDictionaryPrefix();
+        if (StringUtil.isNotBlank(prefix) && dictionaryPath.endsWith(prefix + "/")) {
+            dictionaryPath = dictionaryPath.substring(0, dictionaryPath.length() - prefix.length() - 1);
+        }
+        if (StringUtil.isNotBlank(dictionaryPath)) {
+            cmdList.add("-D" + Constants.FESS_DICTIONARY_PATH + "=" + dictionaryPath);
+        }
+    }
+
+    /**
      * Adds all Fess configuration properties to the command list.
      * Properties starting with the Fess config prefix are included.
      *
@@ -298,6 +322,21 @@ public abstract class ExecJob {
                 .keySet()
                 .stream()
                 .filter(k -> k != null && k.toString().startsWith(Constants.SYSTEM_PROP_PREFIX))
+                .forEach(k -> addSystemProperty(cmdList, k.toString(), null, null));
+    }
+
+    /**
+     * Adds all suggest system properties to the command list.
+     * Properties starting with the suggest property prefix are included, so that fess-suggest reads the same
+     * settings in the child process as in this process.
+     *
+     * @param cmdList the command list to add properties to
+     */
+    protected void addFessSuggestProperties(final List<String> cmdList) {
+        System.getProperties()
+                .keySet()
+                .stream()
+                .filter(k -> k != null && k.toString().startsWith(Constants.SUGGEST_PROP_PREFIX))
                 .forEach(k -> addSystemProperty(cmdList, k.toString(), null, null));
     }
 
@@ -397,8 +436,9 @@ public abstract class ExecJob {
 
     /**
      * Returns the command to write to the log: a copy of the command with the value of every sensitive
-     * {@code -D<name>=<value>} argument replaced, as {@link SystemUtil#maskSensitiveJvmArgument(String)} does.
-     * The command copies the {@code fess.config.*} and {@code fess.system.*} system properties of this JVM,
+     * {@code -D<name>=<value>} argument replaced and the userinfo of any URL removed from the other arguments,
+     * as {@link SystemUtil#maskSensitiveJvmArgument(String)} does. The command copies the {@code fess.config.*}
+     * and {@code fess.system.*} system properties of this JVM (and {@code fess.suggest.*} for the suggest creator),
      * so a secret given as a JVM option is one of its arguments.
      *
      * @param cmdList the command to start the process with

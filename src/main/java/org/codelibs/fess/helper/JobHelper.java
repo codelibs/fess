@@ -17,6 +17,7 @@ package org.codelibs.fess.helper;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -55,8 +56,11 @@ public class JobHelper {
         // Default constructor
     }
 
-    /** Monitor interval in seconds (default: 1 hour) */
-    protected int monitorInterval = 60 * 60;// 1hour
+    /**
+     * Interval in seconds at which the log of a running job is updated (default: 1 minute). Every instance takes a
+     * log that is not updated for the expired job interval of {@code JobLogService} as one of a job that is gone.
+     */
+    protected int monitorInterval = 60;
 
     /** Thread-local storage for job runtime information */
     protected ThreadLocal<LaJobRuntime> jobRuntimeLocal = new ThreadLocal<>();
@@ -202,14 +206,17 @@ public class JobHelper {
     }
 
     /**
-     * Stores a job log entry in the database.
+     * Stores a job log entry in the database. Waits for the monitor task to finish an update of the same entry, so
+     * that its update does not overwrite the result of a finished job.
      *
      * @param jobLog the job log entry to store
      */
     public void store(final JobLog jobLog) {
-        ComponentUtil.getComponent(JobLogBhv.class).insertOrUpdate(jobLog, op -> {
-            op.setRefreshPolicy(Constants.TRUE);
-        });
+        synchronized (jobLog) {
+            ComponentUtil.getComponent(JobLogBhv.class).insertOrUpdate(jobLog, op -> {
+                op.setRefreshPolicy(Constants.TRUE);
+            });
+        }
     }
 
     /**
@@ -240,6 +247,8 @@ public class JobHelper {
         /** The job log being monitored */
         private final JobLog jobLog;
 
+        private final AtomicBoolean updating = new AtomicBoolean();
+
         /**
          * Constructor for MonitorTarget.
          *
@@ -254,14 +263,24 @@ public class JobHelper {
          */
         @Override
         public void expired() {
-            if (jobLog.getEndTime() == null) {
-                jobLog.setLastUpdated(ComponentUtil.getSystemHelper().getCurrentTimeAsLong());
-                if (logger.isDebugEnabled()) {
-                    logger.debug("Update {}", jobLog);
+            // TimeoutManager submits a task again every second until its previous run returns
+            if (!updating.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                synchronized (jobLog) {
+                    if (jobLog.getEndTime() == null) {
+                        jobLog.setLastUpdated(ComponentUtil.getSystemHelper().getCurrentTimeAsLong());
+                        if (logger.isDebugEnabled()) {
+                            logger.debug("Update {}", jobLog);
+                        }
+                        ComponentUtil.getComponent(JobLogBhv.class).insertOrUpdate(jobLog, op -> {
+                            op.setRefreshPolicy(Constants.TRUE);
+                        });
+                    }
                 }
-                ComponentUtil.getComponent(JobLogBhv.class).insertOrUpdate(jobLog, op -> {
-                    op.setRefreshPolicy(Constants.TRUE);
-                });
+            } finally {
+                updating.set(false);
             }
         }
 

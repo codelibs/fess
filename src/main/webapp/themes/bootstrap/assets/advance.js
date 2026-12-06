@@ -663,7 +663,14 @@ export function attach() {
   advAllSuggestDropdown.className = "list-group suggest-dropdown d-none";
   advAllSuggestDropdown.id = "adv-all-suggest";
   advAllSuggestDropdown.setAttribute("role", "listbox");
+  advAllSuggestDropdown.setAttribute("aria-label", t("aria.search_suggestions"));
   fAll.input.parentNode.appendChild(advAllSuggestDropdown);
+  // The box of the list, as the header and home search boxes (index.html) are.
+  fAll.input.setAttribute("role", "combobox");
+  fAll.input.setAttribute("aria-expanded", "false");
+  fAll.input.setAttribute("aria-controls", advAllSuggestDropdown.id);
+  fAll.input.setAttribute("aria-autocomplete", "list");
+  fAll.input.setAttribute("aria-haspopup", "listbox");
 
   view.appendChild(form);
 

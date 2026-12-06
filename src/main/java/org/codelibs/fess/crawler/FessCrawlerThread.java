@@ -46,6 +46,7 @@ import org.codelibs.fess.crawler.entity.ResponseData;
 import org.codelibs.fess.crawler.entity.UrlQueue;
 import org.codelibs.fess.crawler.exception.ChildUrlsException;
 import org.codelibs.fess.crawler.log.LogType;
+import org.codelibs.fess.crawler.transformer.AbstractFessFileTransformer;
 import org.codelibs.fess.entity.FailureUrlDetails;
 import org.codelibs.fess.exception.ContainerNotAvailableException;
 import org.codelibs.fess.exception.ContentNotFoundException;
@@ -60,6 +61,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.ConfigName;
+import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.Param.Config;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocumentUtil;
@@ -302,7 +304,9 @@ public class FessCrawlerThread extends CrawlerThread {
      * Handles an indexed document whose content has not changed, either because the Last-Modified of a
      * HEAD response is not newer than the indexed one, or because a conditional GET returned 304. The
      * response is processed as not modified, the anchors of the indexed document are queued, and the
-     * expiration of the indexed document is extended.
+     * expiration of the indexed document is extended. It is not extended when the response asks not to
+     * be indexed with an X-Robots-Tag header, so that the document expires like that of any other page
+     * that has become noindex.
      *
      * @param urlQueue the URL queue item of the document
      * @param document the indexed document
@@ -324,12 +328,30 @@ public class FessCrawlerThread extends CrawlerThread {
 
         final CrawlingConfig crawlingConfig = ComponentUtil.getCrawlingConfigHelper().get(crawlerContext.getSessionId());
         final Date documentExpires = ComponentUtil.getCrawlingInfoHelper().getDocumentExpires(crawlingConfig);
-        if (documentExpires != null
+        if (documentExpires != null && !isNoIndexByHeader(crawlingConfig, responseData)
                 && !ComponentUtil.getIndexingHelper()
                         .updateDocument(ComponentUtil.getSearchEngineClient(), id, fessConfig.getIndexFieldExpires(), documentExpires)
                 && logger.isDebugEnabled()) {
             logger.debug("Failed to update field: field={}, url={}", fessConfig.getIndexFieldExpires(), urlQueue.getLogUrl());
         }
+    }
+
+    /**
+     * Determines whether the X-Robots-Tag header of a response asks not to index the document.
+     *
+     * @param crawlingConfig the crawl config of the document
+     * @param responseData the response of the document
+     * @return true if a line of the header has a noindex directive and the config does not ignore robots tags
+     */
+    private boolean isNoIndexByHeader(final CrawlingConfig crawlingConfig, final ResponseData responseData) {
+        final String ignore = crawlingConfig.getConfigParameterMap(ConfigName.CONFIG).get(Config.IGNORE_ROBOTS_TAGS);
+        if (StringUtil.isNotBlank(ignore) ? Boolean.parseBoolean(ignore.trim())
+                : ComponentUtil.getFessConfig().isCrawlerIgnoreRobotsTags()) {
+            return false;
+        }
+        return DocumentUtil.getHeaderValues(responseData, "X-Robots-Tag")
+                .stream()
+                .anyMatch(AbstractFessFileTransformer::hasNoIndexDirective);
     }
 
     /**

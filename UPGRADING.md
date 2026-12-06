@@ -28,6 +28,34 @@ upgrade.
 
 ## Upgrading to 15.10
 
+**Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
+future release. Migration of the data in the indices or fields that such a feature created is not guaranteed.
+Changes, removals and promotions to a regular feature are announced in the release notes and in this file. If you
+notice any issue, please let us know on the [forum](https://discuss.codelibs.org/c/FessEN/).
+
+| Feature | Enabled by | Default |
+|---|---|---|
+| Passkey (WebAuthn) login | `passkey.enabled` | off |
+| OpenSearch session store | `FESS_SESSION_STORE=opensearch` | off |
+| Similar-documents API | `api.search.similar` | off |
+| User tags | `user.tag.enabled` | off |
+| Engine-side rank fusion | `rank.fusion.engine.enabled` | off |
+| Semantic search | `content_chunker.search.enabled` | off |
+| Content chunking | `content_chunker.enabled` | off |
+| AI search mode (RAG chat) | `rag.chat.enabled` | off |
+
+User tags, engine-side rank fusion, semantic search, content chunking and the AI search mode, released in earlier
+versions, are experimental from 15.10. The designation itself changes neither their behaviour nor their settings.
+At start, the web application writes a WARN for each experimental feature that is enabled; a feature that is off
+writes nothing.
+`GET /api/v2/documents/{docId}/similar`, new in 15.10, answers `400 invalid_request` unless
+`api.search.similar=true`.
+
+**Chat answers carry no images.** The `html_content` of a chat answer (`done` event of
+`/api/v2/chat/stream`) no longer keeps `<img>` elements, whether the model wrote them as Markdown or as HTML.
+The bundled theme already left them out. A client of its own that showed them now shows the text without the
+image.
+
 **The admin console no longer ships Bootstrap, AdminLTE, jQuery, Popper, moment.js, the date/time pickers or
 the form validator.** Fess 15.9.0 loaded them from `css/admin/` and `js/admin/`. The console now uses its own
 `css/admin/admin.css` and `js/admin/admin.js` (plain JavaScript), Font Awesome 7 Free under
@@ -57,8 +85,11 @@ not set, and an empty option does not hide a variable that is set. Saving the Ge
 `PUT /api/admin/general`) does not store a value that a key gets from the option or the variable when the key is not
 already in `system.properties`, so a later change of the variable takes effect; a different value is stored and wins
 from then on. The child processes inherit the variable. A setting that
-the code reads from `system.properties` directly (for example `oic.client.secret` of the SSO plugins) honours neither the option
-nor the variable; the rule applies wherever the `-D` option of the key is honoured. The values of these variables are masked in System Info.
+the code reads from `system.properties` directly honours neither the option
+nor the variable; the rule applies wherever the `-D` option of the key is honoured. `fess-sso-oidc`, `fess-sso-saml`
+and `fess-sso-spnego` 15.9.0 read most of their settings that way (for example `oic.client.secret`); to give those by
+the option or the variable, use their 15.10.0 releases. `fess-sso-entraid` reads its settings through Fess and
+honours both. The values of these variables are masked in System Info.
 The web application writes a WARN at start for each `-Dfess.config.*` or `-Dfess.system.*` option that carries
 a secret (it names the key and the variable, never the value; an empty option is not reported). A package
 installation (deb, rpm) that starts Fess with systemd reads the environment file (`/etc/default/fess`, `/etc/sysconfig/fess`
@@ -66,6 +97,31 @@ for rpm) as `EnvironmentFile`, so add a plain `FESS_CONFIG_<KEY>=value` line; wi
 variables it exports itself, write `export FESS_CONFIG_<KEY>=value` instead. Make the file readable by `root` only.
 In a container, pass it with `-e` or
 `environment:`; `docker inspect` shows it to whoever can use the Docker socket, as it did for `SEARCH_ENGINE_PASSWORD`.
+
+**Fess refuses to start when `app.cipher.key` is not 16, 24 or 32 bytes long.** With `app.cipher.algorithm=aes` (the
+shipped value; any value other than `blowfish`, `des` and `rsa` also selects AES) the key is used as its bytes
+(`String#getBytes()`, UTF-8 by default on Java 21), and AES takes 16, 24 or 32 of them. Until 15.9 a key of another
+length let Fess start without a warning; the first encryption or decryption then failed with `Invalid AES key length`
+and every later one failed as well, so saving a web or file authentication with a password, for example, failed. Now
+the start stops with a message that names `app.cipher.key` and its length in bytes, as it already did for an empty
+key. The other algorithms are not checked.
+
+The key encrypts the passwords of web and file authentications; the parameters of web, file and data store
+configurations and of web and file authentications whose name matches `app.encrypt.property.pattern` (by default a
+name ending in `password`, `passphrase`, `key`, `token` or `secret`); and the LDAP admin password of the General
+settings. Such a stored value starts with `{cipher}` and cannot be read with another key. The key also makes the user
+code of a logged-in user, which the search logs and favorites record. If Fess 15.10 does not start for this reason:
+
+* Nothing was ever encrypted with a key of the wrong length, so every `{cipher}` value already stored was encrypted
+  with an earlier key. If the key was changed from a valid one, set that key again: the stored values become readable.
+* If there is no such key (it was lost, or Fess never ran with a valid one), set a new key of 16, 24 or 32 ASCII
+  characters, then enter the values listed above again. For a parameter, replace its whole `{cipher}…` value with the
+  plain value: a parameter string that still holds a `{cipher}` value the new key cannot read cannot be saved. The
+  edit screen of a web or file authentication shows a password it cannot decrypt blank, with a message, and keeps it
+  until one is entered. Under the new key a logged-in user gets a new user code, so the favorites recorded under the
+  earlier key are not shown to that user.
+* Do not pad or cut the old value to a valid length. That is a different key, and it reads nothing that an earlier
+  key stored.
 
 **A search theme no longer gets Bootstrap, Popper or Font Awesome from the web application root.**
 `css/bootstrap.min.css`, `css/font-awesome.min.css`, `css/fonts/`, `js/bootstrap.min.js` and `js/popper.min.js`
@@ -85,6 +141,16 @@ images, downloads, event streams and the NDJSON and CSV exports are not compress
 compressed page can reveal the session token it contains. If a reverse proxy in front of Fess already
 compresses, or you want the previous behavior, set `tomcat.compression=off` in `tomcat_config.properties`;
 `tomcat.compression.mime=text/html,application/json` there adds the types of pages and JSON.
+
+**Thumbnail images on another host are no longer fetched.** The thumbnail of a document, such as the image named
+by the `og:image` of a page, is fetched only when its scheme and host are those of the document or of the URLs
+(or paths) of the crawl configuration; an `https` image of an `http` page counts as the same host. This also applies
+to every redirect. For a data store crawl, the thumbnail also counts when the crawling path mappings turn it into
+the document URL. A document whose thumbnail is skipped loses its `thumbnail` field. To fetch images on other
+hosts, for example from a CDN, set `thumbnail.fetch.other.host.enabled=true` in `fess_config.properties` and crawl
+those documents again; they are then fetched over `http` or `https` without the request headers, authentication and
+cookies of the crawl configuration. Fess then requests any such address a crawled page names, including ones that
+only the server can reach.
 
 **A search result whose URL has a scheme outside `search.result.link.schemes` is no longer linked or
 redirected.** The setting is new in 15.10 (fess#3777). Its default is the list the bootstrap theme
@@ -120,6 +186,14 @@ To get the previous result sizes, put the word in double quotes (`"common"`), or
 the whole installation with `query.boost.fuzzy.min.length=-1` in `fess_config.properties` (a negative
 value never adds it).
 
+**On a plain OpenSearch, a word written with accents now finds the page that contains it.** With
+`search_engine.type=vanilla` or `aws` (or the deprecated `cloud`), `title`, `content` and `important_content` are
+indexed with the accents folded away, but until 15.9 the analyzer used for searching them did not fold, so a query
+such as `Grüße` or `toàn văn` missed them. The analyzer is part of the settings of the document index, so an index
+created before the upgrade keeps the old one: run Admin > Maintenance > Reindex with "Replace Aliases" checked, which
+creates a new document index with the 15.10 settings and copies the documents into it. No re-crawl is needed. The
+default search engine type is not affected.
+
 **A document that the extractor takes for a zip bomb is now recorded as a failure URL.** Until 15.9 such a
 document was indexed without its content and nothing was recorded (fess#3757). The extractor takes a document
 for a zip bomb when its extracted text is longer than `maxUncompressionSize` (10,000,000 characters) and also
@@ -130,6 +204,46 @@ indexed whatever its size, and only a document that expands by more than that is
 Failure URL for `Suspected zip bomb`. Raise `maxCompressionRatio` in that file if you have to index a more
 compressible document, or lower it to be stricter.
 
+**A document that the search engine rejects during a data store crawl gets a failure URL of its own.** Until 15.9
+the data store recorded the failure for the row that happened to send the batch, which need not be the rejected one,
+possibly under another data configuration, and a rejection in the last batch of a crawl was recorded for the data
+configuration only. Admin > Failure URL now lists each rejected document under its own URL and data configuration.
+So that values of a document are not repeated, the description of a rejection, there and in the logs, of web and
+file crawls too, shows the reason of the search engine only for `mapper_parsing_exception`,
+`strict_dynamic_mapping_exception`, `cluster_block_exception` and a term that is too long, without the preview of
+the value. Any other reason is `<omitted>`: a rejection by an ingest pipeline or by the field limit of an index, for
+example, shows its status and error types only. URLs and field names can still appear. A subclass of
+`IndexingHelper` that uses the protected method `withoutFieldValues`, which 15.9.0 has, no longer compiles, as the
+method is removed (fess#4037).
+
+**The text extraction fixes of 15.10 reach an indexed document only when it is crawled again.** What 15.9 or
+earlier indexed stays as it is until then:
+
+* a document read by the Tika extractor (an Office file, for example; PDF files are read by another extractor)
+  whose declared charset lacks some of its characters, such as Japanese text declared as `ISO-8859-1` in the
+  `Content-Type` header, or `㈱` or `①` in a text declared as Shift_JIS or EUC-JP: those characters were indexed as
+  `?` or as a substitute (fess-crawler#262);
+* an HTML file that is not crawled over HTTP, such as one on a file system or a share: the words of adjacent
+  table cells and blocks were joined, and the source of scripts and style sheets became searchable text
+  (fess-crawler#263);
+* XML, XHTML, RDF and FreeMind documents: the text of adjacent elements was joined into one word, values of the
+  XML declaration and of namespace declarations were part of the content, and the text of CDATA sections could
+  be lost (fess-crawler#264);
+* RSS and Atom feeds: the title and the text of an entry without a link were missing (fess-crawler#265);
+* RSS and Atom feeds with a document type declaration (`<!DOCTYPE ...>`): they were indexed with no text
+  (fess-crawler#268);
+* RTF files without a font table: text before the first paragraph break could be lost (fess-crawler#266);
+* a document served as `application/octet-stream`: it was indexed with that `mimetype` and file type instead of
+  the ones detected from its content, so it is missing under its file type in the `filetype` facet (fess#4011).
+
+A web or file crawl skips a document that has not changed. With "Check Last Modified" on in the General settings
+(the default), a document whose `Last-Modified` header or file time is not later than the indexed `last_modified`,
+or whose server answers `304 Not Modified`, is not extracted again, and only its expiration date is extended.
+Reindex does not help, because it copies the text that is already stored. To apply the fixes, turn "Check Last
+Modified" off, run the crawl of the configurations concerned, and turn it on again; while it is off, every crawl
+fetches every page and file again. Alternatively, delete the documents concerned from the index, and the next
+crawl fetches them as new ones.
+
 **A re-crawl now removes the document of a page that answers 404 or 410.** Until 15.9 only a 404 answer to the
 HEAD request, sent for a document that has a `last_modified`, deleted the indexed document. A 410 (Gone), and a 404
 or 410 for a document without `last_modified` (the site sends no `Last-Modified` header), only added a failure URL,
@@ -139,19 +253,73 @@ its indexed document and adds no failure URL; a 404 for a URL that is not indexe
 5xx answers delete nothing. The first crawl after the upgrade therefore removes such pages from the results. No
 setting keeps them other than turning "Check Last Modified" off, which also makes every crawl fetch every page again.
 
+**A document keeps its language fields when it is updated.** The fields that hold the text of a document for
+the analyzer of its language (`content_<lang>`, `important_content_<lang>` and `title_<lang>`, for example
+`content_ja`) are left out of `_source`, and until 15.9 the writes that rebuild a document from `_source` lost them:
+
+* a crawl that finds a document unchanged and extends its `expires` (`incremental_crawling=true`, the default,
+  when documents expire: `day_for_cleanup` is 0 or more, or the crawl configuration sets a time to live);
+* the Content Chunk Vector Indexer job;
+* saving a document on Admin > Search list, or `PUT /api/admin/searchlist/doc`;
+* clearing the thumbnail of a document whose thumbnail could not be generated.
+
+Such a document was found only through `content`, not through the analyzer of its language; a Japanese query
+for a conjugated form, for example, no longer found it. 15.10 copies the fields again on each of these writes,
+and on the update scripts of a custom `ScoreBooster`. A document that has already lost them stays as it is
+after the upgrade: run Admin > Maintenance > Reindex, which copies them again from `content`, `important_content`
+and `title`, or re-crawl it.
+
+A document created on Admin > Search list (or `POST /api/admin/searchlist/doc`) now gets a `lang`, detected from
+its text when it is not given, and the language fields, as a document sent to `/api/admin/documents/bulk` does.
+
+The update scripts and Reindex now copy the text into the field of the normalized language tag. A document
+indexed before 15.9.0 whose `lang` is `zh_CN`, `pt_BR`, `en_IE` or `ckb_IQ` had its text copied by them into
+fields such as `content_zh_CN`, which no analyzer is mapped to and which are kept in `_source`; it now goes to
+`content_zh-cn`. A `content_zh_CN` field that exists already is not searched. It stays on the documents that have
+it, Reindex included, until they are re-crawled.
+
 **The robots meta tag and the `X-Robots-Tag` header are read directive by directive, and the header now also
 applies to documents that are not HTML.** Until 15.9 an HTML page was taken as `noindex`/`nofollow` when the value
 merely contained `none`, `noindex` or `nofollow`, so `max-image-preview:none` kept it out of the index and its links
 unfollowed, and a rule for another crawler such as `googlebot: noindex` applied to Fess as well (fess#3931). Now the
 value is split on commas, each directive is compared as a whole without regard to case (`none` still means
 `noindex, nofollow`; `noindex nofollow` without a comma still counts as both on an HTML page), and a value that
-starts with a crawler name and a colon is ignored, so such pages are indexed and followed on the next crawl. A PDF,
+starts with a crawler name and a colon is ignored, so such pages are indexed and followed on the next crawl. Each
+line of an `X-Robots-Tag` header that a response repeats is read on its own, so a crawler name covers its own line
+only; until now the crawler kept the last line alone. A PDF,
 Office file or other non-HTML document whose `X-Robots-Tag` asks for `noindex` or `none`, read the same way, is no
 longer indexed (fess#3929); a copy indexed before the header appeared is not deleted by the crawl, so remove it
 on the System Info > Search page of the admin console if needed. To index such documents anyway, set
 `crawler.ignore.robots.tags=true` in `fess_config.properties` (every crawl configuration; it also ignores the
 robots meta tag and the header of HTML pages) or `config.ignore.robots.tags=true` in the "Config Parameters" of
-one crawl configuration.
+one crawl configuration. Every robots meta tag of an HTML page applies and its name is compared without regard to
+case (until now only the first `<meta name="robots">` or `ROBOTS` counted), except one inside a `<template>`,
+whose content is inert.
+
+**The `last_modified` of an `smb://` document is now the later of the file's last write time and its change time.**
+Until 15.9 the SMB client took the last write time alone; since 15.10 (fess-crawler#254) it takes whichever of the two
+times the server reports is later, for the HEAD request of a differential crawl and for the fetch alike, and the
+document is indexed with that time (`last_modified` and `timestamp`). The `smb1://` client is unchanged.
+
+* Samba 4.23 and later report the inode change time (ctime) of the file as its change time; Samba 4.22 and earlier
+  report the modification time (mtime) as the change time, so nothing changes on them. As a write moves the ctime too,
+  the ctime is normally not earlier than the mtime, so on Samba 4.23 and later `last_modified` is in practice the
+  ctime: a file whose ctime is later than its mtime, for example one copied (also by an SMB client) or restored with
+  its original timestamps, or one whose mode was changed with `chmod`, is now indexed with the ctime. A file whose
+  mtime was set later than its ctime (a time in the future) keeps its mtime.
+* On Windows (NTFS), a change of the metadata alone, such as the ACL or the attributes (a backup tool that clears the
+  archive attribute), moves the change time, and now moves `last_modified` too.
+
+With "Check Last Modified" on in the General settings (the default), a differential crawl fetches a file again when the
+time of the HEAD response is later than the indexed `last_modified`. **The first differential crawl after the upgrade
+therefore fetches again every such file indexed by 15.9 or earlier** (its indexed time is the last write time), and
+indexes it with the later time; later crawls skip it until one of the two times moves again. The same one-time refetch
+follows when a Samba server is later upgraded from 4.22 or earlier to 4.23 or later.
+
+**A default label that is not offered to a user is no longer pre-selected.** `default_label_values` of
+`/api/v2/ui/config` now holds only the values of `label.value` that `label_options` offers to the caller. Until
+15.9 all of them were sent as long as any label was offered, so the search page could narrow a search to a label
+that the user's permissions, language or virtual host do not show.
 
 **The static files of a theme are revalidated instead of being cached for a day.** Until 15.9 the files under
 `/themes/<name>/` were sent with `Cache-Control: public, max-age=86400`, so a browser kept the scripts and
@@ -177,6 +345,29 @@ when the form is saved (the admin API answers with the same error). Until 15.9 t
 crawler skipped an invalid include or exclude pattern with a warning in the log, so it had no effect, and
 the other fields failed when they were used. A configuration that was saved with such a pattern is not
 changed, but cannot be saved again until the pattern is corrected.
+
+**A user whose LDAP groups are not all resolved is not shown documents that carry a deny entry.** With
+`ldap.group.filter` set, the nested groups of a directory user are resolved in the background after the
+login, and with `ldap.samaccountname.group=true` so is the `sAMAccountName` of the groups. While that runs,
+and for the rest of the session when it fails, a document with any deny entry is left out of the results of
+that user, because the group it denies may be one of those not resolved. Until 15.9 such a document was
+returned. The log names the user and the cause of a failed resolution; the user sees the documents again
+after logging in once the directory answers the group searches.
+
+**`ldap.samaccountname.group=true` also applies when `ldap.group.filter` is blank.** Until 15.9 the
+`sAMAccountName` of the groups was then never looked up, so documents allowed only to such a name were
+missing and documents that deny it were returned. A lookup that fails, for example because the account of
+`ldap.admin.security.principal` cannot bind or search, was only logged until 15.9; it is now a failed
+resolution as described above. A group whose entry has no `sAMAccountName` is not a failure.
+
+**A directory search that ends with an error is a failed search.** When the directory stops a search at a size
+limit, a time limit or another error after it has sent some entries, Fess now fails the search. Until 15.9 the
+entries received so far were used as the whole answer. A user whose nested groups exceed such a limit, for
+example the page size of Active Directory, is therefore treated as one whose nested groups are not resolved
+(above) instead of silently holding only part of them. Narrow `ldap.group.filter`, or raise the limit that was
+reached: one set on the directory, or `ldap.search.time.limit`, which Fess sends with each search. When it is
+the lookup of the user's own entry that ends this way, the login fails with an error, as it does when the
+directory does not answer; until 15.9 the user was logged in without any group.
 
 **A permission entry written with full-width characters is refused.** On the permission field of the admin
 screens and the admin API, `（deny）{user}name` or `(deny)｛user｝name` (full-width parentheses or braces, as a
@@ -249,6 +440,30 @@ screen that reads the engine ends with the theme's 503 page (a client that does 
 form again with a message instead of a system error, and it is not counted as a failed login or against the
 rate limit. A monitor that treated `500` from these pages as "engine down" has to accept `503`.
 Like the v2 API's, the 503 of these pages carries `Retry-After: 5`.
+A password login through the v2 API that fails this way no longer uses up the per-address allowance either;
+until 15.9 retries during an outage could keep the address refused with `429` for
+`theme.api.login.lockout.seconds` after the engine was back. The passkey login, new in 15.10, gives its slot of
+that allowance back too. With a directory configured, a password login with a name that may go to it still counts
+against the allowance, on the form and on the v2 API.
+
+**Fess now stops the processes of its running jobs when it is shut down.** The crawler, the Suggest Indexer, the
+thumbnail generator, the chunk vector indexer and a Python job run in processes of their own. Until 15.9 stopping
+Fess did not stop them: after a `SIGTERM` to the Fess process, a running crawler kept crawling. Fess now kills the
+processes that are still running before it exits, as stopping the job does, so a crawl cut off this way does not
+finish and has to be started again. As before, the shutdown does not complete the job log of such a run. To let the
+processes run on, set `job.stop.processes.on.shutdown=false` in `fess_config.properties`. The setting cannot keep
+them running where whatever stops Fess ends them too, as the systemd unit of the deb and rpm packages and stopping a
+container do.
+
+**A job log left as running is marked as failed after about 10 minutes.** A running job now updates its job log
+every minute (until 15.9: every hour), and every instance checks the logs when it starts and then every minute: a
+running log that was not updated for 10 minutes gets the status `fail` with the result `No response from Job.`, on
+whichever instance the job ran. Until 15.9 only the Log Purger job did this, once a day, after 2 hours without an
+update. An instance with `scheduler.target.name` set no longer deletes the running logs of that name when it starts;
+they are kept and marked as failed in the same way. Where an instance loses the search engine for 10 minutes while
+the others do not, its running jobs are shown as failed until they update their logs again. While instances of 15.9
+and 15.10 run against the same indices, a job running on a 15.9 instance is shown as failed between its hourly
+updates. Marking a log does not stop any process.
 
 **Fess creates a new index, `fess_user.passkey`, when it starts.** Passkey (WebAuthn) login for local
 users is new in 15.10 (fess#3795) and is off by default, but the index is created and used whether or not it is
@@ -316,6 +531,20 @@ fields of the crawl authentication screens and the SPNEGO pre-authentication pas
 A password that was saved from a screen with such spaces is stored without them, so its owner now has to type it
 without them at login; before, the form removed them.
 
+**The new-password form now carries a transaction token.** The page that a login with a password from
+`password.invalid.admin.passwords` leads to posts to `/login/changePassword`, which now refuses a post without the
+token of that page, the way the login form does. A browser is not affected. A script that posts the form must
+first read the token (`lastaflute.action.TRANSACTION_TOKEN`) from the page and send it back; `POST
+/api/v2/auth/password` is unchanged.
+
+**The view role of the backup screen downloads only the files without credentials.** A user with
+`admin-backup-view` but not `admin-backup` now gets only `fess.json`, `doc.json` and the log exports (`*.ndjson`);
+the list of the screen shows only those. `system.properties` (the SSO client secrets and the storage keys),
+`fess_config.bulk` and `fess_basic_config.bulk` (the API access tokens), `fess_user.bulk` (the password hashes) and
+any index added to `index.backup.targets` need `admin-backup` or an administrator role; a request for one of them
+with the view role is redirected to the top page and recorded as `ACCESS_DENIED`. A user who takes the backups
+needs `admin-backup`.
+
 **A login session of a local user ends when the roles or the groups of the user are changed.** Until 15.9 a session
 kept the roles and the groups it was opened with, so removing a role from a user (or deleting the role) did not take
 the permission away until the user logged in again. Now the session checks the stored user the way it checks a
@@ -326,6 +555,11 @@ seconds (default 60) and the user logs in again. The same setting paces the chec
 well as the one of the password; its name mentions only the password. The audit log records it as `SESSION_END` with
 `reason=permissions_changed`. A session of a user that is not a local user (LDAP, SAML, SPNEGO, OpenID Connect,
 Microsoft Entra ID) takes its roles from the directory or the identity provider at login and is not ended.
+
+**The details page of an access token shows the token only to a user who may edit the access tokens.** A user
+with `admin-accesstoken-view` but not `admin-accesstoken` sees the name, the permissions, the parameter name and the
+expiry of a token, but not the token, and the page source no longer carries it. Give `admin-accesstoken` to a user
+who needs to copy a token.
 
 **A crawl configuration created through the admin API without a permission gets `{role}guest`.** The create screens
 of the web, file and data store configurations prefill the permission field with
@@ -339,6 +573,13 @@ the stored setting (until 15.9 it cleared it), and any other value is stored as 
 carry the guest role (the permission of the setting is added to the roles the connector computes, so `{role}guest` would
 make the documents visible to anonymous users) is saved without a permission by a `PUT` that sends `permissions` empty
 (a `POST` always gets the default). Settings already saved with no permission are not changed.
+
+**The permissions of an elevate word no longer accept a `(deny)` entry.** Suggest offers an elevate word to every
+role in its permissions and has no way to hide it from a denied user, so until 15.9 a `(deny)` entry was stored but
+the denied user was still offered the word. The elevate word screen and `POST`/`PUT /api/admin/elevateword/setting`
+now refuse such an entry with a message, and a CSV upload skips a row that has one and logs a WARN naming the word
+(the other rows are imported). An elevate word saved earlier with a `(deny)` entry is kept and behaves as before;
+remove the entry (or limit the allowed roles instead) before you edit it again.
 
 **BCrypt hashes written by other systems verify.** A stored `{bcrypt}` hash with the `$2b$` prefix (Python's bcrypt and many other systems) or the `$2y$` prefix (PHP, `htpasswd -B`) now verifies like a `$2a$` one; before, the login of such a user always failed. New hashes are still written as `$2a$`, and an imported hash is re-hashed at login only when its cost is below `app.password.bcrypt.cost`, as before.
 
@@ -368,3 +609,28 @@ a backup restore, by the initial `admin` load at first start, and by any direct 
 administrators creating `Alice` and `alice` at the same moment can both succeed, since no mapped name is stored to
 enforce uniqueness. Folding names at login and in permissions would need a migration of the stored users, roles and
 indexed documents, and is not part of this setting.
+
+**The suggest candidates made from documents change.** Fess 15.10 uses fess-suggest 15.10, which adds a
+candidate for each run of adjacent nouns that the Japanese analyzer finds in a document (`新型コロナ`, `健康診断`;
+fess-suggest#107), and no longer makes a candidate of a meaningless fragment (fess-suggest#108): a word made only
+of the small tsu and the long vowel mark (`ッ`, `ー`), a word without a letter or a digit, the inflected form of an
+adjective that is not a word (`なかっ`, `大き`), and, in a document whose language is `ja` or not set, a single ASCII
+letter or digit or a single hiragana or katakana. Nothing has to be done at the upgrade: the suggest index made by 15.9 is served as it is until the
+Suggest Indexer job runs (every day at 12:00, `0 12 * * *`, unless its schedule was changed; it can also be started
+from the Scheduler screen). The job builds a new suggest index with the new candidates and switches to it. It
+stores the bad words and the elevate words into the new index from their settings, as before, so they carry over
+and no purge is needed.
+
+The new behaviour is controlled by system properties that fess-suggest reads. To get the candidates of 15.9 back,
+set all three of them:
+
+```
+-Dfess.suggest.compound.enabled=false -Dfess.suggest.fragment.filter.enabled=false -Dfess.suggest.fragment.inflection.enabled=false
+```
+
+`fess.suggest.fragment.inflection.enabled` does not depend on `fess.suggest.fragment.filter.enabled`, so the
+inflected forms stay excluded unless it is set too. Add the options to `FESS_JAVA_OPTS` (for a package installation,
+in the environment file, `/etc/default/fess` or `/etc/sysconfig/fess` for rpm), restart Fess, and run the Suggest
+Indexer job. The web application reads them when it adds the words of the search logs, and the Suggest Indexer, a
+separate process, reads them when it builds the index; since 15.10 Fess passes every `-Dfess.suggest.*` option of
+the web application on to that process, as it does for `-Dfess.config.*` and `-Dfess.system.*`.

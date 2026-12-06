@@ -232,7 +232,7 @@ public class FessSessionManager extends ManagerBase {
         final Session session = super.createSession(id);
         if (session instanceof final FessSession fessSession) {
             apply(fessSession, state, true);
-            fessSession.setPersistedAt(System.currentTimeMillis());
+            fessSession.setPersistedAt(storedAt(state));
         }
         session.setNew(false);
         return session;
@@ -283,7 +283,7 @@ public class FessSessionManager extends ManagerBase {
         }
         apply(session, state, changed);
         if (changed) {
-            session.setPersistedAt(System.currentTimeMillis());
+            session.setPersistedAt(storedAt(state));
         }
         return session;
     }
@@ -306,6 +306,18 @@ public class FessSessionManager extends ManagerBase {
         } catch (final RuntimeException e) {
             warn("Failed to reconcile the session with the session store. The state of the store is applied as it is.", e);
         }
+    }
+
+    /**
+     * When a state read from the store was written, taken from the last access time it holds. Counting from the time of
+     * the read instead would put off the next write, which extends the expiry in the store, although that expiry may be
+     * about to pass.
+     */
+    private long storedAt(final Map<String, Object> state) {
+        final long now = System.currentTimeMillis();
+        final long lastAccessedTime = number(state.get("lastAccessedTime"), 0L);
+        // not later than now: a node whose clock is ahead must not put off the write of this one
+        return lastAccessedTime > 0L ? Math.min(lastAccessedTime, now) : now;
     }
 
     @SuppressWarnings("unchecked")

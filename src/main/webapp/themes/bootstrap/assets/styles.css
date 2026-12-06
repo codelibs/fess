@@ -22,14 +22,23 @@ body { padding-top: 4.5rem; }
 .facet-group { margin-bottom: 1rem; }
 .facet-group h3 { font-size: .9rem; font-weight: 600; margin-bottom: .25rem; }
 #suggest-dropdown .list-group-item { cursor: pointer; }
-#suggest-dropdown .list-group-item.active, #suggest-dropdown .list-group-item:hover { background: var(--bs-tertiary-bg); }
+#suggest-dropdown .list-group-item.active { background: var(--bs-tertiary-bg); }
+/* A suggestion is highlighted by .active only: the search box's script sets it when the pointer moves over an item, and the
+   arrow keys move it, so a pointer that merely rests on an item (the list was redrawn or the selection was cleared under it)
+   highlights nothing and the pointer and the keys never highlight two items. The recent searches have no such script, so their
+   items keep the CSS hover, while nothing is selected. A rule of its own: a browser without :has() drops the whole rule,
+   and must keep the .active highlight above. */
+#suggest-dropdown:not(:has(.active)) .search-history-item:hover { background: var(--bs-tertiary-bg); }
+#suggest-dropdown .list-group-item.active { color: var(--bs-body-color); }
 /* Suggest dropdowns (header #suggest-dropdown + home/advance .suggest-dropdown):
    the home view is text-center, so force left-aligned suggestions; give the <ul>
    an opaque background and a z-index above the search buttons so they don't show
    through (the dropdown is position-absolute and otherwise paints under later siblings). */
 #suggest-dropdown, .suggest-dropdown { text-align: left; background: var(--bs-body-bg); z-index: 1056; }
 .suggest-dropdown .list-group-item { cursor: pointer; text-align: left; }
-.suggest-dropdown .list-group-item.active, .suggest-dropdown .list-group-item:hover { background: var(--bs-tertiary-bg); }
+.suggest-dropdown .list-group-item.active { background: var(--bs-tertiary-bg); }
+.suggest-dropdown:not(:has(.active)) .search-history-item:hover { background: var(--bs-tertiary-bg); }
+.suggest-dropdown .list-group-item.active { color: var(--bs-body-color); }
 /* The suggest dropdown <ul> is the last child of the header input-group, so Bootstrap
    strips #searchOptionsButton's rounded right corners (it's no longer the last item).
    Restore them so the options (gear) button caps the search box. */

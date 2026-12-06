@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.lucene.search.TotalHits.Relation;
 import org.codelibs.curl.CurlException;
 import org.codelibs.fess.embedding.EmbeddingClientManager;
+import org.codelibs.fess.embedding.EmbeddingException;
 import org.codelibs.fess.entity.FacetInfo;
 import org.codelibs.fess.entity.GeoInfo;
 import org.codelibs.fess.entity.HighlightInfo;
@@ -57,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.lastaflute.core.message.UserMessages;
 import org.lastaflute.di.core.ExternalContext;
 import org.lastaflute.di.core.factory.SingletonLaContainerFactory;
+import org.lastaflute.web.util.LaRequestUtil;
 import org.codelibs.fesen.opensearch.OpenSearchStatusException;
 import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
 import org.codelibs.fesen.opensearch.action.search.SearchResponse;
@@ -1162,6 +1164,164 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
         assertEquals(2, semantic.embedCount.get(), "the embedding of one request is not another request's");
     }
 
+    // -------------------------------------------------------------------------------------
+    //                                  a semantic branch that could not run is reported partial
+    //                                  ---------------------------------------------------------
+
+    @Test
+    public void test_fessFusion_aFailedEmbeddingMakesTheResultsPartial() throws Exception {
+        givenEngineFusion("", 10, 10000, false);
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher();
+        semantic.embedFailure = new EmbeddingException("provider answered 500");
+        try (RankFusionProcessor processor = newEngineFusionProcessor(new TestMainSearcher(100), semantic)) {
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertEquals(10, list.size(), "the keyword results are still answered");
+            assertEquals(100, list.getAllRecordCount());
+            assertTrue(list.isPartialResults(), "the results lack the semantic branch, so they are not complete");
+            assertFalse(list.isTimedOut());
+            assertFalse(list.isShardFailed());
+        }
+    }
+
+    @Test
+    public void test_fessFusion_aProviderThatIsDownMakesTheResultsPartial() throws Exception {
+        // once the availability check of the provider notices an outage, the branch no longer tries
+        // to embed, and the results must not turn complete again
+        givenEngineFusion("", 10, 10000, false);
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher();
+        semantic.providerDown = true;
+        try (RankFusionProcessor processor = newEngineFusionProcessor(new TestMainSearcher(100), semantic)) {
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertEquals(10, list.size());
+            assertTrue(list.isPartialResults());
+        }
+        assertEquals(0, semantic.embedCount.get());
+    }
+
+    @Test
+    public void test_fessFusion_aRejectedVectorRequestMakesTheResultsPartial() throws Exception {
+        // Unlike another searcher's rejection (test_capacityRejection_ofAnotherSearcher_isRethrown),
+        // the semantic branch keeps the keyword results when the search engine has no capacity
+        // for its own request, and says that they lack the semantic ones.
+        givenEngineFusion("", 10, 10000, false);
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher() {
+            @Override
+            protected OptionalEntity<SearchResponse> sendRequest(final SearchRequestParams params,
+                    final SearchCondition<SearchRequestBuilder> condition) {
+                throw capacityRejection();
+            }
+        };
+        try (RankFusionProcessor processor = newEngineFusionProcessor(new TestMainSearcher(100), semantic)) {
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertEquals(10, list.size(), "the keyword results are still answered");
+            assertTrue(list.isPartialResults());
+            assertFalse(list.isTimedOut());
+        }
+        assertEquals(1, semantic.searchCount.get());
+    }
+
+    @Test
+    public void test_fessFusion_aSemanticBranchThatRanIsComplete() throws Exception {
+        givenEngineFusion("", 10, 10000, false);
+        try (RankFusionProcessor processor = newEngineFusionProcessor(new TestMainSearcher(100), new EmbeddingSemanticSearcher())) {
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertFalse(list.isPartialResults(), "a semantic branch that ran and found nothing leaves the results complete");
+        }
+    }
+
+    @Test
+    public void test_engineFusion_aFailedEmbeddingMakesTheResultsPartial() throws Exception {
+        givenEngineFusion("");
+        final FusingMainSearcher main = new FusingMainSearcher();
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher();
+        semantic.embedFailure = new EmbeddingException("connection refused");
+        try (RankFusionProcessor processor = newEngineFusionProcessor(main, semantic)) {
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertEquals(10, list.size(), "the keyword results are still answered");
+            assertTrue(list.isPartialResults(), "the results lack the semantic branch, so they are not complete");
+            assertFalse(list.isTimedOut());
+        }
+        assertEquals(0, main.fusedCount.get(), "with no branch left there is nothing to fuse");
+        assertEquals(0, semantic.searchCount.get(), "the failed branch is not run again by Fess");
+    }
+
+    @Test
+    public void test_engineFusion_aProviderThatIsDownMakesTheResultsPartial() throws Exception {
+        givenEngineFusion("");
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher();
+        semantic.providerDown = true;
+        try (RankFusionProcessor processor = newEngineFusionProcessor(new FusingMainSearcher(), semantic)) {
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertEquals(10, list.size());
+            assertTrue(list.isPartialResults());
+        }
+    }
+
+    @Test
+    public void test_engineFusion_aFailedBranchBesideAWorkingOneMakesTheFusedResultsPartial() throws Exception {
+        givenEngineFusion("");
+        final FusingMainSearcher main = new FusingMainSearcher();
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher();
+        semantic.embedFailure = new EmbeddingException("provider answered 500");
+        try (RankFusionProcessor processor = new RankFusionProcessor()) {
+            processor.setSearcher(main);
+            processor.register(new CountingSubSearcher());
+            processor.register(semantic);
+            processor.init();
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertTrue(list.isPartialResults());
+            assertFalse(list.isTimedOut());
+        }
+        assertEquals(1, main.fusedCount.get(), "the branch that was built is still fused");
+    }
+
+    @Test
+    public void test_engineFusion_aBranchThatDeclinesLeavesTheResultsComplete() throws Exception {
+        givenEngineFusion("");
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher() {
+            @Override
+            protected boolean isSearchEnabled() {
+                return false;
+            }
+        };
+        try (RankFusionProcessor processor = newEngineFusionProcessor(new FusingMainSearcher(), semantic)) {
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertFalse(list.isPartialResults(), "a branch that does not apply is not missing");
+        }
+    }
+
+    @Test
+    public void test_engineFusion_anEmbeddingThatDoesNotAnswerIsCutByTheTimeout() throws Exception {
+        givenEngineFusion("");
+        rankFusionTimeout = 200;
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher();
+        semantic.embedDelayMillis = 5000;
+        try (RankFusionProcessor processor = newEngineFusionProcessor(new FusingMainSearcher(), semantic)) {
+            final long start = System.currentTimeMillis();
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            final long elapsed = System.currentTimeMillis() - start;
+            assertTrue(elapsed < 3000, "the search waited " + elapsed + "ms for an embedding that does not answer");
+            assertEquals(10, list.size());
+            assertTrue(list.isPartialResults());
+            assertTrue(list.isTimedOut(), "a branch left out for the timeout is reported as a timeout");
+        }
+    }
+
+    @Test
+    public void test_engineFusion_theBranchIsBuiltWithTheRequestOfTheSearch() throws Exception {
+        // the branch builds its permission filter and keeps its embedding from the request, so a
+        // pool thread must see the request of the search
+        givenEngineFusion("");
+        final Object request = SingletonLaContainerFactory.getExternalContext().getRequest();
+        assertNotNull(request);
+        final EmbeddingSemanticSearcher semantic = new EmbeddingSemanticSearcher();
+        try (RankFusionProcessor processor = newEngineFusionProcessor(new FusingMainSearcher(), semantic)) {
+            processor.search("q", fusionParams(0), OptionalThing.empty());
+        }
+        assertEquals(1, semantic.buildCount.get());
+        assertSame(request, semantic.requestSeenOnBuild);
+    }
+
     @Test
     public void test_capacityRejection_ofTheMainSearcher_isRethrown() throws Exception {
         // The search engine is out of capacity, not the searcher broken: answering a degraded 200
@@ -1293,6 +1453,8 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
 
     private String combinationTechnique = "rrf";
 
+    private int rankFusionTimeout = 10000;
+
     private String normalizationTechnique = "min_max";
 
     private void givenEngineFusion(final String weights) {
@@ -1342,7 +1504,7 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
 
             @Override
             public Integer getRankFusionTimeoutAsInteger() {
-                return Integer.valueOf(10000);
+                return Integer.valueOf(rankFusionTimeout);
             }
 
             @Override
@@ -1443,8 +1605,25 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
 
         private final StubProcessorSplitter splitter = new StubProcessorSplitter();
 
+        /** Makes the provider fail every embedding, as a provider that refuses or answers 500 does. */
+        volatile RuntimeException embedFailure;
+
+        /** Makes the provider take this long to embed, as a provider that accepted the query and never replied does. */
+        volatile long embedDelayMillis;
+
+        /** Makes the provider configured but unavailable, as its availability check reports it during an outage. */
+        volatile boolean providerDown;
+
+        /** The request the branch saw while it built its query. */
+        volatile Object requestSeenOnBuild;
+
         EmbeddingSemanticSearcher() {
             name = "semantic_chunk";
+        }
+
+        @Override
+        protected boolean isEmbeddingProviderDown(final EmbeddingClientManager embeddingClientManager) {
+            return providerDown;
         }
 
         @Override
@@ -1467,12 +1646,23 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
             return new EmbeddingClientManager() {
                 @Override
                 public boolean available() {
-                    return true;
+                    return !providerDown;
                 }
 
                 @Override
                 public float[] embedQuery(final String query) {
                     embedCount.incrementAndGet();
+                    if (embedDelayMillis > 0) {
+                        try {
+                            Thread.sleep(embedDelayMillis);
+                        } catch (final InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new EmbeddingException("interrupted", e);
+                        }
+                    }
+                    if (embedFailure != null) {
+                        throw embedFailure;
+                    }
                     return new float[] { 0.1f, 0.2f };
                 }
             };
@@ -1482,6 +1672,7 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
         protected Optional<QueryBuilder> buildSubQuery(final String query, final SearchRequestParams params,
                 final OptionalThing<FessUserBean> userBean) {
             buildCount.incrementAndGet();
+            requestSeenOnBuild = LaRequestUtil.getOptionalRequest().orElse(null);
             return super.buildSubQuery(query, params, userBean);
         }
 

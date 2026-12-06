@@ -319,6 +319,37 @@ public class WebApiManagerFactoryTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * The servlet path is decoded, so {@code %0D%0A} in a request puts a line break into it: each DEBUG line stays one line,
+     * with no line of the client's own after it, also when the break is within the first characters of a long segment.
+     */
+    @Test
+    public void test_get_debugLinesKeepALineBreakOfThePathOutOfTheLog() {
+        final String forged = "2026-11-29 00:00:00,000 [main] INFO  org.codelibs.fess.FORGED - forged";
+        for (final boolean matched : new boolean[] { false, true }) {
+            final WebApiManagerFactory factory = new WebApiManagerFactory();
+            if (matched) {
+                factory.add(newManager("/api/v2", true));
+            }
+            final LogCapturingAppender capture = LogCapturingAppender.attach(WebApiManagerFactory.class.getName(), Level.DEBUG);
+            try {
+                factory.get(newRequest("/api/v2/x\r\n" + forged));
+                factory.get(newRequest("/api/v2/ab\r\n" + "c".repeat(30)));
+                final List<String> rendered = capture.renderedEvents();
+                assertEquals(4, rendered.size());
+                for (final String line : rendered) {
+                    assertFalse(line, line.contains("\r") || line.contains("\n"));
+                    assertFalse(line, line.contains("FORGED"));
+                }
+                // the forged text is one long segment: the line break is replaced and the rest abbreviated
+                assertTrue(rendered.toString(), rendered.get(0).contains("servletPath=/api/v2/x??2026-..."));
+                assertTrue(rendered.toString(), rendered.get(2).contains("servletPath=/api/v2/ab??cccc..."));
+            } finally {
+                capture.detach();
+            }
+        }
+    }
+
     @Test
     public void test_toLoggablePath() {
         final WebApiManagerFactory factory = new WebApiManagerFactory();
@@ -334,5 +365,9 @@ public class WebApiManagerFactoryTest extends UnitFessTestCase {
         // not only the last segment: a trailing slash or a segment after the id must not hide it
         assertEquals("/api/v2/auth/passkey/01234567.../", factory.toLoggablePath("/api/v2/auth/passkey/0123456789abcdefghijklmnopq/"));
         assertEquals("/api/v2/auth/passkey/01234567.../x", factory.toLoggablePath("/api/v2/auth/passkey/0123456789abcdefghijklmnopq/x"));
+        // a line break is replaced, also within the first characters of an abbreviated segment
+        assertEquals("/api/v2/x??y", factory.toLoggablePath("/api/v2/x\r\ny"));
+        assertEquals("/api/v2/auth/passkey/0123???6...",
+                factory.toLoggablePath("/api/v2/auth/passkey/0123\u2028\r\n6789abcdefghijklmnopq"));
     }
 }

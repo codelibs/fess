@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.rank.fusion;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
@@ -253,6 +255,8 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
                 guarded.search("title:fess", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty());
         assertEquals(0, result.getAllRecordCount());
         assertFalse(guarded.managerTouched);
+        // a query the branch does not apply to leaves nothing missing
+        assertFalse(result.isPartialResults());
     }
 
     @Test
@@ -265,6 +269,8 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
                 final SearchResult result =
                         guarded.search("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty());
                 assertEquals(0, result.getAllRecordCount());
+                // embedding configured off: the branch does not apply, so nothing is missing
+                assertFalse(result.isPartialResults());
             }
             // No latch: every request that finds the provider unavailable reports it.
             final List<String> warnings =
@@ -328,6 +334,90 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
                 guarded.search("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty());
         // an engine failure must degrade to an empty semantic result, not propagate
         assertEquals(0, result.getAllRecordCount());
+        // ... and must say that it is missing, so the fused response is not reported as complete
+        assertTrue(result.isPartialResults());
+    }
+
+    @Test
+    public void test_search_aFailedEmbeddingIsAPartialResult() {
+        final GuardedSearcher guarded = new GuardedSearcher();
+        guarded.embedFailure = new RuntimeException("provider answered 500");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SemanticChunkSearcher.class);
+        try {
+            final SearchResult result =
+                    guarded.search("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty());
+            assertEquals(0, result.getAllRecordCount());
+            assertTrue(result.isPartialResults());
+            assertEquals(1, appender.messagesAt(Level.WARN).size(), appender.messagesAt(Level.WARN).toString());
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_search_aProviderThatIsDownIsAPartialResult() {
+        final GuardedSearcher guarded = new GuardedSearcher();
+        guarded.available = false;
+        guarded.providerDown = true;
+        final SearchResult result =
+                guarded.search("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty());
+        assertEquals(0, result.getAllRecordCount());
+        assertTrue(result.isPartialResults());
+        assertEquals(0, guarded.embedCount);
+    }
+
+    @Test
+    public void test_buildSubQuery_aBranchThatCannotRunThrows() {
+        // the caller of a fused search tells "could not run" from "does not apply" by this
+        final GuardedSearcher failing = new GuardedSearcher();
+        failing.embedFailure = new RuntimeException("provider answered 500");
+        assertThrows(RuntimeException.class,
+                () -> failing.buildSubQuery("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty()));
+        final GuardedSearcher down = new GuardedSearcher();
+        down.available = false;
+        down.providerDown = true;
+        final org.codelibs.fess.embedding.EmbeddingException downError = assertThrows(org.codelibs.fess.embedding.EmbeddingException.class,
+                () -> down.buildSubQuery("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty()));
+        // a provider that is down is reported on every search while it lasts, so without a stack trace
+        assertEquals(0, downError.getStackTrace().length);
+        final GuardedSearcher off = new GuardedSearcher();
+        off.available = false;
+        assertFalse(off.buildSubQuery("plain query", new StubSearchRequestParams(0, 10), org.dbflute.optional.OptionalThing.empty())
+                .isPresent());
+    }
+
+    @Test
+    public void test_isEmbeddingProviderDown_onlyWhenChunkingIsOnAndAClientIsConfigured() {
+        final org.codelibs.fess.embedding.EmbeddingClientManager configured = new org.codelibs.fess.embedding.EmbeddingClientManager() {
+            @Override
+            public boolean hasConfiguredClient() {
+                return true;
+            }
+        };
+        final org.codelibs.fess.embedding.EmbeddingClientManager unconfigured = new org.codelibs.fess.embedding.EmbeddingClientManager() {
+            @Override
+            public boolean hasConfiguredClient() {
+                return false;
+            }
+        };
+        registerContentChunkerEnabled(true);
+        try {
+            assertTrue(searcher.isEmbeddingProviderDown(configured));
+            assertFalse(searcher.isEmbeddingProviderDown(unconfigured), "the name none, or no such client, is embedding configured off");
+            registerContentChunkerEnabled(false);
+            assertFalse(searcher.isEmbeddingProviderDown(configured), "content chunking disabled is embedding configured off");
+        } finally {
+            ComponentUtil.register(new ChunkVectorHelper(), ChunkVectorHelper.class.getCanonicalName());
+        }
+    }
+
+    private static void registerContentChunkerEnabled(final boolean enabled) {
+        ComponentUtil.register(new ChunkVectorHelper() {
+            @Override
+            public boolean isContentChunkerEnabled() {
+                return enabled;
+            }
+        }, ChunkVectorHelper.class.getCanonicalName());
     }
 
     @Test
@@ -579,7 +669,7 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
     public void test_prepare_aFailedEmbeddingIsNotRemembered() {
         final GuardedSearcher searcher = new GuardedSearcher();
         searcher.embedFailure = new RuntimeException("provider down");
-        assertFalse(searcher.prepare("opensearch", new StubSearchRequestParams(0, 10)).isPresent());
+        assertThrows(RuntimeException.class, () -> searcher.prepare("opensearch", new StubSearchRequestParams(0, 10)));
         searcher.embedFailure = null;
         assertTrue(searcher.prepare("opensearch", new StubSearchRequestParams(0, 10)).isPresent(),
                 "a provider that answered once it recovered must be asked again");
@@ -1792,6 +1882,12 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
         String embeddedQuery;
         int embedCount = 0;
         RuntimeException embedFailure;
+        boolean providerDown = false;
+
+        @Override
+        protected boolean isEmbeddingProviderDown(final org.codelibs.fess.embedding.EmbeddingClientManager embeddingClientManager) {
+            return providerDown;
+        }
 
         @Override
         protected boolean isSearchEnabled() {

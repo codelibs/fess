@@ -242,6 +242,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g.  */
     String JOB_SYSTEM_PROPERTY_FILTER_PATTERN = "job.system.property.filter.pattern";
 
+    /** The key of the configuration. e.g. true */
+    String JOB_STOP_PROCESSES_ON_SHUTDOWN = "job.stop.processes.on.shutdown";
+
     /** The key of the configuration. e.g. 0 */
     String PROCESSORS = "processors";
 
@@ -301,6 +304,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /** The key of the configuration. e.g. 10 */
     String API_SEARCH_EXPORT_RATE_LIMIT_PER_MINUTE = "api.search.export.rate.limit.per.minute";
+
+    /** The key of the configuration. e.g. false */
+    String API_SEARCH_SIMILAR = "api.search.similar";
 
     /** The key of the configuration. e.g. 30 */
     String API_SEARCH_SIMILAR_RATE_LIMIT_PER_MINUTE = "api.search.similar.rate.limit.per.minute";
@@ -590,6 +596,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /** The key of the configuration. e.g. 120 */
     String CRAWLER_DOCUMENT_OCR_TIMEOUT = "crawler.document.ocr.timeout";
+
+    /** The key of the configuration. e.g. 0 */
+    String CRAWLER_DOCUMENT_OCR_PDF_MAX_SIZE = "crawler.document.ocr.pdf.max.size";
 
     /** The key of the configuration. e.g. true */
     String INDEXER_THREAD_DUMP_ENABLED = "indexer.thread.dump.enabled";
@@ -1701,6 +1710,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /** The key of the configuration. e.g. true */
     String THUMBNAIL_CRAWLER_ENABLED = "thumbnail.crawler.enabled";
+
+    /** The key of the configuration. e.g. false */
+    String THUMBNAIL_FETCH_OTHER_HOST_ENABLED = "thumbnail.fetch.other.host.enabled";
 
     /** The key of the configuration. e.g. 60 */
     String THUMBNAIL_SYSTEM_MONITOR_INTERVAL = "thumbnail.system.monitor.interval";
@@ -2840,6 +2852,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     Integer getJobSystemPropertyFilterPatternAsInteger();
 
     /**
+     * Get the value for the key 'job.stop.processes.on.shutdown'. <br>
+     * The value is, e.g. true <br>
+     * comment: Whether Fess stops the processes of its jobs (crawler, suggest, thumbnail and so on) when it is shut down.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getJobStopProcessesOnShutdown();
+
+    /**
+     * Is the property for the key 'job.stop.processes.on.shutdown' true? <br>
+     * The value is, e.g. true <br>
+     * comment: Whether Fess stops the processes of its jobs (crawler, suggest, thumbnail and so on) when it is shut down.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isJobStopProcessesOnShutdown();
+
+    /**
      * Get the value for the key 'processors'. <br>
      * The value is, e.g. 0 <br>
      * comment: Number of processors to use.
@@ -3130,6 +3158,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getApiSearchExportRateLimitPerMinuteAsInteger();
+
+    /**
+     * Get the value for the key 'api.search.similar'. <br>
+     * The value is, e.g. false <br>
+     * comment: [Experimental] Whether to enable the similar-documents API (/api/v2/documents/{docId}/similar).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getApiSearchSimilar();
+
+    /**
+     * Is the property for the key 'api.search.similar' true? <br>
+     * The value is, e.g. false <br>
+     * comment: [Experimental] Whether to enable the similar-documents API (/api/v2/documents/{docId}/similar).
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isApiSearchSimilar();
 
     /**
      * Get the value for the key 'api.search.similar.rate.limit.per.minute'. <br>
@@ -4425,6 +4469,23 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getCrawlerDocumentOcrTimeoutAsInteger();
+
+    /**
+     * Get the value for the key 'crawler.document.ocr.pdf.max.size'. <br>
+     * The value is, e.g. 0 <br>
+     * comment: Maximum size in bytes of a PDF to be OCR'd. A larger PDF is indexed without OCR (0 for no limit).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerDocumentOcrPdfMaxSize();
+
+    /**
+     * Get the value for the key 'crawler.document.ocr.pdf.max.size' as {@link Integer}. <br>
+     * The value is, e.g. 0 <br>
+     * comment: Maximum size in bytes of a PDF to be OCR'd. A larger PDF is indexed without OCR (0 for no limit).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getCrawlerDocumentOcrPdfMaxSizeAsInteger();
 
     /**
      * Get the value for the key 'indexer.thread.dump.enabled'. <br>
@@ -7063,7 +7124,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rank.fusion.engine.enabled'. <br>
      * The value is, e.g. false <br>
-     * comment: Whether the search engine performs rank fusion.
+     * comment: [Experimental] Whether the search engine performs rank fusion.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isRankFusionEngineEnabled();
@@ -7333,7 +7394,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'user.tag.enabled'. <br>
      * The value is, e.g. false <br>
-     * comment: Whether logged-in users can tag documents. Each tag belongs to the user who created it.
+     * comment: [Experimental] Whether logged-in users can tag documents. Each tag belongs to the user who created it.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getUserTagEnabled();
@@ -7341,7 +7402,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Is the property for the key 'user.tag.enabled' true? <br>
      * The value is, e.g. false <br>
-     * comment: Whether logged-in users can tag documents. Each tag belongs to the user who created it.
+     * comment: [Experimental] Whether logged-in users can tag documents. Each tag belongs to the user who created it.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isUserTagEnabled();
@@ -8994,6 +9055,28 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isThumbnailCrawlerEnabled();
+
+    /**
+     * Get the value for the key 'thumbnail.fetch.other.host.enabled'. <br>
+     * The value is, e.g. false <br>
+     * comment: Whether a thumbnail image on a host other than the one of its document is fetched. When true, it is <br>
+     * fetched over http or https without the request headers, authentication and cookies of the crawl configuration. <br>
+     * This lets Fess request any http or https address that a crawled page names, including ones that only the server <br>
+     * can reach.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getThumbnailFetchOtherHostEnabled();
+
+    /**
+     * Is the property for the key 'thumbnail.fetch.other.host.enabled' true? <br>
+     * The value is, e.g. false <br>
+     * comment: Whether a thumbnail image on a host other than the one of its document is fetched. When true, it is <br>
+     * fetched over http or https without the request headers, authentication and cookies of the crawl configuration. <br>
+     * This lets Fess request any http or https address that a crawled page names, including ones that only the server <br>
+     * can reach.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isThumbnailFetchOtherHostEnabled();
 
     /**
      * Get the value for the key 'thumbnail.system.monitor.interval'. <br>
@@ -10738,7 +10821,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rag.chat.enabled'. <br>
      * The value is, e.g. false <br>
-     * comment: Whether RAG chat feature is enabled.
+     * comment: [Experimental] Whether RAG chat feature is enabled.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getRagChatEnabled();
@@ -10746,7 +10829,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Is the property for the key 'rag.chat.enabled' true? <br>
      * The value is, e.g. false <br>
-     * comment: Whether RAG chat feature is enabled.
+     * comment: [Experimental] Whether RAG chat feature is enabled.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isRagChatEnabled();
@@ -11438,7 +11521,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Get the value for the key 'passkey.enabled'. <br>
      * The value is, e.g. false <br>
      * comment: <br>
-     * Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
+     * [Experimental] Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
      * it is enabled but passkey.rp.id or passkey.origins is empty (a warning is logged once), so<br>
      * the relying party has to be named explicitly.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
@@ -11449,7 +11532,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Is the property for the key 'passkey.enabled' true? <br>
      * The value is, e.g. false <br>
      * comment: <br>
-     * Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
+     * [Experimental] Passkey (WebAuthn) login for local users. The feature is off by default. It also stays off when<br>
      * it is enabled but passkey.rp.id or passkey.origins is empty (a warning is logged once), so<br>
      * the relying party has to be named explicitly.
      * @return The determination, true or false. (if not found, exception but basically no way)
@@ -11687,6 +11770,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.JOB_SYSTEM_PROPERTY_FILTER_PATTERN);
         }
 
+        public String getJobStopProcessesOnShutdown() {
+            return get(FessConfig.JOB_STOP_PROCESSES_ON_SHUTDOWN);
+        }
+
+        public boolean isJobStopProcessesOnShutdown() {
+            return is(FessConfig.JOB_STOP_PROCESSES_ON_SHUTDOWN);
+        }
+
         public String getProcessors() {
             return get(FessConfig.PROCESSORS);
         }
@@ -11825,6 +11916,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
         public Integer getApiSearchExportRateLimitPerMinuteAsInteger() {
             return getAsInteger(FessConfig.API_SEARCH_EXPORT_RATE_LIMIT_PER_MINUTE);
+        }
+
+        public String getApiSearchSimilar() {
+            return get(FessConfig.API_SEARCH_SIMILAR);
+        }
+
+        public boolean isApiSearchSimilar() {
+            return is(FessConfig.API_SEARCH_SIMILAR);
         }
 
         public String getApiSearchSimilarRateLimitPerMinute() {
@@ -12449,6 +12548,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
         public Integer getCrawlerDocumentOcrTimeoutAsInteger() {
             return getAsInteger(FessConfig.CRAWLER_DOCUMENT_OCR_TIMEOUT);
+        }
+
+        public String getCrawlerDocumentOcrPdfMaxSize() {
+            return get(FessConfig.CRAWLER_DOCUMENT_OCR_PDF_MAX_SIZE);
+        }
+
+        public Integer getCrawlerDocumentOcrPdfMaxSizeAsInteger() {
+            return getAsInteger(FessConfig.CRAWLER_DOCUMENT_OCR_PDF_MAX_SIZE);
         }
 
         public String getIndexerThreadDumpEnabled() {
@@ -14571,6 +14678,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return is(FessConfig.THUMBNAIL_CRAWLER_ENABLED);
         }
 
+        public String getThumbnailFetchOtherHostEnabled() {
+            return get(FessConfig.THUMBNAIL_FETCH_OTHER_HOST_ENABLED);
+        }
+
+        public boolean isThumbnailFetchOtherHostEnabled() {
+            return is(FessConfig.THUMBNAIL_FETCH_OTHER_HOST_ENABLED);
+        }
+
         public String getThumbnailSystemMonitorInterval() {
             return get(FessConfig.THUMBNAIL_SYSTEM_MONITOR_INTERVAL);
         }
@@ -15807,6 +15922,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.JOB_MAX_CRAWLER_PROCESSES, "0");
             defaultMap.put(FessConfig.JOB_DEFAULT_SCRIPT, "javascript");
             defaultMap.put(FessConfig.JOB_SYSTEM_PROPERTY_FILTER_PATTERN, "");
+            defaultMap.put(FessConfig.JOB_STOP_PROCESSES_ON_SHUTDOWN, "true");
             defaultMap.put(FessConfig.PROCESSORS, "0");
             defaultMap.put(FessConfig.JAVA_COMMAND_PATH, "java");
             defaultMap.put(FessConfig.PYTHON_COMMAND_PATH, "python");
@@ -15828,6 +15944,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.API_SEARCH_EXPORT_MAX_SIZE, "1000");
             defaultMap.put(FessConfig.API_SEARCH_EXPORT_FIELDS, "title,url_link,last_modified,content_length,filetype");
             defaultMap.put(FessConfig.API_SEARCH_EXPORT_RATE_LIMIT_PER_MINUTE, "10");
+            defaultMap.put(FessConfig.API_SEARCH_SIMILAR, "false");
             defaultMap.put(FessConfig.API_SEARCH_SIMILAR_RATE_LIMIT_PER_MINUTE, "30");
             defaultMap.put(FessConfig.API_JSON_RESPONSE_HEADERS, "Referrer-Policy:strict-origin-when-cross-origin");
             defaultMap.put(FessConfig.API_JSON_RESPONSE_EXCEPTION_INCLUDED, "false");
@@ -15930,6 +16047,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_OCR_ENABLED, "false");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_OCR_LANGUAGE, "eng");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_OCR_TIMEOUT, "120");
+            defaultMap.put(FessConfig.CRAWLER_DOCUMENT_OCR_PDF_MAX_SIZE, "0");
             defaultMap.put(FessConfig.INDEXER_THREAD_DUMP_ENABLED, "true");
             defaultMap.put(FessConfig.INDEXER_UNPROCESSED_DOCUMENT_SIZE, "1000");
             defaultMap.put(FessConfig.INDEXER_CLICK_COUNT_ENABLED, "true");
@@ -16264,6 +16382,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.THUMBNAIL_GENERATOR_INTERVAL, "0");
             defaultMap.put(FessConfig.THUMBNAIL_GENERATOR_TARGETS, "all");
             defaultMap.put(FessConfig.THUMBNAIL_CRAWLER_ENABLED, "true");
+            defaultMap.put(FessConfig.THUMBNAIL_FETCH_OTHER_HOST_ENABLED, "false");
             defaultMap.put(FessConfig.THUMBNAIL_SYSTEM_MONITOR_INTERVAL, "60");
             defaultMap.put(FessConfig.USER_CODE_REQUEST_PARAMETER, "userCode");
             defaultMap.put(FessConfig.USER_CODE_MIN_LENGTH, "20");

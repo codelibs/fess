@@ -83,6 +83,12 @@ public class V2EnvelopeWriter {
     private static final int MAX_CAUSE_DEPTH = 10;
 
     /**
+     * The message of the {@link IOException} that {@link java.net.HttpURLConnection} throws when the
+     * connection fails while the request is written ({@code sun.net.www.protocol.http.HttpURLConnection#writeRequests}).
+     */
+    private static final String REQUEST_WRITE_FAILURE_MESSAGE = "Error writing to server";
+
+    /**
      * Creates the v2 envelope writer. Registered as the DI component
      * {@code v2EnvelopeWriter} and obtained via
      * {@link org.codelibs.fess.util.ComponentUtil#getV2EnvelopeWriter()}.
@@ -301,7 +307,12 @@ public class V2EnvelopeWriter {
      * reintroducing it. The same goes for a search engine that cannot be reached or refuses the
      * request for lack of capacity: that is neither the caller's fault nor an unexpected failure of
      * ours, so it is answered {@code 503 service_unavailable} with {@code Retry-After}, as
-     * {@code /api/v2/search} and {@code /api/v2/health} do.</p>
+     * {@code /api/v2/health} does. {@code /api/v2/search} answers a capacity refusal the same way,
+     * but an unreachable engine usually does not reach this method from there: {@code RankFusionProcessor}
+     * turns a failure of the main searcher into an empty result marked {@code partial}
+     * ({@code createDegradedResponseList}), which is answered {@code 200}. The failure gets here, and
+     * is answered {@code 503}, only where rank fusion lets it through, such as a page beyond the fusion
+     * window while more than one searcher is registered.</p>
      *
      * @param res the HTTP response to write to
      * @param cause the cause to log (may be null; only logged, never written to wire)
@@ -323,8 +334,9 @@ public class V2EnvelopeWriter {
         }
         if (isSearchEngineUnavailable(cause)) {
             // One line per request: the cause is a refused connection or an engine that said it is
-            // busy, and a stack trace per request adds nothing to that.
-            logger.warn("v2 search engine unavailable: {}: {}", contextTag, cause);
+            // busy, and a stack trace per request adds nothing to that. The innermost cause goes on the
+            // line too, since the engine client's own message only names the URL it could not reach.
+            logger.warn("v2 search engine unavailable: {}: {}{}", contextTag, cause, describeRootCause(cause));
             writeSearchEngineUnavailable(res);
             return;
         }
@@ -379,6 +391,13 @@ public class V2EnvelopeWriter {
      * accepted and then reset is what a client sees while the engine restarts behind a port that stays
      * open, for example a port published by a container runtime or a load balancer without a backend.</p>
      *
+     * <p>When the reset hits while the request is being written, {@link java.net.HttpURLConnection} (the
+     * transport of the engine client) does not throw the {@link SocketException}: it writes through a
+     * {@link java.io.PrintStream}, which swallows it, and after one retry throws a plain
+     * {@link IOException} with the message "Error writing to server". Only that exception
+     * counts below a {@link CurlException}; other {@link IOException}s, such as a read or connect timeout
+     * or a TLS handshake that the peer ends, stay internal errors.</p>
+     *
      * @param cause the failure to classify, or {@code null}
      * @return {@code true} when the failure is the search engine being out of reach or out of capacity
      */
@@ -394,10 +413,36 @@ public class V2EnvelopeWriter {
             }
             if (t instanceof CurlException) {
                 inEngineRequest = true;
-            } else if (inEngineRequest && (t instanceof SocketException || t instanceof UnknownHostException)) {
+            } else if (inEngineRequest && (t instanceof SocketException || t instanceof UnknownHostException || isRequestWriteFailure(t))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Describes the innermost cause of a failure for a one-line log message.
+     *
+     * @param cause the failure
+     * @return {@code " (cause: <innermost cause>)"}, or an empty string when the failure has no cause
+     */
+    private static String describeRootCause(final Throwable cause) {
+        Throwable root = cause;
+        for (int depth = 0; depth < MAX_CAUSE_DEPTH && root.getCause() != null && root.getCause() != root; depth++) {
+            root = root.getCause();
+        }
+        return root == cause ? "" : " (cause: " + root + ")";
+    }
+
+    /**
+     * Tells whether a failure is the one {@link java.net.HttpURLConnection} throws when it cannot write the
+     * request to the connection: exactly an {@link IOException}, not a subclass, with the message
+     * "Error writing to server".
+     *
+     * @param t the failure to check
+     * @return {@code true} for the write failure of {@link java.net.HttpURLConnection}
+     */
+    private static boolean isRequestWriteFailure(final Throwable t) {
+        return t.getClass() == IOException.class && REQUEST_WRITE_FAILURE_MESSAGE.equals(t.getMessage());
     }
 }

@@ -102,6 +102,9 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
 
     private static final Pattern SMB_SCHEME_PREFIX_PATTERN = Pattern.compile("^smb.?:/+");
 
+    /** The content type of a response that says nothing about what the content is. */
+    private static final String OCTET_STREAM_MIMETYPE = "application/octet-stream";
+
     /**
      * The mapping for meta content.
      */
@@ -162,9 +165,11 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         final Map<String, Object> dataMap = new HashMap<>();
         final Map<String, Object> metaDataMap = new HashMap<>();
         String content;
+        final String indexMimeType;
         try (final InputStream in = responseData.getResponseBody()) {
             final ExtractData extractData = getExtractData(extractor, in, createExtractParams(responseData, crawlingConfig));
             content = extractData.getContent();
+            indexMimeType = getIndexMimeType(mimeType, extractData);
             if (fessConfig.isCrawlerDocumentFileIgnoreEmptyContent() && StringUtil.isBlank(content)) {
                 return null;
             }
@@ -343,10 +348,10 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         // TODO anchor
         putResultDataBody(dataMap, fessConfig.getIndexFieldAnchor(), StringUtil.EMPTY);
         // mimetype
-        putResultDataBody(dataMap, fessConfig.getIndexFieldMimetype(), mimeType);
+        putResultDataBody(dataMap, fessConfig.getIndexFieldMimetype(), indexMimeType);
         if (fileTypeHelper != null) {
             // filetype
-            putResultDataBody(dataMap, fessConfig.getIndexFieldFiletype(), fileTypeHelper.get(mimeType));
+            putResultDataBody(dataMap, fessConfig.getIndexFieldFiletype(), fileTypeHelper.get(indexMimeType));
         }
         // content_length
         putResultDataBody(dataMap, fessConfig.getIndexFieldContentLength(), Long.toString(responseData.getContentLength()));
@@ -492,8 +497,9 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
      * Check whether the response carries an X-Robots-Tag HTTP header with a noindex (or none) directive.
      * The value is a list of directives separated by commas or, as for the robots meta tag of an HTML page,
      * by whitespace. A directive that takes a value after a colon is compared as a whole, so
-     * {@code max-image-preview:none} is not a noindex. A value that starts with the name of a crawler
-     * ({@code googlebot: noindex}) is a rule for that crawler and is ignored.
+     * {@code max-image-preview:none} is not a noindex. Each line of a repeated header is checked on its own,
+     * and a line that starts with the name of a crawler ({@code googlebot: noindex}) is a rule for that crawler
+     * and is ignored.
      * A document that is not HTML has no meta tag, so the header is its only way to ask not to be indexed.
      * The document is still stored as an access result, with indexing disabled.
      * @param responseData The response data.
@@ -504,10 +510,22 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         if (isConfigEnabled(configParamMap, Config.IGNORE_ROBOTS_TAGS, fessConfig.isCrawlerIgnoreRobotsTags())) {
             return false;
         }
-        final String value = DocumentUtil.getHeaderValue(responseData, "X-Robots-Tag");
-        if (value == null) {
-            return false;
+        // each line of a repeated header is a rule of its own: "googlebot: noindex" does not cover the next line
+        for (final String value : DocumentUtil.getHeaderValues(responseData, "X-Robots-Tag")) {
+            if (hasNoIndexDirective(value)) {
+                logger.info("HEADER(robots=noindex): {}", CredentialUrlUtil.removeUserInfo(responseData.getUrl()));
+                return true;
+            }
         }
+        return false;
+    }
+
+    /**
+     * Check whether a line of an X-Robots-Tag header asks every crawler not to index the document.
+     * @param value The value of one X-Robots-Tag header line.
+     * @return true if the line has a noindex (or none) directive and does not name a crawler.
+     */
+    public static boolean hasNoIndexDirective(final String value) {
         final String directives = value.toLowerCase(Locale.ROOT);
         final Matcher botPrefix = ROBOTS_BOT_PREFIX_PATTERN.matcher(directives);
         if (botPrefix.find() && !ROBOTS_VALUE_DIRECTIVES.contains(botPrefix.group(1))) {
@@ -519,7 +537,6 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             // "max-image-preview:none" is one directive; "noindex nofollow" is accepted as two
             for (final String name : directive.contains(":") ? new String[] { directive } : directive.split("\\s+")) {
                 if ("noindex".equals(name) || "none".equals(name)) {
-                    logger.info("HEADER(robots=noindex): {}", CredentialUrlUtil.removeUserInfo(responseData.getUrl()));
                     return true;
                 }
             }
@@ -623,6 +640,26 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
     }
 
     /**
+     * Get the MIME type to index. A response typed as application/octet-stream does not say what the content is, so the
+     * type that the extractor detected is indexed instead. Any other type of the response is indexed as it is.
+     * @param mimeType The MIME type of the response.
+     * @param extractData The extracted data.
+     * @return The MIME type to index.
+     */
+    protected String getIndexMimeType(final String mimeType, final ExtractData extractData) {
+        if (!OCTET_STREAM_MIMETYPE.equalsIgnoreCase(mimeType)) {
+            return mimeType;
+        }
+        final String[] values = extractData.getValues(ExtractData.CONTENT_TYPE);
+        if (values == null || values.length == 0) {
+            return mimeType;
+        }
+        // parameters such as charset are not part of the indexed type
+        final String detectedType = StringUtils.substringBefore(values[0], ";").trim();
+        return detectedType.isEmpty() ? mimeType : detectedType;
+    }
+
+    /**
      * Get the extracted data.
      * @param extractor The extractor.
      * @param in The input stream.
@@ -644,10 +681,35 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             // exceeds the maximum content length ends here too, which is the common case. This
             // is the only place the loss can be reported, so it is reported at a level an
             // operator watching the crawler log will see.
-            logger.warn("Could not extract a text, indexing the document without content: url={}, extractor={}",
-                    CredentialUrlUtil.removeUserInfo(params.get(ExtractData.URL)), extractor.getClass().getSimpleName(), e);
+            // A broken or encrypted document is expected among crawled files: the message names the
+            // reason, and the stack trace is written at debug level only.
+            final String url = CredentialUrlUtil.removeUserInfo(params.get(ExtractData.URL));
+            logger.warn("Could not extract a text, indexing the document without content: url={}, extractor={}, reason={}", url,
+                    extractor.getClass().getSimpleName(), getExtractionFailureReason(e));
+            if (logger.isDebugEnabled()) {
+                logger.debug("Could not extract a text: url={}", url, e);
+            }
         }
         return new ExtractData();
+    }
+
+    /**
+     * Describes why a text could not be extracted: the message of the exception and, if it has causes, the
+     * root cause, on a single line and without the user name and password of any url they quote. An exception
+     * without a message is described by its class name.
+     *
+     * @param e the exception thrown by the extractor
+     * @return the reason
+     */
+    protected String getExtractionFailureReason(final Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        final String message = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
+        final String reason = root == e ? message : message + " (" + root + ")";
+        // the messages of parser errors can span several lines
+        return CredentialUrlUtil.removeUserInfoInText(reason.replaceAll("\\R+", " "));
     }
 
     /**

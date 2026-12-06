@@ -15,15 +15,23 @@
  */
 package org.codelibs.fess.helper;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import org.codelibs.fess.exception.JobNotFoundException;
 import org.codelibs.fess.exception.JobProcessingException;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.JobProcess;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -461,4 +469,108 @@ public class ProcessHelperTest extends UnitFessTestCase {
         }
     }
 
+    @Test
+    public void test_init_registersShutdownHookByDefault() {
+        processHelper.init();
+
+        assertNotNull(processHelper.shutdownHook);
+        // removal succeeds only for a hook the JVM has
+        assertTrue(Runtime.getRuntime().removeShutdownHook(processHelper.shutdownHook));
+    }
+
+    @Test
+    public void test_init_settingOff_noShutdownHook() {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean isJobStopProcessesOnShutdown() {
+                return false;
+            }
+        });
+
+        processHelper.init();
+
+        assertNull(processHelper.shutdownHook);
+    }
+
+    @Test
+    public void test_destroy_removesShutdownHook() {
+        processHelper.init();
+        final Thread hook = processHelper.shutdownHook;
+
+        processHelper.destroy();
+
+        assertFalse(Runtime.getRuntime().removeShutdownHook(hook));
+        assertNull(processHelper.shutdownHook);
+    }
+
+    @Test
+    public void test_shutdownHook_stopsRunningProcessesAndRefusesNewOnes() throws Exception {
+        processHelper.init();
+        final List<Process> processes = new ArrayList<>();
+        for (final String sessionId : List.of("shutdown_session1", "shutdown_session2")) {
+            final Process process =
+                    processHelper.startProcess(sessionId, sleeperCommand(), pb -> pb.redirectErrorStream(true)).getProcess();
+            // the process is up before it is stopped, so it does not end for another reason
+            final BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
+            assertEquals(Sleeper.READY, reader.readLine());
+            processes.add(process);
+        }
+
+        processHelper.shutdownHook.run();
+
+        for (final Process process : processes) {
+            assertFalse(process.isAlive());
+        }
+        try {
+            processHelper.startProcess("late_session", sleeperCommand(), pb -> {});
+            fail("a process was started during the shutdown");
+        } catch (final JobProcessingException e) {
+            assertTrue(e.getMessage().contains("late_session"), e.getMessage());
+        }
+        assertFalse(processHelper.getRunningSessionIdSet().contains("late_session"));
+
+        // the container may still be destroyed afterwards
+        processHelper.destroy();
+        assertFalse(processHelper.isProcessRunning());
+    }
+
+    @Test
+    public void test_shutdownHook_killsRunningProcessesWhileTheLockIsHeld() throws Exception {
+        processHelper.init();
+        final Process process =
+                processHelper.startProcess("shutdown_locked", sleeperCommand(), pb -> pb.redirectErrorStream(true)).getProcess();
+        final Thread hookRunner = new Thread(processHelper.shutdownHook::run);
+
+        // a start or a stop of another process holds the lock, which may take as long as its timeouts
+        synchronized (processHelper) {
+            hookRunner.start();
+            assertTrue(process.waitFor(30L, TimeUnit.SECONDS));
+        }
+
+        hookRunner.join(30_000L);
+        assertFalse(hookRunner.isAlive());
+    }
+
+    // a command that runs on every OS: the JVM of the tests
+    private List<String> sleeperCommand() {
+        try {
+            final Path classes = Path.of(Sleeper.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", classes.toString(),
+                    Sleeper.class.getName());
+        } catch (final URISyntaxException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A program that says it is up and then does not end by itself for a while. */
+    public static class Sleeper {
+        static final String READY = "ready";
+
+        public static void main(final String[] args) throws InterruptedException {
+            System.out.println(READY);
+            Thread.sleep(60_000L);
+        }
+    }
 }

@@ -66,6 +66,24 @@ public class ErrorToWarnRewritePolicyTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_rewrite_fatal_to_warn_matching_logger() {
+        // Apache POI logs a FATAL event for a document whose XML is broken
+        String[] loggerNames = { "org.apache.poi" };
+        ErrorToWarnRewritePolicy policy = new ErrorToWarnRewritePolicy(loggerNames);
+
+        LogEvent event = Log4jLogEvent.newBuilder()
+                .setLoggerName("org.apache.poi.util.XMLHelper")
+                .setLevel(Level.FATAL)
+                .setMessage(new SimpleMessage(":2:87:broken element"))
+                .build();
+
+        LogEvent result = policy.rewrite(event);
+
+        assertEquals(Level.WARN, result.getLevel());
+        assertEquals(":2:87:broken element", result.getMessage().getFormattedMessage());
+    }
+
+    @Test
     public void test_rewrite_error_to_warn_exact_logger_match() {
         String[] loggerNames = { "test.logger" };
         ErrorToWarnRewritePolicy policy = new ErrorToWarnRewritePolicy(loggerNames);

@@ -219,6 +219,21 @@ public class FessSessionManagerTest {
     }
 
     @Test
+    public void test_otherNode_touchesSessionStoredLongAgo() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager nodeA = newManager(store);
+        final FessSessionManager nodeB = newManager(store);
+        final FessSession onA = request(nodeA, null, true, s -> s.setAttribute("user", "alice"));
+        // the last write is older than the touch interval, and the expiry has not passed yet
+        store.docs.get(onA.getId()).put("lastAccessedTime", System.currentTimeMillis() - 2 * store.touchIntervalMs);
+
+        final FessSession onB = request(nodeB, onA.getId(), false, null);
+
+        assertNotNull(onB);
+        assertEquals(1, store.touches);
+    }
+
+    @Test
     public void test_otherNode_loadsSessionAndSharesChanges() throws Exception {
         final FakeSessionStore store = new FakeSessionStore();
         final FessSessionManager nodeA = newManager(store);

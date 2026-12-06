@@ -246,6 +246,19 @@ describe("attach: submit builds the /search URL", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it("exposes the all-words box as a combobox of its suggest list, like the header and home boxes", () => {
+    attach();
+    const input = document.getElementById("adv-all");
+    const list = document.getElementById("adv-all-suggest");
+    expect(input.getAttribute("role")).toBe("combobox");
+    expect(input.getAttribute("aria-controls")).toBe("adv-all-suggest");
+    expect(input.getAttribute("aria-autocomplete")).toBe("list");
+    expect(input.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    expect(list.getAttribute("role")).toBe("listbox");
+    expect(list.getAttribute("aria-label")).toBe("aria.search_suggestions"); // t() returns the key here
+  });
+
   it("labels each label checkbox with the label name, not its value", () => {
     getConfig.mockReturnValue({ label_options: [{ value: "dept1", name: "Planning" }, { value: "dept2" }] });
     try {

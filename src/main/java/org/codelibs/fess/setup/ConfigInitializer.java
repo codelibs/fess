@@ -48,6 +48,18 @@ public final class ConfigInitializer {
     /** The key of the cipher algorithm. */
     private static final String ALGORITHM_KEY = "app.cipher.algorithm";
 
+    /** The key of the password hash algorithm. */
+    private static final String PASSWORD_ALGORITHM_KEY = "app.password.algorithm";
+
+    /** The password hash algorithm Fess ships with, and uses when the file names none. */
+    private static final String BCRYPT = "bcrypt";
+
+    /**
+     * The longest password, in UTF-8 bytes, that BCrypt accepts. It is the value of
+     * {@code BcryptPasswordEncoder.MAX_PASSWORD_BYTES}, which this jar cannot use: it runs with the JDK only.
+     */
+    static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
+
     /** The cipher key shipped in {@code fess_config.properties}. */
     static final String DEFAULT_CIPHER_KEY = "___change__me___";
 
@@ -119,9 +131,10 @@ public final class ConfigInitializer {
      * @param adminPassword the initial password of the {@code admin} user
      * @param cipherKey the cipher key
      * @param force whether to replace a cipher key that is no longer the shipped value
+     * @return true if a cipher key that was no longer the shipped value was replaced with another one
      * @throws SetupException if a value is not acceptable, the file cannot be used, or the cipher key was already changed
      */
-    public static void initialize(final Path config, final String adminPassword, final String cipherKey, final boolean force)
+    public static boolean initialize(final Path config, final String adminPassword, final String cipherKey, final boolean force)
             throws SetupException {
         checkPassword(adminPassword);
         checkCipherKey(cipherKey);
@@ -134,14 +147,17 @@ public final class ConfigInitializer {
             if (algorithm != null && !"aes".equalsIgnoreCase(algorithm)) {
                 throw new SetupException(ALGORITHM_KEY + " is " + algorithm + ". init sets a key for aes only.");
             }
+            checkPasswordBytes(adminPassword, valueOf(lines, PASSWORD_ALGORITHM_KEY));
             final String current = valueOf(lines, CIPHER_KEY);
-            if (!force && current != null && !current.isEmpty() && !DEFAULT_CIPHER_KEY.equals(current)) {
+            final boolean changed = current != null && !current.isEmpty() && !DEFAULT_CIPHER_KEY.equals(current);
+            if (!force && changed) {
                 throw new SetupException(CIPHER_KEY + " in " + config + " has already been changed. Values Fess saved with it could not"
                         + " be read under a new key. Pass --force to replace it anyway.");
             }
             set(lines, PASSWORD_KEY, adminPassword, "Initial password of the admin user, read when Fess first starts.");
             set(lines, CIPHER_KEY, cipherKey, "Secret key for encryption.");
             Files.write(config, lines, StandardCharsets.UTF_8);
+            return changed && !current.equals(cipherKey);
         } catch (final IOException e) {
             throw new SetupException("Failed to update " + config, e);
         }
@@ -157,6 +173,27 @@ public final class ConfigInitializer {
         checkPropertyValue(PASSWORD_KEY, password);
         if (DEFAULT_PASSWORD.equals(password)) {
             throw new SetupException("The password must not be the shipped " + DEFAULT_PASSWORD + ".");
+        }
+    }
+
+    /**
+     * Checks that the password hash takes the whole password. Fess refuses to create the user index with an
+     * initial password longer than its hash algorithm accepts, which is 72 UTF-8 bytes for BCrypt. The limit of
+     * another algorithm, which a plugin supplies, is not known here, so such a password is not checked.
+     *
+     * @param password the password
+     * @param algorithm the value of {@code app.password.algorithm} in the file, or null when it has none
+     * @throws SetupException if the algorithm is BCrypt and the password is longer than it accepts
+     */
+    static void checkPasswordBytes(final String password, final String algorithm) throws SetupException {
+        if (algorithm != null && !algorithm.isEmpty() && !BCRYPT.equalsIgnoreCase(algorithm)) {
+            return;
+        }
+        final int length = password.getBytes(StandardCharsets.UTF_8).length;
+        if (length > BCRYPT_MAX_PASSWORD_BYTES) {
+            throw new SetupException(
+                    "The password is " + length + " bytes long in UTF-8, but the password hash (" + BCRYPT + ") accepts at most "
+                            + BCRYPT_MAX_PASSWORD_BYTES + " bytes. Fess would refuse it at its first start; use a shorter password.");
         }
     }
 

@@ -32,6 +32,8 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.helper.JobHelper;
 import org.codelibs.fess.helper.ProcessHelper;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -83,12 +85,20 @@ public class ExecJobTest extends UnitFessTestCase {
             super.addSystemProperty(cmdList, name, defaultValue, appendValue);
         }
 
+        public void testAddDictionaryPathProperty(List<String> cmdList) {
+            super.addDictionaryPathProperty(cmdList);
+        }
+
         public void testAddFessConfigProperties(List<String> cmdList) {
             super.addFessConfigProperties(cmdList);
         }
 
         public void testAddFessSystemProperties(List<String> cmdList) {
             super.addFessSystemProperties(cmdList);
+        }
+
+        public void testAddFessSuggestProperties(List<String> cmdList) {
+            super.addFessSuggestProperties(cmdList);
         }
 
         public void testAddFessCustomSystemProperties(List<String> cmdList, String regex) {
@@ -389,6 +399,78 @@ public class ExecJobTest extends UnitFessTestCase {
         System.clearProperty("test.property");
     }
 
+    // The index settings concatenate fess.dictionary.path with a file name, so a child JVM that creates
+    // an index must see the value the web JVM was started with, not an empty one.
+    @Test
+    public void test_addDictionaryPathProperty() {
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            final List<String> cmdList = new ArrayList<>();
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            execJob.testAddDictionaryPathProperty(cmdList);
+            assertEquals(List.of("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"), cmdList);
+
+            cmdList.clear();
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            execJob.testAddDictionaryPathProperty(cmdList);
+            assertTrue(cmdList.toString(), cmdList.isEmpty());
+        } finally {
+            restoreDictionaryPath(original);
+        }
+    }
+
+    // SearchEngineClient appends index.dictionary.prefix to the property in the web JVM and again in
+    // the child, so the child must get the value as it was before the prefix was appended: whatever
+    // the start-up value, the child has to end up with the same resolved path as the web JVM.
+    @Test
+    public void test_addDictionaryPathProperty_childResolvesToSamePathWithPrefix() {
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexDictionaryPrefix() {
+                return "fess";
+            }
+        };
+        final var searchEngineClient = new SearchEngineClient() {
+            @Override
+            protected void resolveDictionaryPath(final FessConfig config) {
+                super.resolveDictionaryPath(config);
+            }
+        };
+        ComponentUtil.setFessConfig(fessConfig);
+        try {
+            for (final String startValue : new String[] { "/opt/dictionary", "/opt/dictionary/", "/opt/fess/", "", null }) {
+                restoreDictionaryPath(startValue);
+                searchEngineClient.resolveDictionaryPath(fessConfig);
+                final String parentPath = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+
+                final List<String> cmdList = new ArrayList<>();
+                execJob.testAddDictionaryPathProperty(cmdList);
+                final String option = "-D" + Constants.FESS_DICTIONARY_PATH + "=";
+                final String passed =
+                        cmdList.stream().filter(s -> s.startsWith(option)).map(s -> s.substring(option.length())).findFirst().orElse(null);
+
+                restoreDictionaryPath(passed);
+                searchEngineClient.resolveDictionaryPath(fessConfig);
+                assertEquals("start value: " + startValue + ", passed: " + cmdList, parentPath,
+                        System.getProperty(Constants.FESS_DICTIONARY_PATH));
+            }
+        } finally {
+            ComponentUtil.setFessConfig(null);
+            restoreDictionaryPath(original);
+        }
+    }
+
+    private static void restoreDictionaryPath(final String value) {
+        if (value == null) {
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+        } else {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, value);
+        }
+    }
+
     // Test addFessConfigProperties method
     @Test
     public void test_addFessConfigProperties() {
@@ -433,6 +515,28 @@ public class ExecJobTest extends UnitFessTestCase {
         System.clearProperty(Constants.SYSTEM_PROP_PREFIX + "prop1");
         System.clearProperty(Constants.SYSTEM_PROP_PREFIX + "prop2");
         System.clearProperty("regular.property");
+    }
+
+    // Test addFessSuggestProperties method
+    @Test
+    public void test_addFessSuggestProperties() {
+        List<String> cmdList = new ArrayList<>();
+
+        System.setProperty(Constants.SUGGEST_PROP_PREFIX + "fragment.filter.enabled", "false");
+        System.setProperty(Constants.SUGGEST_PROP_PREFIX + "compound.max.tokens", "3");
+        System.setProperty("fess.suggestion.property", "value3");
+        try {
+            execJob.testAddFessSuggestProperties(cmdList);
+
+            // Should contain only fess.suggest properties
+            assertEquals(2, cmdList.size());
+            assertTrue(cmdList.contains("-Dfess.suggest.fragment.filter.enabled=false"));
+            assertTrue(cmdList.contains("-Dfess.suggest.compound.max.tokens=3"));
+        } finally {
+            System.clearProperty(Constants.SUGGEST_PROP_PREFIX + "fragment.filter.enabled");
+            System.clearProperty(Constants.SUGGEST_PROP_PREFIX + "compound.max.tokens");
+            System.clearProperty("fess.suggestion.property");
+        }
     }
 
     // Test addFessCustomSystemProperties method
@@ -771,5 +875,18 @@ public class ExecJobTest extends UnitFessTestCase {
         // the command itself is not changed
         assertEquals("-Dfess.config.search_engine.password=abc", cmdList.get(3));
         assertEquals("-Dfess.system.storage.secretkey=a b c", cmdList.get(4));
+    }
+
+    @Test
+    public void test_maskCommandForLog_removesUrlUserInfo() {
+        final List<String> cmdList =
+                new ArrayList<>(List.of("java", "-Dfess.system.content_chunker.embedding.opensearch.api.url=http://u:pw@host:9200",
+                        "-Dfess.search_engine.http_address=http://localhost:9201", "org.codelibs.fess.exec.ChunkVectorIndexer"));
+        assertEquals(
+                "[java, -Dfess.system.content_chunker.embedding.opensearch.api.url=http://host:9200, "
+                        + "-Dfess.search_engine.http_address=http://localhost:9201, org.codelibs.fess.exec.ChunkVectorIndexer]",
+                execJob.testMaskCommandForLog(cmdList).toString());
+        // the command itself is not changed
+        assertEquals("-Dfess.system.content_chunker.embedding.opensearch.api.url=http://u:pw@host:9200", cmdList.get(1));
     }
 }

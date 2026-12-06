@@ -17,7 +17,9 @@ package org.codelibs.fess.helper;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -31,9 +33,11 @@ import org.codelibs.core.io.CloseableUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.JobNotFoundException;
 import org.codelibs.fess.exception.JobProcessingException;
+import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.InputStreamThread;
 import org.codelibs.fess.util.JobProcess;
 
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
 /**
@@ -54,6 +58,12 @@ public class ProcessHelper {
     /** Timeout in seconds for stream closing operations */
     protected int streamCloseTimeout = 10;
 
+    /** Thread that stops the processes when the JVM is shut down, or null if it is not registered */
+    protected Thread shutdownHook;
+
+    /** Whether the processes are being stopped because the JVM is shutting down */
+    private volatile boolean shuttingDown;
+
     /**
      * Default constructor for ProcessHelper.
      * Initializes the process management system with default timeout values.
@@ -63,11 +73,25 @@ public class ProcessHelper {
     }
 
     /**
+     * Registers a shutdown hook of the JVM that stops the running processes, unless
+     * {@code job.stop.processes.on.shutdown} is false. A shutdown of the embedded server does not destroy the
+     * web application, so {@link #destroy()} is not called then and the processes would keep running.
+     */
+    @PostConstruct
+    public void init() {
+        if (ComponentUtil.getFessConfig().isJobStopProcessesOnShutdown()) {
+            shutdownHook = new Thread(this::stopProcessesOnShutdown, "ProcessHelper-shutdown");
+            Runtime.getRuntime().addShutdownHook(shutdownHook);
+        }
+    }
+
+    /**
      * Cleanup method called when the bean is destroyed.
      * Stops all running processes and cleans up resources.
      */
     @PreDestroy
     public void destroy() {
+        removeShutdownHook();
         for (final String sessionId : runningProcessMap.keySet()) {
             if (logger.isInfoEnabled()) {
                 logger.info("Stopping process {}", sessionId);
@@ -75,6 +99,58 @@ public class ProcessHelper {
             if (destroyProcess(sessionId) == 0 && logger.isInfoEnabled()) {
                 logger.info("Stopped process {}", sessionId);
             }
+        }
+    }
+
+    /**
+     * Kills the running processes while the JVM shuts down, and refuses to start new ones. Waits for a start or a
+     * stop of a process that is in progress, which its own timeouts bound, and then for the processes to end, for at
+     * most {@link #processDestroyTimeout} seconds in total. The jobs that started them clean up on their own, as far
+     * as the shutdown lets them.
+     */
+    protected void stopProcessesOnShutdown() {
+        shuttingDown = true;
+        final Map<String, Process> processMap = new LinkedHashMap<>();
+        // without the lock first: every start and stop holds it, and a stop that waits for it is quick once its
+        // process is gone
+        killProcesses(processMap);
+        synchronized (this) {
+            // a start that was in progress has registered its process by now
+            killProcesses(processMap);
+        }
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(processDestroyTimeout);
+        for (final Map.Entry<String, Process> entry : processMap.entrySet()) {
+            try {
+                if (!entry.getValue().waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                    logger.warn("A process is still running: sessionId={}", entry.getKey());
+                }
+            } catch (final InterruptedException e) {
+                logger.warn("Interrupted to wait a process.", e);
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    // kills the registered processes that are not in the given map yet, and adds them to it
+    private void killProcesses(final Map<String, Process> processMap) {
+        runningProcessMap.forEach((sessionId, jobProcess) -> {
+            final Process process = jobProcess.getProcess();
+            if (processMap.put(sessionId, process) != process) {
+                logger.warn("Stopping a process on shutdown, its job does not finish: sessionId={}", sessionId);
+                process.destroyForcibly();
+            }
+        });
+    }
+
+    private void removeShutdownHook() {
+        if (shutdownHook != null) {
+            try {
+                Runtime.getRuntime().removeShutdownHook(shutdownHook);
+            } catch (final IllegalStateException e) {
+                logger.debug("The JVM is shutting down.", e);
+            }
+            shutdownHook = null;
         }
     }
 
@@ -101,10 +177,14 @@ public class ProcessHelper {
      * @param bufferSize size of the buffer for process output
      * @param outputCallback callback to handle process output lines
      * @return JobProcess representing the started process
-     * @throws JobProcessingException if the process cannot be started
+     * @throws JobProcessingException if the process cannot be started, or the processes are being stopped on a
+     *             shutdown
      */
     public synchronized JobProcess startProcess(final String sessionId, final List<String> cmdList, final Consumer<ProcessBuilder> pbCall,
             final int bufferSize, final Consumer<String> outputCallback) {
+        if (shuttingDown) {
+            throw new JobProcessingException("Fess is shutting down: sessionId=" + sessionId);
+        }
         final ProcessBuilder pb = new ProcessBuilder(cmdList);
         pbCall.accept(pb);
 

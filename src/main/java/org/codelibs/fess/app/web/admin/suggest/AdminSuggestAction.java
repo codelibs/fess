@@ -86,12 +86,12 @@ public class AdminSuggestAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse deleteAllWords() {
+        verifyToken(() -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         if (!suggestHelper.deleteAllWords()) {
             throwValidationError(messages -> messages.addErrorsFailedToDeleteDocInAdmin(GLOBAL),
                     () -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         }
         saveInfo(messages -> messages.addSuccessDeleteDocFromIndex(GLOBAL));
-        verifyToken(() -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         return redirect(getClass());
     }
 
@@ -103,12 +103,12 @@ public class AdminSuggestAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse deleteDocumentWords() {
+        verifyToken(() -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         if (!suggestHelper.deleteDocumentWords()) {
             throwValidationError(messages -> messages.addErrorsFailedToDeleteDocInAdmin(GLOBAL),
                     () -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         }
         saveInfo(messages -> messages.addSuccessDeleteDocFromIndex(GLOBAL));
-        verifyToken(() -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         return redirect(getClass());
     }
 
@@ -120,12 +120,12 @@ public class AdminSuggestAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse deleteQueryWords() {
+        verifyToken(() -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         if (!suggestHelper.deleteQueryWords()) {
             throwValidationError(messages -> messages.addErrorsFailedToDeleteDocInAdmin(GLOBAL),
                     () -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         }
         saveInfo(messages -> messages.addSuccessDeleteDocFromIndex(GLOBAL));
-        verifyToken(() -> asHtml(path_AdminSuggest_AdminSuggestJsp).useForm(SuggestForm.class));
         return redirect(getClass());
     }
 }

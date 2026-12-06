@@ -26,6 +26,7 @@ import org.codelibs.fess.app.web.base.FessLoginAction;
 import org.codelibs.fess.app.web.base.login.ActionResponseCredential;
 import org.codelibs.fess.app.web.login.LoginAction;
 import org.codelibs.fess.entity.RequestParameter;
+import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.exception.SsoLoginException;
 import org.codelibs.fess.exception.SsoMessageException;
 import org.codelibs.fess.exception.SsoStateException;
@@ -171,6 +172,13 @@ public class SsoAction extends FessLoginAction {
                 logger.debug("Redirecting to login page after failure.", lfe);
             }
             activityHelper.loginFailure(OptionalThing.of(loginCredential));
+            return redirect(LoginAction.class);
+        } catch (final LdapOperationException e) {
+            // The directory could not tell who the user is or what they may see: the credential was not refused, and
+            // the session the login may already have bound the user to must not be left half-made.
+            logger.warn("Failed to resolve the permissions of the SSO user.", e);
+            fessLoginAssist.logout();
+            saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
             return redirect(LoginAction.class);
         }
     }

@@ -672,12 +672,18 @@ public class PasskeyService {
     }
 
     /**
-     * Rejects a sign count that does not increase, unless one of the counts is zero (an
-     * authenticator without a counter, as synced passkeys are, always presents zero).
+     * Rejects a sign count that does not increase over a stored count other than zero, including one
+     * that falls back to zero (WebAuthn, authentication ceremony). An authenticator without a counter,
+     * as synced passkeys are, always presents zero, so its stored count stays zero and is not checked.
+     *
+     * @param passkey the stored passkey
+     * @param presentedSignCount the sign count presented by the authenticator
+     * @param credentialId the credential ID, used in the log message
+     * @throws PasskeyException when the sign count does not increase
      */
     protected void checkSignCount(final Passkey passkey, final long presentedSignCount, final String credentialId) {
         final long storedSignCount = signCountOf(passkey);
-        if (storedSignCount != 0L && presentedSignCount != 0L && presentedSignCount <= storedSignCount) {
+        if (storedSignCount != 0L && presentedSignCount <= storedSignCount) {
             throw new PasskeyException("reason=sign_count_not_increased, credentialId=" + abbreviate(credentialId) + ", stored="
                     + storedSignCount + ", presented=" + presentedSignCount);
         }
@@ -739,6 +745,9 @@ public class PasskeyService {
 
     /**
      * Whether a write failed because the document changed, or already exists.
+     *
+     * @param t the failure of the write, may be null
+     * @return true if the failure or one of its causes is a version conflict
      */
     protected boolean isVersionConflict(final Throwable t) {
         Throwable cur = t;
@@ -809,8 +818,8 @@ public class PasskeyService {
 
         /**
          * Verifies the ceremonies; attestation is not checked (attestation {@code none}). The counter
-         * rule of webauthn4j rejects a count that stays at zero against a non-zero stored one; the
-         * rule of {@link PasskeyService#checkSignCount} is applied instead.
+         * is not judged here: {@link PasskeyService#checkSignCount} does it, against the stored passkey
+         * as it is when it is updated, and reports the refusal like the other ones.
          */
         static final WebAuthnManager MANAGER = createManager();
 
@@ -884,17 +893,19 @@ public class PasskeyService {
         }
 
         /**
-         * Tells, once, the origin a response came from when it is not one of passkey.origins, since a
-         * wrong passkey.origins rejects every ceremony and the client is not told why. The origin is
-         * what the browser reports, not a secret, but it is the client's, so it is cut and sanitized.
+         * Tells the origin a response came from when it is not one of passkey.origins, since a wrong
+         * passkey.origins rejects every ceremony and the client is not told why. The origin is what the
+         * client reports, and a signed-in user can send any, so each origin is told once, up to the limit of
+         * {@link LogUtil#warnOncePerValue}: an origin made up by a client does not keep a real one, met later,
+         * from being told. It is not a secret, but it is the client's, so it is cut and sanitized.
          */
         private static void warnBadOrigin(final RuntimeException e, final CollectedClientData clientData, final ServerSide serverSide) {
             if (!(e instanceof BadOriginException)) {
                 return;
             }
             final String origin = clientData == null || clientData.getOrigin() == null ? null : clientData.getOrigin().toString();
-            final String logged = origin == null ? "-" : LogUtil.sanitize(origin.length() > 128 ? origin.substring(0, 128) : origin);
-            LogUtil.warnOnce(logger, "passkey:bad_origin",
+            final String logged = origin == null ? "-" : LogUtil.sanitize(origin);
+            LogUtil.warnOncePerValue(logger, "passkey:bad_origin", logged,
                     "A passkey response came from an origin that is not in passkey.origins: origin={}, passkey.origins={}."
                             + " Add the origin users open Fess at to passkey.origins.",
                     logged, String.join(",", serverSide.origins()));

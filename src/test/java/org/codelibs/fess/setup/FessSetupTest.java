@@ -23,7 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,6 +37,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.sun.net.httpserver.HttpServer;
 
 public class FessSetupTest {
 
@@ -56,6 +61,55 @@ public class FessSetupTest {
         return err.toString(StandardCharsets.UTF_8);
     }
 
+    /** Answers what "check" asks an engine of the given version that has the four plugins. */
+    private static HttpServer startEngine(final String version) throws IOException {
+        final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            final String body = switch (exchange.getRequestURI().getPath()) {
+            case "/_cat/nodes" -> version + "\n";
+            case "/_cat/plugins" -> "analysis-extension\nanalysis-fess\nconfigsync\nminhash\n";
+            case "/_cat/shards" -> "";
+            default -> "{}";
+            };
+            final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length == 0 ? -1 : bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.start();
+        return server;
+    }
+
+    private int check(final String engineVersion) throws IOException {
+        final HttpServer server = startEngine(engineVersion);
+        try {
+            return run("check", "--url", "http://127.0.0.1:" + server.getAddress().getPort(), "--dest", tempDir.toString());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void test_check_warnsAboutAnEngineThatTheBundledPluginsDoNotFit() throws Exception {
+        final String bundled = FessSetup.loadDefinitions().get("opensearch").get("plugin.version");
+
+        assertEquals(0, check("3.10.0"), err());
+
+        assertTrue(out().contains("WARN  engine version"), out());
+        assertTrue(out().contains("3.10.0 (this Fess installs the engine plugins for OpenSearch " + bundled), out());
+        assertTrue(out().contains("Usable, with warnings."), out());
+        assertFalse(out().contains("Everything checks out."), out());
+    }
+
+    @Test
+    public void test_check_acceptsTheEngineTheBundledPluginsAreBuiltFor() throws Exception {
+        assertEquals(0, check(FessSetup.loadDefinitions().get("opensearch").get("plugin.version")), err());
+
+        assertTrue(out().contains("OK    engine version"), out());
+        assertTrue(out().contains("Everything checks out."), out());
+    }
+
     @Test
     public void test_noArguments_printsUsage() {
         assertEquals(2, run());
@@ -66,7 +120,7 @@ public class FessSetupTest {
     public void test_list_showsOpensearch() {
         assertEquals(0, run("list"));
         assertTrue(out().contains("opensearch"), out());
-        assertTrue(out().contains("3.10.0"), out());
+        assertTrue(out().contains("3.10.1"), out());
     }
 
     @Test
@@ -155,7 +209,7 @@ public class FessSetupTest {
     public void test_loadDefinitions_findsTheBundledFile() throws Exception {
         final Map<String, ComponentDefinition> defs = FessSetup.loadDefinitions();
         assertTrue(defs.containsKey("opensearch"), defs.keySet().toString());
-        assertEquals("3.10.0", defs.get("opensearch").get("version"));
+        assertEquals("3.10.1", defs.get("opensearch").get("version"));
         assertEquals(4, defs.get("opensearch").list("plugin.artifacts").size());
         assertEquals(List.of("opensearch-security-analytics", "opensearch-performance-analyzer"),
                 defs.get("opensearch").list("plugin.removals"));

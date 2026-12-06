@@ -21,12 +21,14 @@ import java.util.List;
 import java.util.Map;
 
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.helper.LanguageHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.lastaflute.web.validation.exception.ValidationErrorException;
 
 /**
@@ -40,6 +42,49 @@ import org.lastaflute.web.validation.exception.ValidationErrorException;
  * reports the condition instead of no-op'ing.</p>
  */
 public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
+
+    @Override
+    protected void setUp(final TestInfo testInfo) throws Exception {
+        super.setUp(testInfo);
+        registerLanguageHelper();
+    }
+
+    /**
+     * Registers a language helper that copies title and content into the fields of a ja or en
+     * document, and detects no language.
+     */
+    private static void registerLanguageHelper() {
+        ComponentUtil.register(new LanguageHelper() {
+            {
+                langFields = new String[] { "title", "content" };
+                supportedLanguages = new String[] { "ja", "en" };
+            }
+
+            @Override
+            public String detectLanguage(final String text) {
+                return null;
+            }
+        }, "languageHelper");
+    }
+
+    @Test
+    public void test_put$doc_restoresLanguageFields() throws Exception {
+        // _source does not hold content_ja and title_ja, so the document read for the edit has none
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        final Map<String, Object> entity = chunkedEntity();
+        entity.put("lang", "ja");
+        client.documentToReturn = entity;
+        final ApiAdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+
+        final EditBody body = newEditBody();
+        body.doc.put("title", "新しいタイトル");
+
+        action.put$doc(body);
+
+        assertNotNull(client.lastStoredDoc, "put$doc must have reached store()");
+        assertEquals(List.of("chunk-a", "chunk-b"), client.lastStoredDoc.get("content_ja"));
+        assertEquals("新しいタイトル", client.lastStoredDoc.get("title_ja"));
+    }
 
     // ===================================================================================
     //                                          put$doc: chunked content must not no-op
@@ -258,6 +303,11 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
     private FessConfig buildFullFessConfig() {
         return new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexFieldLang() {
+                return "lang";
+            }
 
             @Override
             public String getIndexFieldTag() {

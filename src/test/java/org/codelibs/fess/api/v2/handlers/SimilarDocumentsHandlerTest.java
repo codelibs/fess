@@ -79,6 +79,8 @@ public class SimilarDocumentsHandlerTest extends UnitFessTestCase {
 
     private boolean userTagEnabled = false;
 
+    private boolean similarEnabled = true;
+
     /** The user the search handler of the request reports; null for a guest. */
     private String userId;
 
@@ -100,6 +102,11 @@ public class SimilarDocumentsHandlerTest extends UnitFessTestCase {
         super.setUp(testInfo);
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean isApiSearchSimilar() {
+                return similarEnabled;
+            }
 
             @Override
             public Integer getApiSearchSimilarRateLimitPerMinuteAsInteger() {
@@ -205,6 +212,19 @@ public class SimilarDocumentsHandlerTest extends UnitFessTestCase {
 
     private static JsonNode response(final CapturingResponse res) throws Exception {
         return MAPPER.readTree(res.body()).get("response");
+    }
+
+    @Test
+    public void test_disabled_answersInvalidRequestWithoutSearching() throws Exception {
+        similarEnabled = false;
+        rateLimit = 1;
+        for (int i = 0; i < 3; i++) {
+            final CapturingResponse res = get(DOC_ID, null);
+            assertEquals(400, res.status);
+            assertTrue(res.body().contains("\"code\":\"invalid_request\""), res.body());
+            assertTrue(res.body().contains("similar documents are not available"), res.body());
+        }
+        assertTrue(calls.isEmpty());
     }
 
     @Test

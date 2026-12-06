@@ -54,6 +54,10 @@ public class RankFusionProcessorErrorHandlingTest extends UnitFessTestCase {
             // Should handle exception gracefully and return results from working searcher
             final List<Map<String, Object>> results = processor.search("*", new TestSearchRequestParams(0, 10, 0), OptionalThing.empty());
             assertNotNull(results);
+            assertEquals(10, results.size());
+            // ...and must say that the failed searcher's results are missing
+            assertTrue("a search that lost a searcher must not be reported as complete", ((QueryResponseList) results).isPartialResults());
+            assertFalse(((QueryResponseList) results).isTimedOut());
         }
     }
 

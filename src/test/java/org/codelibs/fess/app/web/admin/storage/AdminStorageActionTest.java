@@ -20,10 +20,13 @@ import java.util.List;
 import java.util.Map;
 
 import org.codelibs.fess.exception.StorageException;
+import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
+import org.lastaflute.web.response.HtmlResponse;
+import org.lastaflute.web.token.exception.DoubleSubmittedRequestException;
 
 public class AdminStorageActionTest extends UnitFessTestCase {
 
@@ -66,5 +69,84 @@ public class AdminStorageActionTest extends UnitFessTestCase {
 
         // the form ApiAdminStorageAction uses: unchanged, an empty list and no exception
         assertTrue(AdminStorageAction.getFileItems("").isEmpty());
+    }
+
+    private AdminStorageAction storageAction() throws Exception {
+        suppressBindingOf(org.codelibs.fess.app.web.base.login.FessLoginAssist.class);
+        final AdminStorageAction action = new AdminStorageAction();
+        inject(action);
+        final java.lang.reflect.Field field = org.codelibs.fess.app.web.base.FessBaseAction.class.getDeclaredField("systemHelper");
+        field.setAccessible(true);
+        if (field.get(action) == null) {
+            field.set(action, new SystemHelper());
+        }
+        return action;
+    }
+
+    /** The ID of an object, as the storage list links to it. */
+    private String objectId() {
+        return AdminStorageAction.encodeId("dir/report.txt");
+    }
+
+    private TagForm tagForm() {
+        final TagForm form = new TagForm();
+        form.path = "dir";
+        form.name = "report.txt";
+        return form;
+    }
+
+    @Test
+    public void test_delete_withoutTheTokenIsRefused() throws Exception {
+        useAStorageTypeNoPluginServes();
+        final AdminStorageAction action = storageAction();
+
+        // reaching the storage would end in a validation error instead, as no plugin serves it
+        assertException(DoubleSubmittedRequestException.class, () -> action.delete(objectId()));
+    }
+
+    @Test
+    public void test_updateTags_withoutTheTokenIsRefused() throws Exception {
+        useAStorageTypeNoPluginServes();
+        final AdminStorageAction action = storageAction();
+
+        assertException(DoubleSubmittedRequestException.class, () -> action.updateTags(tagForm()));
+    }
+
+    /** The list shown after a failed deletion has delete buttons of its own, so it needs a new token. */
+    @Test
+    public void test_delete_aFailureShowsTheListWithAFreshToken() throws Exception {
+        useAStorageTypeNoPluginServes();
+        final AdminStorageAction action = storageAction();
+        mockTokenRequested(action.getClass());
+
+        assertValidationError(() -> action.delete(objectId())).handle(data -> {
+            data.requiredMessageOf("_global", "{errors.failed_to_delete_file}");
+            final HtmlResponse response = (HtmlResponse) data.hookError();
+            // the directory the file was in, as the forms of the list send it back
+            assertEquals("dir", validateHtmlData(response).required("path", String.class));
+        });
+
+        assertTokenVerified();
+        assertTokenSaved(action.getClass());
+    }
+
+    @Test
+    public void test_index_savesTheTokenOfItsForms() throws Exception {
+        useAStorageTypeNoPluginServes();
+        final AdminStorageAction action = storageAction();
+
+        action.index();
+
+        assertTokenSaved(action.getClass());
+    }
+
+    @Test
+    public void test_editTags_savesTheTokenOfItsForm() throws Exception {
+        useAStorageTypeNoPluginServes();
+        final AdminStorageAction action = storageAction();
+
+        action.editTags(tagForm());
+
+        assertTokenSaved(action.getClass());
     }
 }

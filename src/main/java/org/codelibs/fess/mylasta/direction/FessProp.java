@@ -36,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -62,6 +63,7 @@ import org.codelibs.fess.taglib.FessFunctions;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.ConfigEnvUtil;
 import org.codelibs.fess.util.LogUtil;
+import org.codelibs.fess.util.SecretKeyUtil;
 import org.codelibs.fess.util.ThemeSettingsUtil;
 import org.codelibs.fess.util.JvmUtil;
 import org.codelibs.fess.util.PrunedTag;
@@ -205,8 +207,74 @@ public interface FessProp {
     default void setSystemProperty(final String key, final String value) {
         if (value == null) {
             ComponentUtil.getSystemProperties().remove(key);
-        } else if (!isOverrideValue(key, value::equals)) {
+        } else if (!isOverrideValue(key, v -> isSameText(key, v, value))) {
             ComponentUtil.getSystemProperties().setProperty(key, value);
+        }
+    }
+
+    /**
+     * Trims a text and turns its CRLF and CR line breaks into LF, which is what the form mapping of Fess does to a
+     * text field before a screen's action gets it.
+     *
+     * @param value the text, not null
+     * @return the text as a form sends it
+     */
+    static String normalizeFormText(final String value) {
+        return value.trim().replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    /**
+     * Normalizes a comma-separated setting: trims every entry and drops empty and repeated ones.
+     *
+     * @param value the value, not null
+     * @return the normalized value; empty when no entry is left
+     */
+    static String normalizeCommaSeparatedValue(final String value) {
+        return stream(value.split(","))
+                .get(stream -> stream.map(String::trim).filter(StringUtil::isNotBlank).distinct().collect(Collectors.joining(",")));
+    }
+
+    /**
+     * Tells whether a text to be set is the one of {@code -Dfess.system.<key>} or {@code FESS_SYSTEM_<KEY>}, either
+     * as it is or as a screen sends back the text it showed.
+     *
+     * @param key the key of the setting
+     * @param override the value of the option or the variable
+     * @param value the value to be set
+     * @return true if both are the same setting
+     */
+    private static boolean isSameText(final String key, final String override, final String value) {
+        return override.equals(value) || isShownAsText(key) && normalizeFormText(override).equals(value);
+    }
+
+    /**
+     * Tells whether the screens show the value of a setting in a text field, so that it comes back unless edited.
+     * A secret is never shown, and a list cannot show a value that is none of its choices, so what is set for those
+     * was typed or chosen and is compared as it is: retyping or choosing it without a stray line break is stored.
+     *
+     * @param key the key of the setting
+     * @return true if the value is shown in a text field
+     */
+    private static boolean isShownAsText(final String key) {
+        if (SecretKeyUtil.isSsoClientCredential(key)) {
+            return false;
+        }
+        return switch (key) {
+        case "spnego.preauth.password", Constants.STORAGE_ACCESS_KEY, Constants.STORAGE_SECRET_KEY -> false;
+        case Constants.SSO_TYPE_PROPERTY, Constants.STORAGE_TYPE, Constants.RAG_LLM_NAME, Constants.LOG_NOTIFICATION_LEVEL_PROPERTY, "entraid.response.mode" -> false;
+        default -> true;
+        };
+    }
+
+    /**
+     * Stores a comma-separated setting unless it only is the normalized form of the option or the variable.
+     *
+     * @param key the key of the setting
+     * @param value the normalized value, or the value as it is
+     */
+    private void setCommaSeparatedSystemProperty(final String key, final String value) {
+        if (value == null || !isOverrideValue(key, v -> normalizeCommaSeparatedValue(v).equals(value))) {
+            setSystemProperty(key, value);
         }
     }
 
@@ -234,7 +302,7 @@ public interface FessProp {
 
     default void setSystemPropertyAsBoolean(final String key, final boolean value) {
         if (!isOverrideValue(key, v -> Constants.TRUE.equalsIgnoreCase(v) == value)) {
-            setSystemProperty(key, value ? Constants.TRUE : Constants.FALSE);
+            ComponentUtil.getSystemProperties().setProperty(key, value ? Constants.TRUE : Constants.FALSE);
         }
     }
 
@@ -258,7 +326,7 @@ public interface FessProp {
                 return false;
             }
         })) {
-            setSystemProperty(key, Integer.toString(value));
+            ComponentUtil.getSystemProperties().setProperty(key, Integer.toString(value));
         }
     }
 
@@ -788,7 +856,7 @@ public interface FessProp {
      * @param value the comma-separated permissions
      */
     default void setRagChatPermissions(final String value) {
-        setSystemProperty(Constants.RAG_CHAT_PERMISSIONS, value);
+        setCommaSeparatedSystemProperty(Constants.RAG_CHAT_PERMISSIONS, value);
     }
 
     /**
@@ -828,7 +896,7 @@ public interface FessProp {
      * @param value the comma-separated label values
      */
     default void setRagChatLabels(final String value) {
-        setSystemProperty(Constants.RAG_CHAT_LABELS, value);
+        setCommaSeparatedSystemProperty(Constants.RAG_CHAT_LABELS, value);
     }
 
     /**
@@ -949,7 +1017,10 @@ public interface FessProp {
      * @param value the settings, one key=value per line
      */
     default void setThemeSettings(final String value) {
-        setSystemProperty(Constants.THEME_SETTINGS_PROPERTY, value);
+        // The screen sends the settings of the option or the variable back as the lines to store, not as written.
+        if (!isOverrideValue(Constants.THEME_SETTINGS_PROPERTY, v -> Objects.equals(ThemeSettingsUtil.toStoredValue(v), value))) {
+            setSystemProperty(Constants.THEME_SETTINGS_PROPERTY, value);
+        }
     }
 
     /**

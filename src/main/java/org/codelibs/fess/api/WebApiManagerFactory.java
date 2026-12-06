@@ -110,10 +110,27 @@ public class WebApiManagerFactory {
      * endpoints are shorter than that and stay readable. The path is looked at before it is routed, so a
      * trailing slash or an extra segment does not hide the identifier.</p>
      *
+     * <p>The servlet path is decoded, so a client can put a line break into it ({@code %0D%0A}): it is
+     * sanitized with {@link LogUtil#sanitize}, so that it cannot end the line and start one of its own.</p>
+     *
      * @param servletPath The servlet path of the request, may be null
-     * @return The path with every overlong segment abbreviated
+     * @return The path with every overlong segment abbreviated, made safe to log
      */
     protected String toLoggablePath(final String servletPath) {
+        return LogUtil.sanitize(abbreviateLongSegments(servletPath));
+    }
+
+    /**
+     * Shortens a request path for a log line as {@link #toLoggablePath(String)} does, without sanitizing it: every segment longer than
+     * {@value #LOGGED_SEGMENT_MAX_LENGTH} characters, such as the credential id of
+     * {@code DELETE /api/v2/auth/passkey/{id}}, is cut by {@link PasskeyService#abbreviate}. Other code that logs a
+     * request path uses it so that no log line prints more of a credential id than these do; the result must still be
+     * passed through {@link LogUtil#sanitize} before it is logged.
+     *
+     * @param servletPath The path of the request, may be null
+     * @return The path with every overlong segment abbreviated
+     */
+    public static String abbreviateLongSegments(final String servletPath) {
         if (servletPath == null) {
             return null;
         }

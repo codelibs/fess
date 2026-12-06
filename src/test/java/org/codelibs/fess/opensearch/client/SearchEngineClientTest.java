@@ -24,6 +24,7 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fesen.client.EngineInfo;
 import org.codelibs.fesen.client.EngineInfo.EngineType;
+import org.codelibs.fesen.client.node.NodeUnavailableException;
 import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.exception.SearchEngineUnavailableException;
@@ -241,6 +242,26 @@ public class SearchEngineClientTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * After a few failed requests the engine client marks every node unavailable and throws
+     * NodeUnavailableException, an OpenSearchException. The query is fine then: it must not be thrown as an
+     * InvalidQueryException, which the API answers with HTTP 400 "invalid_request". It is passed on as it is,
+     * like a refused connection.
+     */
+    @Test
+    public void test_search_allNodesUnavailable_isNotAnInvalidQuery() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        final OpenSearchException unavailable = new NodeUnavailableException("All nodes are unavailable: [http://localhost:9200][red]");
+        try {
+            clientSearchFailingWith(unavailable).search("fess.search", builder -> true, (builder, execTime, response) -> response);
+            fail("an unreachable engine must not be answered as a result");
+        } catch (final InvalidQueryException e) {
+            fail("a query must not be called invalid because every node is unavailable: " + e);
+        } catch (final NodeUnavailableException e) {
+            assertSame(unavailable, e);
+        }
+    }
+
     @Test
     public void test_isResultWindowExceeded() {
         // The engine names the reason only in a nested exception of the "all shards failed" answer.
@@ -392,6 +413,71 @@ public class SearchEngineClientTest extends UnitFessTestCase {
             }, (final Map<String, Object> source) -> true);
             assertTrue(capture.messagesAt(Level.DEBUG).stream().anyMatch(m -> m.startsWith("Query DSL:")));
             assertNoLineSeparator(capture);
+        } finally {
+            capture.detach();
+        }
+    }
+
+    /**
+     * A query on the url field of a document carries the crawl URL as it is configured, so the
+     * query dumps must not print the user information of it.
+     */
+    @Test
+    public void test_search_queryDslLogDropsUrlUserInfo() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        final LogCapturingAppender capture = LogCapturingAppender.attach(SearchEngineClient.class);
+        try {
+            for (final RuntimeException failure : new RuntimeException[] {
+                    new SearchPhaseExecutionException("query", "all shards failed", ShardSearchFailure.EMPTY_ARRAY),
+                    new OpenSearchException("x") }) {
+                try {
+                    clientSearchFailingWith(failure).search("fess.search", builder -> {
+                        builder.setQuery(QueryBuilders.termQuery("url", "http://crawluser:s3cretpw@test.com/a.html"));
+                        return true;
+                    }, (builder, execTime, response) -> response);
+                    fail("an engine failure must not be answered as a result");
+                } catch (final InvalidQueryException e) {
+                    // expected
+                }
+            }
+            final List<String> messages = capture.messagesAt(Level.DEBUG);
+            for (final String prefix : new String[] { "Query DSL:", "Invalid query", "Cannot process" }) {
+                assertTrue(prefix, messages.stream().anyMatch(m -> m.startsWith(prefix) && m.contains("http://test.com/a.html")));
+            }
+            assertFalse(messages.toString(), messages.toString().contains("s3cretpw"));
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_scrollSearch_queryDslLogDropsUrlUserInfo() {
+        final LogCapturingAppender capture = LogCapturingAppender.attach(SearchEngineClient.class);
+        try {
+            final SearchEngineClient client = new SearchEngineClient() {
+                {
+                    this.client = this;
+                }
+
+                @Override
+                public SearchRequestBuilder prepareSearch(final String... indices) {
+                    return new SearchRequestBuilder(null, SearchAction.INSTANCE);
+                }
+
+                @Override
+                protected void pitSearch(final String index, final String keepAlive, final String searchTimeout,
+                        final SearchRequestBuilder builder, final BooleanFunction<SearchResponse> pageHandler) {
+                    // nothing to page through
+                }
+            };
+            client.scrollSearch("test", builder -> {
+                builder.setQuery(QueryBuilders.termQuery("url", "http://crawluser:s3cretpw@test.com/a.html"));
+                return true;
+            }, (final Map<String, Object> source) -> true);
+            final List<String> messages = capture.messagesAt(Level.DEBUG);
+            assertTrue(messages.toString(),
+                    messages.stream().anyMatch(m -> m.startsWith("Query DSL:") && m.contains("http://test.com/a.html")));
+            assertFalse(messages.toString(), messages.toString().contains("s3cretpw"));
         } finally {
             capture.detach();
         }

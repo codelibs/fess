@@ -47,6 +47,7 @@ import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.helper.SuggestHelper;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.RenderDataUtil;
@@ -344,7 +345,7 @@ public class AdminElevatewordAction extends FessAdminAction {
     @Secured({ ROLE })
     public HtmlResponse create(final CreateForm form) {
         verifyCrudMode(form.crudMode, CrudMode.CREATE, this::asListHtml);
-        validate(form, messages -> ComponentUtil.getPermissionHelper().validateEntries(form.permissions, messages), this::asEditHtml);
+        validate(form, messages -> validatePermissions(form.permissions, messages), this::asEditHtml);
         verifyToken(this::asEditHtml);
         getElevateWord(form).ifPresent(entity -> {
             try {
@@ -373,11 +374,13 @@ public class AdminElevatewordAction extends FessAdminAction {
     @Secured({ ROLE })
     public HtmlResponse update(final EditForm form) {
         verifyCrudMode(form.crudMode, CrudMode.EDIT, this::asListHtml);
-        validate(form, messages -> ComponentUtil.getPermissionHelper().validateEntries(form.permissions, messages), this::asEditHtml);
+        validate(form, messages -> validatePermissions(form.permissions, messages), this::asEditHtml);
         verifyToken(this::asEditHtml);
+        final String oldWord = elevateWordService.getElevateWord(form.id).map(ElevateWord::getSuggestWord).orElse(null);
         getElevateWord(form).ifPresent(entity -> {
             try {
                 elevateWordService.store(entity);
+                suggestHelper.deleteRenamedElevateWord(oldWord, entity.getSuggestWord(), false);
                 suggestHelper.deleteAllElevateWord(false);
                 suggestHelper.storeAllElevateWords(false);
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));
@@ -498,6 +501,22 @@ public class AdminElevatewordAction extends FessAdminAction {
                     stream -> stream.map(permissionHelper::encode).filter(StringUtil::isNotBlank).distinct().toArray(n -> new String[n])));
             return entity;
         });
+    }
+
+    /**
+     * Checks the permission entries of an elevate word: the checks of every permission field, and no
+     * {@code (deny)} entry, because suggest offers an elevate word to every role it lists and cannot hide it
+     * from a denied user.
+     *
+     * @param permissions the permission entries, separated by line breaks (may be null)
+     * @param messages the messages to add the error to
+     */
+    protected void validatePermissions(final String permissions, final FessMessages messages) {
+        final PermissionHelper permissionHelper = ComponentUtil.getPermissionHelper();
+        permissionHelper.validateEntries(permissions, messages);
+        if (!messages.hasMessageOf(Constants.PERMISSIONS) && permissionHelper.hasDenyEntry(permissions)) {
+            messages.addErrorsElevateWordDenyPermission(Constants.PERMISSIONS);
+        }
     }
 
     /**

@@ -22,11 +22,13 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.api.v2.V2EnvelopeWriter;
+import org.codelibs.fess.api.v2.handlers.LoginHandler;
 import org.codelibs.fess.api.v2.handlers.LoginRateLimiter;
 import org.codelibs.fess.app.service.PasskeyService;
 import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.app.web.base.FessLoginAction;
 import org.codelibs.fess.app.web.base.login.LocalUserCredential;
+import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.util.ComponentUtil;
@@ -122,6 +124,8 @@ public class LoginAction extends FessLoginAction {
     /**
      * Shows the new-password page with a transaction token, which {@link #changePassword(PasswordForm)}
      * verifies, as the login form does.
+     *
+     * @return the HTML response for the new-password page
      */
     private HtmlResponse asNewPasswordPage() {
         saveToken();
@@ -223,18 +227,37 @@ public class LoginAction extends FessLoginAction {
             activityHelper.loginFailure(OptionalThing.of(new LocalUserCredential(username, password)));
             recordFailure(limiter, clientIp, username);
             throwValidationError(messages -> messages.addErrorsLoginError(GLOBAL), () -> asIndexPage(form));
+        } catch (final LdapOperationException e) {
+            // The bind succeeded and the user is bound to the session already, but the directory could not tell what
+            // the user may see: that is not a failed login, and the session must not be left half-made, as in
+            // /api/v2/auth/login.
+            logger.warn("[login] could not resolve the permissions of the user: username={}", LogUtil.sanitize(username), e);
+            fessLoginAssist.logout();
+            throwValidationError(messages -> messages.addErrorsLoginFailure(GLOBAL), () -> asIndexPage(form));
         } catch (final RuntimeException e) {
             if (!V2EnvelopeWriter.isSearchEngineUnavailable(e)) {
                 throw e;
             }
-            // The credentials were not checked, because the users cannot be read: that is not a failed login, and
-            // not worth a stack trace either. Say so on the form and give back the address slot the attempt took.
+            // The local users cannot be read: that is not a failed login, and not worth a stack trace either. Say so on
+            // the form.
             logger.warn("[login] the search engine is unavailable: username={}, reason={}", LogUtil.sanitize(username),
                     LogUtil.sanitize(e.getMessage()));
-            limiter.release(LoginRateLimiter.Scope.IP, clientIp);
+            forgiveUncheckedAttempt(limiter, clientIp, username);
             throwValidationError(messages -> messages.addErrorsSearchEngineUnavailable(GLOBAL), () -> asIndexPage(form));
         }
         return redirect(getClass());
+    }
+
+    /**
+     * Gives back the address slot of an attempt that could not be finished because the users cannot be read, unless
+     * the directory was asked about it. Same rule as the v2 login, see {@link LoginHandler#forgiveUncheckedAttempt}.
+     *
+     * @param limiter the limiter shared with the v2 login
+     * @param clientIp the client address
+     * @param username the submitted user name
+     */
+    protected void forgiveUncheckedAttempt(final LoginRateLimiter limiter, final String clientIp, final String username) {
+        LoginHandler.forgiveUncheckedAttempt(limiter, fessConfig, clientIp, username);
     }
 
     /**
@@ -332,7 +355,8 @@ public class LoginAction extends FessLoginAction {
         final String username = getUserBean().get().getUserId();
         final Long changedAt = getUserBean().get().getPasswordChangedAt();
         try {
-            userService.changePassword(username, form.password);
+            // A directory (LDAP) session is refused when Fess cannot change the directory.
+            userService.changeOwnPassword(getUserBean().get().getFessUser(), null, form.password);
             // An authentication chain may leave the stored password as it is (LDAP without
             // ldap.admin.sync-password); only a stored one moves the change time of the session.
             if (!Objects.equals(changedAt, getUserBean().map(FessUserBean::getPasswordChangedAt).orElse(null))) {

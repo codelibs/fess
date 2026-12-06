@@ -67,7 +67,9 @@ public class KuromojiTests extends DictCrudTestBase {
         final Map<String, Object> requestBody = new HashMap<>();
         final String keyProp = NAME_PREFIX + id;
         requestBody.put(KEY_PROPERTY, keyProp);
-        requestBody.put("segmentation", "segment");
+        // The search engine rejects a user dictionary whose segmentation, with the spaces removed, is not the token, and
+        // it can read the dictionary at any point of this test, so every entry written here has to be a valid one.
+        requestBody.put("segmentation", keyProp);
         requestBody.put("reading", "reading");
         requestBody.put("pos", "pos");
         return requestBody;
@@ -76,7 +78,7 @@ public class KuromojiTests extends DictCrudTestBase {
     @Override
     protected Map<String, Object> getUpdateMap() {
         final Map<String, Object> updateMap = new HashMap<>();
-        updateMap.put("segmentation", "new_segment");
+        updateMap.put("reading", "new_reading");
         return updateMap;
     }
 

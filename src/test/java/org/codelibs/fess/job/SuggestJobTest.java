@@ -109,6 +109,18 @@ public class SuggestJobTest extends UnitFessTestCase {
         // The real behavior depends on the actual SuggestJob implementation
     }
 
+    @Test
+    public void test_execute_stoppedJobIsNotReportedAsFinished() {
+        final SuggestJob job = new SuggestJob() {
+            @Override
+            protected void executeSuggestCreator() {
+                throw new org.codelibs.fess.exception.JobProcessingException("terminated", new InterruptedException());
+            }
+        };
+
+        org.junit.jupiter.api.Assertions.assertThrows(org.codelibs.fess.exception.JobProcessingException.class, job::execute);
+    }
+
     // Test execute method with failure
     @Test
     public void test_execute_failure() {
@@ -267,6 +279,85 @@ public class SuggestJobTest extends UnitFessTestCase {
                 assertTrue(classpath.contains(confPath));
             }
         }
+    }
+
+    // The suggest creator opens SearchEngineClient, which creates the document index when it is
+    // missing from settings built with fess.dictionary.path, so the child JVM must get that value.
+    @Test
+    public void test_executeSuggestCreator_passesDictionaryPath() {
+        createRequiredDirectories();
+        // createSystemProperties() resolves jobHelper, which test_app.xml does not define
+        ComponentUtil.register(new org.codelibs.fess.helper.JobHelper(), "jobHelper");
+        // The container's mock ServletContext resolves no real path, so the test one is given through the seam.
+        suggestJob = new SuggestJob() {
+            @Override
+            protected ServletContext getServletContext() {
+                return mockServletContext;
+            }
+        };
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            List<String> cmdList = captureSuggestCreatorCommandList();
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"));
+
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            cmdList = captureSuggestCreatorCommandList();
+            assertFalse(cmdList.toString(), cmdList.stream().anyMatch(s -> s != null && s.startsWith("-Dfess.dictionary.path=")));
+        } finally {
+            if (original == null) {
+                System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            } else {
+                System.setProperty(Constants.FESS_DICTIONARY_PATH, original);
+            }
+        }
+    }
+
+    // fess-suggest reads the fess.suggest.* system properties in the suggest creator too, so the child JVM must get the
+    // same values as the web application, which reads them when it indexes the search logs.
+    @Test
+    public void test_executeSuggestCreator_passesSuggestProperties() {
+        createRequiredDirectories();
+        // createSystemProperties() resolves jobHelper, which test_app.xml does not define
+        ComponentUtil.register(new org.codelibs.fess.helper.JobHelper(), "jobHelper");
+        // The container's mock ServletContext resolves no real path, so the test one is given through the seam.
+        suggestJob = new SuggestJob() {
+            @Override
+            protected ServletContext getServletContext() {
+                return mockServletContext;
+            }
+        };
+        try {
+            System.setProperty("fess.suggest.fragment.filter.enabled", "false");
+            System.setProperty("fess.suggest.compound.enabled", "false");
+            System.setProperty("fess.system.test.suggest.password", "secret-value");
+            final List<String> cmdList = captureSuggestCreatorCommandList();
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.suggest.fragment.filter.enabled=false"));
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.suggest.compound.enabled=false"));
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.system.test.suggest.password=secret-value"));
+
+            // The command written to the log still masks a secret.
+            final List<String> logged = suggestJob.maskCommandForLog(cmdList);
+            assertTrue(logged.toString(), logged.contains("-Dfess.suggest.fragment.filter.enabled=false"));
+            assertFalse(logged.toString(), logged.toString().contains("secret-value"));
+        } finally {
+            System.clearProperty("fess.suggest.fragment.filter.enabled");
+            System.clearProperty("fess.suggest.compound.enabled");
+            System.clearProperty("fess.system.test.suggest.password");
+        }
+    }
+
+    private List<String> captureSuggestCreatorCommandList() {
+        mockProcessHelper = new MockProcessHelper();
+        ComponentUtil.register(mockProcessHelper, "processHelper");
+        try {
+            suggestJob.executeSuggestCreator();
+        } catch (final JobProcessingException e) {
+            // MockJobProcess cannot be built without a process; the command is captured before that
+        }
+        final List<String> cmdList = mockProcessHelper.getLastCommandList();
+        assertNotNull(cmdList);
+        return cmdList;
     }
 
     // Test executeSuggestCreator with local Fesen
@@ -819,6 +910,11 @@ public class SuggestJobTest extends UnitFessTestCase {
         @Override
         public boolean isUseOwnTmpDir() {
             return useOwnTmpDir;
+        }
+
+        @Override
+        public String getIndexDictionaryPrefix() {
+            return "";
         }
 
         @Override

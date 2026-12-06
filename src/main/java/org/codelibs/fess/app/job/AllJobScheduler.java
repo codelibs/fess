@@ -15,19 +15,19 @@
  */
 package org.codelibs.fess.app.job;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.timer.TimeoutManager;
-import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.logic.AccessContextLogic;
+import org.codelibs.fess.app.service.JobLogService;
 import org.codelibs.fess.app.service.ScheduledJobService;
 import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.helper.JobHelper;
 import org.codelibs.fess.helper.MissingScriptEngineReporter;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
-import org.codelibs.fess.opensearch.config.exbhv.JobLogBhv;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.SystemUtil;
 import org.dbflute.optional.OptionalThing;
@@ -75,6 +75,15 @@ public class AllJobScheduler implements LaJobScheduler {
     @Resource
     private JobHelper jobHelper;
 
+    /** The service that closes the job logs of jobs that stopped updating them */
+    @Resource
+    protected JobLogService jobLogService;
+
+    /** Interval in seconds to check for job logs that are no longer updated */
+    protected int jobLogCheckInterval = 60;
+
+    private final AtomicBoolean updatingJobLogStatus = new AtomicBoolean();
+
     /** The job class to be executed by this scheduler */
     protected Class<? extends LaJob> jobClass = ScriptExecutorJob.class;
 
@@ -96,13 +105,8 @@ public class AllJobScheduler implements LaJobScheduler {
             }
         }
 
-        final String myName = fessConfig.getSchedulerTargetName();
-        if (StringUtil.isNotBlank(myName)) {
-            ComponentUtil.getComponent(JobLogBhv.class).queryDelete(cb -> {
-                cb.query().setJobStatus_Equal(Constants.RUNNING);
-                cb.query().setTarget_Equal(myName);
-            });
-        }
+        updateJobLogStatus();
+        TimeoutManager.getInstance().addTimeoutTarget(this::updateJobLogStatus, jobLogCheckInterval, true);
 
         TimeoutManager.getInstance().addTimeoutTarget(() -> {
             if (logger.isDebugEnabled()) {
@@ -121,6 +125,24 @@ public class AllJobScheduler implements LaJobScheduler {
             });
             schedulerTime = now;
         }, fessConfig.getSchedulerMonitorIntervalAsInteger(), true);
+    }
+
+    /**
+     * Marks the job logs of running jobs that stopped updating them as failed. Every instance does this, so a log
+     * left by an instance that is gone is closed by any other one, or by the same one after a restart.
+     */
+    protected void updateJobLogStatus() {
+        // TimeoutManager submits a task again every second until its previous run returns
+        if (!updatingJobLogStatus.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            jobLogService.updateStatus();
+        } catch (final Exception e) {
+            logger.warn("Failed to update the status of job logs.", e);
+        } finally {
+            updatingJobLogStatus.set(false);
+        }
     }
 
     @Override

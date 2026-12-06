@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -241,6 +242,12 @@ public class RankFusionProcessor implements AutoCloseable {
      * fuse - and declining is explicit rather than silent, so a request never goes out having
      * quietly dropped a branch.</p>
      *
+     * <p>The other searchers build their queries on the executor and are waited for up to
+     * {@code rank.fusion.timeout} milliseconds, as {@link #searchWithMultipleSearchers} waits for
+     * their searches. A searcher that fails to build its query, or has not built it by then, is left
+     * out of this search, and the response is flagged as partial - and as timed out for the
+     * latter.</p>
+     *
      * @param searchers the available searchers, the main one first
      * @param query the search query string
      * @param params the search request parameters
@@ -268,24 +275,52 @@ public class RankFusionProcessor implements AutoCloseable {
         // for rank.fusion.pagination_depth of them, which roughly doubled the latency of every
         // fused search at a depth of 1000.
         final SearchRequestParams subQueryParams = new SearchRequestParamsWrapper(params, 0, 0);
-        final List<QueryBuilder> subQueries = new ArrayList<>(searchers.length - 1);
+        // Building the semantic branch embeds the query, so the branches are built on the executor
+        // and waited for up to rank.fusion.timeout, as Fess-side fusion waits for their searches.
+        final Integer timeout = ComponentUtil.getFessConfig().getRankFusionTimeoutAsInteger();
+        final long timeoutNanos = timeout != null && timeout > 0 ? TimeUnit.MILLISECONDS.toNanos(timeout) : 0L;
+        final long startTime = System.nanoTime();
+        final List<Future<Optional<QueryBuilder>>> futures = new ArrayList<>(searchers.length - 1);
         for (int i = 1; i < searchers.length; i++) {
             final RankFusionSearcher searcher = searchers[i];
+            futures.add(submitInRequestContext(() -> searcher.buildSubQuery(query, subQueryParams, userBean)));
+        }
+        final List<QueryBuilder> subQueries = new ArrayList<>(searchers.length - 1);
+        // A branch that failed or did not answer in time is left out, and the response says so: the
+        // results lack what that branch would have found.
+        boolean branchFailed = false;
+        boolean branchTimedOut = false;
+        for (int i = 1; i < searchers.length; i++) {
+            final RankFusionSearcher searcher = searchers[i];
+            final Future<Optional<QueryBuilder>> future = futures.get(i - 1);
             try {
-                searcher.buildSubQuery(query, subQueryParams, userBean)
-                        // The name comes back on each hit in matched_queries, which is how the
-                        // fused response still says which branch found a document.
-                        .map(subQuery -> subQuery.queryName(searcher.getName()))
-                        .ifPresent(subQueries::add);
-            } catch (final Exception e) {
-                logger.warn("{} could not contribute to a fused search; it is left out of this search. query={}", searcher.getName(), query,
+                final Optional<QueryBuilder> subQuery =
+                        timeoutNanos > 0L ? future.get(Math.max(0L, timeoutNanos - (System.nanoTime() - startTime)), TimeUnit.NANOSECONDS)
+                                : future.get();
+                // The name comes back on each hit in matched_queries, which is how the
+                // fused response still says which branch found a document.
+                subQuery.map(q -> q.queryName(searcher.getName())).ifPresent(subQueries::add);
+            } catch (final TimeoutException e) {
+                future.cancel(true);
+                logger.warn("{} did not build its query within {}ms ({}); it is left out of this search. query={}", searcher.getName(),
+                        timeout, FessConfig.RANK_FUSION_TIMEOUT, query);
+                branchTimedOut = true;
+            } catch (final InterruptedException e) {
+                logger.warn("Building the query of {} was interrupted; it is left out of this search. query={}", searcher.getName(), query,
                         e);
+                Thread.currentThread().interrupt();
+                branchFailed = true;
+            } catch (final ExecutionException e) {
+                logger.warn("{} could not contribute to a fused search; it is left out of this search. query={}", searcher.getName(), query,
+                        e.getCause());
+                branchFailed = true;
             }
         }
+        final boolean branchMissing = branchFailed || branchTimedOut;
         if (subQueries.isEmpty()) {
-            // Every branch declined. Running them as separate searches would only produce the
-            // empty results they just declined to produce, so answer with the main searcher.
-            return searchWithMainSearcher(searchers[0], query, params, userBean);
+            // Every branch declined or failed. Running them as separate searches would only produce
+            // the empty results they just produced, so answer with the main searcher.
+            return searchWithMainSearcher(searchers[0], query, params, userBean, branchMissing, branchTimedOut);
         }
         final Optional<SearchResult> fused;
         try {
@@ -310,9 +345,10 @@ public class RankFusionProcessor implements AutoCloseable {
         final int paginationDepth = ComponentUtil.getFessConfig().getRankFusionEnginePaginationDepth();
         final String relation = searchResult.getAllRecordCount() >= paginationDepth ? Relation.GREATER_THAN_OR_EQUAL_TO.toString()
                 : searchResult.getAllRecordCountRelation();
-        final QueryResponseList responseList = createResponseList(searchResult.getDocumentList(), searchResult.getAllRecordCount(),
-                relation, searchResult.getQueryTime(), searchResult.isPartialResults(), searchResult.isTimedOut(),
-                searchResult.isShardFailed(), searchResult.getFacetResponse(), params.getStartPosition(), params.getPageSize(), 0);
+        final QueryResponseList responseList =
+                createResponseList(searchResult.getDocumentList(), searchResult.getAllRecordCount(), relation, searchResult.getQueryTime(),
+                        searchResult.isPartialResults() || branchMissing, searchResult.isTimedOut() || branchTimedOut,
+                        searchResult.isShardFailed(), searchResult.getFacetResponse(), params.getStartPosition(), params.getPageSize(), 0);
         responseList.limitPagedRecordCount(paginationDepth);
         return responseList;
     }
@@ -358,7 +394,9 @@ public class RankFusionProcessor implements AutoCloseable {
      * run on the executor and are waited for up to {@code rank.fusion.timeout} milliseconds, counted
      * from their submission. One that has not answered by then - an embedding provider that accepted
      * the query and never replied, for instance - is left out of this search, and the response is
-     * flagged as partial and timed out.</p>
+     * flagged as partial and timed out. One that fails, or answers with a partial result of its own
+     * - the semantic searcher does when the query cannot be embedded or its request fails - makes
+     * the response partial as well.</p>
      *
      * <p>The list the pages are cut from is the head - the first {@code windowSize / 2} documents by
      * fused score - followed by the rest of the main searcher's window in its order, then by the
@@ -414,9 +452,6 @@ public class RankFusionProcessor implements AutoCloseable {
                     searchResult.getFacetResponse(), params.getStartPosition(), pageSize, requestOffset);
         }
 
-        final ExternalContext externalContext = SingletonLaContainerFactory.getExternalContext();
-        final OptionalThing<HttpServletRequest> requestOpt = LaRequestUtil.getOptionalRequest();
-        final OptionalThing<HttpServletResponse> responseOpt = LaResponseUtil.getOptionalResponse();
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         final int rankConstant = fessConfig.getRankFusionRankConstantAsInteger();
         if (searchers.length == 0) {
@@ -434,20 +469,7 @@ public class RankFusionProcessor implements AutoCloseable {
         for (int i = 1; i < searchers.length; i++) {
             final SearchRequestParams reqParams = new SearchRequestParamsWrapper(params, 0, size);
             final RankFusionSearcher searcher = searchers[i];
-            resultList.add(executorService.submit(() -> {
-                try {
-                    if (externalContext != null) {
-                        requestOpt.ifPresent(externalContext::setRequest);
-                        responseOpt.ifPresent(externalContext::setResponse);
-                    }
-                    return searcher.search(query, reqParams, userBean);
-                } finally {
-                    if (externalContext != null) {
-                        externalContext.setRequest(null);
-                        externalContext.setResponse(null);
-                    }
-                }
-            }));
+            resultList.add(submitInRequestContext(() -> searcher.search(query, reqParams, userBean)));
         }
         final SearchResult[] results = new SearchResult[searchers.length];
         // The main searcher runs on the calling thread. rank.fusion.timeout does not apply to it -
@@ -484,7 +506,7 @@ public class RankFusionProcessor implements AutoCloseable {
             } catch (final InterruptedException e) {
                 logger.warn("Search operation was interrupted", e);
                 Thread.currentThread().interrupt(); // Restore interrupt status
-                results[i] = SearchResult.create().build();
+                results[i] = SearchResult.create().partialResults(true).build();
             } catch (final ExecutionException e) {
                 if (e.getCause() instanceof final InvalidQueryException iqe) {
                     throw iqe;
@@ -499,8 +521,15 @@ public class RankFusionProcessor implements AutoCloseable {
                     throw seue;
                 }
                 logger.warn("Search operation failed with exception", e.getCause());
-                results[i] = SearchResult.create().build();
+                // The searcher did not run, so the fused results lack what it would have found.
+                results[i] = SearchResult.create().partialResults(true).build();
             }
+        }
+        // Another searcher that could not contribute fully - it failed, or its own request came
+        // back incomplete - makes the fused results partial as well, as a timed-out one does.
+        boolean searcherPartial = searcherTimedOut;
+        for (int i = 1; i < results.length; i++) {
+            searcherPartial |= results[i].isPartialResults();
         }
 
         final String scoreField = fessConfig.getRankFusionScoreField();
@@ -605,8 +634,40 @@ public class RankFusionProcessor implements AutoCloseable {
             allRecordCount += offset;
         }
         return createResponseList(extractList(orderedDocs, pageSize, startPosition), allRecordCount, mainResult.getAllRecordCountRelation(),
-                mainResult.getQueryTime(), mainResult.isPartialResults() || searcherTimedOut, mainResult.isTimedOut() || searcherTimedOut,
+                mainResult.getQueryTime(), mainResult.isPartialResults() || searcherPartial, mainResult.isTimedOut() || searcherTimedOut,
                 mainResult.isShardFailed(), mainResult.getFacetResponse(), startPosition, pageSize, offset);
+    }
+
+    /**
+     * Runs a task of the current search on the executor, with the current request and response
+     * visible to it.
+     *
+     * <p>A searcher reads the request - the user's roles, the virtual host, the query embedding
+     * kept for the request - when it builds its query, so it must see the same request on a pool
+     * thread as on the calling one.</p>
+     *
+     * @param <T> the type of the task's result
+     * @param task the task to run
+     * @return the future of the task
+     */
+    protected <T> Future<T> submitInRequestContext(final Callable<T> task) {
+        final ExternalContext externalContext = SingletonLaContainerFactory.getExternalContext();
+        final OptionalThing<HttpServletRequest> requestOpt = LaRequestUtil.getOptionalRequest();
+        final OptionalThing<HttpServletResponse> responseOpt = LaResponseUtil.getOptionalResponse();
+        return executorService.submit(() -> {
+            try {
+                if (externalContext != null) {
+                    requestOpt.ifPresent(externalContext::setRequest);
+                    responseOpt.ifPresent(externalContext::setResponse);
+                }
+                return task.call();
+            } finally {
+                if (externalContext != null) {
+                    externalContext.setRequest(null);
+                    externalContext.setResponse(null);
+                }
+            }
+        });
     }
 
     /**
@@ -643,6 +704,24 @@ public class RankFusionProcessor implements AutoCloseable {
      */
     protected List<Map<String, Object>> searchWithMainSearcher(final RankFusionSearcher searcher, final String query,
             final SearchRequestParams params, final OptionalThing<FessUserBean> userBean) {
+        return searchWithMainSearcher(searcher, query, params, userBean, false, false);
+    }
+
+    /**
+     * Performs a search using only the main searcher, for a search that other searchers should
+     * have taken part in but could not.
+     *
+     * @param searcher the main searcher to use for the search operation
+     * @param query the search query string
+     * @param params search request parameters including pagination and filters
+     * @param userBean optional user information for personalized search
+     * @param partialResults whether another searcher was left out, so the results are partial whatever the main searcher returns
+     * @param timedOut whether another searcher was left out because it did not answer in time
+     * @return list of search result documents from the main searcher
+     */
+    protected List<Map<String, Object>> searchWithMainSearcher(final RankFusionSearcher searcher, final String query,
+            final SearchRequestParams params, final OptionalThing<FessUserBean> userBean, final boolean partialResults,
+            final boolean timedOut) {
         if (logger.isDebugEnabled()) {
             logger.debug("Sending query to main searcher: query={}", query);
         }
@@ -650,9 +729,9 @@ public class RankFusionProcessor implements AutoCloseable {
         try {
             final SearchResult searchResult = searcher.search(query, params, userBean);
             return createResponseList(searchResult.getDocumentList(), searchResult.getAllRecordCount(),
-                    searchResult.getAllRecordCountRelation(), searchResult.getQueryTime(), searchResult.isPartialResults(),
-                    searchResult.isTimedOut(), searchResult.isShardFailed(), searchResult.getFacetResponse(), params.getStartPosition(),
-                    pageSize, 0);
+                    searchResult.getAllRecordCountRelation(), searchResult.getQueryTime(),
+                    searchResult.isPartialResults() || partialResults, searchResult.isTimedOut() || timedOut, searchResult.isShardFailed(),
+                    searchResult.getFacetResponse(), params.getStartPosition(), pageSize, 0);
         } catch (final InvalidQueryException | ResultOffsetExceededException | InvalidAccessTokenException
                 | SearchEngineUnavailableException e) {
             // These say the request was refused, not that the searcher broke. Swallowing one and

@@ -73,8 +73,9 @@ public class PopularWordsHandler {
             }
             final String[] fields = request.getParameterValues("field");
             final PopularWordHelper popularWordHelper = ComponentUtil.getPopularWordHelper();
+            // null lets PopularWordHelper apply suggest.popular.word.tags and suggest.popular.word.excludes
             final List<String> words =
-                    popularWordHelper.getWordList(SearchRequestType.JSON, seed, tags, null, fields, StringUtil.EMPTY_STRINGS);
+                    popularWordHelper.getWordList(SearchRequestType.JSON, seed, tags.length == 0 ? null : tags, null, fields, null);
             final Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("record_count", words.size());
             payload.put("popular_words", words);

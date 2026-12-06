@@ -28,10 +28,13 @@ import org.codelibs.core.beans.util.BeanUtil;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.pager.UserPager;
+import org.codelibs.fess.entity.FessUser;
 import org.codelibs.fess.exception.FessUserNotFoundException;
+import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.exception.UserChangedConcurrentlyException;
 import org.codelibs.fess.exception.UserConflictException;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.ldap.LdapUser;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.cbean.UserCB;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
@@ -412,6 +415,49 @@ public class UserService {
             }
         });
         return buf.append('"').toString();
+    }
+
+    /**
+     * Changes the password of the user a login session belongs to.
+     *
+     * <p>A local user, or any user that is not a directory (LDAP) user, is changed by
+     * {@link #changePassword(String, String, String)}. A directory user's password can be changed only when
+     * {@code ldap.admin.enabled} lets Fess change the directory: otherwise nothing would change but the stored
+     * password of a local user of the same name, which is not the directory session's, so the change is refused.
+     * When it is enabled the change goes through the authentication chain as for any user, so the directory is
+     * changed and the local user of the same name follows {@code ldap.admin.sync.password}. A directory user that
+     * has no local user is changed in the directory alone, and is not reported as a user that is not found.</p>
+     *
+     * @param user the user of the login session
+     * @param currentPassword the current password in plain text, which the caller has verified against the stored
+     *        password of a local user, or null when it was not compared with one
+     * @param password the new password in plain text
+     * @throws LdapOperationException if the user is a directory user and the directory cannot be changed or did not
+     *         change the password
+     * @throws FessUserNotFoundException if the user is a local user and is not found
+     * @throws UserConflictException if the stored password is no longer the current password, or the user was
+     *         changed concurrently on each of the attempts
+     */
+    public void changeOwnPassword(final FessUser user, final String currentPassword, final String password) {
+        final String username = user.getName();
+        if (user instanceof LdapUser) {
+            if (!ComponentUtil.getFessConfig().isLdapAdminEnabled(username)) {
+                throw new LdapOperationException(
+                        "The password of a directory user cannot be changed: ldap.admin.enabled is off for " + username);
+            }
+            if (!userBhv.selectEntity(cb -> cb.query().setName_Equal(username)).isPresent()) {
+                // no local user follows the directory: the LDAP chain reports success even when the directory was not
+                // changed, so it is asked directly
+                if (!ComponentUtil.getLdapManager().changePassword(username, password)) {
+                    throw new LdapOperationException("The password was not changed in the directory: username=" + username);
+                }
+                if (logger.isInfoEnabled()) {
+                    logger.info("Password changed in the directory for a user that is not stored locally: username={}", username);
+                }
+                return;
+            }
+        }
+        changePassword(username, currentPassword, password);
     }
 
     /**

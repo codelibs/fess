@@ -94,6 +94,10 @@ public class SimilarDocumentsHandler {
             ComponentUtil.getV2EnvelopeWriter().writeError(response, V2ErrorCode.METHOD_NOT_ALLOWED, "method not allowed");
             return;
         }
+        if (!ComponentUtil.getFessConfig().isApiSearchSimilar()) {
+            ComponentUtil.getV2EnvelopeWriter().writeError(response, V2ErrorCode.INVALID_REQUEST, "similar documents are not available");
+            return;
+        }
         if (!ComponentUtil.getV2DocIdValidator().isValid(docId)) {
             ComponentUtil.getV2EnvelopeWriter().writeError(response, V2ErrorCode.INVALID_REQUEST, "invalid doc_id");
             return;

@@ -121,6 +121,18 @@ public class ChunkVectorJobTest extends UnitFessTestCase {
         assertEquals(15, chunkVectorJob.sessionId.length());
     }
 
+    @Test
+    public void test_execute_stoppedJobIsNotReportedAsFinished() {
+        final ChunkVectorJob job = new ChunkVectorJob() {
+            @Override
+            protected void executeChunkVectorIndexer() {
+                throw new org.codelibs.fess.exception.JobProcessingException("terminated", new InterruptedException());
+            }
+        };
+
+        org.junit.jupiter.api.Assertions.assertThrows(org.codelibs.fess.exception.JobProcessingException.class, job::execute);
+    }
+
     // Test execute method with failure
     @Test
     public void test_execute_failure() {
@@ -236,6 +248,35 @@ public class ChunkVectorJobTest extends UnitFessTestCase {
         // and it must also be handed to the child JVM as a system property
         assertTrue("Command list should contain -D" + Constants.FESS_CONF_PATH,
                 cmdList.contains("-D" + Constants.FESS_CONF_PATH + "=" + confPath));
+    }
+
+    // The chunk indexer creates the document index when it is missing, and the index settings are
+    // built from fess.dictionary.path, so the child JVM must get the value the web JVM has.
+    @Test
+    public void test_executeChunkVectorIndexer_passesDictionaryPath() {
+        createRequiredDirectories();
+        mockProcessHelper.setExitValue(0);
+        mockProcessHelper.setOutput("Success");
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            chunkVectorJob.executeChunkVectorIndexer();
+            List<String> cmdList = mockProcessHelper.getLastCommandList();
+            assertNotNull(cmdList);
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"));
+
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            chunkVectorJob.executeChunkVectorIndexer();
+            cmdList = mockProcessHelper.getLastCommandList();
+            assertNotNull(cmdList);
+            assertFalse(cmdList.toString(), cmdList.stream().anyMatch(s -> s != null && s.startsWith("-Dfess.dictionary.path=")));
+        } finally {
+            if (original == null) {
+                System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            } else {
+                System.setProperty(Constants.FESS_DICTIONARY_PATH, original);
+            }
+        }
     }
 
     // The child JVM resolves content_chunker.* through FessProp#getSystemProperty, which falls back
@@ -901,6 +942,11 @@ public class ChunkVectorJobTest extends UnitFessTestCase {
         @Override
         public boolean isUseOwnTmpDir() {
             return useOwnTmpDir;
+        }
+
+        @Override
+        public String getIndexDictionaryPrefix() {
+            return "";
         }
 
         @Override

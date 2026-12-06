@@ -83,6 +83,7 @@ import org.codelibs.fess.util.PrunedTag;
 import org.codelibs.nekohtml.parsers.DOMParser;
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -110,7 +111,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
     private static final String META_PROPERTY_OGIMAGE_CONTENT = "//META[@property=\"og:image\"]/@content";
 
     /** XPath expression for extracting robots content from meta tags */
-    private static final String META_NAME_ROBOTS_CONTENT = "//META[@name=\"robots\" or @name=\"ROBOTS\"]/@content";
+    private static final String META_NAME_ROBOTS_CONTENT = "//META[translate(@name, \"ROBTS\", \"robts\")=\"robots\"]/@content";
 
     /** Robots tag value indicating no indexing or following */
     private static final String ROBOTS_TAG_NONE = "none";
@@ -151,6 +152,12 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
 
     /** Cache for storing parsed pruned tags by configuration ID */
     protected Map<String, PrunedTag[]> prunedTagsCache = new ConcurrentHashMap<>();
+
+    /**
+     * Property of the HTML parser which selects the elements whose content has to stay inside them below its depth
+     * limit. It is given by name because NekoHTML versions without a depth limit accept and ignore it.
+     */
+    private static final String PRESERVE_FILTER_PROPERTY = "http://cyberneko.org/html/properties/max-element-depth/preserve-filter";
 
     /** Compiled regex cache for {@link #convertUrlMap} entries */
     private final Map<String, Pattern> convertUrlPatternCache = new ConcurrentHashMap<>();
@@ -241,6 +248,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
     @Override
     protected void storeData(final ResponseData responseData, final ResultData resultData) {
         final DOMParser parser = getDomParser();
+        final CrawlingConfig prunedTagsConfig = getCrawlingConfig(responseData);
         try (final BufferedInputStream bis = new BufferedInputStream(responseData.getResponseBody())) {
             final byte[] bomBytes = new byte[UTF8_BOM_SIZE];
             bis.mark(UTF8_BOM_SIZE);
@@ -252,6 +260,9 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
             if (responseData.getCharSet() != null) {
                 is.setEncoding(responseData.getCharSet());
             }
+            // the parser limits the depth of the DOM, but what is in a pruned tag has to stay in it to be pruned
+            parser.setProperty(PRESERVE_FILTER_PROPERTY,
+                    (Predicate<Element>) element -> isPrunedTag(element, getPrunedTags(prunedTagsConfig)));
             parser.parse(is);
         } catch (final Exception e) {
             throw new CrawlingAccessException("Could not parse " + responseData.getUrl(), e);
@@ -340,13 +351,35 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
         }
 
         try {
-            final Node value = getXPathAPI().selectSingleNode(document, META_NAME_ROBOTS_CONTENT);
-            if (value != null) {
-                applyRobotsDirective(value.getTextContent(), "META", responseData);
+            // every robots meta of the page applies, as a page may split its directives over several of them. The content of
+            // a <template> is inert, so a robots meta in it is not a directive of the page; one in another pruned tag, such
+            // as <noscript>, still applies.
+            final XPathNodes list = getXPathAPI().selectNodeList(document, META_NAME_ROBOTS_CONTENT);
+            for (final Node value : list) {
+                if (!isInTemplate(value)) {
+                    applyRobotsDirective(value.getTextContent(), "META", responseData);
+                }
             }
         } catch (final XPathExpressionException e) {
             logger.warn("Could not parse a value of {}", META_NAME_ROBOTS_CONTENT, e);
         }
+    }
+
+    /**
+     * Checks if a node is inside a {@code <template>} element, whose content is inert.
+     *
+     * @param node the node (an attribute node is checked from its owner element)
+     * @return true if one of the ancestors of the node is a template element
+     */
+    protected boolean isInTemplate(final Node node) {
+        Node parent = node instanceof final Attr attr ? attr.getOwnerElement() : node.getParentNode();
+        while (parent != null) {
+            if (parent.getNodeType() == Node.ELEMENT_NODE && "template".equalsIgnoreCase(parent.getNodeName())) {
+                return true;
+            }
+            parent = parent.getParentNode();
+        }
+        return false;
     }
 
     /**
@@ -361,11 +394,8 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
             return;
         }
 
-        responseData.getMetaDataMap()
-                .entrySet()
-                .stream()
-                .filter(e -> X_ROBOTS_TAG.equalsIgnoreCase(e.getKey()) && e.getValue() != null)
-                .forEach(e -> applyRobotsDirective(e.getValue().toString(), "HEADER", responseData));
+        // each line of a repeated header is a rule of its own: "googlebot: noindex" does not cover the next line
+        DocumentUtil.getHeaderValues(responseData, X_ROBOTS_TAG).forEach(value -> applyRobotsDirective(value, "HEADER", responseData));
     }
 
     private boolean isRobotsTagsIgnored(final ResponseData responseData) {

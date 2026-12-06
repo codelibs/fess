@@ -15,6 +15,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -28,7 +31,7 @@ jobs:
     # official OpenSearch distribution plus the four CodeLibs plugins, built by docker-fess.
     services:
       opensearch:
-        image: ghcr.io/codelibs/fess-opensearch:3.10.0
+        image: ghcr.io/codelibs/fess-opensearch:3.10.1
         env:
           discovery.type: single-node
           cluster.name: fess-search

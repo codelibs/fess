@@ -31,6 +31,8 @@
 	</component>
 	<component name="coordinatorHelper" class="org.codelibs.fess.helper.CoordinatorHelper">
 	</component>
+	<component name="maintenanceHelper" class="org.codelibs.fess.helper.MaintenanceHelper">
+	</component>
 	<component name="jobHelper" class="org.codelibs.fess.helper.JobHelper">
 	</component>
 	<component name="keyMatchHelper" class="org.codelibs.fess.helper.KeyMatchHelper">
@@ -68,6 +70,8 @@
 	<component name="themeRegistry" class="org.codelibs.fess.theme.ThemeRegistry">
 	</component>
 	<component name="staticThemeResponder" class="org.codelibs.fess.theme.StaticThemeResponder">
+	</component>
+	<component name="experimentalFeatureHelper" class="org.codelibs.fess.helper.ExperimentalFeatureHelper">
 	</component>
 	<component name="sessionDataSerializer" class="org.codelibs.fess.session.SessionDataSerializer">
 	</component>

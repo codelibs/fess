@@ -67,7 +67,7 @@ public class RoleQueryHelper {
     protected static final String USER_ROLES = "userRoles";
 
     /** The request attribute that is set when the roles of the request were built from a user whose permissions are not all resolved yet. */
-    protected static final String USER_ROLES_PENDING = "userRolesPending";
+    protected static final String USER_ROLES_UNRESOLVED = "userRolesPending";
 
     /**
      * The cached cipher for encryption and decryption.
@@ -189,10 +189,11 @@ public class RoleQueryHelper {
                 findUserBean(requestManager).ifPresent(fessUserBean -> {
                     loggedIn[0] = true;
                     // Read before the permissions: a user that reports RESOLVED here has its whole set when
-                    // getPermissions() is read next, and one that reports PENDING may not have it yet.
+                    // getPermissions() is read next, one that reports PENDING may not have it yet, and one that
+                    // reports FAILED will not get it.
                     final FessUser fessUser = fessUserBean.getFessUser();
-                    if (request != null && fessUser != null && fessUser.getPermissionState() == FessUser.PermissionState.PENDING) {
-                        request.setAttribute(USER_ROLES_PENDING, Boolean.TRUE);
+                    if (request != null && fessUser != null && fessUser.getPermissionState() != FessUser.PermissionState.RESOLVED) {
+                        request.setAttribute(USER_ROLES_UNRESOLVED, Boolean.TRUE);
                     }
                     stream(fessUserBean.getPermissions()).of(stream -> stream.forEach(roleSet::add));
                 }).orElse(() -> {
@@ -250,16 +251,16 @@ public class RoleQueryHelper {
     }
 
     /**
-     * Tells whether the roles built for the current request are those of a user whose groups are still being
-     * resolved (for example the nested groups of a directory user, which are walked in the background after the
-     * login). The roles of such a user can be missing a group that a document denies, and a denied group that is
-     * missing from the roles lets that document through, so the role filter must not return a document that carries
-     * a deny entry in that case.
+     * Tells whether the roles built for the current request are those of a user whose groups are not all resolved:
+     * they are still being resolved (for example the nested groups of a directory user, which are walked in the
+     * background after the login), or resolving them failed. The roles of such a user can be missing a group that a
+     * document denies, and a denied group that is missing from the roles lets that document through, so the role
+     * filter must not return a document that carries a deny entry in that case.
      *
      * @return true if the roles of the current request were built while the permissions were not resolved
      */
-    public boolean isPermissionPending() {
-        return LaRequestUtil.getOptionalRequest().map(request -> request.getAttribute(USER_ROLES_PENDING) != null).orElse(false);
+    public boolean isPermissionUnresolved() {
+        return LaRequestUtil.getOptionalRequest().map(request -> request.getAttribute(USER_ROLES_UNRESOLVED) != null).orElse(false);
     }
 
     /**

@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.app.job;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -23,8 +24,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
+import org.codelibs.core.timer.TimeoutManager;
 import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.exception.ScriptEngineException;
 import org.codelibs.fess.helper.JobHelper;
 import org.codelibs.fess.helper.SystemHelper;
@@ -160,6 +163,80 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
     }
 
     // ===================================================================================
+    //                                                                        Monitor task
+    //                                                                        ============
+
+    /** A canceled task is removed from TimeoutManager, which keeps a stopped one for the life of the process. */
+    @Test
+    public void test_process_cancelsTheMonitorTaskAfterStoringTheResult() {
+        final ScheduledJob scheduledJob = createTestScheduledJob("monitor-1", true);
+        registerComponents(scheduledJob, new AtomicReference<>());
+        final MonitorTaskJobHelper jobHelper = new MonitorTaskJobHelper(false);
+        ComponentUtil.register(jobHelper, "jobHelper");
+
+        runJob(scheduledJob);
+
+        assertTrue(jobHelper.task.isCanceled());
+        // a canceled task that is in the middle of a run is restarted, so the result is stored first
+        assertEquals(List.of(false, false), jobHelper.canceledAtStore);
+    }
+
+    @Test
+    public void test_process_cancelsTheMonitorTaskWhenTheResultCannotBeStored() {
+        final ScheduledJob scheduledJob = createTestScheduledJob("monitor-2", true);
+        registerComponents(scheduledJob, new AtomicReference<>());
+        final MonitorTaskJobHelper jobHelper = new MonitorTaskJobHelper(true);
+        ComponentUtil.register(jobHelper, "jobHelper");
+
+        try {
+            runJob(scheduledJob);
+            fail();
+        } catch (final IllegalStateException e) {
+            assertEquals("no search engine", e.getMessage());
+        }
+
+        assertTrue(jobHelper.task.isCanceled());
+    }
+
+    private void runJob(final ScheduledJob scheduledJob) {
+        final Map<String, Object> params = new HashMap<>();
+        params.put(Constants.SCHEDULED_JOB, scheduledJob);
+        final MockJobRuntime runtime = MockJobRuntime.of(ScriptExecutorJob.class, op -> op.params(() -> params));
+        new TestableScriptExecutorJob().process(runtime);
+    }
+
+    private static class MonitorTaskJobHelper extends JobHelper {
+        private final boolean failToStoreResult;
+        private final List<Boolean> canceledAtStore = new ArrayList<>();
+        private TimeoutTask task;
+        private int stores;
+
+        MonitorTaskJobHelper(final boolean failToStoreResult) {
+            this.failToStoreResult = failToStoreResult;
+        }
+
+        @Override
+        public boolean isAvailable(final String id) {
+            return true;
+        }
+
+        @Override
+        public void store(final JobLog jobLog) {
+            canceledAtStore.add(task != null && task.isCanceled());
+            // the first store is the one at the start of the job
+            if (++stores > 1 && failToStoreResult) {
+                throw new IllegalStateException("no search engine");
+            }
+        }
+
+        @Override
+        public TimeoutTask startMonitorTask(final JobLog jobLog) {
+            task = TimeoutManager.getInstance().addTimeoutTarget(() -> {}, 3600, true);
+            return task;
+        }
+    }
+
+    // ===================================================================================
     //                                                                       Script result
     //                                                                       =============
 
@@ -266,6 +343,25 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
 
         assertEquals(2, warnings.size());
         assertNotNull(warnings.get(0).getThrown());
+    }
+
+    @Test
+    public void test_process_stoppedJob_warnsWithoutStackTrace() {
+        final ScriptEngineFactory factory = new ScriptEngineFactory();
+        factory.add("groovy", new ScriptEngine() {
+            @Override
+            public Object evaluate(final String template, final Map<String, Object> paramMap) {
+                throw new JobProcessingException("Crawler Process terminated.", new InterruptedException());
+            }
+        });
+
+        final List<LogEvent> warnings = runFailingJob("stopped-job-1", factory, 1);
+
+        assertEquals(1, warnings.size());
+        assertNull(warnings.get(0).getThrown());
+        final String message = warnings.get(0).getMessage().getFormattedMessage();
+        assertTrue(message, message.contains("stopped-job-1"));
+        assertTrue(message, message.contains("Crawler Process terminated."));
     }
 
     private ScheduledJob createTestScheduledJob(final String id, final boolean loggingEnabled) {

@@ -175,6 +175,72 @@ public class FessPdfExtractorTest extends UnitFessTestCase {
         assertEquals(1, fallback.count);
     }
 
+    /** Initializes an extractor with the given crawler.document.ocr.pdf.max.size and a counting fallback. */
+    private static FessPdfExtractor createLimitedExtractor(final String maxSize, final CountingExtractor fallback) {
+        ComponentUtil.setFessConfig(FessTesseractOCRConfigTest.createFessConfig(true, "eng", "120", maxSize));
+        final TestPdfExtractor extractor = new TestPdfExtractor(createContainer(), true);
+        extractor.init();
+        extractor.setFallbackExtractor(fallback);
+        return extractor;
+    }
+
+    private File createPdfFile(final int size) throws Exception {
+        final File file = createTempDir("pdf").resolve("scan.pdf").toFile();
+        Files.write(file.toPath(), new byte[size]);
+        return file;
+    }
+
+    @Test
+    public void test_extractTextByFallback_overMaxSize() throws Exception {
+        final CountingExtractor fallback = new CountingExtractor();
+        final FessPdfExtractor extractor = createLimitedExtractor("10", fallback);
+        assertEquals("", extractor.extractTextByFallback(createPdfFile(11), Map.of(), ""));
+        assertEquals(0, fallback.count);
+    }
+
+    @Test
+    public void test_extractTextByFallback_overMaxSize_perConfig() throws Exception {
+        final CountingExtractor fallback = new CountingExtractor();
+        final FessPdfExtractor extractor = createLimitedExtractor("10", fallback);
+        final Map<String, String> params = Map.of(TikaExtractor.TIKA_TESSERACT_CONFIG, "tesseract.properties");
+        assertEquals("", extractor.extractTextByFallback(createPdfFile(11), params, ""));
+        assertEquals(0, fallback.count);
+    }
+
+    @Test
+    public void test_extractTextByFallback_maxSize() throws Exception {
+        final CountingExtractor fallback = new CountingExtractor();
+        final FessPdfExtractor extractor = createLimitedExtractor("10", fallback);
+        assertEquals("ocr text", extractor.extractTextByFallback(createPdfFile(10), Map.of(), ""));
+        assertEquals(1, fallback.count);
+    }
+
+    @Test
+    public void test_extractTextByFallback_maxSizeOverIntegerRange() throws Exception {
+        final CountingExtractor fallback = new CountingExtractor();
+        final FessPdfExtractor extractor = createLimitedExtractor("3221225472", fallback);
+        assertEquals("ocr text", extractor.extractTextByFallback(createPdfFile(11), Map.of(), ""));
+        assertEquals(1, fallback.count);
+    }
+
+    @Test
+    public void test_extractTextByFallback_noMaxSize() throws Exception {
+        for (final String maxSize : new String[] { "0", "-1", "", " ", "10MB" }) {
+            final CountingExtractor fallback = new CountingExtractor();
+            final FessPdfExtractor extractor = createLimitedExtractor(maxSize, fallback);
+            assertEquals(maxSize, "ocr text", extractor.extractTextByFallback(createPdfFile(11), Map.of(), ""));
+            assertEquals(maxSize, 1, fallback.count);
+        }
+    }
+
+    @Test
+    public void test_extractTextByFallback_maxSizeWithSpaces() throws Exception {
+        final CountingExtractor fallback = new CountingExtractor();
+        final FessPdfExtractor extractor = createLimitedExtractor(" 10 ", fallback);
+        assertEquals("", extractor.extractTextByFallback(createPdfFile(11), Map.of(), ""));
+        assertEquals(0, fallback.count);
+    }
+
     private Path createTempDir(final String prefix) throws Exception {
         final Path dir = Files.createTempDirectory(prefix);
         tempDirs.add(dir);

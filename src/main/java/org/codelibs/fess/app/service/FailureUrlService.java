@@ -24,6 +24,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.beans.util.BeanUtil;
@@ -34,6 +35,7 @@ import org.codelibs.fess.entity.FailureUrlDetails;
 import org.codelibs.fess.exception.ContainerNotAvailableException;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
 import org.codelibs.fess.opensearch.config.cbean.FailureUrlCB;
 import org.codelibs.fess.opensearch.config.exbhv.FailureUrlBhv;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
@@ -273,7 +275,7 @@ public class FailureUrlService {
      */
     public FailureUrl store(final CrawlingConfig crawlingConfig, final String errorName, final String url, final Throwable e,
             final FailureUrlDetails details) {
-        if (e instanceof ContainerNotAvailableException) {
+        if (e instanceof ContainerNotAvailableException || isRecordedRejection(e)) {
             return null;
         }
 
@@ -308,6 +310,20 @@ public class FailureUrlService {
             op.setRefreshPolicy(Constants.TRUE);
         });
         return failureUrl;
+    }
+
+    /**
+     * Checks whether the throwable is, or is caused by, a rejection of documents whose failure URLs have
+     * already been stored, one for each document. A data store catches such a rejection while it works on
+     * the document that filled the batch, and may wrap it.
+     *
+     * @param t the throwable
+     * @return true if nothing more is to be stored for it
+     */
+    private boolean isRecordedRejection(final Throwable t) {
+        return ExceptionUtils.getThrowableList(t)
+                .stream()
+                .anyMatch(cause -> cause instanceof final BulkRejectedException e && e.isRecorded());
     }
 
     /**

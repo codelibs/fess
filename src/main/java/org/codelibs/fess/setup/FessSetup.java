@@ -138,6 +138,8 @@ public final class FessSetup {
                   ___change__me___. Run it once, before Fess starts for the first time.
                   A random password is generated when --admin-password is not given, and shown
                   once; a password on the command line is visible to other users of the machine.
+                  A password you give may be at most 72 bytes in UTF-8 when app.password.algorithm
+                  is bcrypt, the default.
                   A random cipher key is generated when --cipher-key is not given; a key you
                   give must be 16, 24 or 32 characters.
                   --config names the file, by default app/WEB-INF/classes/fess_config.properties
@@ -244,13 +246,18 @@ public final class FessSetup {
         if (config == null) {
             config = ConfigInitializer.defaultConfig(Path.of(fessHome()));
         }
-        ConfigInitializer.initialize(config, password, key, force);
+        final boolean keyReplaced = ConfigInitializer.initialize(config, password, key, force);
         out.println("Updated " + config);
         out.println("  " + ConfigInitializer.PASSWORD_KEY + ": set" + (passwordGenerated ? " (generated)" : ""));
         out.println("  " + ConfigInitializer.CIPHER_KEY + ": set" + (keyGenerated ? " (generated)" : ""));
         if (passwordGenerated) {
             out.println("Password of the admin user: " + password);
             out.println("This is the only time it is shown; it is also in the file above.");
+        }
+        if (keyReplaced) {
+            out.println("warning: --force replaced the " + ConfigInitializer.CIPHER_KEY + " that was set before"
+                    + (keyGenerated ? " with a generated one" : "")
+                    + ". Passwords and other values Fess encrypted under the old key can no longer be read; enter them again.");
         }
         out.println("The password is read when Fess creates the user index, at its first start; it changes nothing afterwards.");
         out.println("Keep the cipher key: values Fess saves under it cannot be read under another one.");
@@ -888,9 +895,10 @@ public final class FessSetup {
         try {
             Downloader.readString(URI.create(url));
             checks.add(new Diagnostics.Check(Diagnostics.Status.OK, "reachable", "yes"));
-            checks.add(
-                    Diagnostics.engineVersion(Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/nodes?h=version")))));
             final ComponentDefinition opensearch = definitions.get("opensearch");
+            checks.add(
+                    Diagnostics.engineVersion(Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/nodes?h=version"))),
+                            bundledPluginVersion(opensearch)));
             final List<String> required = opensearch.list("plugin.artifacts").stream().map(FessSetup::artifactIdOf).toList();
             checks.add(Diagnostics.enginePlugins(required,
                     Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/plugins?h=component")))));
@@ -1400,10 +1408,15 @@ public final class FessSetup {
         }
     }
 
+    /** The version of the engine plugins that this build installs unless {@code --version} names another. */
+    private static String bundledPluginVersion(final ComponentDefinition opensearch) {
+        return opensearch.get("plugin.version");
+    }
+
     private static void installPlugins(final ComponentDefinition definition, final Path home, final Map<String, String> options,
             final PrintStream out) throws SetupException {
         final String repository = definition.get("plugin.repository");
-        final String version = options.getOrDefault("version", definition.get("plugin.version"));
+        final String version = options.getOrDefault("version", bundledPluginVersion(definition));
         final List<String> artifacts = definition.list("plugin.artifacts");
         // Report every plugin that cannot be installed, not just the first: an old installation
         // has all four at the wrong version, and fixing them one run at a time would take four runs.

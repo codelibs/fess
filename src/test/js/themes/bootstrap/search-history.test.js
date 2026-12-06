@@ -32,7 +32,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/cache.js", () => ({ att
 
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
 import { navigate } from "../../../../main/webapp/themes/bootstrap/assets/router.js";
-import { attachSearchHistory } from "../../../../main/webapp/themes/bootstrap/assets/search.js";
+import { attachSearchHistory, attachSuggest } from "../../../../main/webapp/themes/bootstrap/assets/search.js";
 
 const CFG = {
   features: { search_history: true },
@@ -373,6 +373,114 @@ describe("attachSearchHistory", () => {
   });
 });
 
+// The home view wires attachSuggest() first and attachSearchHistory() after it on one box.
+describe("suggest arrow keys next to the recent searches", () => {
+  const suggestCalls = () => api.get.mock.calls.filter((c) => c[0] === "/suggest-words");
+
+  function mountBoth() {
+    mountBody('<form><input id="hq" type="search"><ul id="hqd" class="list-group d-none" role="listbox"></ul></form>');
+    const input = document.getElementById("hq");
+    const dd = document.getElementById("hqd");
+    api.get.mockImplementation(async (path) => {
+      if (path === "/search-history") return { data: ENTRIES };
+      if (path === "/suggest-words") return { suggest_words: [{ text: "sug1" }, { text: "sug2" }] };
+      return {};
+    });
+    attachSuggest(input, dd, { submitOnSelect: true });
+    attachSearchHistory(input, dd);
+    return { input, dd };
+  }
+
+  it("opens only the recent searches on ArrowDown in the empty box", async () => {
+    const { input, dd } = mountBoth();
+    input.focus();
+    key(input, "ArrowDown");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(suggestCalls().length).toBe(0);
+    expect(options(dd).length).toBe(2);
+    expect(dd.querySelector(".search-history-item")).not.toBeNull();
+  });
+
+  it("opens only the suggest on ArrowDown in a box with text", async () => {
+    const { input, dd } = mountBoth();
+    input.focus();
+    input.value = "he";
+    key(input, "ArrowDown");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(historyCalls().length).toBe(0);
+    expect(suggestCalls().length).toBe(1);
+    expect(dd.querySelector(".search-history-item")).toBeNull();
+    expect(options(dd).map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+  });
+
+  it("leaves the keys to the recent searches while they are shown", async () => {
+    const { input, dd } = mountBoth();
+    await open(input);
+    key(input, "ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
+    expect(input.value).toBe(""); // no candidate is written into the box
+    key(input, "Escape");
+    expect(dd.classList.contains("d-none")).toBe(true);
+    expect(suggestCalls().length).toBe(0);
+  });
+
+  it("does not select a recent-searches entry on a mouse move, and leaves it selected on mouseleave", async () => {
+    const { input, dd } = mountBoth();
+    await open(input);
+    key(input, "ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
+    options(dd)[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    dd.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(options(dd).map((li) => li.classList.contains("active"))).toEqual([true, false]);
+    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
+  });
+
+  it.each(["", "   "])("opens the recent searches on ArrowDown right after the box was emptied (%j) and keeps them open", async (text) => {
+    const { input, dd } = mountBoth();
+    input.focus();
+    input.value = "he";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150); // the suggest is shown
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    key(input, "ArrowDown"); // within the suggest's debounce time
+    await vi.advanceTimersByTimeAsync(0);
+    expect(input.value).toBe(text); // no stale candidate written
+    expect(historyCalls().length).toBe(1);
+    expect(dd.querySelector(".search-history-item")).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(500); // the emptied box's timer must not close or replace the history
+    expect(dd.classList.contains("d-none")).toBe(false);
+    expect(options(dd).length).toBe(2);
+    expect(suggestCalls().length).toBe(1);
+  });
+
+  it("keeps the selected recent-searches entry highlighted when the suggest keys handle a blur", async () => {
+    const { input, dd } = mountBoth();
+    await open(input);
+    key(input, "ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
+    input.dispatchEvent(new Event("blur")); // the suggest side discards its own selection at once
+    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
+    expect(options(dd).map((li) => li.classList.contains("active"))).toEqual([true, false]);
+  });
+
+  it("works on the suggest when the recent-searches entries are still there but the list is hidden", async () => {
+    const { input, dd } = mountBoth();
+    await open(input);
+    dd.classList.add("d-none"); // what the header's hideSuggest() leaves behind
+    expect(dd.querySelector(".search-history-item")).not.toBeNull();
+    input.value = "he";
+    const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+    input.dispatchEvent(ev);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(suggestCalls().length).toBe(1);
+    expect(dd.querySelector(".search-history-item")).toBeNull();
+    expect(dd.classList.contains("d-none")).toBe(false);
+  });
+});
+
 // attach() wires the header box once per module instance, so this runs against a fresh one.
 describe("header search box", () => {
   const HEADER_FIXTURE = `
@@ -429,6 +537,37 @@ describe("header search box", () => {
     expect(h.button.disabled).toBe(false);
   });
 
+  it("leaves a selected recent-searches entry alone on mouse moves over the header dropdown", async () => {
+    const h = await attachHeader();
+    await open(h.input);
+    key(h.input, "ArrowDown");
+    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-history-0");
+    options(h.dd)[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    h.dd.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(options(h.dd).map((li) => li.classList.contains("active"))).toEqual([true, false]);
+    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-history-0");
+  });
+
+  it.each(["", "   "])("opens the recent searches on ArrowDown right after the header box was emptied (%j) and keeps them open", async (text) => {
+    const h = await attachHeader();
+    h.input.focus();
+    h.input.value = "he";
+    h.input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150); // the suggest is shown
+    expect(h.dd.querySelectorAll(".list-group-item").length).toBe(2);
+    h.input.value = text;
+    h.input.dispatchEvent(new Event("input"));
+    key(h.input, "ArrowDown"); // within the suggest's debounce time
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.input.value).toBe(text);
+    expect(h.dd.querySelector(".search-history-item")).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.dd.classList.contains("d-none")).toBe(false);
+    expect(options(h.dd).length).toBe(2);
+    expect(h.api.get.mock.calls.filter((c) => c[0] === "/suggest-words").length).toBe(1);
+  });
+
   it("opens on ArrowDown in the empty header box alongside the header suggest keys", async () => {
     const h = await attachHeader();
     h.input.focus();
@@ -464,6 +603,40 @@ describe("header search box", () => {
     expect(() => key(h.input, "ArrowDown")).not.toThrow();
     expect(h.input.getAttribute("aria-activedescendant")).toBe("suggest-item-0");
     expect(h.api.get.mock.calls.filter((c) => c[0] === "/search-history").length).toBe(1);
+  });
+
+  it("opens the suggest on ArrowDown for typed text after the recent searches were closed with Escape", async () => {
+    const h = await attachHeader();
+    await open(h.input);
+    key(h.input, "Escape");
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+    h.input.value = "he";
+    key(h.input, "ArrowDown");
+    await vi.advanceTimersByTimeAsync(0);
+
+    const suggestCalls = h.api.get.mock.calls.filter((c) => c[0] === "/suggest-words");
+    expect(suggestCalls.length).toBe(1);
+    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(h.input.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("opens the suggest on ArrowDown while the hidden dropdown still holds the recent searches", async () => {
+    const h = await attachHeader();
+    await open(h.input);
+    // A search submit hides the dropdown (hideSuggest) and leaves the history entries in it.
+    h.input.value = "he";
+    document.getElementById("search-form").dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+    expect(h.dd.querySelector(".search-history-item")).not.toBeNull();
+
+    const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+    h.input.dispatchEvent(ev);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(h.dd.classList.contains("d-none")).toBe(false);
+    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
   });
 
   it("switches back to the normal suggest when the user types", async () => {

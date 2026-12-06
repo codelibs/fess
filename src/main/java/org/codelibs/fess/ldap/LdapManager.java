@@ -37,6 +37,7 @@ import javax.naming.CommunicationException;
 import javax.naming.Context;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
+import javax.naming.PartialResultException;
 import javax.naming.TimeLimitExceededException;
 import javax.naming.directory.Attribute;
 import javax.naming.directory.Attributes;
@@ -484,11 +485,13 @@ public class LdapManager {
         }
         final String[] roles = roleSet.toArray(new String[roleSet.size()]);
 
-        if (!subRoleSet.isEmpty()) {
+        // The sAMAccountName lookups do not depend on the group filter, which only adds the nested walk.
+        if (!subRoleSet.isEmpty() || !sAMAccountGroupNameSet.isEmpty()) {
             // Set before scheduling, not inside the task: the task does not start until the timer
             // notices it a second later, and the user is already being handed their direct groups
-            // right now. Only this branch schedules anything, so a deployment that leaves
-            // ldap.group.filter blank -- the shipped default -- never leaves RESOLVED.
+            // right now. Only this branch schedules anything, so a deployment with the shipped
+            // defaults -- a blank ldap.group.filter and ldap.samaccountname.group=false -- never
+            // leaves RESOLVED.
             ldapUser.setPermissionState(PermissionState.PENDING);
             scheduleSubRoleUpdate(ldapUser, bindDn, subRoleSet, groupFilter, roleSet, sAMAccountGroupNameSet, lazyLoading);
         }
@@ -497,7 +500,8 @@ public class LdapManager {
     }
 
     /**
-     * Schedules the nested-group resolution to run off the calling thread.
+     * Schedules the rest of the group resolution (the nested groups and the sAMAccountName lookups) to run
+     * off the calling thread.
      *
      * <p>Split out from {@link #getRoles} so that the boundary is overridable: the body itself,
      * {@link #updateSubRoles}, runs synchronously, so a test can drive the whole resolution
@@ -521,7 +525,7 @@ public class LdapManager {
     }
 
     /**
-     * Resolves the nested groups and publishes the result.
+     * Looks up the sAMAccountName of the direct groups, resolves the nested groups and publishes the result.
      *
      * <p>Everything here can throw {@link LdapOperationException}. Without the catch below that
      * throw escapes the {@code TimeoutManager} task, where the only handler is corelib's own
@@ -560,7 +564,7 @@ public class LdapManager {
             lazyLoading.accept(roleSet.toArray(new String[roleSet.size()]));
             resolved = true;
         } catch (final Exception e) {
-            logger.warn("Failed to resolve the nested LDAP groups of {}. Keeping the groups resolved so far.", ldapUser.getName(), e);
+            logger.warn("Failed to resolve the LDAP groups of {}. Keeping the groups resolved so far.", ldapUser.getName(), e);
         } finally {
             if (resolved) {
                 ldapUser.setPermissionState(PermissionState.RESOLVED);
@@ -604,9 +608,14 @@ public class LdapManager {
     /**
      * Gets the sAMAccountName for a group from the LDAP directory.
      *
+     * <p>An answer that carries no sAMAccountName, as from a directory other than Active Directory, is empty.
+     * A lookup the directory did not complete is not: the unread name may be one a document denies, so it
+     * must not pass for a group without one.</p>
+     *
      * @param bindDn the bind DN to search within
      * @param groupName the name of the group to search for
      * @return an optional containing the sAMAccountName if found, empty otherwise
+     * @throws LdapOperationException if the directory could not be bound to or the search failed
      */
     protected OptionalEntity<String> getSAMAccountGroupName(final String bindDn, final String groupName) {
         // Add defensive null/blank checks
@@ -636,10 +645,13 @@ public class LdapManager {
                     return OptionalEntity.of(sAMAccountName);
                 }
             }
+        } catch (final PartialResultException e) {
+            // As in readAll: continuation references that are not followed, here without any entry.
+            if (logger.isDebugEnabled()) {
+                logger.debug("No sAMAccountName for group: {}. LDAP search returned references that are not followed.", groupName, e);
+            }
         } catch (final NamingException e) {
-            logger.warn("LDAP naming exception while getting sAMAccountName for group: {}", groupName, e);
-        } catch (final Exception e) {
-            logger.warn("Unexpected exception while getting sAMAccountName for group: {}", groupName, e);
+            throw new LdapOperationException("Failed to get the sAMAccountName of group: " + groupName, e);
         }
         return OptionalEntity.empty();
     }
@@ -1910,7 +1922,7 @@ public class LdapManager {
 
             final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
             final long startTime = systemHelper.getCurrentTimeAsLong();
-            final List<SearchResult> list = Collections.list(holder.get().search(baseDn, filter, controls));
+            final List<SearchResult> list = readAll(holder.get().search(baseDn, filter, controls));
             if (logger.isDebugEnabled()) {
                 logger.debug("LDAP search completed: time={}ms, baseDn={}, filter={}", systemHelper.getCurrentTimeAsLong() - startTime,
                         baseDn, filter);
@@ -1925,6 +1937,35 @@ public class LdapManager {
             }
             throw new LdapOperationException("Failed to search " + baseDn + " with " + filter, e);
         }
+    }
+
+    /**
+     * Reads every result of a search, failing if the directory did not send all of them.
+     *
+     * <p>{@code hasMore()} and not {@code hasMoreElements()}: a search the directory ends with an error, such
+     * as an exceeded size or time limit, reports it only there, while {@code hasMoreElements()}, which
+     * {@code Collections.list} uses, answers false and the results read so far pass for the whole answer. A
+     * group missing from them is a deny entry that is never applied.</p>
+     *
+     * <p>A {@link PartialResultException} is not such an error: it says that continuation references were
+     * returned and not followed, as a search from the root of an Active Directory domain does.</p>
+     *
+     * @param results the results of a search
+     * @return the results
+     * @throws NamingException if the search failed before all results were read
+     */
+    private static List<SearchResult> readAll(final NamingEnumeration<SearchResult> results) throws NamingException {
+        final List<SearchResult> list = new ArrayList<>();
+        try {
+            while (results.hasMore()) {
+                list.add(results.next());
+            }
+        } catch (final PartialResultException e) {
+            if (logger.isDebugEnabled()) {
+                logger.debug("LDAP search returned references that are not followed.", e);
+            }
+        }
+        return list;
     }
 
     /**

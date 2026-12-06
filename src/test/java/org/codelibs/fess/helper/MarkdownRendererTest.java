@@ -201,6 +201,17 @@ public class MarkdownRendererTest extends UnitFessTestCase {
         assertFalse(result.contains("onerror"));
     }
 
+    /** A browser loads an image as soon as it shows the answer, from whatever address the answer names. */
+    @Test
+    public void test_render_imageIsNotLoadedFromTheAnswer() {
+        final String result =
+                markdownRenderer.render("See ![chart](https://example.com/c.png) and <img src=\"https://example.com/d.png\">");
+
+        assertFalse(result.contains("<img"), result);
+        assertFalse(result.contains("example.com"), result);
+        assertTrue(result.contains("See"), result);
+    }
+
     @Test
     public void test_render_xss_iframeTag() {
         String malicious = "<iframe src=\"http://evil.com\"></iframe>";

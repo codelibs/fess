@@ -18,9 +18,11 @@ package org.codelibs.fess;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 
 import org.apache.catalina.Context;
+import org.apache.catalina.connector.Connector;
 import org.apache.catalina.startup.Tomcat;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
@@ -48,6 +50,56 @@ public class FessBootTest extends UnitFessTestCase {
         assertFalse(false);
         assertNotNull("test");
         assertEquals(1, 1);
+    }
+
+    @Test
+    public void test_setupMaxLocaleCount() {
+        final Connector connector = new Connector();
+        FessBoot.setupMaxLocaleCount(connector, null);
+        assertEquals(100, connector.getMaxLocaleCount());
+
+        final Properties props = new Properties();
+        FessBoot.setupMaxLocaleCount(connector, props);
+        assertEquals(100, connector.getMaxLocaleCount());
+
+        props.setProperty("tomcat.maxLocaleCount", " 25 ");
+        FessBoot.setupMaxLocaleCount(connector, props);
+        assertEquals(25, connector.getMaxLocaleCount());
+
+        props.setProperty("tomcat.maxLocaleCount", "  ");
+        FessBoot.setupMaxLocaleCount(connector, props);
+        assertEquals(100, connector.getMaxLocaleCount());
+
+        // a value that is not a positive integer does not stop the start: the default is used
+        props.setProperty("tomcat.maxLocaleCount", "many");
+        FessBoot.setupMaxLocaleCount(connector, props);
+        assertEquals(100, connector.getMaxLocaleCount());
+
+        props.setProperty("tomcat.maxLocaleCount", "0");
+        FessBoot.setupMaxLocaleCount(connector, props);
+        assertEquals(100, connector.getMaxLocaleCount());
+    }
+
+    @Test
+    public void test_setupAcceptLanguageParser() {
+        final String key = "org.apache.tomcat.util.http.parser.StandardAcceptLanguageParser";
+        final String original = System.getProperty(key);
+        try {
+            System.clearProperty(key);
+            FessBoot.setupAcceptLanguageParser();
+            assertEquals("true", System.getProperty(key));
+
+            // a value given on the command line is kept
+            System.setProperty(key, "false");
+            FessBoot.setupAcceptLanguageParser();
+            assertEquals("false", System.getProperty(key));
+        } finally {
+            if (original == null) {
+                System.clearProperty(key);
+            } else {
+                System.setProperty(key, original);
+            }
+        }
     }
 
     // Test placeholder for future implementation

@@ -79,11 +79,12 @@ public class LdapUser implements FessUser {
      * How far this user's group and role permissions have got.
      *
      * <p>Starts {@link PermissionState#RESOLVED} rather than {@code PENDING}: unlike an Entra ID
-     * user, this one resolves its permissions inline on first read, and the nested-group walk is
-     * only scheduled when {@code ldap.group.filter} is configured. With the shipped defaults no
-     * background work is ever scheduled, so the synchronous result is the whole answer and there
-     * is no window to report. {@link LdapManager#getRoles} moves it to {@code PENDING} at the
-     * moment it actually schedules that walk.
+     * user, this one resolves its permissions inline on first read, and background work is only
+     * scheduled for the nested-group walk ({@code ldap.group.filter}) and for the sAMAccountName
+     * of the groups ({@code ldap.samaccountname.group}). With the shipped defaults neither is
+     * configured, so the synchronous result is the whole answer and there is no window to
+     * report. {@link LdapManager#getRoles} moves it to {@code PENDING} at the moment it actually
+     * schedules that work.
      *
      * <p>Volatile for the same reason as {@link #permissions}. {@code RESOLVED} and {@code FAILED}
      * are always written <em>after</em> the permissions they describe, so a reader that sees

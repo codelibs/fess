@@ -22,7 +22,9 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.LogManager;
@@ -108,7 +110,32 @@ public class ElevateWordService extends FessAppService {
             op.rangeSize(fessConfig.getPagingPageRangeSizeAsInteger());
         }).createPageNumberList());
 
+        setupLabelTypeIds(elevateWordList);
+
         return elevateWordList;
+    }
+
+    /**
+     * Sets the label type IDs of the given elevate words, reading the label mappings of all of them in one query,
+     * so that an entity of the list carries the same labels as the one returned by {@link #getElevateWord(String)}.
+     *
+     * @param elevateWordList the elevate words to set the label type IDs of
+     */
+    protected void setupLabelTypeIds(final List<ElevateWord> elevateWordList) {
+        if (elevateWordList.isEmpty()) {
+            return;
+        }
+        final List<String> idList = elevateWordList.stream().map(ElevateWord::getId).collect(Collectors.toList());
+        final Map<String, List<String>> labelTypeIdMap = new HashMap<>();
+        elevateWordToLabelBhv.selectCursor(cb -> cb.query().setElevateWordId_InScope(idList),
+                mapping -> labelTypeIdMap.computeIfAbsent(mapping.getElevateWordId(), k -> new ArrayList<>())
+                        .add(mapping.getLabelTypeId()));
+        for (final ElevateWord entity : elevateWordList) {
+            final List<String> labelTypeIds = labelTypeIdMap.get(entity.getId());
+            if (labelTypeIds != null) {
+                entity.setLabelTypeIds(labelTypeIds.toArray(new String[labelTypeIds.size()]));
+            }
+        }
     }
 
     /**
@@ -246,6 +273,12 @@ public class ElevateWordService extends FessAppService {
                 final String suggestWord = getValue(list, 0);
                 if (StringUtil.isBlank(suggestWord)) {
                     // skip
+                    continue;
+                }
+                if (split(getValue(list, 2), ",").get(stream -> stream.anyMatch(permissionHelper::isDenyEntry))) {
+                    // suggest offers an elevate word to every role it lists and cannot hide it from a denied one
+                    logger.warn("Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord={}",
+                            suggestWord);
                     continue;
                 }
                 try {

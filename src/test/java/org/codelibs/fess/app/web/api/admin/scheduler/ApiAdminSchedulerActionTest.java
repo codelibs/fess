@@ -16,9 +16,14 @@
 package org.codelibs.fess.app.web.api.admin.scheduler;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.codelibs.core.lang.ThreadUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.service.ScheduledJobService;
 import org.codelibs.fess.app.web.api.ApiResult;
@@ -30,6 +35,7 @@ import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.core.message.UserMessages;
 import org.lastaflute.job.JobManager;
 import org.lastaflute.job.LaScheduledJob;
 import org.lastaflute.job.key.LaJobUnique;
@@ -37,11 +43,14 @@ import org.lastaflute.job.subsidiary.LaunchNowOpCall;
 import org.lastaflute.job.subsidiary.LaunchNowOption;
 import org.lastaflute.job.subsidiary.LaunchedProcess;
 import org.lastaflute.web.response.JsonResponse;
+import org.lastaflute.web.servlet.request.RequestManager;
+import org.lastaflute.web.validation.exception.ValidationErrorException;
 
 /**
- * Tests for the scheduler start API endpoint contract.
+ * Tests for the scheduler API endpoint contract.
  * Verifies that {@code PUT /api/admin/scheduler/{id}/start} returns the correct
- * {@code jobLogId} based on the job's logging configuration.
+ * {@code jobLogId} based on the job's logging configuration, and that
+ * {@code DELETE /api/admin/scheduler/setting/{id}} stops a running job before it deletes it.
  */
 public class ApiAdminSchedulerActionTest extends UnitFessTestCase {
 
@@ -117,8 +126,120 @@ public class ApiAdminSchedulerActionTest extends UnitFessTestCase {
     }
 
     // ===================================================================================
+    //                                                               Delete: Running Job
+    //                                                               =====================
+
+    @Test
+    public void test_delete$setting_runningJob_isDeletedOnceItHasEnded() throws Exception {
+        final List<String> calls = new CopyOnWriteArrayList<>();
+        final AtomicBoolean running = new AtomicBoolean(true);
+        // like the stop of a real job, which only asks the job to end
+        registerMockJobManager("job-3", new MockLaScheduledJob() {
+            @Override
+            public boolean isExecutingNow() {
+                return running.get();
+            }
+
+            @Override
+            public void stopNow() {
+                calls.add("stop");
+                new Thread(() -> {
+                    ThreadUtil.sleep(300L);
+                    calls.add("end");
+                    running.set(false);
+                }).start();
+            }
+        });
+
+        createActionWithRecordingService(createScheduledJob("job-3", "Running Job", true, true), calls, 30_000L).delete$setting("job-3");
+
+        assertEquals(List.of("stop", "end", "delete"), new ArrayList<>(calls));
+    }
+
+    @Test
+    public void test_delete$setting_idleJob_isDeletedWithoutAStop() throws Exception {
+        final List<String> calls = new CopyOnWriteArrayList<>();
+        registerMockJobManager("job-4", new MockLaScheduledJob() {
+            @Override
+            public void stopNow() {
+                calls.add("stop");
+            }
+        });
+
+        createActionWithRecordingService(createScheduledJob("job-4", "Idle Job", true, true), calls, 30_000L).delete$setting("job-4");
+
+        assertEquals(List.of("delete"), new ArrayList<>(calls));
+    }
+
+    @Test
+    public void test_delete$setting_jobThatDoesNotStop_isNotDeleted() throws Exception {
+        final List<String> calls = new CopyOnWriteArrayList<>();
+        registerMockJobManager("job-5", new MockLaScheduledJob() {
+            @Override
+            public boolean isExecutingNow() {
+                return true;
+            }
+
+            @Override
+            public void stopNow() {
+                calls.add("stop");
+            }
+        });
+        final ApiAdminSchedulerAction action =
+                createActionWithRecordingService(createScheduledJob("job-5", "Stuck Job", true, true), calls, 300L);
+
+        try {
+            action.delete$setting("job-5");
+            fail("the job is still running");
+        } catch (final ValidationErrorException e) {
+            final UserMessages messages = (UserMessages) e.getMessages();
+            assertTrue(messages.toString().contains("errors.failed_to_stop_job"), messages.toString());
+        }
+
+        assertEquals(List.of("stop"), new ArrayList<>(calls));
+    }
+
+    // ===================================================================================
     //                                                                       Helpers
     //                                                                       ========
+
+    private ApiAdminSchedulerAction createActionWithRecordingService(final ScheduledJob scheduledJob, final List<String> calls,
+            final long stopTimeout) throws Exception {
+        final ScheduledJobService service = new ScheduledJobService() {
+            {
+                jobStopTimeout = stopTimeout;
+            }
+
+            @Override
+            public OptionalEntity<ScheduledJob> getScheduledJob(final String id) {
+                return OptionalEntity.of(scheduledJob);
+            }
+
+            @Override
+            public void delete(final ScheduledJob job) {
+                calls.add("delete");
+            }
+        };
+        final ApiAdminSchedulerAction action = new ApiAdminSchedulerAction();
+        setField(action, "scheduledJobService", service);
+        // used to answer with a message
+        setField(action, "systemHelper", ComponentUtil.getSystemHelper());
+        setField(action, "requestManager", ComponentUtil.getComponent(RequestManager.class));
+        return action;
+    }
+
+    private void setField(final Object target, final String name, final Object value) throws Exception {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            for (final Field field : type.getDeclaredFields()) {
+                if (field.getName().equals(name)) {
+                    field.setAccessible(true);
+                    field.set(target, value);
+                    return;
+                }
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
 
     private String extractJobLogId(final ApiResult apiResult) throws Exception {
         final Field responseField = ApiResult.class.getDeclaredField("response");
@@ -193,6 +314,10 @@ public class ApiAdminSchedulerActionTest extends UnitFessTestCase {
             }
         };
 
+        registerMockJobManager(jobId, mockLaJob);
+    }
+
+    private void registerMockJobManager(final String jobId, final LaScheduledJob mockLaJob) {
         final JobManager mockJobManager = new JobManager() {
             @Override
             public OptionalThing<LaScheduledJob> findJobByUniqueOf(final LaJobUnique jobUnique) {
@@ -239,7 +364,17 @@ public class ApiAdminSchedulerActionTest extends UnitFessTestCase {
         ComponentUtil.register(mockJobManager, JobManager.class.getCanonicalName());
     }
 
-    private abstract static class MockLaScheduledJob implements LaScheduledJob {
+    private static class MockLaScheduledJob implements LaScheduledJob {
+        @Override
+        public LaunchedProcess launchNow() {
+            return null;
+        }
+
+        @Override
+        public LaunchedProcess launchNow(final LaunchNowOpCall opLambda) {
+            return null;
+        }
+
         @Override
         public void stopNow() {
         }

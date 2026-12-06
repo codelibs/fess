@@ -354,6 +354,24 @@ public class SsoActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_index_aDirectoryFailingDuringTheLoginLeavesNobodySignedIn() {
+        final List<String> audit = new CopyOnWriteArrayList<>();
+        registerSsoManagerReturning(new TestCredential(), true);
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+        action.audit(audit);
+        action.loginRedirectLosesDirectory = true;
+
+        action.index();
+
+        assertEquals(1, action.logouts);
+        assertEquals(1, action.savedErrors.size());
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+        // the credential was not refused, so there is no failure record
+        assertEquals(List.of(), audit);
+    }
+
+    @Test
     public void test_index_successfulLoginWritesNoFailureRecord() {
         final List<String> audit = new CopyOnWriteArrayList<>();
         registerSsoManagerReturning(new TestCredential(), true);
@@ -612,6 +630,10 @@ public class SsoActionTest extends UnitFessTestCase {
 
         boolean loginRedirectFails;
 
+        boolean loginRedirectLosesDirectory;
+
+        int logouts;
+
         /** Runs the success callback of the login, as the real login assist does after it has logged the user in. */
         boolean runSuccessCall;
 
@@ -664,6 +686,11 @@ public class SsoActionTest extends UnitFessTestCase {
         void anonymous(final List<String> calls, final boolean carriesSearch) {
             fessLoginAssist = new FessLoginAssist() {
                 @Override
+                public void logout() {
+                    logouts++;
+                }
+
+                @Override
                 public OptionalThing<FessUserBean> getSavedUserBean() {
                     return OptionalThing.empty();
                 }
@@ -673,6 +700,9 @@ public class SsoActionTest extends UnitFessTestCase {
                         final LoginRedirectSuccessCall redirectCall) throws LoginFailureException {
                     if (loginRedirectFails) {
                         throw new LoginFailureException("refused");
+                    }
+                    if (loginRedirectLosesDirectory) {
+                        throw new org.codelibs.fess.exception.LdapOperationException("Failed to search", new RuntimeException());
                     }
                     if (runSuccessCall) {
                         try {

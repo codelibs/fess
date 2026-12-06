@@ -194,6 +194,18 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
         assertTrue(result.contains("Session Id: " + thumbnailJob.sessionId));
     }
 
+    @Test
+    public void test_execute_stoppedJobIsNotReportedAsFinished() {
+        final GenerateThumbnailJob job = new GenerateThumbnailJob() {
+            @Override
+            protected void executeThumbnailGenerator() {
+                throw new org.codelibs.fess.exception.JobProcessingException("terminated", new InterruptedException());
+            }
+        };
+
+        org.junit.jupiter.api.Assertions.assertThrows(org.codelibs.fess.exception.JobProcessingException.class, job::execute);
+    }
+
     // Test execute with exception
     @Test
     public void test_execute_withException() {
@@ -246,6 +258,81 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
             // May occur if ServletContext is not fully initialized
             // This is acceptable in test environment
         }
+    }
+
+    // The thumbnail generator opens SearchEngineClient, which creates the document index when it is
+    // missing from settings built with fess.dictionary.path, so the child JVM must get that value.
+    @Test
+    public void test_executeThumbnailGenerator_passesDictionaryPath() {
+        new File(tempDir, "WEB-INF/lib").mkdirs();
+        new File(tempDir, "WEB-INF/env/thumbnail/lib").mkdirs();
+        new File(tempDir, "WEB-INF/plugin").mkdirs();
+        // a failing exit code ends the job right after the process, before helpers absent here are used
+        testProcessHelper.exitValue = 1;
+        // createSystemProperties() resolves jobHelper, which test_app.xml does not define
+        ComponentUtil.register(new org.codelibs.fess.helper.JobHelper(), "jobHelper");
+        ComponentUtil.setFessConfig(new TestFessConfig() {
+            @Override
+            public String getJavaCommandPath() {
+                return "java";
+            }
+
+            @Override
+            public String getJobSystemPropertyFilterPattern() {
+                return null;
+            }
+
+            @Override
+            public String[] getJvmThumbnailOptionsAsArray() {
+                return new String[0];
+            }
+
+            @Override
+            public boolean isUseOwnTmpDir() {
+                return false;
+            }
+
+            @Override
+            public String getIndexDictionaryPrefix() {
+                return "";
+            }
+        });
+        // The container's mock ServletContext resolves no real path, so the test one is given through the seam.
+        thumbnailJob = new GenerateThumbnailJob() {
+            @Override
+            protected ServletContext getServletContext() {
+                return testServletContext;
+            }
+        };
+        thumbnailJob.sessionId = "test";
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            List<String> cmdList = captureThumbnailGeneratorCommandList();
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"));
+
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            cmdList = captureThumbnailGeneratorCommandList();
+            assertFalse(cmdList.toString(), cmdList.stream().anyMatch(s -> s != null && s.startsWith("-Dfess.dictionary.path=")));
+        } finally {
+            if (original == null) {
+                System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            } else {
+                System.setProperty(Constants.FESS_DICTIONARY_PATH, original);
+            }
+        }
+    }
+
+    private List<String> captureThumbnailGeneratorCommandList() {
+        testProcessHelper.capturedCmdList = null;
+        try {
+            thumbnailJob.executeThumbnailGenerator();
+            fail("JobProcessingException expected");
+        } catch (final JobProcessingException e) {
+            // expected: the test process exits with 1
+        }
+        assertNotNull(testProcessHelper.capturedCmdList);
+        return testProcessHelper.capturedCmdList;
     }
 
     // Helper test classes

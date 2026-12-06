@@ -433,6 +433,7 @@ public class AdminSearchlistAction extends FessAdminAction {
                 entity.put(fessConfig.getIndexFieldId(), newId);
 
                 final String index = fessConfig.getIndexDocumentUpdateIndex();
+                ComponentUtil.getLanguageHelper().updateDocument(entity);
                 ComponentUtil.getTagTypeHelper().applyTags(List.of(entity));
                 searchEngineClient.store(index, entity);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
@@ -479,6 +480,7 @@ public class AdminSearchlistAction extends FessAdminAction {
                     }
                 }
 
+                ComponentUtil.getLanguageHelper().updateDocument(entity);
                 ComponentUtil.getTagTypeHelper().applyTags(List.of(entity));
                 searchEngineClient.store(index, entity);
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));

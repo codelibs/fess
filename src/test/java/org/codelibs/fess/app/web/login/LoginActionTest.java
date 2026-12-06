@@ -364,6 +364,39 @@ public class LoginActionTest extends UnitFessTestCase {
         assertFalse(ldapAction.isThrottled(limiter, "198.51.100.25", "admin"));
     }
 
+    /**
+     * While the search engine is down the directory is still asked, and a right password still signs in: giving the
+     * attempt back would let the form be used to guess directory passwords without limit.
+     */
+    @Test
+    public void test_anAttemptTheDirectoryAnsweredKeepsItsAddressSlot() {
+        final LoginAction ldapAction = actionWithDirectory("ldap://localhost:389", -1);
+        final String ip = "198.51.100.30";
+        int admitted = 0;
+        for (int i = 0; i < 1500; i++) {
+            if (!ldapAction.isThrottled(limiter, ip, "user" + i)) {
+                admitted++;
+                ldapAction.forgiveUncheckedAttempt(limiter, ip, "user" + i);
+            }
+        }
+        assertEquals(1000, admitted);
+    }
+
+    /** Without a directory, and for a name reserved from it, nothing was checked: the slot is given back. */
+    @Test
+    public void test_anAttemptNobodyCheckedGivesItsAddressSlotBack() {
+        final LoginAction localAction = actionWithDirectory("", -1);
+        for (int i = 0; i < 1500; i++) {
+            assertFalse(localAction.isThrottled(limiter, "198.51.100.31", "user" + i));
+            localAction.forgiveUncheckedAttempt(limiter, "198.51.100.31", "user" + i);
+        }
+        final LoginAction ldapAction = actionWithDirectory("ldap://localhost:389", -1);
+        for (int i = 0; i < 1500; i++) {
+            assertFalse(ldapAction.isThrottled(limiter, "198.51.100.32", "admin"));
+            ldapAction.forgiveUncheckedAttempt(limiter, "198.51.100.32", "admin");
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Passkey button of the login page
     // -----------------------------------------------------------------------
@@ -464,12 +497,29 @@ public class LoginActionTest extends UnitFessTestCase {
     }
 
     // ===================================================================================
-    //                                     A session that must change its password first
-    //                                     ==============================================
+    //                                                          Token of the new-password page
+    //                                                          ==============================
     private static final String OLD_PASSWORD_KEY = "LoginAction.invalidOldPassword";
 
+    private static FessUserBean localUser() {
+        final org.codelibs.fess.opensearch.user.exentity.User user = new org.codelibs.fess.opensearch.user.exentity.User();
+        user.setName("admin");
+        return new FessUserBean(user);
+    }
+
+    /** A login assist that finds the user for the password the session holds. */
+    private static class FindingAssist extends FessLoginAssist {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public org.dbflute.optional.OptionalEntity<FessUser> findLoginUser(
+                final org.lastaflute.web.login.credential.LoginCredential credential) {
+            return org.dbflute.optional.OptionalEntity.of(localUser().getFessUser());
+        }
+    }
+
     /** Records what the login assist was asked to do for a session that must change its password. */
-    private static class MarkAssist extends FessLoginAssist {
+    private static class MarkAssist extends FindingAssist {
         private static final long serialVersionUID = 1L;
 
         int logouts;
@@ -485,28 +535,21 @@ public class LoginActionTest extends UnitFessTestCase {
         public void acceptRequiredPasswordChange() {
             accepted++;
         }
-
-        @Override
-        public org.dbflute.optional.OptionalEntity<FessUser> findLoginUser(
-                final org.lastaflute.web.login.credential.LoginCredential credential) {
-            return org.dbflute.optional.OptionalEntity.of(markedUser().getFessUser());
-        }
     }
 
     private static FessUserBean markedUser() {
-        final org.codelibs.fess.opensearch.user.exentity.User user = new org.codelibs.fess.opensearch.user.exentity.User();
-        user.setName("admin");
-        final FessUserBean bean = new FessUserBean(user);
+        final FessUserBean bean = localUser();
         bean.setPasswordChangeRequired(true);
         return bean;
     }
 
-    private LoginAction markedAction(final FessUserBean bean, final MarkAssist assist, final UserService userService,
+    /** An action of the given user that asks the given login assist, with no password held by the session. */
+    private LoginAction assistedAction(final FessUserBean bean, final FessLoginAssist assist, final UserService userService,
             final java.util.List<FessUserBean> redirected) throws Exception {
         suppressBindingOf(FessLoginAssist.class);
         suppressBindingOf(UserService.class);
         suppressBindingOf(PasskeyService.class);
-        final LoginAction markedAction = new LoginAction() {
+        final LoginAction action = new LoginAction() {
             {
                 fessConfig = ComponentUtil.getFessConfig();
             }
@@ -522,14 +565,14 @@ public class LoginActionTest extends UnitFessTestCase {
                 return org.lastaflute.web.response.HtmlResponse.undefined();
             }
         };
-        inject(markedAction);
+        inject(action);
         final java.lang.reflect.Field assistField = org.codelibs.fess.app.web.base.FessBaseAction.class.getDeclaredField("fessLoginAssist");
         assistField.setAccessible(true);
-        assistField.set(markedAction, assist);
+        assistField.set(action, assist);
         final java.lang.reflect.Field activityField =
                 org.codelibs.fess.app.web.base.FessBaseAction.class.getDeclaredField("activityHelper");
         activityField.setAccessible(true);
-        activityField.set(markedAction, new org.codelibs.fess.helper.ActivityHelper() {
+        activityField.set(action, new org.codelibs.fess.helper.ActivityHelper() {
             @Override
             public void passwordChanged(final OptionalThing<FessUserBean> user, final String target) {
                 // nothing to record
@@ -537,22 +580,142 @@ public class LoginActionTest extends UnitFessTestCase {
         });
         final java.lang.reflect.Field serviceField = LoginAction.class.getDeclaredField("userService");
         serviceField.setAccessible(true);
-        serviceField.set(markedAction, userService);
+        serviceField.set(action, userService);
         final java.lang.reflect.Field sysField = org.codelibs.fess.app.web.base.FessBaseAction.class.getDeclaredField("systemHelper");
         sysField.setAccessible(true);
         final SystemHelper systemHelper = new SystemHelper();
-        sysField.set(markedAction, systemHelper);
+        sysField.set(action, systemHelper);
         ComponentUtil.register(systemHelper, "systemHelper");
         ComponentUtil.register(new PasswordHashHelper(), "passwordHashHelper");
-        return markedAction;
+        return action;
     }
+
+    /** An action whose session holds the password it was opened with. */
+    private LoginAction tokenAction(final FessUserBean bean, final UserService userService, final java.util.List<FessUserBean> redirected)
+            throws Exception {
+        final LoginAction tokenAction = assistedAction(bean, new FindingAssist(), userService, redirected);
+        getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "admin");
+        return tokenAction;
+    }
+
+    private static UserService recordingUserService(final java.util.List<String> changed) {
+        return new UserService() {
+            @Override
+            public void changePassword(final String username, final String currentPassword, final String password) {
+                changed.add(username);
+            }
+        };
+    }
+
+    private static PasswordForm passwordForm(final String password, final String confirmPassword) {
+        final PasswordForm form = new PasswordForm();
+        form.password = password;
+        form.confirmPassword = confirmPassword;
+        return form;
+    }
+
+    @Test
+    public void test_changePassword_withTheTokenChangesThePassword() throws Exception {
+        final java.util.List<String> changed = new java.util.ArrayList<>();
+        final java.util.List<FessUserBean> redirected = new java.util.ArrayList<>();
+        final LoginAction tokenAction = tokenAction(localUser(), recordingUserService(changed), redirected);
+
+        mockTokenRequested(tokenAction.getClass());
+        tokenAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
+
+        assertTokenVerified();
+        assertEquals(java.util.List.of("admin"), changed);
+        assertNull(getMockRequest().getSession(true).getAttribute(OLD_PASSWORD_KEY));
+        assertEquals(1, redirected.size());
+    }
+
+    /**
+     * The directory accepts the password and then fails the search for the user's groups: the session the login has
+     * bound the user to is dropped, and the form says the login failed instead of answering HTTP 500.
+     */
+    @Test
+    public void test_login_aDirectoryFailingAfterTheBindLeavesNobodySignedIn() throws Exception {
+        final java.util.concurrent.atomic.AtomicInteger logouts = new java.util.concurrent.atomic.AtomicInteger();
+        final LoginAction loginAction =
+                tokenAction(localUser(), recordingUserService(new java.util.ArrayList<>()), new java.util.ArrayList<>());
+        final java.lang.reflect.Field assistField = org.codelibs.fess.app.web.base.FessBaseAction.class.getDeclaredField("fessLoginAssist");
+        assistField.setAccessible(true);
+        assistField.set(loginAction, new FindingAssist() {
+            @Override
+            public org.lastaflute.web.response.HtmlResponse loginRedirect(
+                    final org.lastaflute.web.login.credential.LoginCredential credential,
+                    final org.lastaflute.web.login.option.LoginOpCall opLambda,
+                    final org.lastaflute.web.login.redirect.LoginRedirectSuccessCall oneArgLambda) {
+                throw new org.codelibs.fess.exception.LdapOperationException("Failed to search", new RuntimeException("size limit"));
+            }
+
+            @Override
+            public void logout() {
+                logouts.incrementAndGet();
+            }
+        });
+        ComponentUtil.register(limiter, "loginRateLimiter");
+        ComponentUtil.register(new org.codelibs.fess.helper.RateLimitHelper(), "rateLimitHelper");
+        final LoginForm form = new LoginForm();
+        form.username = "alice";
+        form.password = "secret";
+
+        // the rate limit is per client address: without one every attempt is refused before the directory is asked
+        getMockRequest().setRemoteAddr("198.51.100.40");
+
+        mockTokenRequested(loginAction.getClass());
+        assertValidationError(() -> loginAction.login(form)).handle(data -> {
+            data.requiredMessageOf("_global", "errors.login.failure");
+        });
+        assertEquals(1, logouts.get());
+    }
+
+    /**
+     * A directory (LDAP) session sent to the new-password page while {@code ldap.admin.enabled} is off cannot change
+     * its password, since Fess cannot change the directory: it is shown the change-failed error, and the local user
+     * of the same name is left as it is.
+     */
+    @Test
+    public void test_changePassword_directorySessionWithoutLdapAdminIsRefused() throws Exception {
+        assertFalse(ComponentUtil.getFessConfig().isLdapAdminEnabled("alice"));
+        final java.util.List<String> changed = new java.util.ArrayList<>();
+        final FessUserBean directoryUser =
+                new FessUserBean(new org.codelibs.fess.ldap.LdapUser("alice", false, new String[0], FessUser.PermissionState.RESOLVED));
+        final LoginAction tokenAction = tokenAction(directoryUser, recordingUserService(changed), new java.util.ArrayList<>());
+
+        mockTokenRequested(tokenAction.getClass());
+        assertValidationError(() -> tokenAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"))).handle(data -> {
+            data.requiredMessageOf("_global", "errors.failed_to_change_password");
+        });
+        assertTrue(changed.isEmpty());
+    }
+
+    /** A form the page rejects is shown again with a fresh token, so the user can correct it and send it. */
+    @Test
+    public void test_changePassword_aRejectedFormShowsThePageWithAFreshToken() throws Exception {
+        final java.util.List<String> changed = new java.util.ArrayList<>();
+        final LoginAction tokenAction = tokenAction(localUser(), recordingUserService(changed), new java.util.ArrayList<>());
+
+        mockTokenRequested(tokenAction.getClass());
+        assertValidationError(() -> tokenAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg9999"))).handle(data -> {
+            data.requiredMessageOf("_global", "errors.invalid_confirm_password");
+            final org.lastaflute.web.response.HtmlResponse response = (org.lastaflute.web.response.HtmlResponse) data.hookError();
+            assertEquals("/admin/login/newpassword.jsp", response.getRoutingPath());
+        });
+        assertTokenSaved(tokenAction.getClass());
+        assertTrue(changed.isEmpty());
+    }
+
+    // ===================================================================================
+    //                                     A session that must change its password first
+    //                                     ==============================================
 
     /** A session sent here by the gate is asked for the new password, and keeps the password it was opened with. */
     @Test
     public void test_index_aSessionThatMustChangeItsPasswordIsAskedForIt() throws Exception {
         final MarkAssist assist = new MarkAssist();
         final java.util.List<FessUserBean> redirected = new java.util.ArrayList<>();
-        final LoginAction markedAction = markedAction(markedUser(), assist, null, redirected);
+        final LoginAction markedAction = assistedAction(markedUser(), assist, null, redirected);
         getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "admin");
 
         final org.lastaflute.web.response.HtmlResponse response = markedAction.index();
@@ -573,7 +736,7 @@ public class LoginActionTest extends UnitFessTestCase {
     public void test_index_aSessionThatMustChangeItsPasswordWithoutTheOldOneLogsInAgain() throws Exception {
         final MarkAssist assist = new MarkAssist();
         final java.util.List<FessUserBean> redirected = new java.util.ArrayList<>();
-        final LoginAction markedAction = markedAction(markedUser(), assist, null, redirected);
+        final LoginAction markedAction = assistedAction(markedUser(), assist, null, redirected);
 
         final org.lastaflute.web.response.HtmlResponse response = markedAction.index();
 
@@ -585,12 +748,9 @@ public class LoginActionTest extends UnitFessTestCase {
     @Test
     public void test_changePassword_withoutTheOldPasswordSendsAMarkedSessionToLogInAgain() throws Exception {
         final MarkAssist assist = new MarkAssist();
-        final LoginAction markedAction = markedAction(markedUser(), assist, null, new java.util.ArrayList<>());
-        final PasswordForm form = new PasswordForm();
-        form.password = "Abcdefg1234";
-        form.confirmPassword = "Abcdefg1234";
+        final LoginAction markedAction = assistedAction(markedUser(), assist, null, new java.util.ArrayList<>());
 
-        final org.lastaflute.web.response.HtmlResponse response = markedAction.changePassword(form);
+        final org.lastaflute.web.response.HtmlResponse response = markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
 
         assertTrue(response.isRedirectTo());
         assertEquals("/login/", response.getRoutingPath());
@@ -605,21 +765,18 @@ public class LoginActionTest extends UnitFessTestCase {
         final java.util.List<String> changed = new java.util.ArrayList<>();
         final UserService userService = new UserService() {
             @Override
-            public void changePassword(final String username, final String password) {
+            public void changePassword(final String username, final String currentPassword, final String password) {
                 changed.add(username);
                 // what FessLoginAssist#acceptPasswordChange does once the new hash is stored
                 bean.setPasswordChangedAt(1000L);
             }
         };
         final java.util.List<FessUserBean> redirected = new java.util.ArrayList<>();
-        final LoginAction markedAction = markedAction(bean, assist, userService, redirected);
+        final LoginAction markedAction = assistedAction(bean, assist, userService, redirected);
         getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "admin");
-        final PasswordForm form = new PasswordForm();
-        form.password = "Abcdefg1234";
-        form.confirmPassword = "Abcdefg1234";
 
         mockTokenRequested(markedAction.getClass());
-        markedAction.changePassword(form);
+        markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
 
         assertEquals(java.util.List.of("admin"), changed);
         assertEquals(1, assist.accepted);
@@ -635,18 +792,15 @@ public class LoginActionTest extends UnitFessTestCase {
         bean.setPasswordChangedAt(0L);
         final UserService userService = new UserService() {
             @Override
-            public void changePassword(final String username, final String password) {
+            public void changePassword(final String username, final String currentPassword, final String password) {
                 // "Password change not applied by authentication manager": nothing is stored
             }
         };
-        final LoginAction markedAction = markedAction(bean, assist, userService, new java.util.ArrayList<>());
+        final LoginAction markedAction = assistedAction(bean, assist, userService, new java.util.ArrayList<>());
         getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "admin");
-        final PasswordForm form = new PasswordForm();
-        form.password = "Abcdefg1234";
-        form.confirmPassword = "Abcdefg1234";
 
         mockTokenRequested(markedAction.getClass());
-        markedAction.changePassword(form);
+        markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
 
         assertEquals(0, assist.accepted);
     }
@@ -659,23 +813,16 @@ public class LoginActionTest extends UnitFessTestCase {
         final MarkAssist assist = new MarkAssist();
         final FessUserBean bean = markedUser();
         final java.util.List<String> changed = new java.util.ArrayList<>();
-        final UserService userService = new UserService() {
-            @Override
-            public void changePassword(final String username, final String password) {
-                changed.add(username);
-            }
-        };
-        final LoginAction markedAction = markedAction(bean, assist, userService, new java.util.ArrayList<>());
+        final LoginAction markedAction = assistedAction(bean, assist, recordingUserService(changed), new java.util.ArrayList<>());
         getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "admin");
-        final PasswordForm form = new PasswordForm();
-        form.password = "Abcdefg1234";
-        form.confirmPassword = "Abcdefg1234";
 
-        assertException(org.lastaflute.web.token.exception.DoubleSubmittedRequestException.class, () -> markedAction.changePassword(form));
+        assertException(org.lastaflute.web.token.exception.DoubleSubmittedRequestException.class,
+                () -> markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234")));
 
         assertTrue(changed.isEmpty());
         assertEquals(0, assist.accepted);
         assertTrue(bean.isPasswordChangeRequired());
+        assertEquals("admin", getMockRequest().getSession(true).getAttribute(OLD_PASSWORD_KEY));
     }
 
     /**
@@ -688,13 +835,15 @@ public class LoginActionTest extends UnitFessTestCase {
         final MarkAssist assist = new MarkAssist();
         final FessUserBean bean = markedUser();
         bean.setPasswordChangedAt(0L);
+        final java.util.List<String> changed = new java.util.ArrayList<>();
         final UserService userService = new UserService() {
             @Override
-            public void changePassword(final String username, final String password) {
+            public void changePassword(final String username, final String currentPassword, final String password) {
+                changed.add(username);
                 bean.setPasswordChangedAt(1000L);
             }
         };
-        final LoginAction markedAction = markedAction(bean, assist, userService, new java.util.ArrayList<>());
+        final LoginAction markedAction = assistedAction(bean, assist, userService, new java.util.ArrayList<>());
         getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "admin");
         final org.lastaflute.web.ruts.config.ActionExecute execute = new org.dbflute.utflute.lastaflute.mock.MockRomanticActionCustomizer()
                 .createActionMapping(new org.lastaflute.di.core.meta.impl.ComponentDefImpl(LoginAction.class, "loginAction"))
@@ -702,14 +851,12 @@ public class LoginActionTest extends UnitFessTestCase {
                 .get(0);
         org.lastaflute.web.util.LaActionExecuteUtil.setActionExecute(execute);
         assertTrue(execute.getFormMeta().get().isValidatorAnnotated());
-        final PasswordForm form = new PasswordForm();
-        form.password = "Abcdefg1234";
-        form.confirmPassword = "Abcdefg1234";
         mockTokenRequested(markedAction.getClass());
 
-        markedAction.changePassword(form);
+        markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
 
         assertTokenVerified();
+        assertEquals(java.util.List.of("admin"), changed);
         assertEquals(1, assist.accepted);
     }
 }

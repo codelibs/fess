@@ -61,6 +61,7 @@ import org.codelibs.curl.CurlResponse;
 import org.codelibs.fesen.client.EngineInfo;
 import org.codelibs.fesen.client.EngineInfo.EngineType;
 import org.codelibs.fesen.client.HttpClient;
+import org.codelibs.fesen.client.node.NodeUnavailableException;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.entity.FacetInfo;
 import org.codelibs.fess.entity.GeoInfo;
@@ -82,6 +83,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.query.QueryFieldConfig;
 import org.codelibs.fess.util.BooleanFunction;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocMap;
 import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.SearchEngineUtil;
@@ -2359,7 +2361,7 @@ public class SearchEngineClient implements Client {
 
             try {
                 if (logger.isDebugEnabled()) {
-                    logger.debug("Query DSL: {}", LogUtil.escapeJsonLineSeparators(searchRequestBuilder));
+                    logger.debug("Query DSL: {}", toQueryLogText(searchRequestBuilder));
                 }
                 searchResponse = searchRequestBuilder.execute().actionGet(ComponentUtil.getFessConfig().getIndexSearchTimeout());
             } catch (final SearchPhaseExecutionException e) {
@@ -2367,11 +2369,17 @@ public class SearchEngineClient implements Client {
                 // report that message to the client, and the dump carries the role filter terms,
                 // the _source allow-list, internal field names and the per-field boosts.
                 if (logger.isDebugEnabled()) {
-                    logger.debug("Invalid query {}", LogUtil.escapeJsonLineSeparators(searchRequestBuilder), e);
+                    logger.debug("Invalid query {}", toQueryLogText(searchRequestBuilder), e);
                 }
                 throw new InvalidQueryException(messages -> messages.addErrorsInvalidQueryParseError(UserMessages.GLOBAL_PROPERTY_KEY),
                         "Invalid query.", e);
             } catch (final OpenSearchException e) {
+                if (e instanceof NodeUnavailableException) {
+                    // Every node of the engine is marked unavailable after earlier failed requests: nothing is wrong
+                    // with the query, so it is not an invalid query (HTTP 400). Like a refused connection, it is not
+                    // wrapped, so that the searcher reports it as a search that could not be executed.
+                    throw e;
+                }
                 if (isCapacityRejection(e)) {
                     // Nothing is wrong with the query, and the search engine is already short of
                     // capacity, so this is neither an invalid query nor worth a stack trace.
@@ -2386,7 +2394,7 @@ public class SearchEngineClient implements Client {
                     throw new SearchEngineUnavailableException("The index to search is closed.", e);
                 }
                 if (logger.isDebugEnabled()) {
-                    logger.debug("Cannot process {}", LogUtil.escapeJsonLineSeparators(searchRequestBuilder), e);
+                    logger.debug("Cannot process {}", toQueryLogText(searchRequestBuilder), e);
                 }
                 if (isResultWindowExceeded(e)) {
                     // The page asked for lies beyond what the index can page through: say where the limit is
@@ -2513,7 +2521,7 @@ public class SearchEngineClient implements Client {
             final FessConfig fessConfig = ComponentUtil.getFessConfig();
             try {
                 if (logger.isDebugEnabled()) {
-                    logger.debug("Query DSL: {}", LogUtil.escapeJsonLineSeparators(searchRequestBuilder));
+                    logger.debug("Query DSL: {}", toQueryLogText(searchRequestBuilder));
                 }
                 pitSearch(index, scrollForSearch, fessConfig.getIndexSearchTimeout(), searchRequestBuilder, response -> {
                     for (final SearchHit hit : response.getHits().getHits()) {
@@ -2528,7 +2536,7 @@ public class SearchEngineClient implements Client {
                 // Same contract as search(): the dump is for the log, the exception message is
                 // what the scroll API hands back to the caller.
                 if (logger.isDebugEnabled()) {
-                    logger.debug("Invalid query {}", LogUtil.escapeJsonLineSeparators(searchRequestBuilder), e);
+                    logger.debug("Invalid query {}", toQueryLogText(searchRequestBuilder), e);
                 }
                 throw new InvalidQueryException(messages -> messages.addErrorsInvalidQueryParseError(UserMessages.GLOBAL_PROPERTY_KEY),
                         "Invalid query.", e);
@@ -2654,6 +2662,12 @@ public class SearchEngineClient implements Client {
 
     /**
      * Updates a specific field in a document.
+     * <p>
+     * The field is set by a script that also copies the language fields again
+     * ({@link org.codelibs.fess.helper.LanguageHelper#appendReindexScript(String)}). An update rebuilds the
+     * document from {@code _source}, which does not hold fields such as {@code content_ja}, so a partial
+     * update with the field alone would drop them.
+     * </p>
      *
      * @param index the index name
      * @param id    the document ID
@@ -2667,11 +2681,15 @@ public class SearchEngineClient implements Client {
         if (usePipeline) {
             return updateByIdWithScript(index, id, field, value);
         }
+        final Map<String, Object> params = new HashMap<>();
+        params.put("f", field);
+        params.put("v", value);
         try {
             final Result result = client.prepareUpdate()
                     .setIndex(index)
                     .setId(id)
-                    .setDoc(field, value)
+                    .setScript(new Script(ScriptType.INLINE, "painless",
+                            ComponentUtil.getLanguageHelper().appendReindexScript("ctx._source[params.f]=params.v"), params))
                     .execute()
                     .actionGet(ComponentUtil.getFessConfig().getIndexIndexTimeout())
                     .getResult();
@@ -4439,5 +4457,13 @@ public class SearchEngineClient implements Client {
             return 0L;
         }
         return Math.min(minDocCount, max);
+    }
+
+    /**
+     * A query dump as it is written to the log: JSON line separators are escaped, and the user
+     * information of the URLs in it is removed, since a query on the url field carries the crawl URL.
+     */
+    private static String toQueryLogText(final Object query) {
+        return CredentialUrlUtil.removeUserInfoInText(LogUtil.escapeJsonLineSeparators(query));
     }
 }

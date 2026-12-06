@@ -63,7 +63,9 @@ import jakarta.servlet.http.HttpSession;
  * passkey endpoints answer such a session the same way. A directory session (an LDAP login, or SPNEGO, which
  * looks the user up in the directory) changes the password in the directory, but the stored hash of a
  * local user of the same name is not its to change: when {@code current_password} verifies only against that
- * hash, it is answered as a wrong {@code current_password}.</p>
+ * hash, it is answered as a wrong {@code current_password}. When {@code ldap.admin.enabled} does not let Fess change
+ * the directory, a directory session cannot change any password, and is answered {@code 401 auth_required} as an SSO
+ * session is (see {@link UserService#changeOwnPassword}).</p>
  *
  * <p>Request body shape:</p>
  * <pre>{@code
@@ -197,6 +199,16 @@ public class PasswordChangeHandler {
         if (!(sessionUser instanceof User || sessionUser instanceof LdapUser)) {
             if (logger.isDebugEnabled()) {
                 logger.debug("/api/v2/auth/password: refused: userId={}, reason=not_a_local_or_directory_user", userBean.get().getUserId());
+            }
+            ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.AUTH_REQUIRED, "login required");
+            return;
+        }
+        // A directory session changes the password in the directory, which ldap.admin.enabled must allow: without it nothing
+        // would change but the local user of the same name, which is not the session's, so it is refused the same way.
+        if (sessionUser instanceof LdapUser && !ComponentUtil.getFessConfig().isLdapAdminEnabled(userBean.get().getUserId())) {
+            if (logger.isDebugEnabled()) {
+                logger.debug("/api/v2/auth/password: refused: userId={}, reason=directory_password_not_managed",
+                        userBean.get().getUserId());
             }
             ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.AUTH_REQUIRED, "login required");
             return;
@@ -336,7 +348,7 @@ public class PasswordChangeHandler {
             // Only a local user has a stored hash that current_password was verified against. A directory
             // (LDAP) login succeeds without consulting it, and the local row of that name may hold another hash.
             final String verifiedLocalPassword = verified.get() instanceof User ? currentPw : null;
-            ComponentUtil.getComponent(UserService.class).changePassword(userId, verifiedLocalPassword, newPw);
+            ComponentUtil.getComponent(UserService.class).changeOwnPassword(sessionUser, verifiedLocalPassword, newPw);
         } catch (final UserConflictException e) {
             // the stored password is no longer current_password (another request changed it), or the user was changed by someone
             // else on each of the attempts of changePassword: the local hash was not written

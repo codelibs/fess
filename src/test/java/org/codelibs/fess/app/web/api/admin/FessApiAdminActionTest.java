@@ -15,12 +15,16 @@
  */
 package org.codelibs.fess.app.web.api.admin;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.codelibs.fess.app.web.api.ApiResult;
 import org.codelibs.fess.app.web.api.ApiResult.Status;
@@ -31,6 +35,7 @@ import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.helper.ViewHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.action.FessUserBean;
+import org.codelibs.fess.mylasta.creator.PagerCreator;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -203,6 +208,37 @@ public class FessApiAdminActionTest extends UnitFessTestCase {
         final ActionResponse response = action.godHandPrologue(new TestActionRuntime("/api/admin/dict/synonym/settings", "post$setting"));
 
         assertEquals(Integer.valueOf(401), ((JsonResponse<?>) response).getHttpStatus().get());
+    }
+
+    /**
+     * PagerCreator registers every *Pager as a session-scoped component, so an action that has one injected creates
+     * an HTTP session when it is created, and an access token call answers with a JSESSIONID. An API action builds
+     * the pager it needs for the call instead.
+     */
+    @Test
+    public void test_noAdminApiActionHasASessionScopedPagerInjected() throws Exception {
+        final Path root = Path.of("src/main/java");
+        final Path dir = root.resolve("org/codelibs/fess/app/web/api/admin");
+        assertTrue(Files.isDirectory(dir), dir.toAbsolutePath() + " must exist");
+
+        final List<Path> sources;
+        try (Stream<Path> files = Files.walk(dir)) {
+            sources = files.filter(path -> path.getFileName().toString().endsWith("Action.java")).sorted().toList();
+        }
+        assertFalse(sources.isEmpty(), "no actions found in " + dir.toAbsolutePath());
+
+        final List<String> violations = new ArrayList<>();
+        for (final Path source : sources) {
+            final String className = root.relativize(source).toString().replace(File.separatorChar, '.').replaceAll("\\.java$", "");
+            for (Class<?> type = Class.forName(className); type != null && type != Object.class; type = type.getSuperclass()) {
+                for (final Field field : type.getDeclaredFields()) {
+                    if (field.getType().getSimpleName().endsWith(PagerCreator.SUFFIX)) {
+                        violations.add(className + "#" + field.getName());
+                    }
+                }
+            }
+        }
+        assertTrue(violations.isEmpty(), "a session-scoped pager is injected into " + violations);
     }
 
     private static Object read(final Class<?> owner, final String name, final Object target) throws Exception {

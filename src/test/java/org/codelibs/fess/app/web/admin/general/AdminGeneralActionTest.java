@@ -16,6 +16,12 @@
 package org.codelibs.fess.app.web.admin.general;
 
 import java.lang.reflect.Method;
+import org.lastaflute.web.ruts.process.populate.FormSimpleTextParameterMeta;
+import org.lastaflute.web.ruts.process.populate.FormSimpleTextParameterFilter;
+import org.codelibs.fess.mylasta.direction.sponsor.FessActionAdjustmentProvider;
+import java.util.stream.Collectors;
+import java.util.HashMap;
+import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
@@ -102,6 +108,29 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
     @Test
     public void test_updateConfig_resultCollapsed_customType_appliesCheckedValue() {
         assertResultCollapsedAfterUpdate("opensearch", Constants.FALSE, Constants.TRUE, Constants.TRUE);
+    }
+
+    @Test
+    public void test_updateForm_ldapPasswordStoredWithAnotherCipherKey() {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        // a stored value the current app.cipher.key cannot read, as after the key was changed or lost
+        ComponentUtil.getSystemProperties()
+                .setProperty(Constants.LDAP_ADMIN_SECURITY_CREDENTIALS, Constants.CIPHER_PREFIX + "00000000000000000000000000000000");
+
+        // the screen and the admin API still open, so that the password can be entered again
+        final EditForm form = createEditForm();
+        AdminGeneralAction.updateForm(fessConfig, form);
+        assertEquals("**********", form.ldapAdminSecurityCredentials);
+
+        // saving the mask keeps the stored value
+        AdminGeneralAction.updateConfig(fessConfig, form);
+        assertEquals(Constants.CIPHER_PREFIX + "00000000000000000000000000000000",
+                ComponentUtil.getSystemProperties().getProperty(Constants.LDAP_ADMIN_SECURITY_CREDENTIALS));
+
+        // entering the password again replaces it with a value the current key reads
+        form.ldapAdminSecurityCredentials = "entered-again";
+        AdminGeneralAction.updateConfig(fessConfig, form);
+        assertEquals("entered-again", fessConfig.getLdapAdminSecurityCredentials());
     }
 
     @Test
@@ -204,6 +233,203 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
             systemProperties.remove(Constants.LOGIN_REQUIRED_PROPERTY);
             systemProperties.remove(Constants.DAY_FOR_CLEANUP_PROPERTY);
         }
+    }
+
+    @Test
+    public void test_updateConfig_textFromEnvironmentIsNotStoredWhenSentBackByTheScreen() throws Exception {
+        // The form mapping trims a text field and turns CRLF and CR into LF, so the screen does not send back the
+        // very text of a variable that ends with a line break, holds CRLF or has outer blanks.
+        final Map<String, String> values = Map.of(//
+                "saml.idp.x509cert", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", //
+                "saml.idp.entityid", " https://idp.example.com/metadata", //
+                "saml.sp.entityid", "https://sp.example.com\t", //
+                Constants.APP_VALUE_PROPERTY, "a=1\r\nb=2", //
+                Constants.NOTIFICATION_LOGIN, "first\rsecond\r\n", //
+                Constants.SLACK_WEBHOOK_URLS_PROPERTY, "https://hooks.example.com/a\n");
+        assertKeptOutOfSystemProperties(values);
+    }
+
+    @Test
+    public void test_updateConfig_textFromOptionIsNotStoredWhenSentBackByTheScreen() throws Exception {
+        final String option = Constants.SYSTEM_PROP_PREFIX + "saml.idp.x509cert";
+        System.setProperty(option, "-----BEGIN CERTIFICATE-----\r\nAAAA\r\n-----END CERTIFICATE-----\r\n");
+        try {
+            final FessConfig fessConfig = ComponentUtil.getFessConfig();
+            final EditForm form = new EditForm();
+            AdminGeneralAction.updateForm(fessConfig, form);
+            submitAsScreen(form);
+            AdminGeneralAction.updateConfig(fessConfig, form);
+            assertNull(ComponentUtil.getSystemProperties().getProperty("saml.idp.x509cert"));
+        } finally {
+            System.clearProperty(option);
+            ComponentUtil.getSystemProperties().remove("saml.idp.x509cert");
+        }
+    }
+
+    @Test
+    public void test_updateConfig_booleanFromEnvironmentIsNotStored() throws Exception {
+        assertKeptOutOfSystemProperties(Map.of(//
+                "spnego.allow.basic", "TRUE", //
+                "spnego.allow.unsecure.basic", "False", //
+                "spnego.prompt.ntlm", "FALSE", //
+                "spnego.allow.localhost", "True", //
+                "spnego.allow.delegation", "no", //
+                "entraid.use.ds", "TRUE"));
+    }
+
+    @Test
+    public void test_updateConfig_reformattedValueFromEnvironmentIsNotStored() throws Exception {
+        assertKeptOutOfSystemProperties(Map.of(//
+                Constants.THEME_SETTINGS_PROPERTY, "a = 1\r\n\r\nb=2\r\n", //
+                Constants.RAG_CHAT_PERMISSIONS, "{role}a, {role}b\n", //
+                Constants.RAG_CHAT_LABELS, " one,,two "));
+    }
+
+    @Test
+    public void test_updateConfig_editedValueIsStoredOverEnvironment() throws Exception {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final DynamicProperties systemProperties = ComponentUtil.getSystemProperties();
+        final String[] keys = { "saml.idp.x509cert", "saml.idp.entityid", Constants.THEME_SETTINGS_PROPERTY, Constants.RAG_CHAT_PERMISSIONS,
+                "spnego.allow.basic" };
+        try {
+            setEnv(toEnv(Map.of("saml.idp.x509cert", "AAAA\n", "saml.idp.entityid", "https://idp.example.com\n",
+                    Constants.THEME_SETTINGS_PROPERTY, "a=1\n", Constants.RAG_CHAT_PERMISSIONS, "{role}a, {role}b", "spnego.allow.basic",
+                    "TRUE")));
+            final EditForm form = new EditForm();
+            AdminGeneralAction.updateForm(fessConfig, form);
+            form.samlIdpX509cert = "BBBB";
+            form.samlIdpEntityid = "";
+            form.themeSettings = "a=2";
+            form.ragChatPermissions = "{role}a";
+            form.spnegoAllowBasic = Constants.FALSE;
+            submitAsScreen(form);
+            AdminGeneralAction.updateConfig(fessConfig, form);
+            assertEquals("BBBB", systemProperties.getProperty("saml.idp.x509cert"));
+            assertEquals("", systemProperties.getProperty("saml.idp.entityid"));
+            assertEquals("a=2", systemProperties.getProperty(Constants.THEME_SETTINGS_PROPERTY));
+            assertEquals("{role}a", systemProperties.getProperty(Constants.RAG_CHAT_PERMISSIONS));
+            assertEquals(Constants.FALSE, systemProperties.getProperty("spnego.allow.basic"));
+
+            // A key that is already stored is written as it is sent, even when it becomes the text of the variable.
+            form.samlIdpX509cert = "AAAA";
+            AdminGeneralAction.updateConfig(fessConfig, form);
+            assertEquals("AAAA", systemProperties.getProperty("saml.idp.x509cert"));
+        } finally {
+            setEnv(null);
+            for (final String key : keys) {
+                systemProperties.remove(key);
+            }
+        }
+    }
+
+    @Test
+    public void test_updateConfig_typedSecretIsStoredOverEnvironmentWithOuterBlanks() throws Exception {
+        // A secret is never shown, so what arrives was typed: retyping it without the stray line break must be kept.
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final DynamicProperties systemProperties = ComponentUtil.getSystemProperties();
+        final String[] keys = { "oic.client.id", "oic.client.secret", "entraid.client.secret", "spnego.preauth.password",
+                Constants.STORAGE_ACCESS_KEY, Constants.STORAGE_SECRET_KEY };
+        try {
+            final Map<String, String> values = new HashMap<>();
+            for (final String key : keys) {
+                values.put(key, "typed\n");
+            }
+            setEnv(toEnv(values));
+            final EditForm form = new EditForm();
+            AdminGeneralAction.updateForm(fessConfig, form);
+            form.oicClientId = "typed";
+            form.oicClientSecret = "typed";
+            form.entraidClientSecret = "typed";
+            form.spnegoPreauthPassword = "typed";
+            form.storageAccessKey = "typed";
+            form.storageSecretKey = "typed";
+            AdminGeneralAction.updateConfig(fessConfig, form);
+            for (final String key : keys) {
+                assertEquals(key, "typed", systemProperties.getProperty(key));
+            }
+        } finally {
+            setEnv(null);
+            for (final String key : keys) {
+                systemProperties.remove(key);
+            }
+        }
+    }
+
+    @Test
+    public void test_updateConfig_choiceIsStoredOverEnvironmentWithOuterBlanks() throws Exception {
+        // A value with a line break matches no choice of a list and is not read as the number or flag it looks like,
+        // so choosing it on the screen is an edit.
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final DynamicProperties systemProperties = ComponentUtil.getSystemProperties();
+        final Map<String, String> values = Map.of(Constants.SSO_TYPE_PROPERTY, "saml", Constants.STORAGE_TYPE, "s3", Constants.RAG_LLM_NAME,
+                "openai", "entraid.response.mode", "form_post", Constants.LOG_NOTIFICATION_LEVEL_PROPERTY, "WARN",
+                Constants.LOGIN_REQUIRED_PROPERTY, "true", Constants.DAY_FOR_CLEANUP_PROPERTY, "30");
+        try {
+            setEnv(toEnv(values.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue() + "\n"))));
+            final EditForm form = createEditForm();
+            form.ssoType = "saml";
+            form.storageType = "s3";
+            form.entraidResponseMode = "form_post";
+            form.logNotificationLevel = "WARN";
+            form.loginRequired = Constants.TRUE;
+            form.dayForCleanup = 30;
+            AdminGeneralAction.updateConfig(fessConfig, form);
+            fessConfig.setRagLlmName("openai");
+            for (final Map.Entry<String, String> entry : values.entrySet()) {
+                assertEquals(entry.getKey(), entry.getValue(), systemProperties.getProperty(entry.getKey()));
+            }
+        } finally {
+            setEnv(null);
+            for (final String key : values.keySet()) {
+                systemProperties.remove(key);
+            }
+        }
+    }
+
+    private void assertKeptOutOfSystemProperties(final Map<String, String> values) throws Exception {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final DynamicProperties systemProperties = ComponentUtil.getSystemProperties();
+        try {
+            setEnv(toEnv(values));
+            // the screen
+            final EditForm form = new EditForm();
+            AdminGeneralAction.updateForm(fessConfig, form);
+            submitAsScreen(form);
+            AdminGeneralAction.updateConfig(fessConfig, form);
+            for (final String key : values.keySet()) {
+                assertNull(systemProperties.getProperty(key), key);
+            }
+            // the admin API, which sends the shown text back as it is
+            final EditForm body = new EditForm();
+            AdminGeneralAction.updateForm(fessConfig, body);
+            AdminGeneralAction.updateConfig(fessConfig, body);
+            for (final String key : values.keySet()) {
+                assertNull(systemProperties.getProperty(key), key);
+            }
+        } finally {
+            setEnv(null);
+            for (final String key : values.keySet()) {
+                systemProperties.remove(key);
+            }
+        }
+    }
+
+    // What a browser and the form mapping of Fess do to the shown values: a text area is sent with CRLF line breaks.
+    private static void submitAsScreen(final EditForm form) throws Exception {
+        final FormSimpleTextParameterFilter filter =
+                new FessActionAdjustmentProvider(ComponentUtil.getFessConfig()).adjustFormMapping().getSimpleTextParameterFilter().get();
+        for (final Field field : EditForm.class.getFields()) {
+            if (field.getType() == String.class && field.get(form) != null) {
+                final String sent = ((String) field.get(form)).replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\r\n");
+                field.set(form, filter.filter(sent, new FormSimpleTextParameterMeta(field.getName(), String.class)));
+            }
+        }
+    }
+
+    private static Map<String, String> toEnv(final Map<String, String> values) {
+        return values.entrySet()
+                .stream()
+                .collect(Collectors.toMap(e -> ConfigEnvUtil.toEnvName(Constants.SYSTEM_PROP_PREFIX, e.getKey()), Map.Entry::getValue));
     }
 
     private static void setEnv(final Map<String, String> env) throws Exception {
