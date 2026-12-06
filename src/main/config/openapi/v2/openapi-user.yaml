@@ -79,7 +79,7 @@ info:
   version: 15.10.0
 externalDocs:
   description: API Documentation
-  url: https://fess.codelibs.org/15.9/api/
+  url: https://fess.codelibs.org/15.10/api/
 servers:
   - url: http://localhost:8080/api/v2
 # Anonymous or signed in. An operation overrides this with its own `security`:
