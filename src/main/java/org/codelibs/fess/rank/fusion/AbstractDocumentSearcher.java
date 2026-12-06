@@ -43,12 +43,14 @@ import org.lastaflute.web.util.LaRequestUtil;
 import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
 import org.codelibs.fesen.opensearch.action.search.SearchResponse;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.InnerHitBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 import org.codelibs.fesen.opensearch.common.document.DocumentField;
 import org.codelibs.fesen.opensearch.search.SearchHit;
 import org.codelibs.fesen.opensearch.search.SearchHits;
 import org.codelibs.fesen.opensearch.search.aggregations.Aggregations;
+import org.codelibs.fesen.opensearch.search.collapse.CollapseBuilder;
 import org.codelibs.fesen.opensearch.search.fetch.subphase.highlight.HighlightField;
 
 /**
@@ -69,6 +71,15 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
 
     /** Logger for this class. */
     private static final Logger logger = LogManager.getLogger(AbstractDocumentSearcher.class);
+
+    /** The request attribute naming the field the results are grouped by. */
+    public static final String GROUP_BY_ATTRIBUTE = "requestGroupBy";
+
+    /** The field holding the documents of a result group. */
+    public static final String GROUP_DOCS_FIELD = "group_docs";
+
+    /** The field holding the number of documents in a result group. */
+    public static final String GROUP_COUNT_FIELD = "group_count";
 
     /**
      * Creates a new instance.
@@ -151,6 +162,16 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
                                         .get(stream -> stream.map(hit -> parseSearchHit(fessConfig, hlPrefix, hit)).toArray(Map[]::new)));
                             }
                         }
+                    }
+                }
+
+                final Map<String, SearchHits> innerHits = searchHit.getInnerHits();
+                if (innerHits != null) {
+                    final SearchHits groupHits = innerHits.get(GROUP_DOCS_FIELD);
+                    if (groupHits != null) {
+                        docMap.put(GROUP_COUNT_FIELD, groupHits.getTotalHits().value());
+                        docMap.put(GROUP_DOCS_FIELD, StreamUtil.stream(groupHits.getHits())
+                                .get(stream -> stream.map(hit -> parseSearchHit(fessConfig, hlPrefix, hit)).toList()));
                     }
                 }
 
@@ -259,7 +280,7 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
             final OptionalThing<FessUserBean> userBean, final QueryBuilder highlightQuery) {
         return searchRequestBuilder -> {
             ComponentUtil.getQueryHelper().processSearchPreference(searchRequestBuilder, userBean, query);
-            return SearchConditionBuilder.builder(searchRequestBuilder)
+            final boolean built = SearchConditionBuilder.builder(searchRequestBuilder)
                     .query(query)
                     .offset(params.getStartPosition())
                     .size(params.getPageSize())
@@ -274,7 +295,43 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
                     .minScore(params.getMinScore())
                     .filterQueries(params.getFilterQueries())
                     .build();
+            if (built) {
+                buildGroupCollapse(searchRequestBuilder, params);
+            }
+            return built;
         };
+    }
+
+    /**
+     * Collapses the results by the field named in the {@code group_by} request parameter, so that
+     * one hit stands for each group and the best {@code num} hits of the group come back as inner
+     * hits. A request without the parameter is left flat.
+     *
+     * @param searchRequestBuilder the search request being built
+     * @param params the search request parameters
+     */
+    protected void buildGroupCollapse(final SearchRequestBuilder searchRequestBuilder, final SearchRequestParams params) {
+        final String groupBy = getGroupBy();
+        if (StringUtil.isBlank(groupBy) || SearchRequestType.ADMIN_SEARCH.equals(params.getType())) {
+            return;
+        }
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final InnerHitBuilder innerHitBuilder = new InnerHitBuilder().setName(GROUP_DOCS_FIELD).setSize(params.getPageSize());
+        searchRequestBuilder.setCollapse(new CollapseBuilder(groupBy)
+                .setMaxConcurrentGroupRequests(fessConfig.getQueryCollapseMaxConcurrentGroupResultsAsInteger())
+                .setInnerHits(innerHitBuilder));
+    }
+
+    /**
+     * Returns the field the current request groups its results by, or {@code null} when the
+     * request does not group them.
+     *
+     * @return the group field, or {@code null}
+     */
+    protected String getGroupBy() {
+        return LaRequestUtil.getOptionalRequest()
+                .map(request -> (String) request.getAttribute(GROUP_BY_ATTRIBUTE))
+                .orElse(null);
     }
 
     /**
