@@ -181,6 +181,18 @@ indexed whatever its size, and only a document that expands by more than that is
 Failure URL for `Suspected zip bomb`. Raise `maxCompressionRatio` in that file if you have to index a more
 compressible document, or lower it to be stricter.
 
+**A document that the search engine rejects during a data store crawl gets a failure URL of its own.** Until 15.9
+the data store recorded the failure for the row that happened to send the batch, which need not be the rejected one,
+possibly under another data configuration, and a rejection in the last batch of a crawl was recorded for the data
+configuration only. Admin > Failure URL now lists each rejected document under its own URL and data configuration.
+So that values of a document are not repeated, the description of a rejection, there and in the logs, of web and
+file crawls too, shows the reason of the search engine only for `mapper_parsing_exception`,
+`strict_dynamic_mapping_exception`, `cluster_block_exception` and a term that is too long, without the preview of
+the value. Any other reason is `<omitted>`: a rejection by an ingest pipeline or by the field limit of an index, for
+example, shows its status and error types only. URLs and field names can still appear. A subclass of
+`IndexingHelper` that uses the protected method `withoutFieldValues`, which 15.9.0 has, no longer compiles, as the
+method is removed (fess#4037).
+
 **The text extraction fixes of 15.10 reach an indexed document only when it is crawled again.** What 15.9 or
 earlier indexed stays as it is until then:
 
