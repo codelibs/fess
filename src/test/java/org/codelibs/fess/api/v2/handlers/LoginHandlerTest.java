@@ -183,6 +183,16 @@ public class LoginHandlerTest extends UnitFessTestCase {
             public Integer getThemeApiLoginLockoutSecondsAsInteger() {
                 return Integer.valueOf(60);
             }
+
+            @Override
+            public Integer getThemeApiLoginRateLimitPerIpPerMinuteAsInteger() {
+                return Integer.valueOf(10);
+            }
+
+            @Override
+            public int getPasswordMaxLengthOrDefault() {
+                return 100;
+            }
         };
         ComponentUtil.setFessConfig(config);
     }
@@ -1511,6 +1521,77 @@ public class LoginHandlerTest extends UnitFessTestCase {
             assertTrue(res.body().contains("\"code\":\"service_unavailable\""), res.body());
             assertEquals("5", res.getHeader("Retry-After"));
         }
+    }
+
+    /** Nothing was checked, so the attempts made while the engine is down must not lock the address out afterwards. */
+    @Test
+    public void test_searchEngineOutOfReach_givesBackTheIpSlot() throws Exception {
+        registerDirectory("", -1);
+        ComponentUtil.setFessLoginAssist(unreachableLoginAssist());
+        final List<Integer> statuses = loginRepeatedly("bob", 25);
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Collections.nCopies(25, 503), statuses);
+    }
+
+    /** The directory is asked first, so the password has been tried against it: the attempt has to keep counting. */
+    @Test
+    public void test_searchEngineOutOfReach_keepsTheIpSlotWhenTheDirectoryWasAsked() throws Exception {
+        registerDirectory("ldap://localhost:389", -1);
+        ComponentUtil.setFessLoginAssist(unreachableLoginAssist());
+        final List<Integer> statuses = loginRepeatedly("bob", 12);
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Collections.nCopies(10, 503), statuses.subList(0, 10));
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(429, 429), statuses.subList(10, 12));
+    }
+
+    /** A name reserved from the directory is never asked about. */
+    @Test
+    public void test_searchEngineOutOfReach_givesBackTheIpSlotOfAReservedName() throws Exception {
+        registerDirectory("ldap://localhost:389", -1);
+        ComponentUtil.setFessLoginAssist(unreachableLoginAssist());
+        final List<Integer> statuses = loginRepeatedly("admin", 25);
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Collections.nCopies(25, 503), statuses);
+    }
+
+    /** Any other system error keeps the address slot, as before. */
+    @Test
+    public void test_otherSystemError_keepsTheIpSlot() throws Exception {
+        registerDirectory("", -1);
+        ComponentUtil.setFessLoginAssist(failingLoginAssist(new IllegalStateException("broken")));
+        final List<Integer> statuses = loginRepeatedly("bob", 11);
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Collections.nCopies(10, 500), statuses.subList(0, 10));
+        org.junit.jupiter.api.Assertions.assertEquals(429, statuses.get(10));
+    }
+
+    private static FessLoginAssist unreachableLoginAssist() {
+        return failingLoginAssist(new IllegalStateException("Failed to select user",
+                new org.codelibs.curl.CurlException("Failed to access", new java.net.ConnectException("Connection refused"))));
+    }
+
+    @SuppressWarnings("serial")
+    private static FessLoginAssist failingLoginAssist(final RuntimeException failure) {
+        return new FessLoginAssist() {
+            @Override
+            public OptionalThing<FessUserBean> getSavedUserBean() {
+                return OptionalThing.empty();
+            }
+
+            @Override
+            public void login(final LoginCredential credential, final LoginOpCall opLambda) {
+                throw failure;
+            }
+        };
+    }
+
+    private List<Integer> loginRepeatedly(final String username, final int times) throws Exception {
+        final LoginHandler handler = new LoginHandler(new LoginRateLimiter());
+        final List<Integer> statuses = new java.util.ArrayList<>();
+        for (int i = 0; i < times; i++) {
+            final CapturingResponse res = new CapturingResponse();
+            handler.handle(
+                    new StubRequest("POST", "/api/v2/auth/login").withJsonBody("{\"username\":\"" + username + "\",\"password\":\"p\"}"),
+                    res);
+            statuses.add(res.status);
+        }
+        return statuses;
     }
 
     @Test

@@ -780,6 +780,9 @@ paths:
         is issued, and the per-user rate-limit bucket of the caller IP and
         the target user is cleared. The per-IP bucket is not cleared; only
         the slot taken by this request is given back.
+        A request answered `503` because the search engine cannot be
+        reached gives its per-IP slot back too, unless a directory is
+        configured and was asked about the name.
 
         Rate limiting has two scopes. The per-IP gate returns `429
         rate_limited` with a `Retry-After` header. The per-user gate is
@@ -990,7 +993,8 @@ paths:
         rotated, a fresh CSRF token is issued and `return_to` follows the
         same rules. Every failure is the same `401 auth_required` as a
         rejected password. Takes a slot of the per-IP login bucket, given
-        back on success.
+        back on success, and when the attempt fails because the search
+        engine cannot be reached.
 
         Exempt from CSRF, like `/auth/login`.
       operationId: authPasskeyLoginVerifyV2

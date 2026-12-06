@@ -20,6 +20,7 @@ import java.util.Map;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.api.v2.V2ErrorCode;
 import org.codelibs.fess.exception.PasskeyException;
 import org.codelibs.fess.app.service.PasskeyService;
@@ -202,6 +203,7 @@ public class PasskeyLoginHandler {
             return;
         } catch (final Exception e) {
             logger.warn("[v2/passkey] login failed unexpectedly: clientIp={}, error={}", clientIp, e.getClass().getSimpleName());
+            giveBackIpSlotIfUnavailable(limiter, clientIp, e);
             rejectLogin(res, OptionalThing.empty());
             return;
         }
@@ -217,6 +219,7 @@ public class PasskeyLoginHandler {
             rejectLogin(res, OptionalThing.of((LoginCredential) credential));
             return;
         } catch (final RuntimeException e) {
+            giveBackIpSlotIfUnavailable(limiter, clientIp, e);
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/auth/passkey/login/verify");
             return;
         }
@@ -246,6 +249,17 @@ public class PasskeyLoginHandler {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Gives back the address slot of an attempt that could not be checked because the search engine is out of reach,
+     * so that retries during an outage do not lock the address out beyond its end. No directory is involved in a
+     * passkey login, and the answer to the client stays as it is.
+     */
+    private void giveBackIpSlotIfUnavailable(final LoginRateLimiter limiter, final String clientIp, final Exception e) {
+        if (V2EnvelopeWriter.isSearchEngineUnavailable(e)) {
+            limiter.release(LoginRateLimiter.Scope.IP, clientIp);
+        }
     }
 
     /**

@@ -309,6 +309,48 @@ public class PasskeyLoginHandlerTest extends UnitFessTestCase {
         assertEquals(429, password.status, password.body());
     }
 
+    /** The stored passkey cannot be read: nothing was checked, so the address must not be locked out afterwards. */
+    @Test
+    public void test_verify_searchEngineOutOfReach_givesBackTheIpSlot() throws Exception {
+        registerLoginComponents(new StubLoginAssist(false));
+        final int attempts = ComponentUtil.getFessConfig().getThemeApiLoginRateLimitPerIpPerMinuteAsInteger() + 5;
+        final StubPasskeyService service = new StubPasskeyService(true);
+        service.verifyFailure = unreachable();
+        final PasskeyLoginHandler handler = new PasskeyLoginHandler(new LoginRateLimiter(), service);
+        for (int i = 0; i < attempts; i++) {
+            final Response res = new Response();
+            handler.verify(new Request("POST").withSession().withBody(VALID_BODY).proxy(), res.proxy());
+            // the same answer as any other failure, so that it tells nothing about the credential
+            assertEquals(401, res.status, "attempt " + i);
+        }
+        assertEquals(attempts, service.verifyCalls);
+    }
+
+    /** The assertion verified, but its user cannot be read any more. */
+    @Test
+    public void test_verify_searchEngineOutOfReachAtLogin_givesBackTheIpSlot() throws Exception {
+        registerLoginComponents(new StubLoginAssist(false) {
+            @Override
+            public void login(final LoginCredential credential, final LoginOpCall opLambda) {
+                throw unreachable();
+            }
+        });
+        final int attempts = ComponentUtil.getFessConfig().getThemeApiLoginRateLimitPerIpPerMinuteAsInteger() + 5;
+        final StubPasskeyService service = new StubPasskeyService(true);
+        service.userName = "alice";
+        final PasskeyLoginHandler handler = new PasskeyLoginHandler(new LoginRateLimiter(), service);
+        for (int i = 0; i < attempts; i++) {
+            final Response res = new Response();
+            handler.verify(new Request("POST").withSession().withBody(VALID_BODY).proxy(), res.proxy());
+            assertEquals(503, res.status, "attempt " + i + ": " + res.body());
+        }
+    }
+
+    private static RuntimeException unreachable() {
+        return new IllegalStateException("Failed to select passkey",
+                new org.codelibs.curl.CurlException("Failed to access", new java.net.ConnectException("Connection refused")));
+    }
+
     @Test
     public void test_verify_successAfterFailures_keepsTheFailuresCounted() throws Exception {
         registerLoginComponents(new StubLoginAssist(false));
