@@ -111,6 +111,29 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_updateForm_ldapPasswordStoredWithAnotherCipherKey() {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        // a stored value the current app.cipher.key cannot read, as after the key was changed or lost
+        ComponentUtil.getSystemProperties()
+                .setProperty(Constants.LDAP_ADMIN_SECURITY_CREDENTIALS, Constants.CIPHER_PREFIX + "00000000000000000000000000000000");
+
+        // the screen and the admin API still open, so that the password can be entered again
+        final EditForm form = createEditForm();
+        AdminGeneralAction.updateForm(fessConfig, form);
+        assertEquals("**********", form.ldapAdminSecurityCredentials);
+
+        // saving the mask keeps the stored value
+        AdminGeneralAction.updateConfig(fessConfig, form);
+        assertEquals(Constants.CIPHER_PREFIX + "00000000000000000000000000000000",
+                ComponentUtil.getSystemProperties().getProperty(Constants.LDAP_ADMIN_SECURITY_CREDENTIALS));
+
+        // entering the password again replaces it with a value the current key reads
+        form.ldapAdminSecurityCredentials = "entered-again";
+        AdminGeneralAction.updateConfig(fessConfig, form);
+        assertEquals("entered-again", fessConfig.getLdapAdminSecurityCredentials());
+    }
+
+    @Test
     public void test_updateConfig_spnegoAllowedRealms_roundTrip() {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
 
