@@ -780,6 +780,9 @@ paths:
         is issued, and the per-user rate-limit bucket of the caller IP and
         the target user is cleared. The per-IP bucket is not cleared; only
         the slot taken by this request is given back.
+        A request answered `503` because the search engine cannot be
+        reached gives its per-IP slot back too, unless a directory is
+        configured and was asked about the name.
 
         Rate limiting has two scopes. The per-IP gate returns `429
         rate_limited` with a `Retry-After` header. The per-user gate is

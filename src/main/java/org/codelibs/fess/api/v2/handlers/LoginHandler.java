@@ -25,6 +25,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.api.v2.SessionCsrfTokenManager;
+import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.api.v2.V2ErrorCode;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.app.web.base.login.LocalUserCredential;
@@ -267,7 +268,11 @@ public class LoginHandler {
             // error and must NOT count against the user bucket — otherwise a misconfigured
             // server would lock real users out. We surface INTERNAL_ERROR with a generic
             // message; the exception detail goes to the log only. A search engine that is out of
-            // reach is told apart there and answered 503.
+            // reach is told apart there and answered 503, and such an attempt may give its address
+            // slot back: otherwise retries during an outage lock the address out beyond its end.
+            if (V2EnvelopeWriter.isSearchEngineUnavailable(e)) {
+                forgiveUncheckedAttempt(limiter, fessConfig, clientIp, username);
+            }
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/auth/login");
             return;
         }
@@ -418,6 +423,25 @@ public class LoginHandler {
         res.setHeader("Retry-After", Integer.toString(lockoutSec));
         ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.RATE_LIMITED, "too many login attempts (ip)");
         return false;
+    }
+
+    /**
+     * Gives back the address slot of an attempt that could not be finished because the users cannot be read, unless
+     * the directory was asked about it. The directory is asked first, so with one configured the password has been
+     * tried against it, and a right one signs in: giving the slot back would leave guessing at directory passwords
+     * unlimited for as long as the search engine is down. A name reserved from the directory is never asked about.
+     * Shared with the form login.
+     *
+     * @param limiter the limiter shared with the form login
+     * @param fessConfig the configuration naming the directory and the reserved names
+     * @param clientIp the client address
+     * @param username the submitted user name
+     */
+    public static void forgiveUncheckedAttempt(final LoginRateLimiter limiter, final FessConfig fessConfig, final String clientIp,
+            final String username) {
+        if (StringUtil.isBlank(fessConfig.getLdapProviderUrl()) || fessConfig.isReservedLoginName(username)) {
+            limiter.release(LoginRateLimiter.Scope.IP, clientIp);
+        }
     }
 
     /**

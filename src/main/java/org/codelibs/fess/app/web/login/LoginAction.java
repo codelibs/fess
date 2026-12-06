@@ -21,6 +21,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.api.v2.V2EnvelopeWriter;
+import org.codelibs.fess.api.v2.handlers.LoginHandler;
 import org.codelibs.fess.api.v2.handlers.LoginRateLimiter;
 import org.codelibs.fess.app.service.PasskeyService;
 import org.codelibs.fess.app.service.UserService;
@@ -219,18 +220,14 @@ public class LoginAction extends FessLoginAction {
 
     /**
      * Gives back the address slot of an attempt that could not be finished because the users cannot be read, unless
-     * the directory was asked about it. The directory is asked first, so with one configured the password has been
-     * tried against it, and a right one signs in: giving the slot back would leave guessing at directory passwords
-     * unlimited for as long as the search engine is down. A name reserved from the directory is never asked about.
+     * the directory was asked about it. Same rule as the v2 login, see {@link LoginHandler#forgiveUncheckedAttempt}.
      *
      * @param limiter the limiter shared with the v2 login
      * @param clientIp the client address
      * @param username the submitted user name
      */
     protected void forgiveUncheckedAttempt(final LoginRateLimiter limiter, final String clientIp, final String username) {
-        if (StringUtil.isBlank(fessConfig.getLdapProviderUrl()) || fessConfig.isReservedLoginName(username)) {
-            limiter.release(LoginRateLimiter.Scope.IP, clientIp);
-        }
+        LoginHandler.forgiveUncheckedAttempt(limiter, fessConfig, clientIp, username);
     }
 
     /**
