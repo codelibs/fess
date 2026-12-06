@@ -26,6 +26,10 @@ with such a password is not held. While nodes of both versions run, a 15.10 node
 either, and a session it has stored is no longer held. Change the password of such an account after the
 upgrade.
 
+**Fess warns at start while the `admin` user still has a password that `password.invalid.admin.passwords` lists**
+(the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it
+from another admin account on the Users page; nothing else changes.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
