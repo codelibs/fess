@@ -321,7 +321,7 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
         if (StringUtil.isNotBlank(params.getSort()) || params.hasConditionQuery()) {
             return false;
         }
-        if (params.getGeoInfo() != null && params.getGeoInfo().toQueryBuilder() != null || hasSimilarDocHashFilter(params)) {
+        if (params.getGeoInfo() != null && params.getGeoInfo().toQueryBuilder() != null || hasCollapseGroupFilter(params)) {
             return false;
         }
         return true;

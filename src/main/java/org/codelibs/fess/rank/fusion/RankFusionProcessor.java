@@ -922,8 +922,8 @@ public class RankFusionProcessor implements AutoCloseable {
         }
 
         @Override
-        public String getSimilarDocHash() {
-            return parent.getSimilarDocHash();
+        public String getCollapseGroup() {
+            return parent.getCollapseGroup();
         }
 
         @Override

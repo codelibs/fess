@@ -244,10 +244,10 @@ public class V2JsonRequestParamsTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_getSimilarDocHash_tooLong_throws() {
+    public void test_getCollapseGroup_tooLong_throws() {
         final String longValue = "d".repeat(1001);
-        final V2JsonRequestParams params = newParams(Map.of("sdh", new String[] { longValue }));
-        assertThrows(InvalidRequestParameterException.class, params::getSimilarDocHash, "sdh with 1001 chars must throw");
+        final V2JsonRequestParams params = newParams(Map.of("collapse_group", new String[] { longValue }));
+        assertThrows(InvalidRequestParameterException.class, params::getCollapseGroup, "collapse_group with 1001 chars must throw");
     }
 
     // -----------------------------------------------------------------------

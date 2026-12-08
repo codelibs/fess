@@ -102,7 +102,7 @@ public class DefaultSearcherTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_isEngineFusionApplicable_aSimilarDocHashIsAHardFilterOnlyWhereTheEngineHasTheSignature() {
+    public void test_isEngineFusionApplicable_aCollapseGroupIsAHardFilterOnlyWhereTheEngineHasTheSignature() {
         final DefaultSearcher searcher = new DefaultSearcher();
         for (final String type : new String[] { "default", "opensearch" }) {
             searchEngineType = type;
@@ -117,6 +117,14 @@ public class DefaultSearcherTest extends UnitFessTestCase {
             givenConfig(true, "rrf", "");
             // the plugin-less index has no such field and the search drops the parameter: nothing narrows the results
             assertTrue(type, searcher.isEngineFusionApplicable(params(0, 10, null, null, "0101"), List.of(subQuery("semantic_chunk"))));
+            // collapsing by the host needs no plugin: the group is a filter there as well
+            ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "host");
+            try {
+                assertFalse(type,
+                        searcher.isEngineFusionApplicable(params(0, 10, null, null, "example.com"), List.of(subQuery("semantic_chunk"))));
+            } finally {
+                ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+            }
         }
     }
 
@@ -725,6 +733,16 @@ public class DefaultSearcherTest extends UnitFessTestCase {
             }
 
             @Override
+            public String getIndexFieldContentMinhashBits() {
+                return "content_minhash_bits";
+            }
+
+            @Override
+            public String getIndexFieldHost() {
+                return "host";
+            }
+
+            @Override
             public boolean isRankFusionEngineEnabled() {
                 return engineEnabled;
             }
@@ -849,7 +867,7 @@ public class DefaultSearcherTest extends UnitFessTestCase {
     }
 
     private static SearchRequestParams params(final int start, final int size, final String sort, final HighlightInfo highlightInfo,
-            final String similarDocHash) {
+            final String collapseGroup) {
         return new SearchRequestParams() {
             @Override
             public String getQuery() {
@@ -932,8 +950,8 @@ public class DefaultSearcherTest extends UnitFessTestCase {
             }
 
             @Override
-            public String getSimilarDocHash() {
-                return similarDocHash;
+            public String getCollapseGroup() {
+                return collapseGroup;
             }
         };
     }

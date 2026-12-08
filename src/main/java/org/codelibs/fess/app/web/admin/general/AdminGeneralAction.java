@@ -30,6 +30,7 @@ import org.codelibs.core.misc.DynamicProperties;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.annotation.Secured;
 import org.codelibs.fess.app.web.base.FessAdminAction;
+import org.codelibs.fess.entity.CollapseType;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.llm.LlmClient;
 import org.codelibs.fess.llm.LlmClientManager;
@@ -201,9 +202,7 @@ public class AdminGeneralAction extends FessAdminAction {
      */
     public static void updateConfig(final FessConfig fessConfig, final EditForm form) {
         fessConfig.setLoginRequired(isCheckboxEnabled(form.loginRequired));
-        if (isResultCollapsedEditable(fessConfig)) {
-            fessConfig.setResultCollapsed(isCheckboxEnabled(form.resultCollapsed));
-        }
+        updateResultCollapsed(fessConfig, form.resultCollapsed);
         fessConfig.setLoginLinkEnabled(isCheckboxEnabled(form.loginLink));
         fessConfig.setThumbnailEnabled(isCheckboxEnabled(form.thumbnail));
         fessConfig.setIncrementalCrawling(isCheckboxEnabled(form.incrementalCrawling));
@@ -374,7 +373,7 @@ public class AdminGeneralAction extends FessAdminAction {
      */
     public static void updateForm(final FessConfig fessConfig, final EditForm form) {
         form.loginRequired = fessConfig.isLoginRequired() ? Constants.TRUE : Constants.FALSE;
-        form.resultCollapsed = fessConfig.isResultCollapsed() ? Constants.TRUE : Constants.FALSE;
+        form.resultCollapsed = fessConfig.getResultCollapseType().getValue();
         form.loginLink = fessConfig.isLoginLinkEnabled() ? Constants.TRUE : Constants.FALSE;
         form.thumbnail = fessConfig.isThumbnailEnabled() ? Constants.TRUE : Constants.FALSE;
         form.incrementalCrawling = fessConfig.isIncrementalCrawling() ? Constants.TRUE : Constants.FALSE;
@@ -648,19 +647,22 @@ public class AdminGeneralAction extends FessAdminAction {
     }
 
     /**
-     * Checks if a submitted result collapsing value may be written back to the configuration.
-     * For the plugin-less types (vanilla and aws) {@link FessConfig#isResultCollapsed()} forces false instead of
-     * reading the stored property, so no form value derived from it can observe what is stored.
-     * Writing such a value would silently discard the stored setting: the admin form omits the
-     * checkbox and submits nothing, and any API request whose body comes from
-     * {@link #updateForm(FessConfig, EditForm)} carries the forced false. Neither path may be
-     * applied, so the stored value is left untouched for those types.
+     * Writes the submitted result collapsing type back to the configuration.
+     * For the plugin-less types (vanilla and aws) {@link FessConfig#getResultCollapseType()} reads a stored
+     * {@code minhash} as {@code none} instead of the stored value, so no form value derived from it can observe
+     * what is stored. Writing the {@code none} it shows would silently discard the stored setting, and the
+     * admin form cannot offer {@code minhash} there, so a value that is already what applies is not written,
+     * and neither is {@code minhash}. A switch that was submitted unchecked is {@code none}, as it always was.
      *
-     * @param fessConfig the Fess configuration to check
-     * @return true if the submitted value can be applied
+     * @param fessConfig the Fess configuration to update
+     * @param submitted the submitted value: a collapse type, or {@code true} / {@code false} of the switch it replaced
      */
-    private static boolean isResultCollapsedEditable(final FessConfig fessConfig) {
-        return !fessConfig.isFesenPluginless();
+    private static void updateResultCollapsed(final FessConfig fessConfig, final String submitted) {
+        final CollapseType type = CollapseType.parse(submitted);
+        if (type == fessConfig.getResultCollapseType() || type == CollapseType.MINHASH && fessConfig.isFesenPluginless()) {
+            return;
+        }
+        fessConfig.setResultCollapsed(type.getValue());
     }
 
 }

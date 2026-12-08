@@ -104,7 +104,7 @@ public class QueryFieldConfigTest extends UnitFessTestCase {
 
             @Override
             public String getQueryCollapseInnerHitsName() {
-                return "similar_docs";
+                return "collapsed_docs";
             }
 
             @Override
@@ -1034,7 +1034,7 @@ public class QueryFieldConfigTest extends UnitFessTestCase {
      * <em>logical</em> allowlist (which fields are emitted) independently of deployment-specific
      * index field naming (for example {@code _id} vs {@code id}). The 28 logical fields match
      * the v2 search hit contract enumerated in openapi-user.yaml's {@code SearchHit} schema.
-     * {@code _id} / {@code similar_docs_count} / {@code similar_docs_hash} are allowlist members
+     * {@code _id} / {@code collapsed_docs_count} / {@code collapsed_docs_group} are allowlist members
      * deterministically (independent of runtime hit content), so they are asserted unconditionally.
      */
     @Test
@@ -1055,7 +1055,7 @@ public class QueryFieldConfigTest extends UnitFessTestCase {
                 QueryFieldConfig.SCORE_FIELD, fessConfig.getIndexFieldBoost(), fessConfig.getIndexFieldDocId(),
                 fessConfig.getIndexFieldId(), fessConfig.getIndexFieldThumbnail(), fessConfig.getIndexFieldHasCache(),
                 fessConfig.getIndexFieldClickCount(), fessConfig.getIndexFieldFavoriteCount(), collapseName + "_count",
-                collapseName + "_hash" };
+                collapseName + "_group" };
         for (final String field : allowedFields) {
             assertTrue(config.isApiResponseField(field),
                     "expected allowlisted API response field '" + field + "'; actual set: " + config.apiResponseFieldSet);

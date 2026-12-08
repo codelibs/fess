@@ -1118,7 +1118,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 4 */
     String QUERY_COLLAPSE_MAX_CONCURRENT_GROUP_RESULTS = "query.collapse.max.concurrent.group.results";
 
-    /** The key of the configuration. e.g. similar_docs */
+    /** The key of the configuration. e.g. collapsed_docs */
     String QUERY_COLLAPSE_INNER_HITS_NAME = "query.collapse.inner.hits.name";
 
     /** The key of the configuration. e.g. 0 */
@@ -6366,7 +6366,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /**
      * Get the value for the key 'query.collapse.inner.hits.name'. <br>
-     * The value is, e.g. similar_docs <br>
+     * The value is, e.g. collapsed_docs <br>
      * comment: Inner hits name for collapse queries.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
@@ -8569,7 +8569,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'api.param.max.length'. <br>
      * The value is, e.g. 1000 <br>
-     * comment: Maximum length of a v2 API string query parameter (q, sort, sdh). OWASP API4:2023.
+     * comment: Maximum length of a v2 API string query parameter (q, sort, collapse_group). OWASP API4:2023.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getApiParamMaxLength();
@@ -8577,7 +8577,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'api.param.max.length' as {@link Integer}. <br>
      * The value is, e.g. 1000 <br>
-     * comment: Maximum length of a v2 API string query parameter (q, sort, sdh). OWASP API4:2023.
+     * comment: Maximum length of a v2 API string query parameter (q, sort, collapse_group). OWASP API4:2023.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
@@ -16207,7 +16207,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.QUERY_GSA_INDEX_FIELD_CHARSET, "charset");
             defaultMap.put(FessConfig.QUERY_GSA_INDEX_FIELD_content_type_, "content_type");
             defaultMap.put(FessConfig.QUERY_COLLAPSE_MAX_CONCURRENT_GROUP_RESULTS, "4");
-            defaultMap.put(FessConfig.QUERY_COLLAPSE_INNER_HITS_NAME, "similar_docs");
+            defaultMap.put(FessConfig.QUERY_COLLAPSE_INNER_HITS_NAME, "collapsed_docs");
             defaultMap.put(FessConfig.QUERY_COLLAPSE_INNER_HITS_SIZE, "0");
             defaultMap.put(FessConfig.QUERY_COLLAPSE_INNER_HITS_SORTS, "");
             defaultMap.put(FessConfig.QUERY_DEFAULT_LANGUAGES, "");

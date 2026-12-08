@@ -65,49 +65,65 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_updateConfig_resultCollapsed_cloud_keepsStoredValueWhenAbsent() {
-        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_CLOUD, Constants.TRUE, null, Constants.TRUE);
+    public void test_updateConfig_resultCollapsed_pluginless_keepsStoredMinhashWhenAbsent() {
+        for (final String type : new String[] { Constants.FESEN_TYPE_CLOUD, Constants.FESEN_TYPE_VANILLA, Constants.FESEN_TYPE_AWS }) {
+            assertResultCollapsedAfterUpdate(type, "minhash", null, "minhash");
+        }
     }
 
     @Test
-    public void test_updateConfig_resultCollapsed_cloud_keepsStoredValueWhenFalse() {
+    public void test_updateConfig_resultCollapsed_pluginless_keepsStoredMinhashWhenNone() {
+        // the none that the form shows for a stored minhash, which the engine cannot apply
+        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_VANILLA, "minhash", "none", "minhash");
         assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_CLOUD, Constants.TRUE, Constants.FALSE, Constants.TRUE);
     }
 
     @Test
-    public void test_updateConfig_resultCollapsed_vanilla_keepsStoredValueWhenAbsent() {
-        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_VANILLA, Constants.TRUE, null, Constants.TRUE);
+    public void test_updateConfig_resultCollapsed_pluginless_doesNotStoreMinhash() {
+        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_VANILLA, "host", "minhash", "host");
+        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_AWS, "none", Constants.TRUE, "none");
     }
 
     @Test
-    public void test_updateConfig_resultCollapsed_aws_keepsStoredValueWhenAbsent() {
-        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_AWS, Constants.TRUE, null, Constants.TRUE);
+    public void test_updateConfig_resultCollapsed_pluginless_appliesHostAndSite() {
+        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_VANILLA, "none", "host", "host");
+        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_CLOUD, "minhash", "site", "site");
+        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_AWS, "host", "none", "none");
     }
 
     @Test
-    public void test_updateConfig_resultCollapsed_default_appliesUncheckedValue() {
-        assertResultCollapsedAfterUpdate("default", Constants.TRUE, null, Constants.FALSE);
+    public void test_updateConfig_resultCollapsed_default_appliesTheSubmittedType() {
+        for (final String type : new String[] { "default", "opensearch", "unknown" }) {
+            assertResultCollapsedAfterUpdate(type, "none", "minhash", "minhash");
+            assertResultCollapsedAfterUpdate(type, "minhash", "host", "host");
+            assertResultCollapsedAfterUpdate(type, "host", "site", "site");
+            assertResultCollapsedAfterUpdate(type, "site", "none", "none");
+        }
     }
 
     @Test
-    public void test_updateConfig_resultCollapsed_default_appliesCheckedValue() {
-        assertResultCollapsedAfterUpdate("default", Constants.FALSE, Constants.TRUE, Constants.TRUE);
+    public void test_updateConfig_resultCollapsed_default_readsTheSwitchItReplaced() {
+        assertResultCollapsedAfterUpdate("default", "none", Constants.TRUE, "minhash");
+        assertResultCollapsedAfterUpdate("default", "host", Constants.FALSE, "none");
+        // an unchecked switch was not submitted at all
+        assertResultCollapsedAfterUpdate("default", "minhash", null, "none");
     }
 
     @Test
-    public void test_updateConfig_resultCollapsed_unknownType_appliesUncheckedValue() {
-        assertResultCollapsedAfterUpdate("unknown", Constants.TRUE, null, Constants.FALSE);
-    }
+    public void test_updateForm_resultCollapsed_showsTheTypeThatApplies() {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        try {
+            ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, Constants.TRUE);
+            final EditForm form = new EditForm();
+            AdminGeneralAction.updateForm(fessConfig, form);
+            assertEquals("minhash", form.resultCollapsed);
 
-    @Test
-    public void test_updateConfig_resultCollapsed_customType_appliesUncheckedValue() {
-        // a custom type such as opensearch has the CodeLibs plugins: only the plugin-less types keep the stored value
-        assertResultCollapsedAfterUpdate("opensearch", Constants.TRUE, null, Constants.FALSE);
-    }
-
-    @Test
-    public void test_updateConfig_resultCollapsed_customType_appliesCheckedValue() {
-        assertResultCollapsedAfterUpdate("opensearch", Constants.FALSE, Constants.TRUE, Constants.TRUE);
+            ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "site");
+            AdminGeneralAction.updateForm(fessConfig, form);
+            assertEquals("site", form.resultCollapsed);
+        } finally {
+            ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+        }
     }
 
     @Test

@@ -21,10 +21,12 @@ import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.lucene.search.TotalHits.Relation;
 import org.codelibs.core.collection.ArrayUtil;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.stream.StreamUtil;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.entity.CollapseType;
 import org.codelibs.fess.entity.SearchRequestParams;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.helper.QueryHelper;
@@ -49,6 +51,7 @@ import org.codelibs.fesen.opensearch.common.document.DocumentField;
 import org.codelibs.fesen.opensearch.search.SearchHit;
 import org.codelibs.fesen.opensearch.search.SearchHits;
 import org.codelibs.fesen.opensearch.search.aggregations.Aggregations;
+import org.codelibs.fesen.opensearch.search.aggregations.metrics.Cardinality;
 import org.codelibs.fesen.opensearch.search.fetch.subphase.highlight.HighlightField;
 
 /**
@@ -121,8 +124,19 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
         final SearchResultBuilder builder = SearchResult.create();
         searchResponseOpt.ifPresent(searchResponse -> {
             final SearchHits searchHits = searchResponse.getHits();
-            builder.allRecordCount(searchHits.getTotalHits().value());
-            builder.allRecordCountRelation(searchHits.getTotalHits().relation().toString());
+            final CollapseType collapseType = fessConfig.getResultCollapseType();
+            final Aggregations aggregations = searchResponse.getAggregations();
+            final Cardinality groupCount =
+                    aggregations != null && collapseType.isCountable() ? aggregations.get(Constants.COLLAPSE_GROUP_COUNT_AGGREGATION)
+                            : null;
+            if (groupCount != null) {
+                // The hits stand for the hosts or sites, so the pager counts them rather than the documents.
+                builder.allRecordCount(groupCount.getValue());
+                builder.allRecordCountRelation(Relation.EQUAL_TO.toString());
+            } else {
+                builder.allRecordCount(searchHits.getTotalHits().value());
+                builder.allRecordCountRelation(searchHits.getTotalHits().relation().toString());
+            }
             builder.queryTime(searchResponse.getTook().millis());
 
             // The engine stops collecting when the query timeout elapses but still counts every
@@ -135,19 +149,23 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
             for (final SearchHit searchHit : searchHits.getHits()) {
                 final Map<String, Object> docMap = parseSearchHit(fessConfig, hlPrefix, searchHit);
 
-                if (fessConfig.isResultCollapsed()) {
+                if (collapseType != CollapseType.NONE) {
                     final Map<String, SearchHits> innerHits = searchHit.getInnerHits();
                     if (innerHits != null) {
-                        final SearchHits innerSearchHits = innerHits.get(fessConfig.getQueryCollapseInnerHitsName());
+                        final String innerHitsName = fessConfig.getQueryCollapseInnerHitsName();
+                        final SearchHits innerSearchHits = innerHits.get(innerHitsName);
                         if (innerSearchHits != null) {
                             final long totalHits = innerSearchHits.getTotalHits().value();
                             if (totalHits > 1) {
-                                docMap.put(fessConfig.getQueryCollapseInnerHitsName() + "_count", totalHits);
-                                final DocumentField bitsField = searchHit.getFields().get(fessConfig.getIndexFieldContentMinhashBits());
-                                if (bitsField != null && !bitsField.getValues().isEmpty()) {
-                                    docMap.put(fessConfig.getQueryCollapseInnerHitsName() + "_hash", bitsField.getValues().get(0));
+                                docMap.put(innerHitsName + "_count", totalHits);
+                                final String collapseField = collapseType.getField(fessConfig);
+                                final DocumentField groupField = searchHit.getFields().get(collapseField);
+                                if (groupField != null && !groupField.getValues().isEmpty()) {
+                                    docMap.put(innerHitsName + "_group", groupField.getValues().get(0));
+                                } else if (docMap.get(collapseField) != null) {
+                                    docMap.put(innerHitsName + "_group", docMap.get(collapseField));
                                 }
-                                docMap.put(fessConfig.getQueryCollapseInnerHitsName(), StreamUtil.stream(innerSearchHits.getHits())
+                                docMap.put(innerHitsName, StreamUtil.stream(innerSearchHits.getHits())
                                         .get(stream -> stream.map(hit -> parseSearchHit(fessConfig, hlPrefix, hit)).toArray(Map[]::new)));
                             }
                         }
@@ -158,7 +176,6 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
             }
 
             // facet
-            final Aggregations aggregations = searchResponse.getAggregations();
             if (aggregations != null) {
                 builder.facetResponse(new FacetResponse(aggregations));
             }
@@ -232,17 +249,18 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
     }
 
     /**
-     * Checks whether the request narrows its results to the documents similar to another one.
+     * Checks whether the request narrows its results to the documents of one collapse group.
      *
-     * <p>That is a hard filter on the content signature, which a search engine without the
-     * CodeLibs plugins does not index: {@code SearchConditionBuilder} drops the parameter there,
-     * so it must not make a searcher behave as if a filter was applied.</p>
+     * <p>That is a hard filter on the collapse field. While the results are not collapsed the field
+     * is the content signature, which a search engine without the CodeLibs plugins does not index:
+     * {@code SearchConditionBuilder} drops the parameter there, so it must not make a searcher
+     * behave as if a filter was applied.</p>
      *
      * @param params the search request parameters
-     * @return true if the request carries a similar-document filter that the search engine applies
+     * @return true if the request carries a collapse group that the search engine applies
      */
-    protected boolean hasSimilarDocHashFilter(final SearchRequestParams params) {
-        return StringUtil.isNotBlank(params.getSimilarDocHash()) && !ComponentUtil.getFessConfig().isFesenPluginless();
+    protected boolean hasCollapseGroupFilter(final SearchRequestParams params) {
+        return StringUtil.isNotBlank(params.getCollapseGroup()) && CollapseType.getGroupField(ComponentUtil.getFessConfig()) != null;
     }
 
     /**
@@ -267,7 +285,7 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
                     .geoInfo(params.getGeoInfo())
                     .highlightInfo(params.getHighlightInfo())
                     .highlightQuery(highlightQuery)
-                    .similarDocHash(params.getSimilarDocHash())
+                    .collapseGroup(params.getCollapseGroup())
                     .responseFields(params.getResponseFields())
                     .searchRequestType(params.getType())
                     .trackTotalHits(params.getTrackTotalHits())

@@ -79,8 +79,8 @@ public class ListForm extends SearchRequestParams {
     /** The extra queries. */
     public String[] ex_q;
 
-    /** The similar document hash. */
-    public String sdh;
+    /** The collapse group. */
+    public String collapse_group;
 
     @Override
     public String getQuery() {
@@ -186,8 +186,8 @@ public class ListForm extends SearchRequestParams {
     }
 
     @Override
-    public String getSimilarDocHash() {
-        return sdh;
+    public String getCollapseGroup() {
+        return collapse_group;
     }
 
     @Override

@@ -404,14 +404,35 @@ describe("buildResultCard", () => {
     expect(info.querySelector("b")).toBeNull();
   });
 
-  it("renders a similar link only when similar_docs_count > 1", () => {
+  it("renders a similar link only when collapsed_docs_count > 1", () => {
     api.getConfig.mockReturnValue({ features: {} });
     const many = buildResultCard(
-      { doc_id: "d4", title: "T", url: "https://e.com", similar_docs_count: 3 }, "q", 1);
+      { doc_id: "d4", title: "T", url: "https://e.com", collapsed_docs_count: 3, collapsed_docs_group: "h4" }, "q", 1);
     expect(many.querySelector("a.similar")).not.toBeNull();
     const one = buildResultCard(
-      { doc_id: "d5", title: "T", url: "https://e.com", similar_docs_count: 1 }, "q", 1);
+      { doc_id: "d5", title: "T", url: "https://e.com", collapsed_docs_count: 1, collapsed_docs_group: "h5" }, "q", 1);
     expect(one.querySelector("a.similar")).toBeNull();
+  });
+
+  it("renders no link to a group that has no value to list it by", () => {
+    api.getConfig.mockReturnValue({ features: {} });
+    const li = buildResultCard(
+      { doc_id: "d6", title: "T", url: "https://e.com", collapsed_docs_count: 3 }, "q", 1);
+    expect(li.querySelector("a.similar")).toBeNull();
+  });
+
+  it("words the link by what the results are collapsed by", () => {
+    const text = (collapseType) => {
+      api.getConfig.mockReturnValue({ features: { collapse_type: collapseType } });
+      return buildResultCard(
+        { doc_id: "d7", title: "T", url: "https://e.com", collapsed_docs_count: 3, collapsed_docs_group: "g" }, "q", 1)
+        .querySelector("a.similar").textContent;
+    };
+    // the test i18n has no messages loaded, so t() returns the key
+    expect(text("minhash")).toContain("result.similar");
+    expect(text("host")).toContain("result.same_host");
+    expect(text("site")).toContain("result.same_site");
+    expect(text(undefined)).toContain("result.similar");
   });
 
   it("escapes a raw digest rather than dropping it (angle-bracket address preserved)", () => {
@@ -540,7 +561,7 @@ describe("clearSearchState / _state", () => {
       <select id="sortSearchOption"><option value="">def</option><option value="z" selected>z</option></select>
     `);
     const s = _state;
-    s.q = "x"; s.start = 5; s.num = 50; s.sort = "z"; s.lang = ["ja"]; s.sdh = "h";
+    s.q = "x"; s.start = 5; s.num = 50; s.sort = "z"; s.lang = ["ja"]; s.collapseGroup = "h";
     s.as = { q: ["x"] };
     s.facets = { a: [1] }; s.fields = { label: ["x"] }; s.facetQueries = ["fq"]; s.exQ = ["e"];
     s.geo = { lat: "1", lon: "2", distance: "3" }; s.requestedTime = 99; s.highlightParams = "&hl";
@@ -552,7 +573,7 @@ describe("clearSearchState / _state", () => {
     expect(_state.num).toBe(10);
     expect(_state.sort).toBe("");
     expect(_state.lang).toEqual([]);
-    expect(_state.sdh).toBe("");
+    expect(_state.collapseGroup).toBe("");
     expect(_state.as).toEqual({});
     expect(_state.facets).toEqual({});
     expect(_state.fields).toEqual({});
@@ -576,7 +597,7 @@ describe("runFromUrl", () => {
     api.get.mockResolvedValue({ data: [] });
     _state.facets = { label: ["x"] };
     _state.facetQueries = ["fq"];
-    _state.sdh = "hash";
+    _state.collapseGroup = "hash";
     _state.fields = { label: ["y"] };
     setLocation("/search?num=10");
 
@@ -585,7 +606,7 @@ describe("runFromUrl", () => {
 
     expect(_state.facets).toEqual({});
     expect(_state.facetQueries).toEqual([]);
-    expect(_state.sdh).toBe("");
+    expect(_state.collapseGroup).toBe("");
     expect(_state.fields).toEqual({});
     expect(navigate).toHaveBeenCalledWith("./", { replace: true });
     expect(api.get).not.toHaveBeenCalled();
@@ -1788,12 +1809,12 @@ describe("runSearch — favorites and similar docs", () => {
     expect(btn.hasAttribute("aria-disabled")).toBe(false);
   });
 
-  it("shows the similar-doc banner when state.sdh is set and clears it on close", async () => {
+  it("shows the similar-doc banner when state.collapseGroup is set and clears it on close", async () => {
     api.getConfig.mockReturnValue(FULL_CFG);
     installApiDispatch({ search: makeSearchEnv([{ doc_id: "d1", title: "T", url: "https://e.com/1" }]) });
     mountBody(SEARCH_FIXTURE);
     _state.q = "foo";
-    _state.sdh = "hash-1";
+    _state.collapseGroup = "hash-1";
     await runSearch();
     await settle();
     const banner = document.getElementById("similar-doc-banner");
@@ -1802,13 +1823,26 @@ describe("runSearch — favorites and similar docs", () => {
     const before = searchCalls();
     banner.querySelector("button.btn-close").click();
     await settle();
-    expect(_state.sdh).toBe("");
+    expect(_state.collapseGroup).toBe("");
     expect(searchCalls()).toBe(before + 1);
+  });
+
+  it("words the banner by what the results are collapsed by", async () => {
+    for (const [type, key] of [["host", "labels.same_host_result_status"], ["site", "labels.same_site_result_status"]]) {
+      api.getConfig.mockReturnValue({ ...FULL_CFG, features: { ...FULL_CFG.features, collapse_type: type } });
+      installApiDispatch({ search: makeSearchEnv([{ doc_id: "d1", title: "T", url: "https://e.com/1" }]) });
+      mountBody(SEARCH_FIXTURE);
+      _state.q = "foo";
+      _state.collapseGroup = "example.com";
+      await runSearch();
+      await settle();
+      expect(document.getElementById("similar-doc-banner").textContent).toContain(key);
+    }
   });
 
   it("renders a similar link that starts a similarity search on click", async () => {
     api.getConfig.mockReturnValue(FULL_CFG);
-    installApiDispatch({ search: makeSearchEnv([{ doc_id: "d1", title: "T", url: "https://e.com/1", similar_docs_count: 3, similar_docs_hash: "h1" }]) });
+    installApiDispatch({ search: makeSearchEnv([{ doc_id: "d1", title: "T", url: "https://e.com/1", collapsed_docs_count: 3, collapsed_docs_group: "h1" }]) });
     mountBody(SEARCH_FIXTURE);
     _state.q = "foo";
     await runSearch();
@@ -1818,7 +1852,7 @@ describe("runSearch — favorites and similar docs", () => {
     const before = searchCalls();
     link.click();
     await settle();
-    expect(_state.sdh).toBe("h1");
+    expect(_state.collapseGroup).toBe("h1");
     expect(searchCalls()).toBe(before + 1);
   });
 });
@@ -3034,8 +3068,8 @@ describe("attach — wiring", () => {
     expect(api.get.mock.calls.filter((c) => c[0] === "/popular-words").length).toBe(0);
 
     // 1. Header form submit → navigate to search?q=..., syncs inputs.
-    // The drawer's labels ride along; a legacy URL's sdh and as.* conditions do not.
-    setLocation("/search?q=old&sdh=h1&as.q=legacy&fields.label=lblB&start=100&offset=90");
+    // The drawer's labels ride along; a legacy URL's collapse_group and as.* conditions do not.
+    setLocation("/search?q=old&collapse_group=h1&as.q=legacy&fields.label=lblB&start=100&offset=90");
     document.getElementById("labelSearchOption").value = "lblA";
     document.getElementById("query").value = "hello";
     document.getElementById("search-form").dispatchEvent(new Event("submit", { cancelable: true }));
@@ -3044,7 +3078,7 @@ describe("attach — wiring", () => {
     expect(headerTarget).toContain("q=hello");
     const headerParams = new URLSearchParams(headerTarget.slice(headerTarget.indexOf("?") + 1));
     expect(headerParams.getAll("fields.label")).toEqual(["lblA"]);
-    expect(headerParams.has("sdh")).toBe(false);
+    expect(headerParams.has("collapse_group")).toBe(false);
     expect(headerParams.has("as.q")).toBe(false);
     // A new query starts on the first page: neither start nor the old query's offset rides along.
     expect(headerParams.has("start")).toBe(false);
@@ -3398,11 +3432,11 @@ describe("runFromUrl — legacy JSP parameters", () => {
     mountBody(SEARCH_FIXTURE);
   });
 
-  it("passes sdh and as.* from the URL to the search API", async () => {
-    setLocation("/search?q=foo&sdh=abc&as.q=bar&as.filetype=pdf&as.filetype=html&as.nq=");
+  it("passes collapse_group and as.* from the URL to the search API", async () => {
+    setLocation("/search?q=foo&collapse_group=abc&as.q=bar&as.filetype=pdf&as.filetype=html&as.nq=");
     runFromUrl();
     await settle();
-    expect(searchParams().sdh).toBe("abc");
+    expect(searchParams().collapse_group).toBe("abc");
     expect(searchParams()["as.q"]).toEqual(["bar"]);
     expect(searchParams()["as.filetype"]).toEqual(["pdf", "html"]);
     expect(Object.keys(searchParams())).not.toContain("as.nq");
@@ -3423,15 +3457,15 @@ describe("runFromUrl — legacy JSP parameters", () => {
     expect(api.get).not.toHaveBeenCalled();
   });
 
-  it("drops sdh and as.* once the URL has none", async () => {
-    setLocation("/search?q=foo&sdh=abc&as.q=bar");
+  it("drops collapse_group and as.* once the URL has none", async () => {
+    setLocation("/search?q=foo&collapse_group=abc&as.q=bar");
     runFromUrl();
     await settle();
     api.get.mockClear();
     setLocation("/search?q=next");
     runFromUrl();
     await settle();
-    expect(Object.keys(searchParams())).not.toContain("sdh");
+    expect(Object.keys(searchParams())).not.toContain("collapse_group");
     expect(Object.keys(searchParams()).filter((k) => k.startsWith("as."))).toEqual([]);
   });
 });

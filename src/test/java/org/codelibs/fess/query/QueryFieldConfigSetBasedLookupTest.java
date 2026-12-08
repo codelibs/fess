@@ -405,7 +405,7 @@ public class QueryFieldConfigSetBasedLookupTest extends UnitFessTestCase {
 
             @Override
             public String getQueryCollapseInnerHitsName() {
-                return "similar_docs";
+                return "collapsed_docs";
             }
 
             @Override

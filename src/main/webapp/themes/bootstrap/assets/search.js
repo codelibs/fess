@@ -19,7 +19,7 @@ const state = {
   num: 10,
   sort: "",
   lang: [],             // string[] — zero or more language codes; serialised as repeated lang= params
-  sdh: "",              // similar_docs_hash for similarity search
+  collapseGroup: "",    // collapsed_docs_group of a hit: lists the documents of that collapse group
   as: {},               // advanced-search conditions from JSP URLs: name -> [values], sent as as.<name>
   facets: {},           // field -> [values]
   fields: {},           // extra field filters (e.g. label)
@@ -28,6 +28,15 @@ const state = {
   geo: { lat: "", lon: "", distance: "" }, // GEO-1: geo search state
   requestedTime: 0,     // epoch ms of the most-recent search; used in /go/ click-log URL
   highlightParams: ""   // server-supplied highlight_params string (e.g. "&hl.q=...&hl.fragsize=...")
+};
+
+// What the collapsed hits of a search stand for (features.collapse_type): the label of the link to
+// the documents of a group, and the banner shown while one group is listed.
+const COLLAPSE_LABELS = { minhash: "result.similar", host: "result.same_host", site: "result.same_site" };
+const COLLAPSE_STATUS_LABELS = {
+  minhash: "labels.similar_doc_result_status",
+  host: "labels.same_host_result_status",
+  site: "labels.same_site_result_status"
 };
 
 /** Filetype values shown in the static filetype facet group. Matches query.facet.queries defaults. */
@@ -865,18 +874,18 @@ function buildResultCard(d, queryId, order) {
     }));
   }
 
-  // similar docs link (theme extra; same .info row)
-  const simCount = Number(d.similar_docs_count);
-  if (simCount > 1) {
+  // collapsed docs link (theme extra; same .info row): the documents the hit stands for
+  const collapsedCount = Number(d.collapsed_docs_count);
+  if (collapsedCount > 1 && d.collapsed_docs_group) {
     appendNbspSpacer();
     const simLink = el("a", {
       className: "similar d-print-none",
-      text: t("result.similar", { count: simCount }),
+      text: t(COLLAPSE_LABELS[features.collapse_type] || COLLAPSE_LABELS.minhash, { count: collapsedCount }),
       attrs: { href: "#" }
     });
     simLink.addEventListener("click", ev => {
       ev.preventDefault();
-      state.sdh = d.similar_docs_hash || d.doc_id || "";
+      state.collapseGroup = d.collapsed_docs_group;
       state.start = 0;
       state.offset = 0;
       runSearch();
@@ -983,20 +992,21 @@ function renderSimilarDocBanner() {
   if (!banner) return;
   // Clear previous content
   while (banner.firstChild) banner.removeChild(banner.firstChild);
-  if (!state.sdh) {
+  if (!state.collapseGroup) {
     banner.classList.add("d-none");
     banner.classList.remove("d-flex");
     return;
   }
   banner.classList.remove("d-none");
   banner.classList.add("d-flex");
-  banner.appendChild(el("span", { text: t("labels.similar_doc_result_status") }));
+  const statusKey = COLLAPSE_STATUS_LABELS[((api.getConfig() || {}).features || {}).collapse_type] || COLLAPSE_STATUS_LABELS.minhash;
+  banner.appendChild(el("span", { text: t(statusKey) }));
   const closeBtn = el("button", {
     className: "btn-close ms-2",
-    attrs: { type: "button", "aria-label": t("labels.similar_doc_result_status") }
+    attrs: { type: "button", "aria-label": t(statusKey) }
   });
   closeBtn.addEventListener("click", () => {
-    state.sdh = "";
+    state.collapseGroup = "";
     state.start = 0;
     state.offset = 0;
     runSearch();
@@ -1169,7 +1179,7 @@ function renderResults(env) {
   const empty = document.getElementById("empty-state");
   list.innerHTML = "";   // empty-string literal — clears children, no untrusted data
   const data = env.data || [];
-  // C.2: always refresh similar-doc banner (hides when state.sdh is cleared)
+  // C.2: always refresh similar-doc banner (hides when state.collapseGroup is cleared)
   renderSimilarDocBanner();
   if (data.length === 0) {
     const dnm = document.getElementById("empty-did-not-match");
@@ -1312,7 +1322,7 @@ function buildSearchParams() {
   if (Array.isArray(state.lang) && state.lang.length > 0) {
     params.lang = state.lang;
   }
-  if (state.sdh) params.sdh = state.sdh;
+  if (state.collapseGroup) params.collapse_group = state.collapseGroup;
   for (const [name, values] of Object.entries(state.as)) params["as." + name] = values;
   // Explicit field filters (state.fields: the URL, the label dropdown, the default labels)
   // become one deduplicated fields.* param per field; the API ORs the values of a field.
@@ -2234,10 +2244,10 @@ export function runFromUrl() {
   // a URL without them (e.g. a search-options submit) clears them.
   state.facets = {};
   state.facetQueries = [];
-  // The similar-docs hash (sdh) is merged into the request. The SPA keeps it in memory,
+  // The collapse group (collapse_group) is merged into the request. The SPA keeps it in memory,
   // but JSP result and paging links carry it in the URL, so take it from there and clear
   // it when the URL has none.
-  state.sdh = params.get("sdh") || "";
+  state.collapseGroup = params.get("collapse_group") || "";
   state.fields = {};
   // Advanced-search conditions (as.q, as.epq, ...) arrive in URLs made by the JSP pages;
   // pass them to the API unchanged.
@@ -2364,9 +2374,9 @@ export function attach() {
       params.delete("start");
       params.delete("offset");
       for (const key of [...params.keys()]) {
-        // JSP parity (header.jsp): the header form holds neither the similar-docs hash nor
+        // JSP parity (header.jsp): the header form holds neither the collapse group nor
         // advanced-search conditions, so a new query drops them.
-        if (key.startsWith("fields.") || key.startsWith("as.") || key === "ex_q" || key === "sdh") params.delete(key);
+        if (key.startsWith("fields.") || key.startsWith("as.") || key === "ex_q" || key === "collapse_group") params.delete(key);
       }
       // JSP parity: apply the current sort / num / lang drawer selections rather
       // than only carrying over the previous URL values, so a manual change to these
@@ -3207,7 +3217,7 @@ export function clearSearchState() {
   state.num           = initialNum();
   state.sort          = (cfg && cfg.default_sort) || "";
   state.lang          = [];
-  state.sdh           = "";
+  state.collapseGroup           = "";
   state.as            = {};
   state.facets        = {};
   state.fields        = defaultLabels.length > 0 ? { label: [...defaultLabels] } : {};

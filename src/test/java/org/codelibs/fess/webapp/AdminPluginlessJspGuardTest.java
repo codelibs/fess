@@ -121,12 +121,15 @@ public class AdminPluginlessJspGuardTest {
     }
 
     @Test
-    public void test_general_hidesTheResultCollapsedCheckbox() throws Exception {
+    public void test_general_offersTheMinhashCollapseOnlyWithThePlugins() throws Exception {
         final String jsp = "general/admin_general.jsp";
         final String source = read(jsp);
 
         assertEquals(1, guardedBlocks(source).size(), jsp);
-        assertOnlyInsideAGuard(jsp, source, "key=\"labels.result_collapsed\"");
-        assertOnlyInsideAGuard(jsp, source, "property=\"resultCollapsed\"");
+        assertOnlyInsideAGuard(jsp, source, "value=\"minhash\"");
+        assertOnlyInsideAGuard(jsp, source, "key=\"labels.result_collapsed_minhash\"");
+        // collapsing by host or site needs no plugin
+        assertTrue(source.contains("value=\"host\""), jsp);
+        assertTrue(source.contains("value=\"site\""), jsp);
     }
 }

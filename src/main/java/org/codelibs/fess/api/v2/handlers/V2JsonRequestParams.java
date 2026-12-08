@@ -42,7 +42,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * handlers (search, scroll, …) can construct it without depending on the
  * monolithic manager. The wire-level parameter names match v1 exactly
  * ({@code q}, {@code start}, {@code num}, {@code offset}, {@code ex_q},
- * {@code fields.*}, {@code as.*}, {@code lang}, {@code sort}, {@code sdh}) so
+ * {@code fields.*}, {@code as.*}, {@code lang}, {@code sort}, {@code collapse_group}) so
  * existing clients keep working.</p>
  */
 public class V2JsonRequestParams extends SearchRequestParams {
@@ -412,8 +412,9 @@ public class V2JsonRequestParams extends SearchRequestParams {
     }
 
     @Override
-    public String getSimilarDocHash() {
-        return V2ParamValidator.checkMaxLength(request.getParameter("sdh"), fessConfig.getApiParamMaxLengthOrDefault(), "sdh");
+    public String getCollapseGroup() {
+        return V2ParamValidator.checkMaxLength(request.getParameter("collapse_group"), fessConfig.getApiParamMaxLengthOrDefault(),
+                "collapse_group");
     }
 
     @Override
