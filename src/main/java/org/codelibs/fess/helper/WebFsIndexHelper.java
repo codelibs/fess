@@ -49,6 +49,7 @@ import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.Param.Config;
 import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.UrlCaseUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 
 /**
@@ -196,6 +197,7 @@ public class WebFsIndexHelper {
             // max count
             final long maxCount = webConfig.getMaxAccessCount() != null ? webConfig.getMaxAccessCount() : maxAccessCount;
             crawlerContext.setMaxAccessCount(maxCount);
+            crawlerContext.setRobotsTxtIgnoreCase(webConfig.isUrlIgnoreCase());
 
             webConfig.initializeClientFactory(() -> crawler.getClientFactory());
             final Map<String, String> configParamMap = webConfig.getConfigParameterMap(ConfigName.CONFIG);
@@ -218,7 +220,7 @@ public class WebFsIndexHelper {
             split(urlsStr, "[\r\n]").of(stream -> stream.filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(urlValue -> {
                 if (!urlValue.startsWith("#")) {
                     if (protocolHelper.isValidWebProtocol(urlValue)) {
-                        final String u = duplicateHostHelper.convert(urlValue);
+                        final String u = toStartUrl(webConfig, duplicateHostHelper.convert(urlValue));
                         crawler.addUrl(u);
                         startUrls.add(u);
                         if (logger.isInfoEnabled()) {
@@ -315,6 +317,7 @@ public class WebFsIndexHelper {
             // max count
             final long maxCount = fileConfig.getMaxAccessCount() != null ? fileConfig.getMaxAccessCount() : maxAccessCount;
             crawlerContext.setMaxAccessCount(maxCount);
+            crawlerContext.setRobotsTxtIgnoreCase(fileConfig.isUrlIgnoreCase());
 
             fileConfig.initializeClientFactory(() -> crawler.getClientFactory());
             final Map<String, String> configParamMap = fileConfig.getConfigParameterMap(ConfigName.CONFIG);
@@ -334,7 +337,7 @@ public class WebFsIndexHelper {
             final List<String> startPaths = new ArrayList<>();
             split(pathsStr, "[\r\n]").of(stream -> stream.filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(urlValue -> {
                 if (!urlValue.startsWith("#")) {
-                    final String u;
+                    final String path;
                     if (!protocolHelper.isValidFileProtocol(urlValue)) {
                         if (isUnsupportedProtocol(urlValue, protocolHelper.getFileProtocols())) {
                             logger.warn(
@@ -343,13 +346,14 @@ public class WebFsIndexHelper {
                                     FessConfig.CRAWLER_FILE_PROTOCOLS, protocolPluginHint(urlValue));
                         }
                         if (urlValue.startsWith("/")) {
-                            u = "file:" + urlValue;
+                            path = "file:" + urlValue;
                         } else {
-                            u = "file:/" + urlValue;
+                            path = "file:/" + urlValue;
                         }
                     } else {
-                        u = urlValue;
+                        path = urlValue;
                     }
+                    final String u = toStartUrl(fileConfig, path);
                     if (crawler.getClientFactory().getClient(u) == null) {
                         // The other half of the report above: there, the protocol is not configured
                         // at all; here it is, but nothing is registered to fetch it. An installation
@@ -593,6 +597,17 @@ public class WebFsIndexHelper {
      */
     protected long getProgressInterval() {
         return ComponentUtil.getFessConfig().getCrawlerProgressIntervalOrDefault();
+    }
+
+    /**
+     * Lower-cases a start URL if the crawl config asks for it ({@code config.url.ignore.case}).
+     *
+     * @param crawlingConfig The crawl configuration
+     * @param url The start URL
+     * @return The URL to queue
+     */
+    protected String toStartUrl(final CrawlingConfig crawlingConfig, final String url) {
+        return crawlingConfig.isUrlIgnoreCase() ? UrlCaseUtil.toLowerCase(url) : url;
     }
 
     /**

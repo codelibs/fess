@@ -63,6 +63,7 @@ import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.ConfigName;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.Param.Config;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.UrlCaseUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocumentUtil;
 import org.codelibs.fess.util.LogUtil;
@@ -593,8 +594,36 @@ public class FessCrawlerThread extends CrawlerThread {
         if (StringUtil.isNotBlank(childUrl)) {
             final DuplicateHostHelper duplicateHostHelper = ComponentUtil.getDuplicateHostHelper();
             final String url = duplicateHostHelper.convert(childUrl);
-            super.storeChildUrl(url, parentUrl, weight, depth);
+            super.storeChildUrl(isUrlIgnoreCase() ? UrlCaseUtil.toLowerCase(url) : url, parentUrl, weight, depth);
         }
+    }
+
+    /**
+     * Stores child URLs, lower-cased if the crawl config sets {@code config.url.ignore.case}. These are the
+     * children a client reports for a directory, and the anchors of an indexed document that is not
+     * crawled again. The links of a web page are queued by {@code FessResponseProcessor} instead.
+     *
+     * @param childUrlList the child URLs
+     * @param url the parent URL
+     * @param depth the depth of the child URLs
+     */
+    @Override
+    protected void storeChildUrls(final Set<RequestData> childUrlList, final String url, final int depth) {
+        if (!isUrlIgnoreCase()) {
+            super.storeChildUrls(childUrlList, url, depth);
+            return;
+        }
+        super.storeChildUrls(UrlCaseUtil.toLowerCaseUrls(childUrlList), url, depth);
+    }
+
+    /**
+     * Returns whether the crawl config of this crawl lower-cases the URLs it queues.
+     *
+     * @return true if the URLs are lower-cased
+     */
+    protected boolean isUrlIgnoreCase() {
+        final CrawlingConfig crawlingConfig = ComponentUtil.getCrawlingConfigHelper().get(crawlerContext.getSessionId());
+        return crawlingConfig != null && crawlingConfig.isUrlIgnoreCase();
     }
 
     /**
