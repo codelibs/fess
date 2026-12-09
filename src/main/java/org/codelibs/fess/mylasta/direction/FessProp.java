@@ -2353,7 +2353,7 @@ public interface FessProp {
                 final SortBuilder[] sortBuilders = split(sorts, ",").get(stream -> stream.filter(StringUtil::isNotBlank).map(s -> {
                     final String[] values = s.split(":");
                     if (values.length > 1) {
-                        return SortBuilders.fieldSort(values[0]).order("desc".equalsIgnoreCase(values[0]) ? SortOrder.DESC : SortOrder.ASC);
+                        return SortBuilders.fieldSort(values[0]).order("desc".equalsIgnoreCase(values[1]) ? SortOrder.DESC : SortOrder.ASC);
                     }
                     return SortBuilders.fieldSort(values[0]).order(SortOrder.ASC);
                 }).toArray(n -> new SortBuilder[n]));

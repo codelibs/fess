@@ -42,6 +42,9 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.PrunedTag;
 import org.codelibs.nekohtml.parsers.DOMParser;
 import org.dbflute.optional.OptionalThing;
+import org.codelibs.fesen.opensearch.search.sort.FieldSortBuilder;
+import org.codelibs.fesen.opensearch.search.sort.SortBuilder;
+import org.codelibs.fesen.opensearch.search.sort.SortOrder;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.di.core.factory.SingletonLaContainerFactory;
 import org.w3c.dom.Node;
@@ -315,6 +318,29 @@ public class FessPropTest extends UnitFessTestCase {
         assertEquals(2, roles.length);
         assertEquals("admin", roles[0]);
         assertEquals("operator", roles[1]);
+    }
+
+    @Test
+    public void test_getQueryCollapseInnerHitsSortBuilders_readsTheOrderAfterTheField() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getQueryCollapseInnerHitsSorts() {
+                return "created:desc,score:asc,title,url:DESC";
+            }
+        };
+
+        final SortBuilder<?>[] builders = fessConfig.getQueryCollapseInnerHitsSortBuilders().get();
+
+        assertEquals(4, builders.length);
+        assertEquals("created", ((FieldSortBuilder) builders[0]).getFieldName());
+        assertEquals(SortOrder.DESC, builders[0].order());
+        assertEquals(SortOrder.ASC, builders[1].order());
+        assertEquals(SortOrder.ASC, builders[2].order());
+        assertEquals(SortOrder.DESC, builders[3].order());
+        FessProp.propMap.clear();
     }
 
     @Test
