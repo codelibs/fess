@@ -92,6 +92,17 @@ public interface CrawlingConfig {
         return Constants.LEGACY_SCRIPT;
     }
 
+    /**
+     * Returns whether the crawl lower-cases the URLs it queues ({@code config.url.ignore.case=true} in the config
+     * parameters), so that URLs differing only in case are one document. It is for a server that does not
+     * distinguish the case of a path.
+     *
+     * @return true if the URLs are lower-cased
+     */
+    default boolean isUrlIgnoreCase() {
+        return Constants.TRUE.equalsIgnoreCase(getConfigParameterMap(ConfigName.CONFIG).get(Param.Config.URL_IGNORE_CASE));
+    }
+
     public enum ConfigType {
         WEB("W"), FILE("F"), DATA("D");
 
@@ -154,6 +165,7 @@ public interface CrawlingConfig {
             public static final String CRAWL_ORDER = "crawl.order";
             public static final String OWNER_ENABLED = "owner.enabled";
             public static final String LAST_MODIFIER_ENABLED = "last.modifier.enabled";
+            public static final String URL_IGNORE_CASE = "url.ignore.case";
         }
 
         // meta.*
