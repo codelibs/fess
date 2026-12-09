@@ -415,7 +415,7 @@ public class SearchRequestParamsTest extends UnitFessTestCase {
         Map<String, Object> attributes = new HashMap<>();
         Locale locale = Locale.ENGLISH;
         SearchRequestType type = SearchRequestType.SEARCH;
-        String similarDocHash = "";
+        String collapseGroup = "";
 
         @Override
         public String getQuery() {
@@ -493,8 +493,8 @@ public class SearchRequestParamsTest extends UnitFessTestCase {
         }
 
         @Override
-        public String getSimilarDocHash() {
-            return similarDocHash;
+        public String getCollapseGroup() {
+            return collapseGroup;
         }
     }
 

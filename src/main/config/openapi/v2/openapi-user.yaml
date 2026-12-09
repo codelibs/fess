@@ -228,9 +228,11 @@ paths:
           style: form
           explode: true
           schema: { type: array, maxItems: 100, items: { type: string, maxLength: 1000 } }
-        - name: sdh
+        - name: collapse_group
           in: query
-          description: Similar-document hash.
+          description: |-
+            The `collapsed_docs_group` of a hit: lists the documents of that
+            collapse group instead of one hit for it, without collapsing.
           required: false
           schema: { type: string, maxLength: 1000 }
         - name: fields.label
@@ -330,7 +332,7 @@ paths:
         distinguish stream-complete from server-crashed.
 
         The query is built with the same parameter set as `GET /search`
-        (`q`, `sort`, `num`, `lang`, `ex_q`, `sdh`, `fields.*`, `as.*`,
+        (`q`, `sort`, `num`, `lang`, `ex_q`, `collapse_group`, `fields.*`, `as.*`,
         `track_total_hits`, `facet.*`, `geo.*`). When scroll search is disabled
         via `api.search.scroll=false` the endpoint responds with
         `invalid_request` (400).
@@ -371,9 +373,11 @@ paths:
           style: form
           explode: true
           schema: { type: array, maxItems: 100, items: { type: string, maxLength: 1000 } }
-        - name: sdh
+        - name: collapse_group
           in: query
-          description: Similar-document hash.
+          description: |-
+            The `collapsed_docs_group` of a hit: lists the documents of that
+            collapse group instead of one hit for it, without collapsing.
           required: false
           schema: { type: string, maxLength: 1000 }
       responses:
@@ -383,7 +387,7 @@ paths:
             object whose document fields follow the same server-side allowlist
             (`QueryFieldConfig#isApiResponseField`) as `GET /search`; see the
             `SearchHit` schema for the exact fields and types. The collapse-only
-            fields `similar_docs_count` / `similar_docs_hash` are never present
+            fields `collapsed_docs_count` / `collapsed_docs_group` are never present
             on this scroll endpoint. If a failure occurs mid-stream the handler
             emits a final
             `{"error":{"code":"internal_error","message":"stream error"}}` line
@@ -473,9 +477,11 @@ paths:
           style: form
           explode: true
           schema: { type: array, maxItems: 100, items: { type: string, maxLength: 1000 } }
-        - name: sdh
+        - name: collapse_group
           in: query
-          description: Similar-document hash.
+          description: |-
+            The `collapsed_docs_group` of a hit: lists the documents of that
+            collapse group instead of one hit for it, without collapsing.
           required: false
           schema: { type: string, maxLength: 1000 }
       responses:
@@ -527,7 +533,7 @@ paths:
         client can offer a "similar documents" link next to a hit. The signature
         (`content_minhash_bits`) is computed by the search engine when a
         document is indexed. It is the grouping behind the admin duplicate
-        report and the `sdh` search parameter and `similar_docs_*` fields, but
+        report and the `collapse_group` search parameter and `collapsed_docs_*` fields, but
         this endpoint does not need result collapsing.
 
         The signature is compared as a whole, so a document whose content was
@@ -2191,17 +2197,19 @@ components:
           description: Stored as the string `"true"`/`"false"`, not a JSON boolean.
         click_count: { type: integer, format: int64 }
         favorite_count: { type: integer, format: int64 }
-        similar_docs_count:
+        collapsed_docs_count:
           type: integer
           format: int64
           description: |-
             Present only when result collapsing is enabled and the group has
-            duplicates. Never present on `/documents/all`.
-        similar_docs_hash:
+            more than one document. Never present on `/documents/all`.
+        collapsed_docs_group:
           type: string
           description: |-
-            Present only when result collapsing is enabled. Never present on
-            `/documents/all`.
+            Present together with `collapsed_docs_count`: the value of the
+            collapse field (the content signature, the host or the site) that
+            the group shares. Pass it as `collapse_group` to list the group.
+            Never present on `/documents/all`.
         tags:
           type: array
           description: |-
@@ -2455,6 +2463,7 @@ components:
                     - search_history
                     - search_export
                     - similar_documents
+                    - collapse_type
                     - user_tag
                     - popular_word
                     - suggest_search_log
@@ -2491,6 +2500,13 @@ components:
                       description: |-
                         `true` when `GET /documents/{docId}/similar` is available
                         (`api.search.similar`).
+                    collapse_type:
+                      type: string
+                      enum: [none, minhash, host, site]
+                      description: |-
+                        What the search results are collapsed by (`result.collapsed`):
+                        `minhash` is similar content, `host` and `site` are the
+                        documents of the same host or site.
                     user_tag:
                       type: boolean
                       description: |-

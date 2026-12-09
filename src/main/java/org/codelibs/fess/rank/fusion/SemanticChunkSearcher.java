@@ -248,9 +248,9 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
         if (split == null) {
             return OptionalThing.empty();
         }
-        // Geo and similar-document constraints are hard filters on the default path; the
+        // Geo and collapse-group constraints are hard filters on the default path; the
         // semantic branch does not apply them, so skip it rather than fuse unfiltered hits.
-        if (params.getGeoInfo() != null && params.getGeoInfo().toQueryBuilder() != null || hasSimilarDocHashFilter(params)) {
+        if (params.getGeoInfo() != null && params.getGeoInfo().toQueryBuilder() != null || hasCollapseGroupFilter(params)) {
             return OptionalThing.empty();
         }
         // The keyword branch appends the configured additional query to every search, usually to
@@ -1020,8 +1020,8 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
         }
 
         @Override
-        public String getSimilarDocHash() {
-            return parent.getSimilarDocHash();
+        public String getCollapseGroup() {
+            return parent.getCollapseGroup();
         }
 
         @Override

@@ -233,7 +233,7 @@ public class RankFusionSearcherTest extends UnitFessTestCase {
         }
 
         @Override
-        public String getSimilarDocHash() {
+        public String getCollapseGroup() {
             return null;
         }
     }

@@ -20,6 +20,7 @@ import org.lastaflute.web.validation.theme.conversion.ValidateTypeFailure;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -135,10 +136,10 @@ public class EditForm {
     public String loginRequired;
 
     /**
-     * Enable or disable result collapsing for similar documents.
-     * When enabled, similar search results are grouped together.
+     * What the search results are collapsed by: none, minhash (similar content), host or site.
+     * The true and false of the switch this replaced are still accepted.
      */
-    @Size(max = 10)
+    @Pattern(regexp = "(?i)^(none|minhash|host|site|true|false|on)?$")
     public String resultCollapsed;
 
     /**

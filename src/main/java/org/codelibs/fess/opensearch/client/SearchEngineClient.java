@@ -63,6 +63,7 @@ import org.codelibs.fesen.client.EngineInfo.EngineType;
 import org.codelibs.fesen.client.HttpClient;
 import org.codelibs.fesen.client.node.NodeUnavailableException;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.entity.CollapseType;
 import org.codelibs.fess.entity.FacetInfo;
 import org.codelibs.fess.entity.GeoInfo;
 import org.codelibs.fess.entity.HighlightInfo;
@@ -3004,8 +3005,8 @@ public class SearchEngineClient implements Client {
         protected HighlightInfo highlightInfo;
         /** Query naming the terms to highlight, when the request's own query cannot */
         protected QueryBuilder highlightQuery;
-        /** Hash of document for similarity search */
-        protected String similarDocHash;
+        /** Value of the collapse field whose documents are listed, instead of one hit for the group */
+        protected String collapseGroup;
         /** Type of search request */
         protected SearchRequestType searchRequestType = SearchRequestType.SEARCH;
         /** Whether scroll mode is enabled for large result sets */
@@ -3050,7 +3051,7 @@ public class SearchEngineClient implements Client {
             // TODO support rescorer(convert to map)
             // params.put("geoInfo", geoInfo);
             // params.put("facetInfo", facetInfo);
-            params.put("similarDocHash", similarDocHash);
+            params.put("collapseGroup", collapseGroup);
             return params;
         }
 
@@ -3147,16 +3148,18 @@ public class SearchEngineClient implements Client {
         }
 
         /**
-         * Sets the similar document hash for similarity search. The hash is ignored when the search
-         * engine runs without the CodeLibs plugins: the filter would term-query a field that the
-         * plugin-less index does not index.
+         * Lists the documents of one collapse group: the search is narrowed to the documents that
+         * hold the value in the collapse field, and is not collapsed. While the results are not
+         * collapsed the group is a content signature. The value is ignored when the search engine
+         * has no such field: the filter would term-query a field that the plugin-less index does not
+         * index.
          *
-         * @param similarDocHash the hash of the document to find similar documents to
+         * @param collapseGroup the value of the collapse field of the group
          * @return this builder for method chaining
          */
-        public SearchConditionBuilder similarDocHash(final String similarDocHash) {
-            if (StringUtil.isNotBlank(similarDocHash) && !ComponentUtil.getFessConfig().isFesenPluginless()) {
-                this.similarDocHash = similarDocHash;
+        public SearchConditionBuilder collapseGroup(final String collapseGroup) {
+            if (StringUtil.isNotBlank(collapseGroup) && CollapseType.getGroupField(ComponentUtil.getFessConfig()) != null) {
+                this.collapseGroup = collapseGroup;
             }
             return this;
         }
@@ -3263,13 +3266,30 @@ public class SearchEngineClient implements Client {
                 buildFacet(queryHelper, queryFieldConfig, fessConfig);
             }
 
-            if (!SearchRequestType.ADMIN_SEARCH.equals(searchRequestType) && !isScroll && fessConfig.isResultCollapsed()
-                    && similarDocHash == null) {
-                searchRequestBuilder.setCollapse(getCollapseBuilder(fessConfig));
-            }
+            buildCollapse(fessConfig);
 
             searchRequestBuilder.setQuery(queryContext.getQueryBuilder());
             return true;
+        }
+
+        /**
+         * Builds the collapse configuration: one hit for each value of the field the results are collapsed by.
+         * The search is not collapsed for the admin search, a scroll, or the listing of one collapse group.
+         *
+         * @param fessConfig the Fess configuration
+         */
+        protected void buildCollapse(final FessConfig fessConfig) {
+            final CollapseType collapseType = fessConfig.getResultCollapseType();
+            if (SearchRequestType.ADMIN_SEARCH.equals(searchRequestType) || isScroll || collapseType == CollapseType.NONE
+                    || collapseGroup != null) {
+                return;
+            }
+            searchRequestBuilder.setCollapse(getCollapseBuilder(fessConfig));
+            if (collapseType.isCountable()) {
+                // The hit total counts documents; the pager counts the hosts or sites the hits stand for.
+                searchRequestBuilder.addAggregation(AggregationBuilders.cardinality(Constants.COLLAPSE_GROUP_COUNT_AGGREGATION)
+                        .field(collapseType.getField(fessConfig)));
+            }
         }
 
         /**
@@ -3512,11 +3532,11 @@ public class SearchEngineClient implements Client {
             return queryHelper.build(searchRequestType, query, context -> {
                 if (SearchRequestType.ADMIN_SEARCH.equals(searchRequestType)) {
                     context.skipRoleQuery();
-                } else if (similarDocHash != null) {
+                } else if (collapseGroup != null) {
                     final DocumentHelper documentHelper = ComponentUtil.getDocumentHelper();
                     context.addQuery(boolQuery -> {
-                        boolQuery.filter(QueryBuilders.termQuery(fessConfig.getIndexFieldContentMinhashBits(),
-                                documentHelper.decodeSimilarDocHash(similarDocHash)));
+                        boolQuery.filter(QueryBuilders.termQuery(CollapseType.getGroupField(fessConfig),
+                                documentHelper.decodeSimilarDocHash(collapseGroup)));
                     });
                 }
 
@@ -3541,7 +3561,7 @@ public class SearchEngineClient implements Client {
                     .setSize(fessConfig.getQueryCollapseInnerHitsSizeAsInteger());
             fessConfig.getQueryCollapseInnerHitsSortBuilders()
                     .ifPresent(builders -> stream(builders).of(stream -> stream.forEach(innerHitBuilder::addSort)));
-            return new CollapseBuilder(fessConfig.getIndexFieldContentMinhashBits())
+            return new CollapseBuilder(fessConfig.getResultCollapseType().getField(fessConfig))
                     .setMaxConcurrentGroupRequests(fessConfig.getQueryCollapseMaxConcurrentGroupResultsAsInteger())
                     .setInnerHits(innerHitBuilder);
         }

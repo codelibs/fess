@@ -293,7 +293,7 @@ public class QueryFieldConfig {
                     fessConfig.getIndexFieldClickCount(), //
                     fessConfig.getIndexFieldFavoriteCount(), //
                     fessConfig.getQueryCollapseInnerHitsName() + "_count", //
-                    fessConfig.getQueryCollapseInnerHitsName() + "_hash"));
+                    fessConfig.getQueryCollapseInnerHitsName() + "_group"));
         }
         if (notAnalyzedFieldSet == null) {
             setNotAnalyzedFields(fessConfig.getQueryAdditionalNotAnalyzedFields(//

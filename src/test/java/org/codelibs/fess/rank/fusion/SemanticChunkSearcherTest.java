@@ -217,11 +217,11 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_search_skipsWhenSimilarDocHashPresent() {
+    public void test_search_skipsWhenCollapseGroupPresent() {
         final GuardedSearcher guarded = new GuardedSearcher();
         final StubSearchRequestParams params = new StubSearchRequestParams(0, 10) {
             @Override
-            public String getSimilarDocHash() {
+            public String getCollapseGroup() {
                 return "somehash";
             }
         };
@@ -560,10 +560,10 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_prepare_aSimilarDocHashIsAHardFilterOnlyWhereTheEngineHasTheSignature() {
+    public void test_prepare_aCollapseGroupIsAHardFilterOnlyWhereTheEngineHasTheSignature() {
         final StubSearchRequestParams withHash = new StubSearchRequestParams(0, 10) {
             @Override
-            public String getSimilarDocHash() {
+            public String getCollapseGroup() {
                 return "0101";
             }
         };
@@ -577,6 +577,13 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
             useSearchEngineType(type);
             // the plugin-less search drops the parameter, so there is no filter to honour
             assertTrue(type, new GuardedSearcher().prepare("opensearch", withHash).isPresent());
+            // collapsing by the host needs no plugin: the group is a filter there as well
+            ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "host");
+            try {
+                assertFalse(type, new GuardedSearcher().prepare("opensearch", withHash).isPresent());
+            } finally {
+                ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+            }
         }
     }
 
@@ -587,6 +594,16 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
             @Override
             public String getSearchEngineType() {
                 return type;
+            }
+
+            @Override
+            public String getIndexFieldContentMinhashBits() {
+                return "content_minhash_bits";
+            }
+
+            @Override
+            public String getIndexFieldHost() {
+                return "host";
             }
         });
     }
@@ -2028,7 +2045,7 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
         }
 
         @Override
-        public String getSimilarDocHash() {
+        public String getCollapseGroup() {
             return null;
         }
     }

@@ -56,6 +56,7 @@ import org.codelibs.core.misc.Pair;
 import org.codelibs.core.misc.Tuple3;
 import org.codelibs.core.misc.Tuple4;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.entity.CollapseType;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.ldap.LdapUtil;
 import org.codelibs.fess.mylasta.action.FessUserBean;
@@ -511,15 +512,23 @@ public interface FessProp {
         return getSystemPropertyAsBoolean(Constants.LOGIN_REQUIRED_PROPERTY, false);
     }
 
-    default void setResultCollapsed(final boolean value) {
-        setSystemPropertyAsBoolean(Constants.RESULT_COLLAPSED_PROPERTY, value);
+    default void setResultCollapsed(final String value) {
+        setSystemProperty(Constants.RESULT_COLLAPSED_PROPERTY, value);
     }
 
-    default boolean isResultCollapsed() {
-        if (isFesenPluginless()) {
-            return false;
+    /**
+     * Returns what the search results are collapsed by. The stored value of a search engine without
+     * the CodeLibs plugins that asks for {@link CollapseType#MINHASH} reads as {@link CollapseType#NONE},
+     * because the plugin-less index has no content signature to collapse by.
+     *
+     * @return the collapse type that applies
+     */
+    default CollapseType getResultCollapseType() {
+        final CollapseType type = CollapseType.parse(getSystemProperty(Constants.RESULT_COLLAPSED_PROPERTY, CollapseType.NONE.getValue()));
+        if (type == CollapseType.MINHASH && isFesenPluginless()) {
+            return CollapseType.NONE;
         }
-        return getSystemPropertyAsBoolean(Constants.RESULT_COLLAPSED_PROPERTY, false);
+        return type;
     }
 
     default void setLoginLinkEnabled(final boolean value) {
@@ -3083,7 +3092,7 @@ public interface FessProp {
 
     /**
      * Returns the maximum allowed length for a v2 API string query parameter
-     * (e.g. {@code q}, {@code sort}, {@code sdh}). Enforced server-side per
+     * (e.g. {@code q}, {@code sort}, {@code collapse_group}). Enforced server-side per
      * OWASP API4:2023 guidance.
      *
      * <p>Named {@code ...OrDefault} rather than {@code ...AsInteger}/{@code ...AsLong} on purpose: freegen

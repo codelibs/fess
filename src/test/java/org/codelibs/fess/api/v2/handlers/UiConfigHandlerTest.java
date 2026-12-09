@@ -674,6 +674,25 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_features_collapseType_isNoneByDefaultAndFollowsTheSetting() throws Exception {
+        try {
+            for (final String type : new String[] { null, "none", "host", "site" }) {
+                if (type == null) {
+                    ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+                } else {
+                    ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, type);
+                }
+                final CapturingResponse res = new CapturingResponse();
+                new UiConfigHandler().handle(new StubRequest("GET", "/api/v2/ui/config").withSession(new StubSession()), res);
+                assertEquals(200, res.status, res.body());
+                assertTrue(res.body().contains("\"collapse_type\":\"" + (type == null ? "none" : type) + "\""), res.body());
+            }
+        } finally {
+            ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+        }
+    }
+
+    @Test
     public void test_features_similarDocuments_offByDefault() throws Exception {
         final CapturingResponse res = new CapturingResponse();
         new UiConfigHandler().handle(new StubRequest("GET", "/api/v2/ui/config").withSession(new StubSession()), res);

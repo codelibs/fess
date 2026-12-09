@@ -484,7 +484,7 @@ public class SearchHelper {
      *
      * <p>The content signature ({@code content_minhash_bits}) is computed by the search engine when a
      * document is indexed. It is the signature that the duplicate report of the admin screen and the
-     * {@code sdh} search parameter group documents by, so this finds the members of that group without
+     * {@code collapse_group} search parameter group documents by, so this finds the members of that group without
      * the result collapsing that shows them. A document whose content was edited enough to change the
      * signature is not found.</p>
      *

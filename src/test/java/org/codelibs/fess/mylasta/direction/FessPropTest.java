@@ -33,6 +33,7 @@ import org.codelibs.core.io.FileUtil;
 import org.codelibs.core.misc.DynamicProperties;
 import org.codelibs.core.misc.Tuple3;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.entity.CollapseType;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.unit.LogCapturingAppender;
@@ -1770,14 +1771,44 @@ public class FessPropTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_isResultCollapsed_falseWhenPluginless() {
-        ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, Constants.TRUE);
+    public void test_getResultCollapseType_minhashIsNoneWhenPluginless() {
+        ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "minhash");
         try {
-            assertTrue(fessConfigOfType("default").isResultCollapsed());
-            assertTrue(fessConfigOfType("opensearch").isResultCollapsed());
-            assertFalse(fessConfigOfType("vanilla").isResultCollapsed());
-            assertFalse(fessConfigOfType("aws").isResultCollapsed());
-            assertFalse(fessConfigOfType("cloud").isResultCollapsed());
+            assertEquals(CollapseType.MINHASH, fessConfigOfType("default").getResultCollapseType());
+            assertEquals(CollapseType.MINHASH, fessConfigOfType("opensearch").getResultCollapseType());
+            assertEquals(CollapseType.NONE, fessConfigOfType("vanilla").getResultCollapseType());
+            assertEquals(CollapseType.NONE, fessConfigOfType("aws").getResultCollapseType());
+            assertEquals(CollapseType.NONE, fessConfigOfType("cloud").getResultCollapseType());
+        } finally {
+            ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+        }
+    }
+
+    @Test
+    public void test_getResultCollapseType_hostAndSiteNeedNoPlugins() {
+        try {
+            for (final CollapseType type : new CollapseType[] { CollapseType.HOST, CollapseType.SITE }) {
+                ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, type.getValue());
+                for (final String engine : new String[] { "default", "vanilla", "aws", "cloud" }) {
+                    assertEquals(engine, type, fessConfigOfType(engine).getResultCollapseType());
+                }
+            }
+        } finally {
+            ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+        }
+    }
+
+    @Test
+    public void test_getResultCollapseType_readsTheSwitchItReplaced() {
+        try {
+            for (final String on : new String[] { "true", "TRUE", "on" }) {
+                ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, on);
+                assertEquals(on, CollapseType.MINHASH, fessConfigOfType("default").getResultCollapseType());
+            }
+            ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "false");
+            assertEquals(CollapseType.NONE, fessConfigOfType("default").getResultCollapseType());
+            ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+            assertEquals(CollapseType.NONE, fessConfigOfType("default").getResultCollapseType());
         } finally {
             ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
         }

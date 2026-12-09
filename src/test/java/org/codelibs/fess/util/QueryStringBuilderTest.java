@@ -246,7 +246,7 @@ public class QueryStringBuilderTest extends UnitFessTestCase {
             }
 
             @Override
-            public String getSimilarDocHash() {
+            public String getCollapseGroup() {
                 return null;
             }
 
@@ -690,7 +690,7 @@ public class QueryStringBuilderTest extends UnitFessTestCase {
             }
 
             @Override
-            public String getSimilarDocHash() {
+            public String getCollapseGroup() {
                 return null;
             }
 

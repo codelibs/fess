@@ -171,11 +171,12 @@ public abstract class SearchRequestParams {
     public abstract SearchRequestType getType();
 
     /**
-     * Returns the similar document hash.
+     * Returns the collapse group: the value of the collapse field whose documents are listed
+     * instead of one hit for the group.
      *
-     * @return The similar document hash.
+     * @return The collapse group, or blank for a search that is not narrowed to a group.
      */
-    public abstract String getSimilarDocHash();
+    public abstract String getCollapseGroup();
 
     /**
      * Returns the track total hits.

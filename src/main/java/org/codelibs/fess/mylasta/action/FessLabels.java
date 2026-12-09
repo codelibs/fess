@@ -1109,6 +1109,15 @@ public class FessLabels extends UserMessages {
     /** The key of the message: Collapse Duplicate Results */
     public static final String LABELS_result_collapsed = "{labels.result_collapsed}";
 
+    /** The key of the message: Similar content */
+    public static final String LABELS_result_collapsed_minhash = "{labels.result_collapsed_minhash}";
+
+    /** The key of the message: Same host */
+    public static final String LABELS_result_collapsed_host = "{labels.result_collapsed_host}";
+
+    /** The key of the message: Same site */
+    public static final String LABELS_result_collapsed_site = "{labels.result_collapsed_site}";
+
     /** The key of the message: Show Login Link */
     public static final String LABELS_login_link = "{labels.login_link}";
 

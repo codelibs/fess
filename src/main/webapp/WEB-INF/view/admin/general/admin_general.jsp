@@ -78,21 +78,22 @@ ${fe:html(true)}
                                         </div>
                                     </div>
                                 </div>
-                                <c:if test="${not fesenPluginless}">
                                 <div class="form-group row">
-                                    <span class="font-weight-bold col-sm-3 text-sm-right col-form-label"><la:message
-                                            key="labels.result_collapsed"/></span>
-                                    <div class="form-inline col-sm-9">
+                                    <label for="resultCollapsed"
+                                           class="font-weight-bold col-sm-3 text-sm-right col-form-label"><la:message
+                                            key="labels.result_collapsed"/></label>
+                                    <div class="col-sm-9">
                                         <la:errors property="resultCollapsed"/>
-                                        <div class="form-check">
-                                            <la:checkbox styleId="resultCollapsed" styleClass="form-check-input" property="resultCollapsed"/>
-                                            <label for="resultCollapsed" class="form-check-label">
-                                                <la:message key="labels.enabled"/>
-                                            </label>
-                                        </div>
+                                        <la:select styleId="resultCollapsed" property="resultCollapsed" styleClass="form-control">
+                                            <la:option value="none"><la:message key="labels.none"/></la:option>
+                                            <c:if test="${not fesenPluginless}">
+                                            <la:option value="minhash"><la:message key="labels.result_collapsed_minhash"/></la:option>
+                                            </c:if>
+                                            <la:option value="host"><la:message key="labels.result_collapsed_host"/></la:option>
+                                            <la:option value="site"><la:message key="labels.result_collapsed_site"/></la:option>
+                                        </la:select>
                                     </div>
                                 </div>
-                                </c:if>
                                 <div class="form-group row">
                                     <span class="font-weight-bold col-sm-3 text-sm-right col-form-label"><la:message
                                             key="labels.thumbnail"/></span>

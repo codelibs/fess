@@ -539,7 +539,7 @@ public class RankFusionProcessorErrorHandlingTest extends UnitFessTestCase {
         }
 
         @Override
-        public String getSimilarDocHash() {
+        public String getCollapseGroup() {
             return null;
         }
     }
