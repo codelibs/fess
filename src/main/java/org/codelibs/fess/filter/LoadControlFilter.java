@@ -51,6 +51,10 @@ public class LoadControlFilter implements Filter {
 
     private static final Set<String> HEALTH_PATHS = Set.of("/api/v1/health", "/api/v1/health/", "/api/v2/health", "/api/v2/health/");
 
+    private static final String ROBOTS_PATH = "/robots.txt";
+
+    private static final String THEME_ASSET_PREFIX = "/themes/";
+
     /**
      * Creates a new instance of LoadControlFilter.
      */
@@ -130,6 +134,11 @@ public class LoadControlFilter implements Filter {
      * run.sh) restart Fess when the health probe fails, so answering it with 429 under load would
      * kill the running crawler with it.</p>
      *
+     * <p>{@code /robots.txt} is excluded because a crawler that gets 429 for it treats the whole host as
+     * unavailable and stops crawling it. Theme files are excluded because a page's own scripts, styles,
+     * images and message bundles (the {@code .json} files under {@code /themes/}) are not covered by the
+     * extension list: with them rejected, the 429 error page cannot show its text.</p>
+     *
      * @param path the request path
      * @return true if the path should be excluded
      */
@@ -137,7 +146,7 @@ public class LoadControlFilter implements Filter {
         if (path.startsWith("/admin") || path.startsWith("/error") || path.startsWith("/login")) {
             return true;
         }
-        if (HEALTH_PATHS.contains(path)) {
+        if (HEALTH_PATHS.contains(path) || ROBOTS_PATH.equals(path) || path.startsWith(THEME_ASSET_PREFIX)) {
             return true;
         }
         final int dotIndex = path.lastIndexOf('.');
