@@ -68,7 +68,7 @@ info:
     (LDAP) login with such a password only gets the `password_change_required`
     flag of `POST /auth/login`.
 
-    `/chat/stream` emits Server-Sent Events (`text/event-stream`).
+    `/chat/stream` and `/search/summary` emit Server-Sent Events (`text/event-stream`).
     `/documents/all` emits NDJSON (`application/x-ndjson`); each line is a
     `{"data": {...}}` object except the final line on a mid-stream failure,
     which is `{"error": {...}}`.
@@ -1261,6 +1261,83 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /search/summary:
+    post:
+      x-state: experimental
+      tags: [search]
+      summary: AI summary of the search results (SSE)
+      description: |-
+        **Experimental.** A short answer to the query, written by the LLM from the top hits of
+        the search and cited as `[n]`, to be shown above the search results. The endpoint is
+        stateless (no chat session) and makes one LLM call. It needs `rag.summary.enabled` and
+        an available LLM (see `features.ai_summary_enabled` of `/ui/config`).
+
+        The search is the one of `GET /search` for the same `q`, label filter (`fields`),
+        `extra_queries` and `lang`, with the same role filter and no query rewriting, on the first
+        page with the default sort and page size. The first `rag.summary.context.max.documents`
+        hits are the sources; `[n]` refers to `rank` `n`. Invalid values in `fields.label` or
+        `extra_queries` are dropped silently, as in `/chat`.
+
+        The success response is a `text/event-stream` of named events:
+
+        - `sources` - the sources the summary is written from, sent first
+          (`{ sources: [{ rank, doc_id, title, url, url_link, go_url, snippet }] }`).
+          `snippet` is plain text, not HTML.
+        - `chunk` - partial summary text (`{ content }`); the `NO_ANSWER` sentinel is never sent
+        - `done` - terminal: the summary is complete (`{ cached }`)
+        - `no_answer` - terminal (`{}`): the sources do not answer the question, or the search
+          found nothing; nothing is shown
+        - `error` - terminal (`{ error_code }`, an LLM error code such as `rate_limit`,
+          `service_unavailable`, `auth_error`, `timeout` or `unknown`); nothing is shown
+
+        After `rate_limit`, `service_unavailable` or `auth_error` from the LLM the LLM is skipped
+        for `rag.summary.circuit.breaker.seconds` and `error` is sent at once. A completed summary
+        and `no_answer` are cached (`rag.summary.cache.*`) per query, filters, roles and hits; a
+        cached summary is replayed as `sources`, one `chunk` and `done` with `cached: true`.
+
+        Failures before the stream starts produce a JSON envelope: `invalid_request` (400, also
+        when the summary is not enabled or `q` is missing), `service_unavailable` (503, no LLM),
+        `rate_limited` (429, `api.summary.rate.limit.per.user.per.minute`) and the errors of `/search`.
+        Requires `X-Fess-CSRF-Token`.
+      operationId: searchSummaryV2
+      parameters:
+        - { $ref: '#/components/parameters/CsrfHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchSummaryRequest'
+      responses:
+        '200':
+          description: SSE stream of summary events.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: |
+                  event: sources
+                  data: {"sources":[{"rank":1,"doc_id":"abc","title":"Waste","url":"https://example.com/waste","url_link":"https://example.com/waste","go_url":"/go/?rt=1&docId=abc&queryId=q1&order=0","snippet":"Burnable waste is collected on Monday."}]}
+
+                  event: chunk
+                  data: {"content":"Burnable waste is collected on Monday [1]."}
+
+                  event: done
+                  data: {"cached":false}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+        '503':
+          description: No LLM is available (`service_unavailable`), or the search engine refused the search (`Retry-After`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 
   /chat/stream:
     post:
@@ -2482,6 +2559,7 @@ components:
                     - passkey_enabled
                     - osdd_link
                     - rag_chat_enabled
+                    - ai_summary_enabled
                   properties:
                     user_favorite: { type: boolean }
                     search_history:
@@ -2572,6 +2650,11 @@ components:
                         Whether the RAG chat feature is available to the
                         current user (false when `rag.chat.permissions`
                         excludes them).
+                    ai_summary_enabled:
+                      type: boolean
+                      description: |-
+                        `true` when `POST /search/summary` can answer:
+                        `rag.summary.enabled` is on and an LLM is available.
                 page_size_default: { type: integer }
                 page_size_max: { type: integer }
                 result_link_schemes:
@@ -2984,6 +3067,32 @@ components:
             - { type: string, maxLength: 1000 }
             - { type: array, maxItems: 100, items: { type: string, maxLength: 1000 } }
           description: Allowlisted facet query expressions.
+
+    SearchSummaryRequest:
+      type: object
+      required: [q]
+      properties:
+        q:
+          type: string
+          minLength: 1
+          description: The query of the search the summary is written for.
+        fields:
+          type: object
+          description: Label filter, as in `/chat`.
+          properties:
+            label:
+              oneOf:
+                - { type: string }
+                - { type: array, items: { type: string } }
+        extra_queries:
+          type: array
+          items: { type: string }
+          description: Extra queries, allowlisted as in `/chat`.
+        lang:
+          oneOf:
+            - { type: string }
+            - { type: array, items: { type: string } }
+          description: Languages the search is limited to.
 
     ChatSource:
       type: object

@@ -106,6 +106,28 @@ public class SearchApiV2ManagerChatTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_searchSummaryPostWithoutCsrf_returns403() throws Exception {
+        final SearchApiV2Manager manager = SearchApiV2ManagerTestSupport.newManagerWithHandlers();
+        final CapturingResponse res = new CapturingResponse();
+        manager.process(new StubRequest("POST", "/api/v2/search/summary"), res, null);
+        assertEquals(403, res.status);
+        assertTrue(res.body().contains("\"code\":\"forbidden\""), res.body());
+    }
+
+    @Test
+    public void test_searchSummaryWithValidCsrf_routedToSearchSummaryHandler() throws Exception {
+        // With the summary disabled (default) the handler answers 400/invalid_request, which proves the path
+        // reached it: it is neither the CSRF 403 nor the 404 of an unknown endpoint.
+        final SearchApiV2Manager manager = SearchApiV2ManagerTestSupport.newManagerWithHandlers();
+        final CapturingResponse res = new CapturingResponse();
+        final StubRequest req = new StubRequest("POST", "/api/v2/search/summary").withSession(newSessionWithCsrfToken("the-valid-token"))
+                .withHeader("X-Fess-CSRF-Token", "the-valid-token");
+        manager.process(req, res, null);
+        assertEquals("unexpected: " + res.body(), 400, res.status);
+        assertTrue(res.body().contains("ai summary is not enabled"), res.body());
+    }
+
+    @Test
     public void test_deleteChatSessionWithoutCsrf_returns403() throws Exception {
         // DELETE /api/v2/chat/sessions/{id} is CSRF-gated like POST /chat and POST /chat/stream.
         // A request without a valid token must be rejected at the CSRF gate before reaching

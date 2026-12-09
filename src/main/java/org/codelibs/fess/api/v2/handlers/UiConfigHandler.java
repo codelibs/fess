@@ -42,6 +42,7 @@ import org.codelibs.fess.helper.OsddHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.helper.ViewHelper;
 import org.codelibs.fess.helper.VirtualHostHelper;
+import org.codelibs.fess.llm.LlmClientManager;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.sso.SsoManager;
@@ -205,6 +206,31 @@ public class UiConfigHandler {
             logger.debug("chat client lookup failed; reporting the chat as unavailable", e);
             return false;
         }
+    }
+
+    /**
+     * Tells whether an LLM client is available for the AI summary, which does not depend on
+     * {@code rag.chat.enabled}.
+     *
+     * @return true if the LLM client reports itself available
+     */
+    protected boolean isAiSummaryLlmAvailable() {
+        try {
+            return ComponentUtil.getComponent(LlmClientManager.class).availableForSummary();
+        } catch (final Exception e) {
+            logger.debug("LLM client manager lookup failed; reporting the AI summary as unavailable", e);
+            return false;
+        }
+    }
+
+    /**
+     * Tells whether the AI summary above the search results is switched on ({@code rag.summary.enabled}).
+     * A seam so tests decide it without changing the configuration.
+     *
+     * @return true if the AI summary is enabled
+     */
+    protected boolean isRagSummaryEnabled() {
+        return ComponentUtil.getFessConfig().isRagSummaryEnabled();
     }
 
     /**
@@ -489,6 +515,9 @@ public class UiConfigHandler {
             // rag_chat_enabled: whether the RAG chat client is available and the current user may
             // use it (rag.chat.permissions), so the theme SPA can gate the chat entry point.
             features.put("rag_chat_enabled", isRagChatAvailable() && isChatPermitted());
+            // ai_summary_enabled: whether POST /api/v2/search/summary can answer, so the theme shows the AI summary
+            // above the search results only when rag.summary.enabled is on and an LLM is available (rag.chat.enabled is not needed).
+            features.put("ai_summary_enabled", isRagSummaryEnabled() && isAiSummaryLlmAvailable());
 
             // Server-wide supported language list, surfaced as plain JSON array of codes.
             final String[] langs = cfg.getSupportedLanguagesAsArray();
