@@ -267,12 +267,12 @@ public abstract class AbstractLlmClient implements LlmClient {
     }
 
     /**
-     * Starts periodic availability checking if RAG chat is enabled.
+     * Starts periodic availability checking if RAG chat or the AI summary is enabled.
      */
     protected void startAvailabilityCheck() {
-        if (!isRagChatEnabled()) {
+        if (!isRagChatEnabled() && !ComponentUtil.getFessConfig().isRagSummaryEnabled()) {
             if (logger.isDebugEnabled()) {
-                logger.debug("RAG chat is disabled. Skipping availability check.");
+                logger.debug("RAG chat and AI summary are disabled. Skipping availability check.");
             }
             return;
         }
