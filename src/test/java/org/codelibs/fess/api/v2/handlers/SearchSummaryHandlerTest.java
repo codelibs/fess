@@ -42,6 +42,7 @@ import org.codelibs.fess.llm.LlmStreamCallback;
 import org.codelibs.fess.llm.LlmUsageCollector;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.log.exentity.ChatLog;
+import org.codelibs.fess.summary.SummaryPrompt;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -504,13 +505,14 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
         assertTrue(request.isStream());
         assertEquals(2, request.getMessages().size());
         assertEquals(LlmMessage.ROLE_SYSTEM, request.getMessages().get(0).getRole());
-        assertTrue(request.getMessages().get(0).getContent().contains("output exactly NO_ANSWER"));
+        assertTrue(request.getMessages().get(0).getContent().contains("exactly NO_ANSWER"));
         final String user = request.getMessages().get(1).getContent();
         assertEquals(LlmMessage.ROLE_USER, request.getMessages().get(1).getRole());
         assertTrue(user.contains("[1] Title: Title 1\nURL: https://example.com/1\nContent: passage of page 1"), user);
         assertTrue(user.contains("[5] Title: Title 5"), user);
         assertFalse(user.contains("[6]"), "only the top rag.summary.context.max.documents hits: " + user);
-        assertTrue(user.endsWith("When is burnable waste collected?\n--- QUESTION END ---"), user);
+        assertTrue(user.contains("When is burnable waste collected?\n--- QUESTION END ---"), user);
+        assertTrue(user.endsWith(SummaryPrompt.REMINDER), "the reminder closes the message: " + user);
     }
 
     @Test
