@@ -2269,6 +2269,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 3600 */
     String RAG_SUMMARY_CACHE_TTL_SECONDS = "rag.summary.cache.ttl.seconds";
 
+    /** The key of the configuration. e.g. 2048 */
+    String RAG_SUMMARY_MAX_TOKENS = "rag.summary.max.tokens";
+
     /** The key of the configuration. e.g. 30 */
     String API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE = "api.summary.rate.limit.per.user.per.minute";
 
@@ -11232,6 +11235,23 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     Integer getRagSummaryCacheTtlSecondsAsInteger();
 
     /**
+     * Get the value for the key 'rag.summary.max.tokens'. <br>
+     * The value is, e.g. 2048 <br>
+     * comment: Upper bound of the tokens the LLM may generate for one AI summary (0 or less keeps what the LLM plugin sets for the summary prompt type).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryMaxTokens();
+
+    /**
+     * Get the value for the key 'rag.summary.max.tokens' as {@link Integer}. <br>
+     * The value is, e.g. 2048 <br>
+     * comment: Upper bound of the tokens the LLM may generate for one AI summary (0 or less keeps what the LLM plugin sets for the summary prompt type).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getRagSummaryMaxTokensAsInteger();
+
+    /**
      * Get the value for the key 'api.summary.rate.limit.per.user.per.minute'. <br>
      * The value is, e.g. 30 <br>
      * comment: Maximum number of AI summary requests per minute for each user (each client IP for a guest). 0 or less disables the limit.
@@ -15853,6 +15873,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.RAG_SUMMARY_CACHE_TTL_SECONDS);
         }
 
+        public String getRagSummaryMaxTokens() {
+            return get(FessConfig.RAG_SUMMARY_MAX_TOKENS);
+        }
+
+        public Integer getRagSummaryMaxTokensAsInteger() {
+            return getAsInteger(FessConfig.RAG_SUMMARY_MAX_TOKENS);
+        }
+
         public String getApiSummaryRateLimitPerUserPerMinute() {
             return get(FessConfig.API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE);
         }
@@ -16768,6 +16796,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS, "60");
             defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_MAX_ENTRIES, "1000");
             defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_TTL_SECONDS, "3600");
+            defaultMap.put(FessConfig.RAG_SUMMARY_MAX_TOKENS, "2048");
             defaultMap.put(FessConfig.API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE, "30");
             defaultMap.put(FessConfig.INDEX_EXPORT_PATH, "/var/lib/fess/export");
             defaultMap.put(FessConfig.INDEX_EXPORT_EXCLUDE_FIELDS, "cache,tag");

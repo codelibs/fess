@@ -1271,7 +1271,10 @@ paths:
         **Experimental.** A short answer to the query, written by the LLM from the top hits of
         the search and cited as `[n]`, to be shown above the search results. The endpoint is
         stateless (no chat session) and makes one LLM call. It needs `rag.summary.enabled` and
-        an available LLM (see `features.ai_summary_enabled` of `/ui/config`).
+        an available LLM (see `features.ai_summary_enabled` of `/ui/config`). The call uses the
+        parameters of the `summary` prompt type of the LLM plugin (`rag.llm.<name>.summary.*`:
+        a low temperature and no thinking where the provider supports it), and no more than
+        `rag.summary.max.tokens` tokens are generated.
 
         The search is the one of `GET /search` for the same `q`, label filter (`fields`),
         `extra_queries` and `lang`, with the same role filter and no query rewriting, on the first

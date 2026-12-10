@@ -154,6 +154,11 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
                 return 3600;
             }
 
+            @Override
+            public Integer getRagSummaryMaxTokensAsInteger() {
+                return 2048;
+            }
+
             // The rest is read by the handler, the search parameters and the chat request helper.
             @Override
             public int getApiParamMaxLengthOrDefault() {

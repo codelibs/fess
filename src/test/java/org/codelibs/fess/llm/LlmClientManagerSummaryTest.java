@@ -120,8 +120,53 @@ public class LlmClientManagerSummaryTest extends UnitFessTestCase {
         }
     }
 
+    @Test
+    public void test_streamChatWithUsage_appliesThePromptTypeParamsOfTheClientBeforeTheCall() {
+        final LlmClientManager manager = manager();
+        final LlmChatRequest request = new LlmChatRequest().addUserMessage("q").setStream(true);
+        manager.streamChatWithUsage(request, "summary", 0, (chunk, done) -> {});
+        assertEquals("summary", client.promptType);
+        assertEquals(Integer.valueOf(0), client.sent.getThinkingBudget(), "the plugin's summary default reaches the request that is sent");
+        assertEquals(Double.valueOf(0.3), client.sent.getTemperature());
+        assertEquals(Integer.valueOf(8192), client.sent.getMaxTokens(), "no cap: what the plugin set stays");
+    }
+
+    @Test
+    public void test_streamChatWithUsage_capsTheMaxTokensAfterThePromptTypeParams() {
+        final LlmClientManager manager = manager();
+        manager.streamChatWithUsage(new LlmChatRequest(), "summary", 2048, (chunk, done) -> {});
+        assertEquals(Integer.valueOf(2048), client.sent.getMaxTokens());
+
+        manager.streamChatWithUsage(new LlmChatRequest(), "summary", 10000, (chunk, done) -> {});
+        assertEquals(Integer.valueOf(8192), client.sent.getMaxTokens(), "a cap above the plugin's value does not raise it");
+    }
+
+    @Test
+    public void test_streamChatWithUsage_withoutPromptTypeLeavesTheRequestAlone() {
+        final LlmClientManager manager = manager();
+        manager.streamChatWithUsage(new LlmChatRequest(), (chunk, done) -> {});
+        assertNull(client.promptType);
+        assertNull(client.sent.getThinkingBudget());
+        assertNull(client.sent.getMaxTokens());
+    }
+
     private class CountingClient extends AbstractLlmClientWaitingTest.TestLlmClient {
         int checks;
+
+        String promptType;
+
+        LlmChatRequest sent;
+
+        @Override
+        protected void applyPromptTypeParams(final LlmChatRequest request, final String promptType) {
+            this.promptType = promptType;
+            request.setTemperature(0.3).setMaxTokens(8192).setThinkingBudget(0);
+        }
+
+        @Override
+        public void streamChat(final LlmChatRequest request, final LlmStreamCallback callback) {
+            sent = request;
+        }
 
         @Override
         public String getName() {

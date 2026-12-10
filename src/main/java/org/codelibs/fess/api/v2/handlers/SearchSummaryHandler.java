@@ -102,6 +102,9 @@ public class SearchSummaryHandler {
     /** Max raw body bytes the handler will read. */
     private static final int MAX_BODY_BYTES = 32 * 1024;
 
+    /** The prompt type whose parameters the LLM request of the summary gets (the same one the RAG chat summary mode uses). */
+    private static final String PROMPT_TYPE = "summary";
+
     /** Number of characters of the plain-text snippet of a source. */
     private static final int SNIPPET_MAX_CHARS = 200;
 
@@ -644,14 +647,16 @@ public class SearchSummaryHandler {
     }
 
     /**
-     * Asks the LLM, through the concurrency limit and the usage recording of the RAG calls.
-     * A seam so tests can fail the call without a manager.
+     * Asks the LLM, through the concurrency limit and the usage recording of the RAG calls, with the
+     * parameters of the {@code summary} prompt type of the LLM plugin (low temperature, no thinking where the
+     * provider supports it) bounded by {@code rag.summary.max.tokens}. A seam so tests can fail the call without a manager.
      *
      * @param request the chat request
      * @param callback the callback that receives the streamed text
      */
     protected void streamChat(final LlmChatRequest request, final LlmStreamCallback callback) {
-        getLlmClientManager().streamChatWithUsage(request, callback);
+        getLlmClientManager().streamChatWithUsage(request, PROMPT_TYPE, ComponentUtil.getFessConfig().getRagSummaryMaxTokensAsInteger(),
+                callback);
     }
 
     /**
