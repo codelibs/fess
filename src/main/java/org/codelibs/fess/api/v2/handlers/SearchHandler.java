@@ -124,9 +124,10 @@ public class SearchHandler {
             // one as a searcher failure: it logs a stack trace and, with engine-side fusion, falls back to Fess.
             params.getPageSize();
             params.getStartPosition();
-            // The collapse group is read inside the search as well: a value over api.param.max.length was logged as a searcher
-            // failure and answered with an empty 200 instead of invalid_request.
+            // The collapse group and track_total_hits are read inside the search as well: a value over the length limit was
+            // logged as a searcher failure and answered with an empty 200 instead of invalid_request.
             params.getCollapseGroup();
+            params.getTrackTotalHits();
             searchHelper.search(params, data, OptionalThing.empty());
             // A search request rewriter can send the search elsewhere (e.g. a bang to another
             // search engine); the client is told where instead of being given results.

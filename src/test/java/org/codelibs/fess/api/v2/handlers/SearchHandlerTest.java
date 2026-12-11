@@ -472,9 +472,18 @@ public class SearchHandlerTest extends UnitFessTestCase {
         assertFalse(searched.get(), "the search must not start");
     }
 
-    /** A collapse_group over the parameter length limit is refused before the search starts, like q and sort. */
+    /** A parameter over the length limit that is read inside the search is refused before it starts, like q and sort. */
     @Test
     public void test_search_tooLongCollapseGroup_isRefusedBeforeSearching() throws Exception {
+        assertTooLongParameterIsRefusedBeforeSearching("collapse_group", 1001);
+    }
+
+    @Test
+    public void test_search_tooLongTrackTotalHits_isRefusedBeforeSearching() throws Exception {
+        assertTooLongParameterIsRefusedBeforeSearching("track_total_hits", 101);
+    }
+
+    private void assertTooLongParameterIsRefusedBeforeSearching(final String name, final int length) throws Exception {
         final java.util.concurrent.atomic.AtomicBoolean searched = new java.util.concurrent.atomic.AtomicBoolean();
         registerSearchStubs();
         ComponentUtil.register(new SearchHelper() {
@@ -489,13 +498,13 @@ public class SearchHandlerTest extends UnitFessTestCase {
         final CapturingResponse res = new CapturingResponse();
         final Map<String, String[]> params = new HashMap<>();
         params.put("q", new String[] { "*" });
-        params.put("collapse_group", new String[] { "a".repeat(1001) });
+        params.put(name, new String[] { "a".repeat(length) });
         new SearchHandler().handle(new StubRequest("/api/v2/search", params), res);
 
         final String body = res.body();
         assertEquals(body, 400, res.status);
         assertTrue(body.contains("\"code\":\"invalid_request\""), body);
-        assertTrue(body.contains("collapse_group"), body);
+        assertTrue(body.contains(name), body);
         assertFalse(searched.get(), "the search must not start");
     }
 
