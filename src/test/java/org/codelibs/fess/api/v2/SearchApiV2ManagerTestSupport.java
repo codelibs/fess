@@ -38,6 +38,7 @@ import org.codelibs.fess.api.v2.handlers.PopularWordsHandler;
 import org.codelibs.fess.api.v2.handlers.ScrollSearchHandler;
 import org.codelibs.fess.api.v2.handlers.SearchHandler;
 import org.codelibs.fess.api.v2.handlers.SearchHistoryHandler;
+import org.codelibs.fess.api.v2.handlers.SearchSummaryHandler;
 import org.codelibs.fess.api.v2.handlers.SimilarDocumentsHandler;
 import org.codelibs.fess.api.v2.handlers.SuggestWordsHandler;
 import org.codelibs.fess.api.v2.handlers.TagsHandler;
@@ -83,6 +84,7 @@ final class SearchApiV2ManagerTestSupport {
         }
         final SearchApiV2Manager m = new SearchApiV2Manager();
         m.searchHandler = new SearchHandler();
+        m.searchSummaryHandler = new SearchSummaryHandler();
         m.scrollSearchHandler = new ScrollSearchHandler();
         m.exportSearchHandler = new ExportSearchHandler();
         m.similarDocumentsHandler = new SimilarDocumentsHandler();

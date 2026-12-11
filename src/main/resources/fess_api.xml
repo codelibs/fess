@@ -20,6 +20,7 @@
 
 	<!-- v2 request handlers, injected into searchApiV2Manager by field name. -->
 	<component name="searchHandler" class="org.codelibs.fess.api.v2.handlers.SearchHandler"/>
+	<component name="searchSummaryHandler" class="org.codelibs.fess.api.v2.handlers.SearchSummaryHandler"/>
 	<component name="scrollSearchHandler" class="org.codelibs.fess.api.v2.handlers.ScrollSearchHandler"/>
 	<component name="exportSearchHandler" class="org.codelibs.fess.api.v2.handlers.ExportSearchHandler"/>
 	<component name="similarDocumentsHandler" class="org.codelibs.fess.api.v2.handlers.SimilarDocumentsHandler"/>

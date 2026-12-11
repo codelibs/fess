@@ -50,7 +50,7 @@ public class LoginRequirementCompleteCoverageTest {
     private static final Map<String, Boolean> ENDPOINT_DECISIONS;
 
     /** Must equal {@code ENDPOINT_DECISIONS.size()}. */
-    private static final int EXPECTED_ENTRY_COUNT = 31;
+    private static final int EXPECTED_ENTRY_COUNT = 32;
 
     static {
         final Map<String, Boolean> m = new LinkedHashMap<>();
@@ -67,6 +67,7 @@ public class LoginRequirementCompleteCoverageTest {
 
         // --- Search and everything derived from the index. ---
         m.put("/search", true);
+        m.put("/search/summary", true);
         m.put("/documents/all", true);
         m.put("/documents/export", true);
         m.put("/documents/abc123/similar", true);

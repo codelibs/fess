@@ -47,6 +47,15 @@ the group, and a client or theme of its own must read and send the new names. Th
 `query.collapse.inner.hits.name`, which is the prefix of those response keys, is now `collapsed_docs`; a value set in
 `fess_config.properties` is kept, and then the keys keep that prefix.
 
+**The AI summary is a new experimental feature, off by default.** `POST /api/v2/search/summary` writes a short
+summary of the top hits of a search, and the bundled theme can show it above the results. It is enabled by
+`rag.summary.enabled=true` and needs an LLM plugin (`rag.llm.name`), but not `rag.chat.enabled`. While it is off, the
+endpoint answers `400 invalid_request`, `GET /api/v2/ui/config` reports `features.ai_summary_enabled` as `false`, and nothing
+changes. At start, the web application writes a WARN while it is enabled, as for the other experimental features. The
+LLM call uses the parameters of the `summary` prompt type of the LLM plugin (`rag.llm.<name>.summary.temperature`,
+`.max.tokens`, `.thinking.budget`, ...), which the chat summary mode shares, and generates no more than
+`rag.summary.max.tokens` (default 2048) tokens.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

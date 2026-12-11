@@ -817,6 +817,64 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
         assertTrue(ragChatConfigBody(false, true).contains("\"rag_chat_enabled\":false"));
     }
 
+    /** Runs the handler with a fixed summary switch, summary LLM availability and chat availability. */
+    private String aiSummaryConfigBody(final boolean summaryEnabled, final boolean summaryLlmAvailable, final boolean chatAvailable)
+            throws Exception {
+        final CapturingResponse res = new CapturingResponse();
+        new UiConfigHandler() {
+            @Override
+            protected boolean isRagSummaryEnabled() {
+                return summaryEnabled;
+            }
+
+            @Override
+            protected boolean isAiSummaryLlmAvailable() {
+                return summaryLlmAvailable;
+            }
+
+            @Override
+            protected boolean isRagChatAvailable() {
+                return chatAvailable;
+            }
+
+            @Override
+            protected boolean isChatPermitted() {
+                return chatAvailable; // the summary must not depend on rag.chat.permissions
+            }
+        }.handle(new StubRequest("GET", "/api/v2/ui/config").withSession(new StubSession()), res);
+        assertEquals(200, res.status, res.body());
+        return res.body();
+    }
+
+    @Test
+    public void test_features_aiSummaryEnabled_trueWhenEnabledAndLlmAvailable() throws Exception {
+        assertTrue(aiSummaryConfigBody(true, true, true).contains("\"ai_summary_enabled\":true"));
+    }
+
+    @Test
+    public void test_features_aiSummaryEnabled_trueWithoutTheChat() throws Exception {
+        final String body = aiSummaryConfigBody(true, true, false);
+        assertTrue(body.contains("\"ai_summary_enabled\":true"), body);
+        assertTrue(body.contains("\"rag_chat_enabled\":false"), "the summary must not switch the chat on: " + body);
+    }
+
+    @Test
+    public void test_features_chatWithoutTheSummary_isUnchanged() throws Exception {
+        final String body = aiSummaryConfigBody(false, true, true);
+        assertTrue(body.contains("\"ai_summary_enabled\":false"), body);
+        assertTrue(body.contains("\"rag_chat_enabled\":true"), body);
+    }
+
+    @Test
+    public void test_features_aiSummaryEnabled_falseWhenSwitchedOff() throws Exception {
+        assertTrue(aiSummaryConfigBody(false, true, false).contains("\"ai_summary_enabled\":false"));
+    }
+
+    @Test
+    public void test_features_aiSummaryEnabled_falseWhenNoLlm() throws Exception {
+        assertTrue(aiSummaryConfigBody(true, false, true).contains("\"ai_summary_enabled\":false"));
+    }
+
     @Test
     public void test_isChatPermitted_unrestrictedByDefault() {
         // No rag.chat.permissions: the real check permits everyone without resolving roles.

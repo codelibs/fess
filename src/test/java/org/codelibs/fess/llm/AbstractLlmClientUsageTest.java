@@ -158,6 +158,43 @@ public class AbstractLlmClientUsageTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_managerStreamChatWithUsage_goesThroughTheConcurrencyLimitAndRecordsUsage() {
+        final LlmClientManager manager = new LlmClientManager() {
+            @Override
+            protected String getLlmType() {
+                return "test";
+            }
+
+            @Override
+            protected boolean isRagChatEnabled() {
+                return true;
+            }
+        };
+        final UsageTestClient client = new UsageTestClient();
+        client.streamUsage = new LlmUsage(10, 5, 15, "model-m");
+        manager.register(client);
+        final List<String> chunks = new ArrayList<>();
+        try (LlmUsageCollector usage = LlmUsageCollector.start()) {
+            manager.streamChatWithUsage(new LlmChatRequest(), (chunk, done) -> chunks.add(chunk));
+            assertEquals(1, usage.getLlmCalls());
+            assertEquals(Long.valueOf(10), usage.getPromptTokens());
+            assertEquals(Long.valueOf(5), usage.getCompletionTokens());
+            assertEquals(Long.valueOf(15), usage.getTotalTokens());
+            assertEquals("model-m", usage.getModel());
+        }
+        assertEquals(List.of("a", ""), chunks);
+
+        // a full concurrency limiter rejects the call, as it does for the RAG calls
+        client.setSemaphore(new Semaphore(0));
+        try {
+            manager.streamChatWithUsage(new LlmChatRequest(), (chunk, done) -> {});
+            fail("expected LlmException");
+        } catch (final LlmException e) {
+            assertEquals(LlmException.ERROR_RATE_LIMIT, e.getErrorCode());
+        }
+    }
+
+    @Test
     public void test_managerRecordsIntent() {
         final LlmClientManager manager = new LlmClientManager();
         try (LlmUsageCollector usage = LlmUsageCollector.start()) {

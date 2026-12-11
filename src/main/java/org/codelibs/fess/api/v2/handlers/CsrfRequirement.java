@@ -97,6 +97,9 @@ public class CsrfRequirement {
         if ("/chat/stream".equals(subPath)) {
             return true;
         }
+        if ("/search/summary".equals(subPath)) {
+            return true;
+        }
         if (subPath.startsWith("/chat/sessions/")) {
             return true;
         }

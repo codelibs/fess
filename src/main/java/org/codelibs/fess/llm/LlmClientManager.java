@@ -73,6 +73,21 @@ public class LlmClientManager {
     }
 
     /**
+     * Checks whether an LLM client is configured and available for the AI summary. Unlike
+     * {@link #available()} it does not depend on {@code rag.chat.enabled}: the summary is switched
+     * on by {@code rag.summary.enabled}, so it works without exposing the chat.
+     *
+     * @return true if an LLM type other than none is configured and its client is available
+     */
+    public boolean availableForSummary() {
+        if (Constants.NONE.equals(getLlmType())) {
+            return false;
+        }
+        final LlmClient client = getClient();
+        return client != null && client.isAvailable();
+    }
+
+    /**
      * Gets the LLM client instance for the configured LLM type.
      *
      * @return The LLM client instance, or null if not found
@@ -214,14 +229,81 @@ public class LlmClientManager {
     }
 
     /**
+     * Performs a streaming chat completion request like {@link #streamChat}, but through the
+     * concurrency limit and the usage recording that the RAG calls of an {@link AbstractLlmClient}
+     * go through: the call is counted, with the token usage the client reports, in the
+     * {@link LlmUsageCollector} bound to the calling thread. A client that is not an
+     * {@link AbstractLlmClient} is called as {@link #streamChat} does. It is the call of the AI summary,
+     * so it does not require {@code rag.chat.enabled}.
+     *
+     * <p>When the client is an {@link AbstractLlmClient}, the request first gets the parameters of the
+     * given prompt type (temperature, max tokens, thinking, and what the plugin adds), exactly as the
+     * RAG chat gives them to its own requests. A request that is sent without them lets a thinking model
+     * think by default.</p>
+     *
+     * @param request the chat request
+     * @param promptType the prompt type whose parameters are applied (e.g. "summary"), or null to apply none
+     * @param maxTokensCap the upper bound of the max tokens after the prompt type parameters are applied; 0 or less for none
+     * @param callback the callback to receive streaming chunks
+     * @throws LlmException if LLM is not available or an error occurs
+     */
+    public void streamChatWithUsage(final LlmChatRequest request, final String promptType, final int maxTokensCap,
+            final LlmStreamCallback callback) {
+        try {
+            final LlmClient client = getAvailableClient(false);
+            if (client instanceof final AbstractLlmClient abstractClient) {
+                if (promptType != null) {
+                    abstractClient.applyPromptTypeParams(request, promptType);
+                }
+                if (maxTokensCap > 0 && (request.getMaxTokens() == null || request.getMaxTokens() > maxTokensCap)) {
+                    request.setMaxTokens(maxTokensCap);
+                }
+                abstractClient.streamChatWithConcurrencyControl(request, callback);
+            } else {
+                client.streamChat(request, callback);
+            }
+        } catch (final LlmException e) {
+            logger.warn("[LLM] Stream chat request failed. llmType={}, error={}", getLlmType(), e.getMessage());
+            throw e;
+        } catch (final Exception e) {
+            logger.warn("[LLM] Stream chat request failed with unexpected error. llmType={}, error={}", getLlmType(), e.getMessage(), e);
+            throw new LlmException("LLM streaming chat request failed", e);
+        }
+    }
+
+    /**
+     * Performs a streaming chat completion request like {@link #streamChat}, through the concurrency limit
+     * and the usage recording, without applying the parameters of a prompt type.
+     *
+     * @param request the chat request
+     * @param callback the callback to receive streaming chunks
+     * @throws LlmException if LLM is not available or an error occurs
+     * @see #streamChatWithUsage(LlmChatRequest, String, int, LlmStreamCallback)
+     */
+    public void streamChatWithUsage(final LlmChatRequest request, final LlmStreamCallback callback) {
+        streamChatWithUsage(request, null, 0, callback);
+    }
+
+    /**
      * Gets the available LLM client, performing a single lookup.
      *
      * @return the available LLM client
      * @throws LlmException if LLM client is not available
      */
     protected LlmClient getAvailableClient() {
+        return getAvailableClient(true);
+    }
+
+    /**
+     * Gets the available LLM client, performing a single lookup.
+     *
+     * @param requireChatEnabled true to require {@code rag.chat.enabled}, false for the AI summary, which does not
+     * @return the available LLM client
+     * @throws LlmException if LLM client is not available
+     */
+    protected LlmClient getAvailableClient(final boolean requireChatEnabled) {
         final String llmType = getLlmType();
-        if (Constants.NONE.equals(llmType) || !isRagChatEnabled()) {
+        if (Constants.NONE.equals(llmType) || (requireChatEnabled && !isRagChatEnabled())) {
             throw new LlmException("LLM client is not available");
         }
         final LlmClient client = getClient();

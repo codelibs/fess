@@ -68,7 +68,7 @@ public class CsrfRequirementCompleteCoverageTest {
      * Must equal {@code ENDPOINT_DECISIONS.size()}. Increment when adding a new endpoint
      * so that the mismatch causes a deliberate compile-time / test-time notice.
      */
-    private static final int EXPECTED_ENTRY_COUNT = 28;
+    private static final int EXPECTED_ENTRY_COUNT = 29;
 
     static {
         // LinkedHashMap preserves insertion order for readable failure messages.
@@ -116,6 +116,7 @@ public class CsrfRequirementCompleteCoverageTest {
         // --- CHAT endpoints ---
         m.put("/chat", true); // POST, CSRF required
         m.put("/chat/stream", true); // POST, CSRF required
+        m.put("/search/summary", true); // POST, CSRF required
 
         // --- CHAT SESSION endpoints (DELETE /chat/sessions/{session_id}) ---
         // DELETE is a state-changing method; the subPath.startsWith("/chat/sessions/")
@@ -158,8 +159,8 @@ public class CsrfRequirementCompleteCoverageTest {
     public void test_stateChangingEndpointsAreAllCsrfRequired() {
         // Secondary assertion: all paths that POST/DELETE actual state changes (auth/logout,
         // auth/password, click, favorite, chat, chat/stream, chat/sessions) must require CSRF.
-        final List<String> stateChangingPost =
-                Arrays.asList("/auth/logout", "/auth/password", "/click", "/documents/abc123/favorite", "/chat", "/chat/stream");
+        final List<String> stateChangingPost = Arrays.asList("/auth/logout", "/auth/password", "/click", "/documents/abc123/favorite",
+                "/chat", "/chat/stream", "/search/summary");
         for (final String path : stateChangingPost) {
             assertTrue(new CsrfRequirement().requiresCsrf(path, "POST"), "State-changing endpoint must require CSRF token: POST " + path);
         }

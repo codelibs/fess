@@ -50,6 +50,9 @@ public class ChatLog extends BsChatLog implements SearchLogEvent {
     /** The chat type of a chat about one document. */
     public static final String CHAT_TYPE_DOCUMENT = "document";
 
+    /** The chat type of an AI summary of search results ({@code POST /api/v2/search/summary}). */
+    public static final String CHAT_TYPE_SUMMARY = "summary";
+
     /** The access type of a chat answered in one response. */
     public static final String ACCESS_TYPE_SYNC = "sync";
 

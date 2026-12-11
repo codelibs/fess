@@ -48,6 +48,7 @@ import org.codelibs.fess.api.v2.handlers.RelatedQueriesHandler;
 import org.codelibs.fess.api.v2.handlers.ScrollSearchHandler;
 import org.codelibs.fess.api.v2.handlers.SearchHandler;
 import org.codelibs.fess.api.v2.handlers.SearchHistoryHandler;
+import org.codelibs.fess.api.v2.handlers.SearchSummaryHandler;
 import org.codelibs.fess.api.v2.handlers.SimilarDocumentsHandler;
 import org.codelibs.fess.api.v2.handlers.SuggestWordsHandler;
 import org.codelibs.fess.api.v2.handlers.TagsHandler;
@@ -90,6 +91,10 @@ public class SearchApiV2Manager extends BaseApiManager {
     /** Handles {@code GET /api/v2/search}. */
     @Resource
     protected SearchHandler searchHandler;
+
+    /** Handles {@code POST /api/v2/search/summary} (server-sent-event AI summary of the search results). */
+    @Resource
+    protected SearchSummaryHandler searchSummaryHandler;
 
     /** Handles {@code GET /api/v2/documents/all} (scroll over all matching documents). */
     @Resource
@@ -390,6 +395,7 @@ public class SearchApiV2Manager extends BaseApiManager {
             switch (sub) {
             case "/health" -> healthHandler.handle(request, response);
             case "/search" -> searchHandler.handle(request, response);
+            case "/search/summary" -> searchSummaryHandler.handle(request, response);
             case "/favorites" -> favoritesListHandler.handle(request, response);
             case "/search-history" -> searchHistoryHandler.handle(request, response);
             case "/suggest-words" -> suggestWordsHandler.handle(request, response);

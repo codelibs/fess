@@ -2251,6 +2251,30 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. browser */
     String RAG_CHAT_RESPONSE_LANGUAGE = "rag.chat.response.language";
 
+    /** The key of the configuration. e.g. false */
+    String RAG_SUMMARY_ENABLED = "rag.summary.enabled";
+
+    /** The key of the configuration. e.g. 5 */
+    String RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS = "rag.summary.context.max.documents";
+
+    /** The key of the configuration. e.g. 1500 */
+    String RAG_SUMMARY_CONTEXT_MAX_CHARS = "rag.summary.context.max.chars";
+
+    /** The key of the configuration. e.g. 60 */
+    String RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS = "rag.summary.circuit.breaker.seconds";
+
+    /** The key of the configuration. e.g. 1000 */
+    String RAG_SUMMARY_CACHE_MAX_ENTRIES = "rag.summary.cache.max.entries";
+
+    /** The key of the configuration. e.g. 3600 */
+    String RAG_SUMMARY_CACHE_TTL_SECONDS = "rag.summary.cache.ttl.seconds";
+
+    /** The key of the configuration. e.g. 2048 */
+    String RAG_SUMMARY_MAX_TOKENS = "rag.summary.max.tokens";
+
+    /** The key of the configuration. e.g. 30 */
+    String API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE = "api.summary.rate.limit.per.user.per.minute";
+
     /** The key of the configuration. e.g. /var/lib/fess/export */
     String INDEX_EXPORT_PATH = "index.export.path";
 
@@ -11106,6 +11130,145 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     String getRagChatResponseLanguage();
 
     /**
+     * Get the value for the key 'rag.summary.enabled'. <br>
+     * The value is, e.g. false <br>
+     * comment: <br>
+     * [Experimental] Whether the AI summary above the search results (POST /api/v2/search/summary) is enabled.<br>
+     * It needs rag.chat.enabled=true and a configured LLM, as the RAG chat does.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryEnabled();
+
+    /**
+     * Is the property for the key 'rag.summary.enabled' true? <br>
+     * The value is, e.g. false <br>
+     * comment: <br>
+     * [Experimental] Whether the AI summary above the search results (POST /api/v2/search/summary) is enabled.<br>
+     * It needs rag.chat.enabled=true and a configured LLM, as the RAG chat does.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isRagSummaryEnabled();
+
+    /**
+     * Get the value for the key 'rag.summary.context.max.documents'. <br>
+     * The value is, e.g. 5 <br>
+     * comment: Number of top search hits the AI summary is written from (and cites as [1], [2], ...).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryContextMaxDocuments();
+
+    /**
+     * Get the value for the key 'rag.summary.context.max.documents' as {@link Integer}. <br>
+     * The value is, e.g. 5 <br>
+     * comment: Number of top search hits the AI summary is written from (and cites as [1], [2], ...).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getRagSummaryContextMaxDocumentsAsInteger();
+
+    /**
+     * Get the value for the key 'rag.summary.context.max.chars'. <br>
+     * The value is, e.g. 1500 <br>
+     * comment: Maximum number of characters of each hit that is given to the LLM for the AI summary.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryContextMaxChars();
+
+    /**
+     * Get the value for the key 'rag.summary.context.max.chars' as {@link Integer}. <br>
+     * The value is, e.g. 1500 <br>
+     * comment: Maximum number of characters of each hit that is given to the LLM for the AI summary.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getRagSummaryContextMaxCharsAsInteger();
+
+    /**
+     * Get the value for the key 'rag.summary.circuit.breaker.seconds'. <br>
+     * The value is, e.g. 60 <br>
+     * comment: Seconds the AI summary skips the LLM after the LLM answered with rate_limit, service_unavailable or auth_error (0 or less disables).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryCircuitBreakerSeconds();
+
+    /**
+     * Get the value for the key 'rag.summary.circuit.breaker.seconds' as {@link Integer}. <br>
+     * The value is, e.g. 60 <br>
+     * comment: Seconds the AI summary skips the LLM after the LLM answered with rate_limit, service_unavailable or auth_error (0 or less disables).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getRagSummaryCircuitBreakerSecondsAsInteger();
+
+    /**
+     * Get the value for the key 'rag.summary.cache.max.entries'. <br>
+     * The value is, e.g. 1000 <br>
+     * comment: Maximum cached AI summaries; least recently used are evicted above it (0 or less disables the cache).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryCacheMaxEntries();
+
+    /**
+     * Get the value for the key 'rag.summary.cache.max.entries' as {@link Integer}. <br>
+     * The value is, e.g. 1000 <br>
+     * comment: Maximum cached AI summaries; least recently used are evicted above it (0 or less disables the cache).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getRagSummaryCacheMaxEntriesAsInteger();
+
+    /**
+     * Get the value for the key 'rag.summary.cache.ttl.seconds'. <br>
+     * The value is, e.g. 3600 <br>
+     * comment: Seconds a cached AI summary is served (0 or less disables the cache).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryCacheTtlSeconds();
+
+    /**
+     * Get the value for the key 'rag.summary.cache.ttl.seconds' as {@link Integer}. <br>
+     * The value is, e.g. 3600 <br>
+     * comment: Seconds a cached AI summary is served (0 or less disables the cache).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getRagSummaryCacheTtlSecondsAsInteger();
+
+    /**
+     * Get the value for the key 'rag.summary.max.tokens'. <br>
+     * The value is, e.g. 2048 <br>
+     * comment: Upper bound of the tokens the LLM may generate for one AI summary (0 or less keeps what the LLM plugin sets for the summary prompt type).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryMaxTokens();
+
+    /**
+     * Get the value for the key 'rag.summary.max.tokens' as {@link Integer}. <br>
+     * The value is, e.g. 2048 <br>
+     * comment: Upper bound of the tokens the LLM may generate for one AI summary (0 or less keeps what the LLM plugin sets for the summary prompt type).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getRagSummaryMaxTokensAsInteger();
+
+    /**
+     * Get the value for the key 'api.summary.rate.limit.per.user.per.minute'. <br>
+     * The value is, e.g. 30 <br>
+     * comment: Maximum number of AI summary requests per minute for each user (each client IP for a guest). 0 or less disables the limit.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getApiSummaryRateLimitPerUserPerMinute();
+
+    /**
+     * Get the value for the key 'api.summary.rate.limit.per.user.per.minute' as {@link Integer}. <br>
+     * The value is, e.g. 30 <br>
+     * comment: Maximum number of AI summary requests per minute for each user (each client IP for a guest). 0 or less disables the limit.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getApiSummaryRateLimitPerUserPerMinuteAsInteger();
+
+    /**
      * Get the value for the key 'index.export.path'. <br>
      * The value is, e.g. /var/lib/fess/export <br>
      * comment: Index Export
@@ -15662,6 +15825,70 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return get(FessConfig.RAG_CHAT_RESPONSE_LANGUAGE);
         }
 
+        public String getRagSummaryEnabled() {
+            return get(FessConfig.RAG_SUMMARY_ENABLED);
+        }
+
+        public boolean isRagSummaryEnabled() {
+            return is(FessConfig.RAG_SUMMARY_ENABLED);
+        }
+
+        public String getRagSummaryContextMaxDocuments() {
+            return get(FessConfig.RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS);
+        }
+
+        public Integer getRagSummaryContextMaxDocumentsAsInteger() {
+            return getAsInteger(FessConfig.RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS);
+        }
+
+        public String getRagSummaryContextMaxChars() {
+            return get(FessConfig.RAG_SUMMARY_CONTEXT_MAX_CHARS);
+        }
+
+        public Integer getRagSummaryContextMaxCharsAsInteger() {
+            return getAsInteger(FessConfig.RAG_SUMMARY_CONTEXT_MAX_CHARS);
+        }
+
+        public String getRagSummaryCircuitBreakerSeconds() {
+            return get(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS);
+        }
+
+        public Integer getRagSummaryCircuitBreakerSecondsAsInteger() {
+            return getAsInteger(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS);
+        }
+
+        public String getRagSummaryCacheMaxEntries() {
+            return get(FessConfig.RAG_SUMMARY_CACHE_MAX_ENTRIES);
+        }
+
+        public Integer getRagSummaryCacheMaxEntriesAsInteger() {
+            return getAsInteger(FessConfig.RAG_SUMMARY_CACHE_MAX_ENTRIES);
+        }
+
+        public String getRagSummaryCacheTtlSeconds() {
+            return get(FessConfig.RAG_SUMMARY_CACHE_TTL_SECONDS);
+        }
+
+        public Integer getRagSummaryCacheTtlSecondsAsInteger() {
+            return getAsInteger(FessConfig.RAG_SUMMARY_CACHE_TTL_SECONDS);
+        }
+
+        public String getRagSummaryMaxTokens() {
+            return get(FessConfig.RAG_SUMMARY_MAX_TOKENS);
+        }
+
+        public Integer getRagSummaryMaxTokensAsInteger() {
+            return getAsInteger(FessConfig.RAG_SUMMARY_MAX_TOKENS);
+        }
+
+        public String getApiSummaryRateLimitPerUserPerMinute() {
+            return get(FessConfig.API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE);
+        }
+
+        public Integer getApiSummaryRateLimitPerUserPerMinuteAsInteger() {
+            return getAsInteger(FessConfig.API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE);
+        }
+
         public String getIndexExportPath() {
             return get(FessConfig.INDEX_EXPORT_PATH);
         }
@@ -16563,6 +16790,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.RAG_CHAT_HISTORY_TITLES_MAX_COUNT, "5");
             defaultMap.put(FessConfig.RAG_CHAT_DOCUMENT_MAX_PARTS, "10");
             defaultMap.put(FessConfig.RAG_CHAT_RESPONSE_LANGUAGE, "browser");
+            defaultMap.put(FessConfig.RAG_SUMMARY_ENABLED, "false");
+            defaultMap.put(FessConfig.RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS, "5");
+            defaultMap.put(FessConfig.RAG_SUMMARY_CONTEXT_MAX_CHARS, "1500");
+            defaultMap.put(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS, "60");
+            defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_MAX_ENTRIES, "1000");
+            defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_TTL_SECONDS, "3600");
+            defaultMap.put(FessConfig.RAG_SUMMARY_MAX_TOKENS, "2048");
+            defaultMap.put(FessConfig.API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE, "30");
             defaultMap.put(FessConfig.INDEX_EXPORT_PATH, "/var/lib/fess/export");
             defaultMap.put(FessConfig.INDEX_EXPORT_EXCLUDE_FIELDS, "cache,tag");
             defaultMap.put(FessConfig.INDEX_EXPORT_SCROLL_SIZE, "100");

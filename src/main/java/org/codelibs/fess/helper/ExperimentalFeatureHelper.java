@@ -101,6 +101,9 @@ public class ExperimentalFeatureHelper {
         if (fessConfig.isRagChatEnabled()) {
             features.add(new Feature("ai-search-mode", FessConfig.RAG_CHAT_ENABLED));
         }
+        if (fessConfig.isRagSummaryEnabled()) {
+            features.add(new Feature("ai-summary", FessConfig.RAG_SUMMARY_ENABLED));
+        }
         return features;
     }
 

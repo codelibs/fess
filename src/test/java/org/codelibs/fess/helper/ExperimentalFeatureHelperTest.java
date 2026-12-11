@@ -36,6 +36,8 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
 
     private boolean ragChat;
 
+    private boolean ragSummary;
+
     private String semanticSearch;
 
     private String contentChunker;
@@ -76,6 +78,11 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
             }
 
             @Override
+            public boolean isRagSummaryEnabled() {
+                return ragSummary;
+            }
+
+            @Override
             public String getSystemProperty(final String key, final String defaultValue) {
                 if ("content_chunker.search.enabled".equals(key) && semanticSearch != null) {
                     return semanticSearch;
@@ -111,6 +118,7 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
         semanticSearch = "TRUE";
         contentChunker = "true";
         ragChat = true;
+        ragSummary = true;
     }
 
     @Test
@@ -128,7 +136,14 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
                 new Feature("engine-rank-fusion", "rank.fusion.engine.enabled"), //
                 new Feature("semantic-search", "content_chunker.search.enabled"), //
                 new Feature("content-chunker", "content_chunker.enabled"), //
-                new Feature("ai-search-mode", "rag.chat.enabled")), helper().getEnabledFeatures());
+                new Feature("ai-search-mode", "rag.chat.enabled"), //
+                new Feature("ai-summary", "rag.summary.enabled")), helper().getEnabledFeatures());
+    }
+
+    @Test
+    public void test_getEnabledFeatures_aiSummaryOnly() {
+        ragSummary = true;
+        assertEquals(List.of(new Feature("ai-summary", "rag.summary.enabled")), helper().getEnabledFeatures());
     }
 
     @Test
