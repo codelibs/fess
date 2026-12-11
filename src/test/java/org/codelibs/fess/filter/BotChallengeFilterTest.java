@@ -72,7 +72,7 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
 
             @Override
             public String getBotChallengePaths() {
-                return "/search,/api/v2/search,/api/v2/documents,/api/v1/documents,/json";
+                return "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v1/documents,/json";
             }
 
             @Override

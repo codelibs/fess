@@ -282,6 +282,20 @@ describe("sseStream", () => {
     expect(err).toMatchObject({ name: "ApiError", httpStatus: 500 });
   });
 
+  it("reloads the page once when the bot challenge refuses the stream", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    sessionStorage.removeItem("fess.challengeReload");
+    const refused = () => new Promise((resolve) => {
+      installFetch(async () => jsonResponse({ error: "challenge_required", message: "m" }, { status: 403 }));
+      api.sseStream("/chat/stream", { q: "hi" }, () => {}, (err) => resolve(err));
+    });
+    expect(await refused()).toMatchObject({ code: "challenge_required", httpStatus: 403 });
+    expect(reload).toHaveBeenCalledTimes(1);
+    await refused();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("aborts with BUFFER_OVERFLOW past the 1 MiB cap", async () => {
     const { err } = await collect(["x".repeat(1_048_577)]);
     expect(err).toMatchObject({ code: "BUFFER_OVERFLOW" });

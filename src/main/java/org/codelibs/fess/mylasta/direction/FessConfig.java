@@ -386,7 +386,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 16 */
     String BOT_CHALLENGE_POW_DIFFICULTY_BITS = "bot.challenge.pow.difficulty.bits";
 
-    /** The key of the configuration. e.g. /search,/api/v2/search,/api/v2/documents,/api/v1/documents,/json */
+    /** The key of the configuration. e.g. /search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v1/documents,/json */
     String BOT_CHALLENGE_PATHS = "bot.challenge.paths";
 
     /** The key of the configuration. e.g. 127.0.0.1,::1 */
@@ -3568,7 +3568,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /**
      * Get the value for the key 'bot.challenge.paths'. <br>
-     * The value is, e.g. /search,/api/v2/search,/api/v2/documents,/api/v1/documents,/json <br>
+     * The value is, e.g. /search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v1/documents,/json <br>
      * comment: Comma-separated path prefixes (without the context path) that require the pass cookie.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
@@ -16342,7 +16342,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.BOT_CHALLENGE_SECRET, "");
             defaultMap.put(FessConfig.BOT_CHALLENGE_TTL_SECONDS, "1800");
             defaultMap.put(FessConfig.BOT_CHALLENGE_POW_DIFFICULTY_BITS, "16");
-            defaultMap.put(FessConfig.BOT_CHALLENGE_PATHS, "/search,/api/v2/search,/api/v2/documents,/api/v1/documents,/json");
+            defaultMap.put(FessConfig.BOT_CHALLENGE_PATHS,
+                    "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v1/documents,/json");
             defaultMap.put(FessConfig.BOT_CHALLENGE_EXEMPT_IPS, "127.0.0.1,::1");
             defaultMap.put(FessConfig.BOT_CHALLENGE_EXEMPT_USER_AGENTS, "Googlebot,bingbot");
             defaultMap.put(FessConfig.VIRTUAL_HOST_HEADERS, "");

@@ -251,7 +251,11 @@ export function sseStream(path, body, onEvent, onError) {
       try {
         const errBody = await resp.json();
         const env = errBody && errBody.response;
-        if (env && env.error) {
+        if (errBody && errBody.error === "challenge_required") {
+          reloadForChallenge();
+          code = "challenge_required";
+          message = errBody.message || message;
+        } else if (env && env.error) {
           code = env.error.code || code;
           message = env.error.message || message;
           details = env.error.details;
