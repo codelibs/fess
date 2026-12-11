@@ -472,6 +472,33 @@ public class SearchHandlerTest extends UnitFessTestCase {
         assertFalse(searched.get(), "the search must not start");
     }
 
+    /** A collapse_group over the parameter length limit is refused before the search starts, like q and sort. */
+    @Test
+    public void test_search_tooLongCollapseGroup_isRefusedBeforeSearching() throws Exception {
+        final java.util.concurrent.atomic.AtomicBoolean searched = new java.util.concurrent.atomic.AtomicBoolean();
+        registerSearchStubs();
+        ComponentUtil.register(new SearchHelper() {
+            @Override
+            public void search(final SearchRequestParams searchRequestParams, final SearchRenderData data,
+                    final OptionalThing<FessUserBean> userBean) {
+                searched.set(true);
+                data.setDocumentItems(List.of());
+            }
+        }, "searchHelper");
+
+        final CapturingResponse res = new CapturingResponse();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "*" });
+        params.put("collapse_group", new String[] { "a".repeat(1001) });
+        new SearchHandler().handle(new StubRequest("/api/v2/search", params), res);
+
+        final String body = res.body();
+        assertEquals(body, 400, res.status);
+        assertTrue(body.contains("\"code\":\"invalid_request\""), body);
+        assertTrue(body.contains("collapse_group"), body);
+        assertFalse(searched.get(), "the search must not start");
+    }
+
     /** The item limit of {@code facet.field} was checked only inside the search, where it was lost the same way. */
     @Test
     public void test_search_tooManyFacetFields_isRefusedBeforeSearching() throws Exception {
