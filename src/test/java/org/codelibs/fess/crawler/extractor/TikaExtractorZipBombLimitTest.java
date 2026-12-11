@@ -142,8 +142,11 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
     @Test
     public void test_zipBomb_isRejected() throws Exception {
         final TikaExtractor extractor = createExtractor();
-        final byte[] zip = zip(new byte[(int) (maxUncompressionSize * 5)]);
-        assertTrue((double) (maxUncompressionSize * 5) / zip.length > maxCompressionRatio * 2);
+        // the entry is a text: Tika 4.3 no longer reads NUL bytes as one, and a zip bomb has to be read to be found
+        final byte[] text = new byte[(int) (maxUncompressionSize * 5)];
+        java.util.Arrays.fill(text, (byte) 'a');
+        final byte[] zip = zip(text);
+        assertTrue((double) text.length / zip.length > maxCompressionRatio * 2);
         try {
             extractor.getText(new ByteArrayInputStream(zip), null);
             fail();
