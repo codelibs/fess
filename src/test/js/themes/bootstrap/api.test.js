@@ -79,6 +79,18 @@ describe("get", () => {
     }
   });
 
+  it("reloads the page once when the bot challenge asks for a pass", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    sessionStorage.removeItem("fess.challengeReload");
+    installFetch(async () => jsonResponse({ error: "challenge_required", message: "m", challenge_url: "/search" }, { status: 403 }));
+    await expect(api.get("/search")).rejects.toMatchObject({ code: "challenge_required", httpStatus: 403 });
+    expect(reload).toHaveBeenCalledTimes(1);
+    // a browser that keeps being refused is not reloaded again straight away
+    await expect(api.get("/search")).rejects.toMatchObject({ code: "challenge_required" });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("throws ApiError(PROTOCOL) when the envelope is missing", async () => {
     installFetch(async () => jsonResponse({ nope: true }));
     await expect(api.get("/x")).rejects.toMatchObject({ code: "PROTOCOL" });

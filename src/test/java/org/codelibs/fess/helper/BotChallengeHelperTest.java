@@ -47,7 +47,7 @@ public class BotChallengeHelperTest extends UnitFessTestCase {
 
     private long now = 1_800_000_000L;
 
-    private boolean registeredToken;
+    private boolean validToken;
 
     private BotChallengeHelper helper;
 
@@ -109,8 +109,8 @@ public class BotChallengeHelperTest extends UnitFessTestCase {
             }
 
             @Override
-            protected boolean hasRegisteredAccessToken(final HttpServletRequest request) {
-                return registeredToken;
+            protected boolean hasValidAccessToken(final HttpServletRequest request) {
+                return validToken;
             }
         };
     }
@@ -356,24 +356,26 @@ public class BotChallengeHelperTest extends UnitFessTestCase {
 
     @Test
     public void test_isExempt_clientIp() {
-        assertFalse(helper.isExempt(request(BROWSER_UA)));
+        assertFalse(helper.isExempt(request(BROWSER_UA), false));
         final FakeRequest local = request(BROWSER_UA);
         local.setRemoteAddr("127.0.0.1");
-        assertTrue(helper.isExempt(local));
+        assertTrue(helper.isExempt(local, false));
     }
 
     @Test
     public void test_isExempt_userAgent() {
-        assertTrue(helper.isExempt(request("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")));
-        assertTrue(helper.isExempt(request("something GOOGLEBOT something")));
-        assertFalse(helper.isExempt(request(HEADLESS_UA)));
-        assertFalse(helper.isExempt(request(null)));
+        assertTrue(helper.isExempt(request("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"), false));
+        assertTrue(helper.isExempt(request("something GOOGLEBOT something"), false));
+        assertFalse(helper.isExempt(request(HEADLESS_UA), false));
+        assertFalse(helper.isExempt(request(null), false));
     }
 
     @Test
-    public void test_isExempt_accessToken() {
-        assertFalse(helper.isExempt(request(BROWSER_UA)));
-        registeredToken = true;
-        assertTrue(helper.isExempt(request(BROWSER_UA)));
+    public void test_isExempt_accessToken_onlyForAnApiRequest() {
+        assertFalse(helper.isExempt(request(BROWSER_UA), true));
+        validToken = true;
+        assertTrue(helper.isExempt(request(BROWSER_UA), true));
+        // a page request is not exempted by a token
+        assertFalse(helper.isExempt(request(BROWSER_UA), false));
     }
 }

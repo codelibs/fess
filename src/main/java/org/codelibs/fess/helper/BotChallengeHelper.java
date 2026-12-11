@@ -118,12 +118,14 @@ public class BotChallengeHelper {
     }
 
     /**
-     * Tells whether a request skips the challenge: a listed client IP, a listed User-Agent, or a registered access token.
+     * Tells whether a request skips the challenge: a listed client IP, a listed User-Agent, or, for an API request, a valid
+     * access token. A page request is not exempted by a token, which a browser does not send.
      *
      * @param request the request
+     * @param apiRequest whether the request is for an API
      * @return true when the request needs no pass
      */
-    public boolean isExempt(final HttpServletRequest request) {
+    public boolean isExempt(final HttpServletRequest request, final boolean apiRequest) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         final String ip = ComponentUtil.getRateLimitHelper().getClientIp(request);
         if (StringUtil.isNotBlank(ip) && split(fessConfig.getBotChallengeExemptIps())
@@ -137,19 +139,19 @@ public class BotChallengeHelper {
                 return true;
             }
         }
-        return hasRegisteredAccessToken(request);
+        return apiRequest && hasValidAccessToken(request);
     }
 
     /**
-     * Tells whether the request carries an access token registered in Fess. An unregistered or malformed one does not
-     * count, so a header with any value cannot lift the challenge.
+     * Tells whether the request carries an access token that is registered in Fess and has not expired. An unregistered,
+     * expired or malformed one does not count, so a header with any value cannot lift the challenge.
      *
      * @param request the request
-     * @return true when the token is registered
+     * @return true when the token is valid
      */
-    protected boolean hasRegisteredAccessToken(final HttpServletRequest request) {
+    protected boolean hasValidAccessToken(final HttpServletRequest request) {
         try {
-            return ComponentUtil.getComponent(AccessTokenService.class).getTokenName(request).isPresent();
+            return ComponentUtil.getComponent(AccessTokenService.class).getTokenPermissions(request).isPresent();
         } catch (final RuntimeException e) {
             if (logger.isDebugEnabled()) {
                 logger.debug("The access token of the request is not usable: {}", e.getMessage());

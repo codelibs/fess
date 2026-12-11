@@ -76,7 +76,8 @@ public class BotChallengeFilter implements Filter {
             handleVerify(helper, httpRequest, httpResponse);
             return;
         }
-        if (!helper.isGatedPath(path) || helper.hasValidPass(httpRequest) || helper.isExempt(httpRequest)) {
+        final boolean apiRequest = path.startsWith("/api/") || path.equals("/json") || path.startsWith("/json/");
+        if (!helper.isGatedPath(path) || helper.hasValidPass(httpRequest) || helper.isExempt(httpRequest, apiRequest)) {
             chain.doFilter(request, response);
             return;
         }
@@ -84,7 +85,7 @@ public class BotChallengeFilter implements Filter {
         if (logger.isDebugEnabled()) {
             logger.debug("Bot challenge required: path={}", path);
         }
-        if (path.startsWith("/api/") || path.equals("/json") || path.startsWith("/json/")) {
+        if (apiRequest) {
             sendJsonChallenge(httpRequest, httpResponse);
         } else {
             sendPageChallenge(helper, httpRequest, httpResponse);

@@ -93,7 +93,7 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
         ComponentUtil.register(new RateLimitHelper(), "rateLimitHelper");
         ComponentUtil.register(new BotChallengeHelper() {
             @Override
-            protected boolean hasRegisteredAccessToken(final HttpServletRequest request) {
+            protected boolean hasValidAccessToken(final HttpServletRequest request) {
                 return false;
             }
         }, "botChallengeHelper");
