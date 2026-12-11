@@ -79,7 +79,7 @@ public class BotChallengeHelperTest extends UnitFessTestCase {
 
             @Override
             public String getBotChallengePaths() {
-                return "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v1/documents,/json";
+                return "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1/documents,/json";
             }
 
             @Override
@@ -346,6 +346,7 @@ public class BotChallengeHelperTest extends UnitFessTestCase {
         assertTrue(helper.isGatedPath("/api/v2/documents/export"));
         assertTrue(helper.isGatedPath("/json"));
         assertTrue(helper.isGatedPath("/chat"));
+        assertTrue(helper.isGatedPath("/api/v2/related-content"));
         assertTrue(helper.isGatedPath("/api/v2/chat/stream"));
         assertFalse(helper.isGatedPath("/chatter"));
         assertFalse(helper.isGatedPath("/searchable"));
