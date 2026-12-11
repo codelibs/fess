@@ -42,9 +42,12 @@ public class CreateForm {
 
     /**
      * The bad word to be filtered from search suggestions.
+     * It is stored in the suggest index under an ID built from it, and an ID of more than 512 bytes is refused by the search engine,
+     * so the word is limited to 120 characters (at most 360 bytes in UTF-8).
      */
     @Required
     @Pattern(regexp = "[^\\s]+")
+    @Size(max = 120)
     public String suggestWord;
 
     /**
