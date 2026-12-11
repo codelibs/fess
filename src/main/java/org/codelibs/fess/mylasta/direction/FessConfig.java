@@ -374,6 +374,27 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 1000 */
     String RATE_LIMIT_CLEANUP_INTERVAL = "rate.limit.cleanup.interval";
 
+    /** The key of the configuration. e.g. false */
+    String BOT_CHALLENGE_ENABLED = "bot.challenge.enabled";
+
+    /** The key of the configuration. e.g.  */
+    String BOT_CHALLENGE_SECRET = "bot.challenge.secret";
+
+    /** The key of the configuration. e.g. 1800 */
+    String BOT_CHALLENGE_TTL_SECONDS = "bot.challenge.ttl.seconds";
+
+    /** The key of the configuration. e.g. 16 */
+    String BOT_CHALLENGE_POW_DIFFICULTY_BITS = "bot.challenge.pow.difficulty.bits";
+
+    /** The key of the configuration. e.g. /search,/api/v2/search,/api/v2/documents,/api/v1/documents,/json */
+    String BOT_CHALLENGE_PATHS = "bot.challenge.paths";
+
+    /** The key of the configuration. e.g. 127.0.0.1,::1 */
+    String BOT_CHALLENGE_EXEMPT_IPS = "bot.challenge.exempt.ips";
+
+    /** The key of the configuration. e.g. Googlebot,bingbot */
+    String BOT_CHALLENGE_EXEMPT_USER_AGENTS = "bot.challenge.exempt.user.agents";
+
     /** The key of the configuration. e.g.  */
     String VIRTUAL_HOST_HEADERS = "virtual.host.headers";
 
@@ -3486,6 +3507,88 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getRateLimitCleanupIntervalAsInteger();
+
+    /**
+     * Get the value for the key 'bot.challenge.enabled'. <br>
+     * The value is, e.g. false <br>
+     * comment: Whether the bot challenge (a proof-of-work check before search requests) is enabled. Experimental.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getBotChallengeEnabled();
+
+    /**
+     * Is the property for the key 'bot.challenge.enabled' true? <br>
+     * The value is, e.g. false <br>
+     * comment: Whether the bot challenge (a proof-of-work check before search requests) is enabled. Experimental.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isBotChallengeEnabled();
+
+    /**
+     * Get the value for the key 'bot.challenge.secret'. <br>
+     * The value is, e.g.  <br>
+     * comment: Secret used to sign the pass cookie and the challenge. When empty, a random one is generated per process, so set the same value on every node of a cluster.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getBotChallengeSecret();
+
+    /**
+     * Get the value for the key 'bot.challenge.ttl.seconds'. <br>
+     * The value is, e.g. 1800 <br>
+     * comment: Validity period (seconds) of the pass cookie issued after a challenge is solved.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getBotChallengeTtlSeconds();
+
+    /**
+     * Get the value for the key 'bot.challenge.ttl.seconds' as {@link Integer}. <br>
+     * The value is, e.g. 1800 <br>
+     * comment: Validity period (seconds) of the pass cookie issued after a challenge is solved.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getBotChallengeTtlSecondsAsInteger();
+
+    /**
+     * Get the value for the key 'bot.challenge.pow.difficulty.bits'. <br>
+     * The value is, e.g. 16 <br>
+     * comment: Number of leading zero bits the proof-of-work hash must have. Each additional bit doubles the average work. 0 disables the proof-of-work and checks only what the browser reports.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getBotChallengePowDifficultyBits();
+
+    /**
+     * Get the value for the key 'bot.challenge.pow.difficulty.bits' as {@link Integer}. <br>
+     * The value is, e.g. 16 <br>
+     * comment: Number of leading zero bits the proof-of-work hash must have. Each additional bit doubles the average work. 0 disables the proof-of-work and checks only what the browser reports.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getBotChallengePowDifficultyBitsAsInteger();
+
+    /**
+     * Get the value for the key 'bot.challenge.paths'. <br>
+     * The value is, e.g. /search,/api/v2/search,/api/v2/documents,/api/v1/documents,/json <br>
+     * comment: Comma-separated path prefixes (without the context path) that require the pass cookie.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getBotChallengePaths();
+
+    /**
+     * Get the value for the key 'bot.challenge.exempt.ips'. <br>
+     * The value is, e.g. 127.0.0.1,::1 <br>
+     * comment: Comma-separated list of client IPs that skip the challenge (e.g., monitoring).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getBotChallengeExemptIps();
+
+    /**
+     * Get the value for the key 'bot.challenge.exempt.user.agents'. <br>
+     * The value is, e.g. Googlebot,bingbot <br>
+     * comment: Comma-separated list of case-insensitive User-Agent substrings that skip the challenge. The User-Agent can be forged.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getBotChallengeExemptUserAgents();
 
     /**
      * Get the value for the key 'virtual.host.headers'. <br>
@@ -12229,6 +12332,46 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.RATE_LIMIT_CLEANUP_INTERVAL);
         }
 
+        public String getBotChallengeEnabled() {
+            return get(FessConfig.BOT_CHALLENGE_ENABLED);
+        }
+
+        public boolean isBotChallengeEnabled() {
+            return is(FessConfig.BOT_CHALLENGE_ENABLED);
+        }
+
+        public String getBotChallengeSecret() {
+            return get(FessConfig.BOT_CHALLENGE_SECRET);
+        }
+
+        public String getBotChallengeTtlSeconds() {
+            return get(FessConfig.BOT_CHALLENGE_TTL_SECONDS);
+        }
+
+        public Integer getBotChallengeTtlSecondsAsInteger() {
+            return getAsInteger(FessConfig.BOT_CHALLENGE_TTL_SECONDS);
+        }
+
+        public String getBotChallengePowDifficultyBits() {
+            return get(FessConfig.BOT_CHALLENGE_POW_DIFFICULTY_BITS);
+        }
+
+        public Integer getBotChallengePowDifficultyBitsAsInteger() {
+            return getAsInteger(FessConfig.BOT_CHALLENGE_POW_DIFFICULTY_BITS);
+        }
+
+        public String getBotChallengePaths() {
+            return get(FessConfig.BOT_CHALLENGE_PATHS);
+        }
+
+        public String getBotChallengeExemptIps() {
+            return get(FessConfig.BOT_CHALLENGE_EXEMPT_IPS);
+        }
+
+        public String getBotChallengeExemptUserAgents() {
+            return get(FessConfig.BOT_CHALLENGE_EXEMPT_USER_AGENTS);
+        }
+
         public String getVirtualHostHeaders() {
             return get(FessConfig.VIRTUAL_HOST_HEADERS);
         }
@@ -16195,6 +16338,13 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.RATE_LIMIT_BLOCKED_IPS, "");
             defaultMap.put(FessConfig.RATE_LIMIT_TRUSTED_PROXIES, "127.0.0.1,::1");
             defaultMap.put(FessConfig.RATE_LIMIT_CLEANUP_INTERVAL, "1000");
+            defaultMap.put(FessConfig.BOT_CHALLENGE_ENABLED, "false");
+            defaultMap.put(FessConfig.BOT_CHALLENGE_SECRET, "");
+            defaultMap.put(FessConfig.BOT_CHALLENGE_TTL_SECONDS, "1800");
+            defaultMap.put(FessConfig.BOT_CHALLENGE_POW_DIFFICULTY_BITS, "16");
+            defaultMap.put(FessConfig.BOT_CHALLENGE_PATHS, "/search,/api/v2/search,/api/v2/documents,/api/v1/documents,/json");
+            defaultMap.put(FessConfig.BOT_CHALLENGE_EXEMPT_IPS, "127.0.0.1,::1");
+            defaultMap.put(FessConfig.BOT_CHALLENGE_EXEMPT_USER_AGENTS, "Googlebot,bingbot");
             defaultMap.put(FessConfig.VIRTUAL_HOST_HEADERS, "");
             defaultMap.put(FessConfig.HTTP_PROXY_HOST, "");
             defaultMap.put(FessConfig.HTTP_PROXY_PORT, "8080");

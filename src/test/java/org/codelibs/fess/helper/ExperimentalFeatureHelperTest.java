@@ -38,6 +38,8 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
 
     private boolean ragSummary;
 
+    private boolean botChallenge;
+
     private String semanticSearch;
 
     private String contentChunker;
@@ -83,6 +85,11 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
             }
 
             @Override
+            public boolean isBotChallengeEnabled() {
+                return botChallenge;
+            }
+
+            @Override
             public String getSystemProperty(final String key, final String defaultValue) {
                 if ("content_chunker.search.enabled".equals(key) && semanticSearch != null) {
                     return semanticSearch;
@@ -119,6 +126,7 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
         contentChunker = "true";
         ragChat = true;
         ragSummary = true;
+        botChallenge = true;
     }
 
     @Test
@@ -137,13 +145,20 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
                 new Feature("semantic-search", "content_chunker.search.enabled"), //
                 new Feature("content-chunker", "content_chunker.enabled"), //
                 new Feature("ai-search-mode", "rag.chat.enabled"), //
-                new Feature("ai-summary", "rag.summary.enabled")), helper().getEnabledFeatures());
+                new Feature("ai-summary", "rag.summary.enabled"), //
+                new Feature("bot-challenge", "bot.challenge.enabled")), helper().getEnabledFeatures());
     }
 
     @Test
     public void test_getEnabledFeatures_aiSummaryOnly() {
         ragSummary = true;
         assertEquals(List.of(new Feature("ai-summary", "rag.summary.enabled")), helper().getEnabledFeatures());
+    }
+
+    @Test
+    public void test_getEnabledFeatures_botChallengeOnly() {
+        botChallenge = true;
+        assertEquals(List.of(new Feature("bot-challenge", "bot.challenge.enabled")), helper().getEnabledFeatures());
     }
 
     @Test

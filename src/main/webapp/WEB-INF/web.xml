@@ -42,6 +42,11 @@
   </filter>
 
   <filter>
+    <filter-name>botChallengeFilter</filter-name>
+    <filter-class>org.codelibs.fess.filter.BotChallengeFilter</filter-class>
+  </filter>
+
+  <filter>
     <filter-name>loadControlFilter</filter-name>
     <filter-class>org.codelibs.fess.filter.LoadControlFilter</filter-class>
   </filter>
@@ -149,9 +154,15 @@
     <dispatcher>REQUEST</dispatcher>
   </filter-mapping>
 
+  <filter-mapping>
+    <filter-name>botChallengeFilter</filter-name>
+    <url-pattern>/*</url-pattern>
+    <dispatcher>REQUEST</dispatcher>
+  </filter-mapping>
+
   <!--
     SECURITY (C-1 / PR #3136): staticThemeFilter MUST come AFTER httpHeaderSecurity,
-    rateLimitFilter, loadControlFilter, and corsFilter on the REQUEST dispatch.
+    rateLimitFilter, loadControlFilter, corsFilter, and botChallengeFilter on the REQUEST dispatch.
 
     staticThemeFilter intercepts GET requests for an active theme and serves the
     theme's asset/index response directly (via StaticThemeResponder), writing the response and
