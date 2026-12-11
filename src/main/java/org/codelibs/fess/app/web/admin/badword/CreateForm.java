@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.app.web.admin.badword;
 
+import org.codelibs.fess.app.service.BadWordService;
 import org.codelibs.fess.util.ComponentUtil;
 import org.lastaflute.web.validation.Required;
 import org.lastaflute.web.validation.theme.conversion.ValidateTypeFailure;
@@ -43,11 +44,11 @@ public class CreateForm {
     /**
      * The bad word to be filtered from search suggestions.
      * It is stored in the suggest index under an ID built from it, and an ID of more than 512 bytes is refused by the search engine,
-     * so the word is limited to 120 characters (at most 360 bytes in UTF-8).
+     * so the word is limited to {@link BadWordService#MAX_WORD_LENGTH} characters (at most 360 bytes in UTF-8).
      */
     @Required
     @Pattern(regexp = "[^\\s]+")
-    @Size(max = 120)
+    @Size(max = BadWordService.MAX_WORD_LENGTH)
     public String suggestWord;
 
     /**

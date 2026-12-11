@@ -56,7 +56,7 @@ public class CreateFormTest extends UnitFessTestCase {
     @Test
     public void test_suggestWord_longestWordGivesAnIdBelowTheEngineLimit() throws Exception {
         final String word = "語".repeat(120);
-        final String id = java.util.Base64.getEncoder().encodeToString(("key:badWordvalue:" + word).getBytes(StandardCharsets.UTF_8));
+        final String id = java.util.Base64.getEncoder().encodeToString(("key:badwordvalue:" + word).getBytes(StandardCharsets.UTF_8));
         assertTrue(id.getBytes(StandardCharsets.UTF_8).length <= 512);
     }
 }
