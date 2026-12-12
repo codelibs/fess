@@ -11289,7 +11289,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rag.summary.circuit.breaker.seconds'. <br>
      * The value is, e.g. 60 <br>
-     * comment: Seconds the AI summary skips the LLM after the LLM answered with rate_limit, service_unavailable or auth_error (0 or less disables).
+     * comment: Seconds the AI summary skips the LLM after it was rate limited, unavailable, unauthorized, unreachable or without the model (0 or less disables).
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getRagSummaryCircuitBreakerSeconds();
@@ -11297,7 +11297,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rag.summary.circuit.breaker.seconds' as {@link Integer}. <br>
      * The value is, e.g. 60 <br>
-     * comment: Seconds the AI summary skips the LLM after the LLM answered with rate_limit, service_unavailable or auth_error (0 or less disables).
+     * comment: Seconds the AI summary skips the LLM after it was rate limited, unavailable, unauthorized, unreachable or without the model (0 or less disables).
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
