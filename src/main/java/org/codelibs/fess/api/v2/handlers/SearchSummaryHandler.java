@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.regex.Pattern;
@@ -315,7 +316,9 @@ public class SearchSummaryHandler {
                     return;
                 }
                 failure = e;
-                final String code = e instanceof final LlmException le ? le.getErrorCode() : LlmException.ERROR_UNKNOWN;
+                final String code =
+                        e instanceof final LlmException le ? Objects.requireNonNullElse(le.getErrorCode(), LlmException.ERROR_UNKNOWN)
+                                : LlmException.ERROR_UNKNOWN;
                 logger.warn("[RAG] /api/v2/search/summary LLM error. errorCode={}", code);
                 if (opensCircuit(code, answered[0])) {
                     openCircuit(code);
@@ -356,7 +359,7 @@ public class SearchSummaryHandler {
     /**
      * Returns whether a failure is one that the next request would meet as well, so that the LLM is left alone for a
      * while: it is rate limited or unavailable, refuses the credentials, does not have the model, or did not take or
-     * answer the request at all (refused or timed out connection). A connection that broke after text arrived is not:
+     * answer the request at all (refused or timed out connection). A connection that broke or timed out after text arrived is not:
      * the LLM was answering.
      *
      * @param code the error code of the LLM
@@ -366,7 +369,7 @@ public class SearchSummaryHandler {
     private static boolean opensCircuit(final String code, final boolean answered) {
         return switch (code) {
         case LlmException.ERROR_RATE_LIMIT, LlmException.ERROR_SERVICE_UNAVAILABLE, LlmException.ERROR_AUTH, LlmException.ERROR_MODEL_NOT_FOUND -> true;
-        case LlmException.ERROR_CONNECTION -> !answered;
+        case LlmException.ERROR_CONNECTION, LlmException.ERROR_TIMEOUT -> !answered;
         default -> false;
         };
     }

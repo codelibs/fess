@@ -624,13 +624,13 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
     public void test_llmError_isAnErrorEvent_andNotCached() throws Exception {
         hits(3);
         script = (request, callback) -> {
-            throw new LlmException("timed out", LlmException.ERROR_TIMEOUT);
+            throw new LlmException("broken answer", LlmException.ERROR_INVALID_RESPONSE);
         };
         final Resp res = post("{\"q\":\"x\"}");
         checkEquals(List.of("sources", "error"), names(res.events()), res.body());
-        assertEquals("timeout", res.events().get(1).data.get("error_code").asString());
+        assertEquals("invalid_response", res.events().get(1).data.get("error_code").asString());
         post("{\"q\":\"x\"}");
-        assertEquals(2, llmCalls.size(), "an error is neither cached nor does a timeout open the circuit breaker");
+        assertEquals(2, llmCalls.size(), "an error is neither cached nor does a broken answer open the circuit breaker");
     }
 
     @Test
@@ -686,7 +686,7 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
     @Test
     public void test_circuitBreaker_opensForFailuresTheNextRequestWouldMeet() throws Exception {
         for (final String code : new String[] { LlmException.ERROR_SERVICE_UNAVAILABLE, LlmException.ERROR_AUTH,
-                LlmException.ERROR_CONNECTION, LlmException.ERROR_MODEL_NOT_FOUND }) {
+                LlmException.ERROR_CONNECTION, LlmException.ERROR_TIMEOUT, LlmException.ERROR_MODEL_NOT_FOUND }) {
             llmCalls.clear();
             hits(3);
             final SearchSummaryHandler handler = handler();
@@ -702,8 +702,8 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
 
     @Test
     public void test_circuitBreaker_staysClosedForFailuresOfOneRequest() throws Exception {
-        for (final String code : new String[] { LlmException.ERROR_TIMEOUT, LlmException.ERROR_CONTEXT_LENGTH_EXCEEDED,
-                LlmException.ERROR_INVALID_RESPONSE, LlmException.ERROR_UNKNOWN }) {
+        for (final String code : new String[] { LlmException.ERROR_CONTEXT_LENGTH_EXCEEDED, LlmException.ERROR_INVALID_RESPONSE,
+                LlmException.ERROR_UNKNOWN }) {
             llmCalls.clear();
             hits(3);
             final SearchSummaryHandler handler = handler();
