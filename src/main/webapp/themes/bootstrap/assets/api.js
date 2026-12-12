@@ -38,6 +38,10 @@ async function unwrap(resp) {
     // localized text for the status instead of a technical one.
     throw new ApiError(resp.ok ? "PROTOCOL" : "HTTP_ERROR", "", resp.status);
   }
+  if (body && body.error === "challenge_required") {
+    reloadForChallenge();
+    throw new ApiError("challenge_required", body.message || "", resp.status);
+  }
   const env = body && body.response;
   if (!env) throw new ApiError("PROTOCOL", "Missing response envelope", resp.status);
   if (env.status !== 0) {
@@ -46,6 +50,20 @@ async function unwrap(resp) {
     throw new ApiError(err.code || "UNKNOWN", err.message || "Unknown error", resp.status, err.details);
   }
   return env;
+}
+
+/**
+ * The bot challenge (experimental, bot.challenge.enabled) answers a search call that carries no pass cookie with
+ * { error: "challenge_required" }. The address bar already holds the search page, so reloading lets the server serve
+ * the challenge page for it. It reloads once per 10 seconds, so a browser that refuses the cookie does not loop.
+ */
+function reloadForChallenge() {
+  try {
+    const last = Number(sessionStorage.getItem("fess.challengeReload") || 0);
+    if (Date.now() - last < 10000) return;
+    sessionStorage.setItem("fess.challengeReload", String(Date.now()));
+  } catch { /* storage is unavailable: reload anyway, once per page load */ }
+  location.reload();
 }
 
 /**
@@ -233,7 +251,11 @@ export function sseStream(path, body, onEvent, onError) {
       try {
         const errBody = await resp.json();
         const env = errBody && errBody.response;
-        if (env && env.error) {
+        if (errBody && errBody.error === "challenge_required") {
+          reloadForChallenge();
+          code = "challenge_required";
+          message = errBody.message || message;
+        } else if (env && env.error) {
           code = env.error.code || code;
           message = env.error.message || message;
           details = env.error.details;

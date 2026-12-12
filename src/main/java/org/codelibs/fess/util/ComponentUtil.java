@@ -50,6 +50,7 @@ import org.codelibs.fess.ds.DataStoreFactory;
 import org.codelibs.fess.exception.ContainerNotAvailableException;
 import org.codelibs.fess.helper.AccessTokenHelper;
 import org.codelibs.fess.helper.ActivityHelper;
+import org.codelibs.fess.helper.BotChallengeHelper;
 import org.codelibs.fess.helper.ChatApiHelper;
 import org.codelibs.fess.helper.CoordinatorHelper;
 import org.codelibs.fess.helper.CrawlerStatsHelper;
@@ -156,6 +157,8 @@ public final class ComponentUtil {
     private static final String ACCESS_TOKEN_HELPER = "accessTokenHelper";
 
     private static final String RATE_LIMIT_HELPER = "rateLimitHelper";
+
+    private static final String BOT_CHALLENGE_HELPER = "botChallengeHelper";
 
     private static final String LOGIN_RATE_LIMITER = "loginRateLimiter";
 
@@ -816,6 +819,14 @@ public final class ComponentUtil {
      */
     public static RateLimitHelper getRateLimitHelper() {
         return getComponent(RATE_LIMIT_HELPER);
+    }
+
+    /**
+     * Gets the bot challenge helper component.
+     * @return The bot challenge helper.
+     */
+    public static BotChallengeHelper getBotChallengeHelper() {
+        return getComponent(BOT_CHALLENGE_HELPER);
     }
 
     /**

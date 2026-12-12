@@ -104,6 +104,9 @@ public class ExperimentalFeatureHelper {
         if (fessConfig.isRagSummaryEnabled()) {
             features.add(new Feature("ai-summary", FessConfig.RAG_SUMMARY_ENABLED));
         }
+        if (fessConfig.isBotChallengeEnabled()) {
+            features.add(new Feature("bot-challenge", FessConfig.BOT_CHALLENGE_ENABLED));
+        }
         return features;
     }
 

@@ -79,6 +79,18 @@ describe("get", () => {
     }
   });
 
+  it("reloads the page once when the bot challenge asks for a pass", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    sessionStorage.removeItem("fess.challengeReload");
+    installFetch(async () => jsonResponse({ error: "challenge_required", message: "m", challenge_url: "/search" }, { status: 403 }));
+    await expect(api.get("/search")).rejects.toMatchObject({ code: "challenge_required", httpStatus: 403 });
+    expect(reload).toHaveBeenCalledTimes(1);
+    // a browser that keeps being refused is not reloaded again straight away
+    await expect(api.get("/search")).rejects.toMatchObject({ code: "challenge_required" });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("throws ApiError(PROTOCOL) when the envelope is missing", async () => {
     installFetch(async () => jsonResponse({ nope: true }));
     await expect(api.get("/x")).rejects.toMatchObject({ code: "PROTOCOL" });
@@ -268,6 +280,20 @@ describe("sseStream", () => {
   it("reports an ApiError when the response is not ok", async () => {
     const { err } = await collect([], { ok: false, status: 500 });
     expect(err).toMatchObject({ name: "ApiError", httpStatus: 500 });
+  });
+
+  it("reloads the page once when the bot challenge refuses the stream", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    sessionStorage.removeItem("fess.challengeReload");
+    const refused = () => new Promise((resolve) => {
+      installFetch(async () => jsonResponse({ error: "challenge_required", message: "m" }, { status: 403 }));
+      api.sseStream("/chat/stream", { q: "hi" }, () => {}, (err) => resolve(err));
+    });
+    expect(await refused()).toMatchObject({ code: "challenge_required", httpStatus: 403 });
+    expect(reload).toHaveBeenCalledTimes(1);
+    await refused();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("aborts with BUFFER_OVERFLOW past the 1 MiB cap", async () => {

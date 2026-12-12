@@ -41,6 +41,8 @@
 	</component>
 	<component name="rateLimitHelper" class="org.codelibs.fess.helper.RateLimitHelper">
 	</component>
+	<component name="botChallengeHelper" class="org.codelibs.fess.helper.BotChallengeHelper">
+	</component>
 	<component name="relatedContentHelper" class="org.codelibs.fess.helper.RelatedContentHelper">
 	</component>
 	<component name="relatedQueryHelper" class="org.codelibs.fess.helper.RelatedQueryHelper">
