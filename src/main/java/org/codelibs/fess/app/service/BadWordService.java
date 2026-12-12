@@ -51,6 +51,12 @@ public class BadWordService extends FessAppService {
 
     private static final String DELETE_PREFIX = "--";
 
+    /**
+     * The longest bad word, in characters. A bad word is part of the ID of its document in the suggest index, and the search engine
+     * refuses an ID of more than 512 bytes; 120 characters are at most 360 bytes in UTF-8.
+     */
+    public static final int MAX_WORD_LENGTH = 120;
+
     private static final Logger logger = LogManager.getLogger(BadWordService.class);
 
     /** Database behavior for bad word operations. */
@@ -164,6 +170,11 @@ public class BadWordService extends FessAppService {
                     if (targetWord.startsWith(DELETE_PREFIX)) {
                         isDelete = true;
                         targetWord = targetWord.substring(2);
+                    }
+                    if (!isDelete && targetWord.length() > MAX_WORD_LENGTH) {
+                        logger.warn("Skipped a suggest bad word longer than {} characters: length={}", MAX_WORD_LENGTH,
+                                targetWord.length());
+                        continue;
                     }
                     final String target = targetWord;
                     BadWord badWord = badWordBhv.selectEntity(cb -> cb.query().setSuggestWord_Equal(target)).orElse(null);//TODO

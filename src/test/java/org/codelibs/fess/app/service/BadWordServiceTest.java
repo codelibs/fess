@@ -98,6 +98,18 @@ public class BadWordServiceTest extends UnitFessTestCase {
         assertEquals(original, words());
     }
 
+    @Test
+    public void test_importCsv_skipsAWordThatCannotBeIndexed() {
+        final String longest = "w".repeat(BadWordService.MAX_WORD_LENGTH);
+        badWordService.importCsv(new StringReader("BadWord\n" //
+                + "zsgbcsvbefore\n" //
+                + longest + "\n" //
+                + longest + "w\n" //
+                + "zsgbcsvafter\n"));
+
+        assertEquals(List.of("zsgbcsvbefore", longest, "zsgbcsvafter"), words());
+    }
+
     private List<String> words() {
         return table.stream().map(BadWord::getSuggestWord).toList();
     }
