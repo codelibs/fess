@@ -16,6 +16,7 @@
 package org.codelibs.fess.crawler;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -35,6 +36,9 @@ import org.codelibs.fess.crawler.entity.ResponseData;
 import org.codelibs.fess.crawler.entity.ResultData;
 import org.codelibs.fess.crawler.entity.UrlQueue;
 import org.codelibs.fess.crawler.entity.UrlQueueImpl;
+import org.codelibs.fess.crawler.container.CrawlerContainer;
+import org.codelibs.fess.crawler.filter.UrlFilter;
+import org.codelibs.fess.crawler.service.DataService;
 import org.codelibs.fess.crawler.exception.ChildUrlsException;
 import org.codelibs.fess.crawler.exception.MaxLengthExceededException;
 import org.codelibs.fess.crawler.rule.Rule;
@@ -44,6 +48,7 @@ import org.codelibs.fess.crawler.transformer.FessXpathTransformer;
 import org.codelibs.fess.entity.FailureUrlDetails;
 import org.codelibs.fess.helper.CrawlerLogHelper;
 import org.codelibs.fess.helper.CrawlingConfigHelper;
+import org.codelibs.fess.helper.DuplicateHostHelper;
 import org.codelibs.fess.helper.CrawlingInfoHelper;
 import org.codelibs.fess.helper.DocumentHelper;
 import org.codelibs.fess.helper.FileTypeHelper;
@@ -1222,6 +1227,106 @@ public class FessCrawlerThreadTest extends UnitFessTestCase {
         return env;
     }
 
+    // ===== config.url.ignore.case: the URL of a redirect the client followed =====
+
+    @Test
+    public void test_isRedirectTargetCrawled_urlIgnoreCase_lowerCasesTheUrl() {
+        final List<String> requestedUrls = new ArrayList<>();
+        final CrawlEnvironment env = setUpRedirectEnvironment("config.url.ignore.case=true", requestedUrls);
+        final ResponseData responseData = new ResponseData();
+        responseData.setUrl("http://example.com/Dir/Page.html?Q=A");
+
+        env.thread.isRedirectTargetCrawled(queueOf("http://example.com/dir/start.html"), responseData);
+
+        assertEquals("http://example.com/dir/page.html?Q=A", responseData.getUrl());
+        assertEquals(List.of("http://example.com/dir/page.html?Q=A"), requestedUrls);
+    }
+
+    @Test
+    public void test_isRedirectTargetCrawled_urlIgnoreCase_redirectToTheSameUrlInAnotherCase() {
+        final List<String> requestedUrls = new ArrayList<>();
+        final CrawlEnvironment env = setUpRedirectEnvironment("config.url.ignore.case=true", requestedUrls);
+        final ResponseData responseData = new ResponseData();
+        responseData.setUrl("http://example.com/Page.html");
+
+        assertFalse(env.thread.isRedirectTargetCrawled(queueOf("http://example.com/page.html"), responseData));
+
+        assertEquals("http://example.com/page.html", responseData.getUrl());
+        assertEquals(List.of(), requestedUrls);
+    }
+
+    @Test
+    public void test_isRedirectTargetCrawled_keepsTheCaseByDefault() {
+        final List<String> requestedUrls = new ArrayList<>();
+        final CrawlEnvironment env = setUpRedirectEnvironment("", requestedUrls);
+        final ResponseData responseData = new ResponseData();
+        responseData.setUrl("http://example.com/Dir/Page.html");
+
+        env.thread.isRedirectTargetCrawled(queueOf("http://example.com/dir/start.html"), responseData);
+
+        assertEquals("http://example.com/Dir/Page.html", responseData.getUrl());
+        assertEquals(List.of("http://example.com/Dir/Page.html"), requestedUrls);
+    }
+
+    @Test
+    public void test_storeChildUrl_urlIgnoreCase_lowerCasesTheRedirectTarget() {
+        final CrawlEnvironment env = setUpQueueEnvironment("config.url.ignore.case=true");
+
+        env.thread.storeChildUrl("http://example.com/Dir/Target.html", "http://example.com/dir/start.html", 1.0f, 1);
+
+        assertEquals(List.of("http://example.com/dir/target.html"), env.thread.offeredUrls);
+    }
+
+    @Test
+    public void test_storeChildUrl_urlIgnoreCase_keepsARedirectThatOnlyChangesTheCase() {
+        final CrawlEnvironment env = setUpQueueEnvironment("config.url.ignore.case=true");
+
+        env.thread.storeChildUrl("http://example.com/Page.html", "http://example.com/page.html", 1.0f, 1);
+
+        // lower-cased, it would be the URL just requested, and the page would never be fetched
+        assertEquals(List.of("http://example.com/Page.html"), env.thread.offeredUrls);
+    }
+
+    @Test
+    public void test_isRedirectTargetCrawled_urlIgnoreCase_lowerCasesAMixedCaseUrlThatWasQueued() {
+        final List<String> requestedUrls = new ArrayList<>();
+        final CrawlEnvironment env = setUpRedirectEnvironment("config.url.ignore.case=true", requestedUrls);
+        final ResponseData responseData = new ResponseData();
+        responseData.setUrl("http://example.com/Page.html");
+
+        env.thread.isRedirectTargetCrawled(queueOf("http://example.com/Page.html"), responseData);
+
+        assertEquals("http://example.com/page.html", responseData.getUrl());
+    }
+
+    private CrawlEnvironment setUpQueueEnvironment(final String configParameter) {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        env.webConfig.setConfigParameter(configParameter);
+        ComponentUtil.register(new DuplicateHostHelper(), "duplicateHostHelper");
+        env.thread.setUpQueueing();
+        return env;
+    }
+
+    private CrawlEnvironment setUpRedirectEnvironment(final String configParameter, final List<String> requestedUrls) {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        env.webConfig.setConfigParameter(configParameter);
+        // records the URL that the access results are looked up with; nothing has been stored
+        env.thread.setDataService((DataService<?>) Proxy.newProxyInstance(DataService.class.getClassLoader(),
+                new Class<?>[] { DataService.class }, (proxy, method, args) -> {
+                    if ("getAccessResult".equals(method.getName())) {
+                        requestedUrls.add((String) args[1]);
+                    }
+                    return null;
+                }));
+        return env;
+    }
+
+    private static UrlQueue<?> queueOf(final String url) {
+        final UrlQueueImpl<Long> urlQueue = new UrlQueueImpl<>();
+        urlQueue.setUrl(url);
+        return urlQueue;
+    }
+
     private static class CrawlEnvironment {
         String sessionId;
         WebConfig webConfig;
@@ -1273,6 +1378,25 @@ public class FessCrawlerThreadTest extends UnitFessTestCase {
     }
 
     private static class RecordingCrawlerThread extends FessCrawlerThread {
+        final List<String> offeredUrls = new ArrayList<>();
+
+        void setUpQueueing() {
+            crawlerContext.setUrlFilter((UrlFilter) Proxy.newProxyInstance(UrlFilter.class.getClassLoader(),
+                    new Class<?>[] { UrlFilter.class }, (proxy, method, args) -> "match".equals(method.getName()) ? Boolean.TRUE : null));
+            crawlerContainer = (CrawlerContainer) Proxy.newProxyInstance(CrawlerContainer.class.getClassLoader(),
+                    new Class<?>[] { CrawlerContainer.class }, (proxy, method, args) -> new UrlQueueImpl<Long>());
+        }
+
+        @Override
+        protected void offerChildUrls(final List<UrlQueue<?>> childList) {
+            childList.forEach(urlQueue -> offeredUrls.add(urlQueue.getUrl()));
+        }
+
+        @SuppressWarnings({ "unchecked", "rawtypes" })
+        void setDataService(final DataService service) {
+            dataService = service;
+        }
+
         final List<Object[]> unchangedCalls = new ArrayList<>();
         final List<Set<RequestData>> storedChildUrls = new ArrayList<>();
         boolean stubUnchanged;
