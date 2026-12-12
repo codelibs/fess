@@ -543,7 +543,7 @@ public class ChatHandlerTest extends UnitFessTestCase {
         final CapturingResponse res = new CapturingResponse();
         handler.handle(new StubRequest("POST", "/api/v2/chat").withJsonBody("{\"message\":\"hi\"}"), res);
 
-        assertEquals(500, res.status);
+        assertEquals(503, res.status);
         assertEquals(1, handler.recorded.size());
         final Object[] call = handler.recorded.get(0);
         assertEquals(ChatLog.STATUS_ERROR, call[1]);
@@ -552,6 +552,47 @@ public class ChatHandlerTest extends UnitFessTestCase {
         assertNull(call[5]);
         assertNull(((ChatLog) call[0]).getChatSessionId());
         assertNull(LlmUsageCollector.current());
+    }
+
+    @Test
+    public void test_llmFailure_statusAndErrorCodeFollowTheLlmError() throws Exception {
+        enableRagChat();
+        ComponentUtil.register(new LoginRateLimiter(), "loginRateLimiter");
+        ComponentUtil.register(new LoginRateLimiter(), LoginRateLimiter.class.getCanonicalName());
+        final Object[][] cases = { //
+                { LlmException.ERROR_RATE_LIMIT, 429, "rate_limited" }, //
+                { LlmException.ERROR_SERVICE_UNAVAILABLE, 503, "service_unavailable" }, //
+                { LlmException.ERROR_CONNECTION, 503, "service_unavailable" }, //
+                { LlmException.ERROR_TIMEOUT, 503, "service_unavailable" }, //
+                { LlmException.ERROR_AUTH, 503, "service_unavailable" }, //
+                { LlmException.ERROR_MODEL_NOT_FOUND, 503, "service_unavailable" }, //
+                { LlmException.ERROR_CONTEXT_LENGTH_EXCEEDED, 500, "internal_error" }, //
+                { LlmException.ERROR_INVALID_RESPONSE, 500, "internal_error" }, //
+                { LlmException.ERROR_UNKNOWN, 500, "internal_error" } };
+        for (final Object[] c : cases) {
+            final CapturingResponse res = chatFailingWith(new LlmException("boom", (String) c[0]));
+            assertEquals((int) c[1], res.status, (String) c[0]);
+            assertTrue(res.body().contains("\"code\":\"" + c[2] + "\""), res.body());
+            assertTrue(res.body().contains("\"error_code\":\"" + c[0] + "\""), res.body());
+            assertFalse(res.body().contains("boom"), res.body());
+        }
+        // anything else than an LLM failure says nothing about the LLM
+        final CapturingResponse res = chatFailingWith(new IllegalStateException("boom"));
+        assertEquals(500, res.status);
+        assertFalse(res.body().contains("error_code"), res.body());
+        assertFalse(res.body().contains("boom"), res.body());
+    }
+
+    private CapturingResponse chatFailingWith(final RuntimeException failure) throws Exception {
+        final ChatClient client = new ChatClient() {
+            @Override
+            public ChatResult chat(final String sessionId, final String userMessage, final String userId) {
+                throw failure;
+            }
+        };
+        final CapturingResponse res = new CapturingResponse();
+        new RecordingChatHandler(client, false).handle(new StubRequest("POST", "/api/v2/chat").withJsonBody("{\"message\":\"hi\"}"), res);
+        return res;
     }
 
     @Test

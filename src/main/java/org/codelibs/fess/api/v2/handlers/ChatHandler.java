@@ -29,6 +29,7 @@ import org.codelibs.fess.chat.ChatClient;
 import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
 import org.codelibs.fess.helper.ChatApiHelper;
+import org.codelibs.fess.llm.LlmException;
 import org.codelibs.fess.llm.LlmUsageCollector;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.log.exentity.ChatLog;
@@ -221,12 +222,49 @@ public class ChatHandler {
                 failure = e;
             }
             logger.warn("[RAG] /api/v2/chat failed. error={}", e.getMessage(), e);
-            ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.INTERNAL_ERROR, "chat failed");
+            writeChatError(res, e);
         } finally {
             usage.close();
             recordChatLog(chatLog, result != null ? ChatLog.STATUS_SUCCESS : ChatLog.STATUS_ERROR, failure,
                     System.currentTimeMillis() - startTime, usage, result);
         }
+    }
+
+    /**
+     * Answers a failed chat. A failure of the LLM carries its error code in {@code error.details.error_code}, the same
+     * code as the {@code error} event of {@code /api/v2/chat/stream}; the LLM being rate limited is answered 429, the
+     * LLM being unreachable, unauthorized, slow or without the model 503, and anything else 500.
+     *
+     * @param res the response
+     * @param e the failure
+     * @throws IOException if writing to the response fails
+     */
+    private void writeChatError(final HttpServletResponse res, final Exception e) throws IOException {
+        if (!(e instanceof final LlmException llmException)) {
+            ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.INTERNAL_ERROR, "chat failed");
+            return;
+        }
+        final V2ErrorCode code;
+        final String message;
+        switch (llmException.getErrorCode()) {
+        case LlmException.ERROR_RATE_LIMIT:
+            code = V2ErrorCode.RATE_LIMITED;
+            message = "the LLM rate limit is exceeded";
+            break;
+        case LlmException.ERROR_SERVICE_UNAVAILABLE:
+        case LlmException.ERROR_CONNECTION:
+        case LlmException.ERROR_TIMEOUT:
+        case LlmException.ERROR_AUTH:
+        case LlmException.ERROR_MODEL_NOT_FOUND:
+            code = V2ErrorCode.SERVICE_UNAVAILABLE;
+            message = "the LLM is not available";
+            break;
+        default:
+            code = V2ErrorCode.INTERNAL_ERROR;
+            message = "chat failed";
+            break;
+        }
+        ComponentUtil.getV2EnvelopeWriter().writeErrorWithDetails(res, code, message, Map.of("error_code", llmException.getErrorCode()));
     }
 
     /**
