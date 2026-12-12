@@ -472,6 +472,42 @@ public class SearchHandlerTest extends UnitFessTestCase {
         assertFalse(searched.get(), "the search must not start");
     }
 
+    /** A parameter over the length limit that is read inside the search is refused before it starts, like q and sort. */
+    @Test
+    public void test_search_tooLongCollapseGroup_isRefusedBeforeSearching() throws Exception {
+        assertTooLongParameterIsRefusedBeforeSearching("collapse_group", 1001);
+    }
+
+    @Test
+    public void test_search_tooLongTrackTotalHits_isRefusedBeforeSearching() throws Exception {
+        assertTooLongParameterIsRefusedBeforeSearching("track_total_hits", 101);
+    }
+
+    private void assertTooLongParameterIsRefusedBeforeSearching(final String name, final int length) throws Exception {
+        final java.util.concurrent.atomic.AtomicBoolean searched = new java.util.concurrent.atomic.AtomicBoolean();
+        registerSearchStubs();
+        ComponentUtil.register(new SearchHelper() {
+            @Override
+            public void search(final SearchRequestParams searchRequestParams, final SearchRenderData data,
+                    final OptionalThing<FessUserBean> userBean) {
+                searched.set(true);
+                data.setDocumentItems(List.of());
+            }
+        }, "searchHelper");
+
+        final CapturingResponse res = new CapturingResponse();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "*" });
+        params.put(name, new String[] { "a".repeat(length) });
+        new SearchHandler().handle(new StubRequest("/api/v2/search", params), res);
+
+        final String body = res.body();
+        assertEquals(body, 400, res.status);
+        assertTrue(body.contains("\"code\":\"invalid_request\""), body);
+        assertTrue(body.contains(name), body);
+        assertFalse(searched.get(), "the search must not start");
+    }
+
     /** The item limit of {@code facet.field} was checked only inside the search, where it was lost the same way. */
     @Test
     public void test_search_tooManyFacetFields_isRefusedBeforeSearching() throws Exception {
