@@ -584,6 +584,10 @@ public class FessCrawlerThread extends CrawlerThread {
      * Stores a child URL in the crawling queue with duplicate host handling.
      * This method applies duplicate host conversion before storing the URL.
      *
+     * <p>The URL is lower-cased if the crawl config sets {@code config.url.ignore.case}, unless it differs from
+     * its parent only in case: a server that redirects a lower-cased URL to its mixed-case spelling would
+     * otherwise be asked for the same URL again, which has been crawled, and the page would be lost.</p>
+     *
      * @param childUrl the child URL to store
      * @param parentUrl the parent URL that referenced this child URL
      * @param weight the weight/priority of the child URL
@@ -594,7 +598,14 @@ public class FessCrawlerThread extends CrawlerThread {
         if (StringUtil.isNotBlank(childUrl)) {
             final DuplicateHostHelper duplicateHostHelper = ComponentUtil.getDuplicateHostHelper();
             final String url = duplicateHostHelper.convert(childUrl);
-            super.storeChildUrl(isUrlIgnoreCase() ? UrlCaseUtil.toLowerCase(url) : url, parentUrl, weight, depth);
+            String queuedUrl = url;
+            if (isUrlIgnoreCase()) {
+                final String lowerCaseUrl = UrlCaseUtil.toLowerCase(url);
+                if (url.equals(parentUrl) || !lowerCaseUrl.equals(parentUrl)) {
+                    queuedUrl = lowerCaseUrl;
+                }
+            }
+            super.storeChildUrl(queuedUrl, parentUrl, weight, depth);
         }
     }
 
@@ -617,9 +628,10 @@ public class FessCrawlerThread extends CrawlerThread {
     }
 
     /**
-     * A client that follows redirects itself, such as a browser, reports the URL it ended up on, which was
-     * not queued and so not lower-cased. Lower-cases it if the crawl config sets {@code config.url.ignore.case},
-     * before the response is looked up and stored under that URL.
+     * Lower-cases the URL of a response if the crawl config sets {@code config.url.ignore.case}, before it is
+     * looked up and stored under that URL. It can differ from a lower-cased one: a client that follows redirects
+     * itself, such as a browser, reports the URL it ended up on, and {@link #storeChildUrl} keeps the case of a
+     * redirect that changes nothing else.
      *
      * @param urlQueue the URL that was requested
      * @param responseData the response
@@ -628,7 +640,7 @@ public class FessCrawlerThread extends CrawlerThread {
     @Override
     protected boolean isRedirectTargetCrawled(final UrlQueue<?> urlQueue, final ResponseData responseData) {
         final String url = responseData.getUrl();
-        if (url != null && !url.equals(urlQueue.getUrl()) && isUrlIgnoreCase()) {
+        if (url != null && isUrlIgnoreCase()) {
             responseData.setUrl(UrlCaseUtil.toLowerCase(url));
         }
         return super.isRedirectTargetCrawled(urlQueue, responseData);
