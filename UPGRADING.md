@@ -56,6 +56,12 @@ LLM call uses the parameters of the `summary` prompt type of the LLM plugin (`ra
 `.max.tokens`, `.thinking.budget`, ...), which the chat summary mode shares, and generates no more than
 `rag.summary.max.tokens` (default 2048) tokens.
 
+**`POST /api/v2/chat` answers a failure of the LLM with its own status.** Until 15.10 every failure was
+`500 internal_error`. Now an LLM that is rate limited, unreachable, slow, unauthorized or without the configured
+model is answered `503 service_unavailable`, and `error.details.error_code` carries the same code as the `error`
+event of `/api/v2/chat/stream` (`rate_limit` for a rate limit). A client that treated `500` as the only failure
+should also handle `503`.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
