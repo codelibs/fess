@@ -617,6 +617,24 @@ public class FessCrawlerThread extends CrawlerThread {
     }
 
     /**
+     * A client that follows redirects itself, such as a browser, reports the URL it ended up on, which was
+     * not queued and so not lower-cased. Lower-cases it if the crawl config sets {@code config.url.ignore.case},
+     * before the response is looked up and stored under that URL.
+     *
+     * @param urlQueue the URL that was requested
+     * @param responseData the response
+     * @return true if the response is for another URL than the requested one and that page has been stored
+     */
+    @Override
+    protected boolean isRedirectTargetCrawled(final UrlQueue<?> urlQueue, final ResponseData responseData) {
+        final String url = responseData.getUrl();
+        if (url != null && !url.equals(urlQueue.getUrl()) && isUrlIgnoreCase()) {
+            responseData.setUrl(UrlCaseUtil.toLowerCase(url));
+        }
+        return super.isRedirectTargetCrawled(urlQueue, responseData);
+    }
+
+    /**
      * Returns whether the crawl config of this crawl lower-cases the URLs it queues.
      *
      * @return true if the URLs are lower-cased
