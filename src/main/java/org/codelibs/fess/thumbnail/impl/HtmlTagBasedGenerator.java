@@ -20,6 +20,7 @@ import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
@@ -129,7 +130,7 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
                 return false;
             }
             boolean created = false;
-            try (ImageInputStream input = ImageIO.createImageInputStream(responseData.getResponseBody())) {
+            try (InputStream body = responseData.getResponseBody(); ImageInputStream input = ImageIO.createImageInputStream(body)) {
                 switch (saveImage(input, outputFile)) {
                 case OK:
                     created = true;
