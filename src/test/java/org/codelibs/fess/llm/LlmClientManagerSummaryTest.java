@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.llm;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -148,6 +150,19 @@ public class LlmClientManagerSummaryTest extends UnitFessTestCase {
         assertNull(client.promptType);
         assertNull(client.sent.getThinkingBudget());
         assertNull(client.sent.getMaxTokens());
+    }
+
+    @Test
+    public void test_unavailableClient_isReportedAsServiceUnavailable() {
+        chatEnabled = true;
+        final LlmClientManager manager = manager();
+        clientAvailable = false;
+        final LlmException unavailable = assertThrows(LlmException.class, () -> manager.getAvailableClient());
+        assertEquals(LlmException.ERROR_SERVICE_UNAVAILABLE, unavailable.getErrorCode());
+        clientAvailable = true;
+        llmType = "none";
+        final LlmException notConfigured = assertThrows(LlmException.class, () -> manager.getAvailableClient());
+        assertEquals(LlmException.ERROR_SERVICE_UNAVAILABLE, notConfigured.getErrorCode());
     }
 
     private class CountingClient extends AbstractLlmClientWaitingTest.TestLlmClient {
