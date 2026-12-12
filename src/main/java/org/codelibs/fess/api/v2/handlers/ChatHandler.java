@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -232,8 +233,9 @@ public class ChatHandler {
 
     /**
      * Answers a failed chat. A failure of the LLM carries its error code in {@code error.details.error_code}, the same
-     * code as the {@code error} event of {@code /api/v2/chat/stream}; the LLM being rate limited is answered 429, the
-     * LLM being unreachable, unauthorized, slow or without the model 503, and anything else 500.
+     * code as the {@code error} event of {@code /api/v2/chat/stream}. An LLM that is rate limited, unreachable,
+     * unauthorized, slow or without the model is answered 503, anything else 500. A rate limit of the LLM is not 429,
+     * which stands for the caller's own limit in this API.
      *
      * @param res the response
      * @param e the failure
@@ -244,27 +246,15 @@ public class ChatHandler {
             ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.INTERNAL_ERROR, "chat failed");
             return;
         }
-        final V2ErrorCode code;
-        final String message;
-        switch (llmException.getErrorCode()) {
-        case LlmException.ERROR_RATE_LIMIT:
-            code = V2ErrorCode.RATE_LIMITED;
-            message = "the LLM rate limit is exceeded";
-            break;
-        case LlmException.ERROR_SERVICE_UNAVAILABLE:
-        case LlmException.ERROR_CONNECTION:
-        case LlmException.ERROR_TIMEOUT:
-        case LlmException.ERROR_AUTH:
-        case LlmException.ERROR_MODEL_NOT_FOUND:
-            code = V2ErrorCode.SERVICE_UNAVAILABLE;
-            message = "the LLM is not available";
-            break;
-        default:
-            code = V2ErrorCode.INTERNAL_ERROR;
-            message = "chat failed";
-            break;
-        }
-        ComponentUtil.getV2EnvelopeWriter().writeErrorWithDetails(res, code, message, Map.of("error_code", llmException.getErrorCode()));
+        final String errorCode = Objects.requireNonNullElse(llmException.getErrorCode(), LlmException.ERROR_UNKNOWN);
+        final boolean unavailable = switch (errorCode) {
+        case LlmException.ERROR_RATE_LIMIT, LlmException.ERROR_SERVICE_UNAVAILABLE, LlmException.ERROR_CONNECTION, //
+                LlmException.ERROR_TIMEOUT, LlmException.ERROR_AUTH, LlmException.ERROR_MODEL_NOT_FOUND -> true;
+        default -> false;
+        };
+        ComponentUtil.getV2EnvelopeWriter()
+                .writeErrorWithDetails(res, unavailable ? V2ErrorCode.SERVICE_UNAVAILABLE : V2ErrorCode.INTERNAL_ERROR,
+                        unavailable ? "the LLM is not available" : "chat failed", Map.of("error_code", errorCode));
     }
 
     /**

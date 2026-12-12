@@ -560,7 +560,7 @@ public class ChatHandlerTest extends UnitFessTestCase {
         ComponentUtil.register(new LoginRateLimiter(), "loginRateLimiter");
         ComponentUtil.register(new LoginRateLimiter(), LoginRateLimiter.class.getCanonicalName());
         final Object[][] cases = { //
-                { LlmException.ERROR_RATE_LIMIT, 429, "rate_limited" }, //
+                { LlmException.ERROR_RATE_LIMIT, 503, "service_unavailable" }, //
                 { LlmException.ERROR_SERVICE_UNAVAILABLE, 503, "service_unavailable" }, //
                 { LlmException.ERROR_CONNECTION, 503, "service_unavailable" }, //
                 { LlmException.ERROR_TIMEOUT, 503, "service_unavailable" }, //
@@ -576,6 +576,8 @@ public class ChatHandlerTest extends UnitFessTestCase {
             assertTrue(res.body().contains("\"error_code\":\"" + c[0] + "\""), res.body());
             assertFalse(res.body().contains("boom"), res.body());
         }
+        // a plugin may throw without a code
+        assertTrue(chatFailingWith(new LlmException("boom", (String) null)).body().contains("\"error_code\":\"unknown\""));
         // anything else than an LLM failure says nothing about the LLM
         final CapturingResponse res = chatFailingWith(new IllegalStateException("boom"));
         assertEquals(500, res.status);
