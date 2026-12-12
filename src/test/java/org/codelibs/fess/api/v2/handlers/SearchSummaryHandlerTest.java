@@ -684,8 +684,9 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_circuitBreaker_opensForServiceUnavailableAndAuthError() throws Exception {
-        for (final String code : new String[] { LlmException.ERROR_SERVICE_UNAVAILABLE, LlmException.ERROR_AUTH }) {
+    public void test_circuitBreaker_opensForFailuresTheNextRequestWouldMeet() throws Exception {
+        for (final String code : new String[] { LlmException.ERROR_SERVICE_UNAVAILABLE, LlmException.ERROR_AUTH,
+                LlmException.ERROR_CONNECTION, LlmException.ERROR_MODEL_NOT_FOUND }) {
             llmCalls.clear();
             hits(3);
             final SearchSummaryHandler handler = handler();
@@ -697,6 +698,35 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
             assertEquals(1, llmCalls.size(), code);
             assertEquals(code, skipped.events().get(1).data.get("error_code").asString());
         }
+    }
+
+    @Test
+    public void test_circuitBreaker_staysClosedForFailuresOfOneRequest() throws Exception {
+        for (final String code : new String[] { LlmException.ERROR_TIMEOUT, LlmException.ERROR_CONTEXT_LENGTH_EXCEEDED,
+                LlmException.ERROR_INVALID_RESPONSE, LlmException.ERROR_UNKNOWN }) {
+            llmCalls.clear();
+            hits(3);
+            final SearchSummaryHandler handler = handler();
+            script = (request, callback) -> {
+                throw new LlmException("x", code);
+            };
+            post(handler, "{\"q\":\"a\"}");
+            post(handler, "{\"q\":\"b\"}");
+            assertEquals(2, llmCalls.size(), code);
+        }
+    }
+
+    @Test
+    public void test_circuitBreaker_staysClosedWhenTheConnectionBreaksMidAnswer() throws Exception {
+        hits(3);
+        final SearchSummaryHandler handler = handler();
+        script = (request, callback) -> {
+            callback.onChunk("Burnable waste is", false);
+            throw new LlmException("reset", LlmException.ERROR_CONNECTION);
+        };
+        post(handler, "{\"q\":\"a\"}");
+        post(handler, "{\"q\":\"b\"}");
+        assertEquals(2, llmCalls.size());
     }
 
     @Test

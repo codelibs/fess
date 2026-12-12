@@ -289,7 +289,11 @@ public class SearchSummaryHandler {
         final NoAnswerFilter filter = new NoAnswerFilter();
         final StringBuilder answer = new StringBuilder();
         final boolean[] disconnected = { false };
+        final boolean[] answered = { false };
         final LlmStreamCallback callback = (chunk, done) -> {
+            if (StringUtil.isNotEmpty(chunk)) {
+                answered[0] = true;
+            }
             // PrintWriter#checkError flips once the client closed the connection: stop generating tokens for nobody.
             if (stream.writer.checkError()) {
                 disconnected[0] = true;
@@ -313,8 +317,7 @@ public class SearchSummaryHandler {
                 failure = e;
                 final String code = e instanceof final LlmException le ? le.getErrorCode() : LlmException.ERROR_UNKNOWN;
                 logger.warn("[RAG] /api/v2/search/summary LLM error. errorCode={}", code);
-                if (LlmException.ERROR_RATE_LIMIT.equals(code) || LlmException.ERROR_SERVICE_UNAVAILABLE.equals(code)
-                        || LlmException.ERROR_AUTH.equals(code)) {
+                if (opensCircuit(code, answered[0])) {
                     openCircuit(code);
                 }
                 stream.send("error", Map.of("error_code", code));
@@ -348,6 +351,24 @@ public class SearchSummaryHandler {
 
     private boolean isCircuitOpen() {
         return circuitOpenUntil > currentTimeMillis();
+    }
+
+    /**
+     * Returns whether a failure is one that the next request would meet as well, so that the LLM is left alone for a
+     * while: it is rate limited or unavailable, refuses the credentials, does not have the model, or did not take or
+     * answer the request at all (refused or timed out connection). A connection that broke after text arrived is not:
+     * the LLM was answering.
+     *
+     * @param code the error code of the LLM
+     * @param answered whether any text of this answer arrived
+     * @return whether the circuit breaker opens
+     */
+    private static boolean opensCircuit(final String code, final boolean answered) {
+        return switch (code) {
+        case LlmException.ERROR_RATE_LIMIT, LlmException.ERROR_SERVICE_UNAVAILABLE, LlmException.ERROR_AUTH, LlmException.ERROR_MODEL_NOT_FOUND -> true;
+        case LlmException.ERROR_CONNECTION -> !answered;
+        default -> false;
+        };
     }
 
     private void openCircuit(final String errorCode) {
