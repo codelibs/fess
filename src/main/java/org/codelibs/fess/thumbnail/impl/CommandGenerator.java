@@ -17,6 +17,7 @@ package org.codelibs.fess.thumbnail.impl;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -139,7 +140,9 @@ public class CommandGenerator extends BaseThumbnailGenerator {
             final String extension = getExtensionFromMimeType(mimeType);
             final File tempFile = ComponentUtil.getSystemHelper().createTempFile("thumbnail_", extension);
             try {
-                CopyUtil.copy(responseData.getResponseBody(), tempFile);
+                try (InputStream body = responseData.getResponseBody()) {
+                    CopyUtil.copy(body, tempFile);
+                }
 
                 final String tempPath = tempFile.getAbsolutePath();
                 final String outputPath = outputFile.getAbsolutePath();
