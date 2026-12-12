@@ -304,11 +304,11 @@ public class LlmClientManager {
     protected LlmClient getAvailableClient(final boolean requireChatEnabled) {
         final String llmType = getLlmType();
         if (Constants.NONE.equals(llmType) || (requireChatEnabled && !isRagChatEnabled())) {
-            throw new LlmException("LLM client is not available");
+            throw new LlmException("LLM client is not available", LlmException.ERROR_SERVICE_UNAVAILABLE);
         }
         final LlmClient client = getClient();
         if (client == null || !client.isAvailable()) {
-            throw new LlmException("LLM client is not available");
+            throw new LlmException("LLM client is not available", LlmException.ERROR_SERVICE_UNAVAILABLE);
         }
         return client;
     }
