@@ -17,6 +17,7 @@ package org.codelibs.fess.app.job;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.timer.TimeoutManager;
@@ -139,10 +140,25 @@ public class AllJobScheduler implements LaJobScheduler {
         try {
             jobLogService.updateStatus();
         } catch (final Exception e) {
-            logger.warn("Failed to update the status of job logs.", e);
+            // Every minute while the search engine is away: one line with the root cause, the stack trace is at DEBUG.
+            logger.warn("Failed to update the status of job logs: reason={}", describe(e));
+            if (logger.isDebugEnabled()) {
+                logger.debug("Failed to update the status of job logs.", e);
+            }
         } finally {
             updatingJobLogStatus.set(false);
         }
+    }
+
+    /**
+     * Describes a failure in one line: the exception and, if it differs, its root cause.
+     *
+     * @param e the failure
+     * @return the description
+     */
+    protected static String describe(final Exception e) {
+        final Throwable root = ExceptionUtils.getRootCause(e);
+        return root == null || root == e ? e.toString() : e + " (cause: " + root + ")";
     }
 
     @Override

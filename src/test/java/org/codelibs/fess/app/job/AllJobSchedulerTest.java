@@ -95,6 +95,16 @@ public class AllJobSchedulerTest extends UnitFessTestCase {
         assertEquals(2, calls.get());
     }
 
+    @Test
+    public void test_describe_oneLineWithRootCause() {
+        final Exception failure = new IllegalStateException("all shards failed", new java.net.ConnectException("Connection refused"));
+        final String text = AllJobScheduler.describe(failure);
+        assertFalse(text.contains("\n"));
+        assertTrue(text.startsWith("java.lang.IllegalStateException: all shards failed"));
+        assertTrue(text.endsWith("(cause: java.net.ConnectException: Connection refused)"));
+        assertEquals("java.lang.IllegalStateException: alone", AllJobScheduler.describe(new IllegalStateException("alone")));
+    }
+
     // Test job class for testing setJobClass
     public static class TestJob implements LaJob {
         @Override
