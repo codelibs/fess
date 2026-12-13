@@ -134,19 +134,6 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
         assertFalse(res.headers.get("Content-Security-Policy").contains("google"));
     }
 
-    @Test
-    public void test_analytics_readsLegacyGtmId() throws Exception {
-        System.setProperty(Constants.LEGACY_GTM_ID_PROPERTY, "GTM-OLD1");
-        try {
-            final String legacy = new String(serveWithAnalytics(null, null).body(), StandardCharsets.UTF_8);
-            assertTrue(legacy.contains("data-gtm-id=\"GTM-OLD1\""));
-            final String current = new String(serveWithAnalytics(null, "GTM-NEW1").body(), StandardCharsets.UTF_8);
-            assertTrue(current.contains("data-gtm-id=\"GTM-NEW1\""));
-        } finally {
-            System.clearProperty(Constants.LEGACY_GTM_ID_PROPERTY);
-        }
-    }
-
     // --- serveIndex: normal path -----------------------
 
     @Test

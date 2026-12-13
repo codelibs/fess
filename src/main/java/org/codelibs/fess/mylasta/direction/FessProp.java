@@ -713,15 +713,7 @@ public interface FessProp {
     }
 
     default String getAnalyticsGtmId() {
-        final String value = getSystemProperty(Constants.ANALYTICS_GTM_ID_PROPERTY, StringUtil.EMPTY).trim();
-        if (!value.isEmpty()) {
-            return value;
-        }
-        // fess.gtm_id written in system.properties, in the "system properties" field or as -D
-        final String legacy =
-                getSystemProperty(Constants.LEGACY_GTM_ID_PROPERTY, System.getProperty(Constants.LEGACY_GTM_ID_PROPERTY, StringUtil.EMPTY))
-                        .trim();
-        return legacy.matches(Constants.ANALYTICS_GTM_ID_REGEX) ? legacy : StringUtil.EMPTY;
+        return getSystemProperty(Constants.ANALYTICS_GTM_ID_PROPERTY, StringUtil.EMPTY).trim();
     }
 
     default void setNotificationTo(final String value) {

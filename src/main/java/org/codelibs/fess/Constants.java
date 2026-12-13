@@ -720,9 +720,6 @@ public class Constants extends CoreLibConstants {
     /** System property key of the Google Tag Manager container ID used by the theme pages. */
     public static final String ANALYTICS_GTM_ID_PROPERTY = "analytics.gtm.container.id";
 
-    /** The Google Tag Manager key of the former JSP themes, read while {@link #ANALYTICS_GTM_ID_PROPERTY} is not set. */
-    public static final String LEGACY_GTM_ID_PROPERTY = "fess.gtm_id";
-
     /** The form of a Google Analytics 4 measurement ID. */
     public static final String ANALYTICS_GA4_ID_REGEX = "G-[A-Z0-9]+";
 

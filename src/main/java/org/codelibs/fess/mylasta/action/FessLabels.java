@@ -3621,12 +3621,6 @@ public class FessLabels extends UserMessages {
     /** The key of the message: While an ID is set, the search pages load Google's tag and send data to Google. */
     public static final String LABELS_analytics_help = "{labels.analytics_help}";
 
-    /** The key of the message: Google Analytics 4 Measurement ID */
-    public static final String LABELS_analyticsGa4Id = "{labels.analyticsGa4Id}";
-
-    /** The key of the message: Google Tag Manager Container ID */
-    public static final String LABELS_analyticsGtmId = "{labels.analyticsGtmId}";
-
     /** The key of the message: Log Notification */
     public static final String LABELS_log_notification_enabled = "{labels.log_notification_enabled}";
 
