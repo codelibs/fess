@@ -647,6 +647,9 @@ public class SuggestHelper {
                 // A word stored before its length was limited: skip it so that the other words are still written.
                 logger.warn("Skipped a suggest bad word that is too long for the suggest index: id={}, length={}", badWord.getId(),
                         word.length());
+            } catch (final IllegalArgumentException e) {
+                // The suggest index refuses a word with a space in it: skip it so that the other words are still written.
+                logger.warn("Skipped a suggest bad word that the suggest index refuses: id={}, reason={}", badWord.getId(), e.getMessage());
             }
         }
         refresh();

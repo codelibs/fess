@@ -76,14 +76,14 @@ public class BadWordServiceTest extends UnitFessTestCase {
                 + "\"zsgbcsvone\"\n" //
                 + "\"zsgbcsv,comma\"\n" //
                 + "zsgbcsvplain\n" //
-                + "\"say \"\"hi\"\"\"\n"));
+                + "\"say\"\"hi\"\"\"\n"));
 
-        assertEquals(List.of("zsgbcsvone", "zsgbcsv,comma", "zsgbcsvplain", "say \"hi\""), words());
+        assertEquals(List.of("zsgbcsvone", "zsgbcsv,comma", "zsgbcsvplain", "say\"hi\""), words());
     }
 
     @Test
     public void test_exportThenImport_keepsTheWords() {
-        final List<String> original = List.of("plain", "with,comma", "\"leading quote", "in \"the\" middle", "検索除外語");
+        final List<String> original = List.of("plain", "with,comma", "\"leading-quote", "in\"the\"middle", "検索除外語");
         for (final String word : original) {
             final BadWord badWord = new BadWord();
             badWord.setSuggestWord(word);
@@ -108,6 +108,17 @@ public class BadWordServiceTest extends UnitFessTestCase {
                 + "zsgbcsvafter\n"));
 
         assertEquals(List.of("zsgbcsvbefore", longest, "zsgbcsvafter"), words());
+    }
+
+    @Test
+    public void test_importCsv_skipsAWordWithSpace() {
+        badWordService.importCsv(new StringReader("BadWord\n" //
+                + "zsgbcsvbefore\n" //
+                + "\"zsgbcsv space\"\n" //
+                + "\"zsgbcsv\ttab\"\n" //
+                + "zsgbcsvafter\n"));
+
+        assertEquals(List.of("zsgbcsvbefore", "zsgbcsvafter"), words());
     }
 
     private List<String> words() {

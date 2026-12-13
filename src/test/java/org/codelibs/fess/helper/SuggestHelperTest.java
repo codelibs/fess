@@ -521,6 +521,16 @@ public class SuggestHelperTest extends UnitFessTestCase {
         assertEquals(List.of("first"), stored);
     }
 
+    @Test
+    public void test_storeAllBadWords_skipsWordTheSuggestIndexRefusesAsInvalid() {
+        final List<String> stored = new ArrayList<>();
+        final SuggestHelper helper = badWordHelper(stored, new IllegalArgumentException("Validation error: badWord contains space."));
+
+        helper.storeAllBadWords(false);
+
+        assertEquals(List.of("first", "last"), stored);
+    }
+
     // a helper holding the words "first", "rejected" and "last", where writing "rejected" fails with the cause
     private SuggestHelper badWordHelper(final List<String> stored, final Exception cause) {
         ComponentUtil.register(new BadWordBhv() {
@@ -544,6 +554,9 @@ public class SuggestHelperTest extends UnitFessTestCase {
             @Override
             protected void indexBadWord(final String word, final boolean apply) {
                 if ("rejected".equals(word)) {
+                    if (cause instanceof final IllegalArgumentException e) {
+                        throw e;
+                    }
                     throw new SuggestSettingsException("Failed to add to array.", cause);
                 }
                 stored.add(word);
