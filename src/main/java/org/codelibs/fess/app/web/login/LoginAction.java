@@ -345,6 +345,8 @@ public class LoginAction extends FessLoginAction {
         };
         if (getUserBean().map(FessUserBean::isPasswordChangeRequired).orElse(false) && !hasOldPassword()) {
             // The form cannot be completed without the password typed at the login: index() ends the session.
+            // LastaFlute answers HTTP 500 when a form with validators is left without validate().
+            validate(form, messages -> {}, () -> redirect(LoginAction.class));
             return redirect(LoginAction.class);
         }
         validatePasswordForm(form, toIndexPage);
