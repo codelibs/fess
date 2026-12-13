@@ -35,9 +35,11 @@ from another admin account on the Users page; nothing else changes.
 similar content. It is now one of `none`, `minhash` (similar content, the former "on"), `host` and `site`. A stored
 `true` or `on` reads as `minhash` and `false` as `none`, so nothing has to be changed. `host` and `site` need no
 plugin, so a search engine of type `vanilla` or `aws` can choose them; it still cannot choose `minhash`, and a stored
-`minhash` reads as `none` there. The admin API (`resultCollapsed` of `/api/admin/general`) now returns the type name
-instead of `true` or `false`, and accepts both. With `host` or `site`, `record_count`, the pages and the hit count of the search log count the hosts or sites, not the
-documents, and a search made for retrieval (for example by the AI search mode) is collapsed too, as with `minhash`.
+`minhash` reads as `none` there. The admin API (`result_collapsed` of `/api/admin/general`) now returns the type name
+instead of `true` or `false`. It accepts the four type names, `true`, `false`, `on` and an empty string, ignoring case;
+an empty string means `none`. Any other value is rejected with HTTP `400` (`response.status` is `1`). With `host` or
+`site`, `record_count`, the pages and the hit count of the search log count the hosts or sites, not the documents, and a
+search made for retrieval (for example by the AI search mode) is collapsed too, as with `minhash`.
 
 A hit that stands for several documents carries `collapsed_docs_count` and `collapsed_docs_group` where it carried
 `similar_docs_count` and `similar_docs_hash`; `collapsed_docs_group` is the value the documents share (the content
@@ -45,22 +47,41 @@ signature, the host or the site). The search parameter `sdh` is now `collapse_gr
 the group that `collapsed_docs_group` names. The old names are not read any more: a search with `sdh` is not narrowed to
 the group, and a client or theme of its own must read and send the new names. The bundled theme does. The default of
 `query.collapse.inner.hits.name`, which is the prefix of those response keys, is now `collapsed_docs`; a value set in
-`fess_config.properties` is kept, and then the keys keep that prefix.
+`fess_config.properties` is kept, and then the keys keep that prefix. The bundled theme reads only the
+`collapsed_docs_*` keys, so if your `fess_config.properties` still has `query.collapse.inner.hits.name=similar_docs`,
+set it to `collapsed_docs`; otherwise the theme shows no link to the rest of a group.
 
-**The AI summary is a new experimental feature, off by default.** `POST /api/v2/search/summary` writes a short
-summary of the top hits of a search, and the bundled theme can show it above the results. It is enabled by
+If you go back to 15.10 after choosing `minhash`, `host` or `site` in 15.11, 15.10 reads that value as off and does
+not collapse the results. Turn the setting on again on its General screen.
+
+**A too long `collapse_group` or `track_total_hits` is an invalid request.** `GET /api/v2/search` answers
+`400 invalid_request` to a `collapse_group` longer than `api.param.max.length` and to a `track_total_hits` longer than
+100 characters.
+
+**The classic API plugin honors `login.required`.** While it is on, `/json` and `/suggest` of
+`fess-webapp-classic-api` answer `401` to an anonymous caller, as `/api/v1` and `/api/v2` do; the ping is still served.
+A valid access token still works for search, scroll, labels, popular words and suggest, and the favorites need a
+logged-in user. Update the plugin to its 15.11 version to get this.
+
+**Bad words are limited to 120 characters.** The Bad Word screen and the admin API refuse a longer word, and a CSV
+upload skips it with a warning.
+
+**The AI summary is a new experimental feature, off by default.** `POST /api/v2/search/summary` writes a short summary
+of the top hits of a search. The bundled theme does not show it; a theme that supports it, such as the `helpdesk` theme
+of [fess-themes](https://github.com/codelibs/fess-themes), shows it above the results. It is enabled by
 `rag.summary.enabled=true` and needs an LLM plugin (`rag.llm.name`), but not `rag.chat.enabled`. While it is off, the
-endpoint answers `400 invalid_request`, `GET /api/v2/ui/config` reports `features.ai_summary_enabled` as `false`, and nothing
-changes. At start, the web application writes a WARN while it is enabled, as for the other experimental features. The
-LLM call uses the parameters of the `summary` prompt type of the LLM plugin (`rag.llm.<name>.summary.temperature`,
-`.max.tokens`, `.thinking.budget`, ...), which the chat summary mode shares, and generates no more than
-`rag.summary.max.tokens` (default 2048) tokens.
+endpoint answers `400 invalid_request`, `GET /api/v2/ui/config` reports `features.ai_summary_enabled` as `false`, and
+nothing changes. At start, the web application writes a WARN while it is enabled, as for the other experimental
+features. The LLM call uses the parameters of the `summary` prompt type of the LLM plugin
+(`rag.llm.<name>.summary.temperature`, `.max.tokens`, `.thinking.budget`, ...), which the chat summary mode shares, and
+generates no more than `rag.summary.max.tokens` (default 2048) tokens.
 
 **`POST /api/v2/chat` answers a failure of the LLM with its own status.** Until 15.10 every failure was
 `500 internal_error`. Now an LLM that is rate limited, unreachable, slow, unauthorized or without the configured
 model is answered `503 service_unavailable`, and `error.details.error_code` carries the same code as the `error`
 event of `/api/v2/chat/stream` (`rate_limit` for a rate limit). A client that treated `500` as the only failure
-should also handle `503`.
+should also handle `503`. When no LLM client is available, the `error_code` of `/api/v2/chat/stream` is now
+`service_unavailable` instead of `unknown`.
 
 ## Upgrading to 15.10
 

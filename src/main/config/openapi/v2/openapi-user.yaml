@@ -86,7 +86,7 @@ info:
   license:
     name: Apache 2.0
     url: http://www.apache.org/licenses/LICENSE-2.0.html
-  version: 15.10.0
+  version: 15.11.0
 externalDocs:
   description: API Documentation
   url: https://fess.codelibs.org/15.10/api/
@@ -314,6 +314,7 @@ paths:
                 $ref: '#/components/schemas/SearchResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -331,10 +332,13 @@ paths:
         and flushes. Clients MUST inspect the last line's first key to
         distinguish stream-complete from server-crashed.
 
-        The query is built with the same parameter set as `GET /search`
-        (`q`, `sort`, `num`, `lang`, `ex_q`, `collapse_group`, `fields.*`, `as.*`,
-        `track_total_hits`, `facet.*`, `geo.*`). When scroll search is disabled
-        via `api.search.scroll=false` the endpoint responds with
+        The query is built from these parameters of `GET /search`: `q`,
+        `sort`, `lang`, `ex_q`, `fields.*` and `as.*`. `num` is the size of
+        each batch read from the search engine, not a limit on the stream.
+        Collapsing and `collapse_group` do not apply: every matching document
+        is streamed. `collapse_group` is ignored, as are `start`, `offset`,
+        `track_total_hits`, `facet.*` and `geo.*`. When scroll search is
+        disabled via `api.search.scroll=false` the endpoint responds with
         `invalid_request` (400).
       operationId: scrollSearchV2
       security: [{}, { sessionCookie: [] }, { accessToken: [] }]
@@ -373,13 +377,6 @@ paths:
           style: form
           explode: true
           schema: { type: array, maxItems: 100, items: { type: string, maxLength: 1000 } }
-        - name: collapse_group
-          in: query
-          description: |-
-            The `collapsed_docs_group` of a hit: lists the documents of that
-            collapse group instead of one hit for it, without collapsing.
-          required: false
-          schema: { type: string, maxLength: 1000 }
       responses:
         '200':
           description: |-
@@ -412,6 +409,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -424,10 +422,10 @@ paths:
         Returns the documents matching the search as a file download
         (`Content-Disposition: attachment`), up to `api.search.export.max.size`
         documents. The query is built with the same parameter set as
-        `GET /documents/all`. Only the fields listed in
-        `api.search.export.fields` that are also permitted by
-        `QueryFieldConfig#isApiResponseField` are exported. The same role
-        filter as `GET /search` applies.
+        `GET /documents/all`, so collapsing and `collapse_group` do not apply
+        here either. Only the fields listed in `api.search.export.fields` that
+        are also permitted by `QueryFieldConfig#isApiResponseField` are
+        exported. The same role filter as `GET /search` applies.
 
         The CSV file has a header row of field names, is encoded as
         `csv.file.encoding` (a UTF-8 file starts with a byte order mark), and a
@@ -477,13 +475,6 @@ paths:
           style: form
           explode: true
           schema: { type: array, maxItems: 100, items: { type: string, maxLength: 1000 } }
-        - name: collapse_group
-          in: query
-          description: |-
-            The `collapsed_docs_group` of a hit: lists the documents of that
-            collapse group instead of one hit for it, without collapsing.
-          required: false
-          schema: { type: string, maxLength: 1000 }
       responses:
         '200':
           description: The export file.
@@ -512,6 +503,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -591,6 +583,7 @@ paths:
                 $ref: '#/components/schemas/SimilarDocumentsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -640,6 +633,7 @@ paths:
                 $ref: '#/components/schemas/SuggestWordsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -659,6 +653,7 @@ paths:
                 $ref: '#/components/schemas/LabelsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -697,6 +692,7 @@ paths:
                 $ref: '#/components/schemas/PopularWordsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -720,6 +716,7 @@ paths:
                 $ref: '#/components/schemas/RelatedQueriesResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -744,6 +741,7 @@ paths:
                 $ref: '#/components/schemas/RelatedContentResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -1057,6 +1055,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PasskeyListResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -1236,6 +1235,15 @@ paths:
         `rag.chat.document.max.parts` parts is answered from its leading
         parts only; this endpoint does not report that (the streaming
         endpoint sends a `document_truncated` warning).
+
+        A failure of the LLM carries its error code in
+        `error.details.error_code`, the same code as in the `error` event of
+        `/chat/stream`. `rate_limit`, `service_unavailable` (also when no LLM
+        is available), `connection_error`, `timeout`, `auth_error` and
+        `model_not_found` are answered `service_unavailable` (503); a rate
+        limit of the LLM is not 429, which is the caller's own limit. Any
+        other code (such as `context_length_exceeded` or `unknown`) is
+        answered `internal_error` (500).
       operationId: chatV2
       parameters:
         - { $ref: '#/components/parameters/CsrfHeader' }
@@ -1261,6 +1269,15 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503':
+          description: |-
+            The LLM could not answer (`service_unavailable`, with
+            `error.details.error_code`), or the search engine could not take
+            the `doc_id` lookup (`Retry-After`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 
   /search/summary:
     post:
@@ -1294,14 +1311,16 @@ paths:
         - `error` - terminal (`{ error_code }`, an LLM error code such as `rate_limit`,
           `service_unavailable`, `auth_error`, `timeout` or `unknown`); nothing is shown
 
-        After `rate_limit`, `service_unavailable` or `auth_error` from the LLM the LLM is skipped
-        for `rag.summary.circuit.breaker.seconds` and `error` is sent at once. A completed summary
+        After `rate_limit`, `service_unavailable`, `auth_error` or `model_not_found` from the LLM,
+        or `connection_error` or `timeout` before any text arrived, the LLM is skipped for
+        `rag.summary.circuit.breaker.seconds` and `error` is sent at once. A completed summary
         and `no_answer` are cached (`rag.summary.cache.*`) per query, filters, roles and hits; a
         cached summary is replayed as `sources`, one `chunk` and `done` with `cached: true`.
 
         Failures before the stream starts produce a JSON envelope: `invalid_request` (400, also
         when the summary is not enabled or `q` is missing), `service_unavailable` (503, no LLM),
-        `rate_limited` (429, `api.summary.rate.limit.per.user.per.minute`) and the errors of `/search`.
+        `rate_limited` (429, `api.summary.rate.limit.per.user.per.minute`), `forbidden` (403, missing
+        or stale CSRF token), `password_change_required` (403) and the errors of `/search`.
         Requires `X-Fess-CSRF-Token`.
       operationId: searchSummaryV2
       parameters:
@@ -1330,6 +1349,7 @@ paths:
                   data: {"cached":false}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
@@ -1369,6 +1389,8 @@ paths:
         - `error` — terminal mid-stream failure
           (`{ phase?, message, error_code }`). The `message` field carries the
           same string as `error_code`; clients should localize on `error_code`.
+          It is an LLM error code, as in `error.details.error_code` of `/chat`;
+          an LLM that is not available is `service_unavailable`.
 
         Pre-stream validation failures still produce a JSON envelope
         (same error codes as `/chat`, including the `rag.chat.permissions`
@@ -1495,6 +1517,7 @@ paths:
                 $ref: '#/components/schemas/FavoritesListResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -1526,6 +1549,7 @@ paths:
                 $ref: '#/components/schemas/SearchHistoryResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -1546,6 +1570,7 @@ paths:
                 $ref: '#/components/schemas/FavoriteGetResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -1597,6 +1622,7 @@ paths:
                 $ref: '#/components/schemas/TagsListResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -1733,6 +1759,7 @@ paths:
                 $ref: '#/components/schemas/DocumentTagsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -1834,6 +1861,7 @@ paths:
                 $ref: '#/components/schemas/CacheResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -1908,8 +1936,12 @@ components:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
     Forbidden:
       description: |-
-        Caller is not permitted (e.g. missing or stale CSRF token, or a
-        signed-in user outside `rag.chat.permissions` on the chat endpoints).
+        Caller is not permitted. `error.code` is `forbidden` (e.g. a missing
+        or stale CSRF token on a state-changing request, or a signed-in user
+        outside `rag.chat.permissions` on the chat endpoints), or
+        `password_change_required` when the session has to change its
+        password before it can use the endpoint (see "Password change before
+        use" in the introduction).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
