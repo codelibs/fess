@@ -15,9 +15,9 @@ login, `/ui/config` and `/health`. Changing the password (the new-password page 
 lifts it. The bundled theme asks for the change when it gets that answer. A login of an LDAP or SSO user is not
 affected, and an empty `password.invalid.admin.passwords` turns the check off, as before.
 
-The web APIs that plugins provide (such as `/api/v1`, `/json`, `/suggest`, `/mcp` and the MCP OAuth and metadata
-paths) answer such a session `403 password_change_required` on every path. Requests without a session, such as those
-that use only an access token, are not affected.
+The web APIs that plugins provide (such as `/api/v1`, `/json`, `/suggest` and `/mcp`) answer such a session
+`403 password_change_required` too, unless the plugin checks the session itself. Requests without a session, such as
+those that use only an access token, are not affected.
 
 A script that logs in with the default password and then uses the session must change the password first, or the
 installation must start with another password: run `bin/fess-setup init`, or set `index.user.initial_password`
