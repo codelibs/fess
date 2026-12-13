@@ -700,6 +700,30 @@ public interface FessProp {
         return getSystemProperty(Constants.GOOGLE_CHAT_WEBHOOK_URLS_PROPERTY, StringUtil.EMPTY);
     }
 
+    default void setAnalyticsGa4Id(final String value) {
+        setSystemProperty(Constants.ANALYTICS_GA4_ID_PROPERTY, value);
+    }
+
+    default String getAnalyticsGa4Id() {
+        return getSystemProperty(Constants.ANALYTICS_GA4_ID_PROPERTY, StringUtil.EMPTY).trim();
+    }
+
+    default void setAnalyticsGtmId(final String value) {
+        setSystemProperty(Constants.ANALYTICS_GTM_ID_PROPERTY, value);
+    }
+
+    default String getAnalyticsGtmId() {
+        final String value = getSystemProperty(Constants.ANALYTICS_GTM_ID_PROPERTY, StringUtil.EMPTY).trim();
+        if (!value.isEmpty()) {
+            return value;
+        }
+        // fess.gtm_id written in system.properties, in the "system properties" field or as -D
+        final String legacy =
+                getSystemProperty(Constants.LEGACY_GTM_ID_PROPERTY, System.getProperty(Constants.LEGACY_GTM_ID_PROPERTY, StringUtil.EMPTY))
+                        .trim();
+        return legacy.matches(Constants.ANALYTICS_GTM_ID_REGEX) ? legacy : StringUtil.EMPTY;
+    }
+
     default void setNotificationTo(final String value) {
         setSystemProperty(Constants.NOTIFICATION_TO_PROPERTY, value);
     }

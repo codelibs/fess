@@ -32,6 +32,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.codelibs.core.lang.StringUtil;
+import org.codelibs.fess.Constants;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -89,8 +91,69 @@ public class StaticThemeResponder {
      * @return the policy for the {@code Content-Security-Policy} header
      */
     static String indexCsp() {
+        final String base = analyticsScriptTag() == null ? INDEX_CSP_BASE : INDEX_CSP_ANALYTICS;
         final String ancestors = ComponentUtil.getFessConfig().getThemeIndexFrameAncestors();
-        return StringUtil.isBlank(ancestors) ? INDEX_CSP_BASE : INDEX_CSP_BASE + "; frame-ancestors " + ancestors.trim();
+        return StringUtil.isBlank(ancestors) ? base : base + "; frame-ancestors " + ancestors.trim();
+    }
+
+    /**
+     * {@link #INDEX_CSP_BASE} with the origins Google Analytics 4 and Google Tag Manager need added to
+     * {@code script-src} and {@code connect-src}. It replaces the base only while an ID is configured.
+     */
+    static final String INDEX_CSP_ANALYTICS =
+            INDEX_CSP_BASE.replace("script-src 'self'", "script-src 'self' https://www.googletagmanager.com")
+                    .replace("connect-src 'self'",
+                            "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com");
+
+    /** A {@code <meta http-equiv="Content-Security-Policy">} element of a theme's entry file. */
+    private static final Pattern CSP_META_TAG =
+            Pattern.compile("<meta\\s[^>]*http-equiv\\s*=\\s*[\"']Content-Security-Policy[\"'][^>]*>", Pattern.CASE_INSENSITIVE);
+
+    /** The end tag of {@code <head>}. */
+    private static final Pattern HEAD_END_TAG = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Returns the script element that loads Google Analytics on a theme page, or null when neither ID is
+     * configured. An ID that is not of the expected form, such as one typed by hand into system.properties,
+     * is ignored, so the values are safe to write into an attribute.
+     */
+    private static String analyticsScriptTag() {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final String ga4Id = fessConfig.getAnalyticsGa4Id();
+        final String gtmId = fessConfig.getAnalyticsGtmId();
+        final StringBuilder attrs = new StringBuilder();
+        if (ga4Id.matches(Constants.ANALYTICS_GA4_ID_REGEX)) {
+            attrs.append(" data-ga4-id=\"").append(ga4Id).append('"');
+        }
+        if (gtmId.matches(Constants.ANALYTICS_GTM_ID_REGEX)) {
+            attrs.append(" data-gtm-id=\"").append(gtmId).append('"');
+        }
+        if (attrs.length() == 0) {
+            return null;
+        }
+        // Relative to the inserted <base>; defer keeps it ahead of the theme's module scripts.
+        return "<script src=\"js/analytics.js\"" + attrs + " defer></script>";
+    }
+
+    /**
+     * Adds the analytics script to the end of {@code <head>} and removes the theme's own policy meta
+     * element, which the browser would enforce on top of the response header and so keep Google's
+     * scripts blocked. The header of {@link #indexCsp()} remains the page's policy.
+     *
+     * @param html the entry file
+     * @return the entry file, unchanged when no ID is configured or it has no {@code </head>}
+     */
+    private static byte[] injectAnalytics(final byte[] html) {
+        final String scriptTag = analyticsScriptTag();
+        if (scriptTag == null) {
+            return html;
+        }
+        final String content = CSP_META_TAG.matcher(new String(html, StandardCharsets.UTF_8)).replaceAll("");
+        final Matcher matcher = HEAD_END_TAG.matcher(content);
+        if (!matcher.find()) {
+            return html;
+        }
+        return (content.substring(0, matcher.start()) + scriptTag + content.substring(matcher.start())).getBytes(StandardCharsets.UTF_8);
     }
 
     /**
@@ -789,8 +852,9 @@ public class StaticThemeResponder {
      * @param errorCode the error code for the diagnostic headers, or null for a normal page
      * @throws IOException if writing fails
      */
-    private void writeIndexBytes(final HttpServletResponse res, final byte[] html, final int status, final Integer errorCode)
+    private void writeIndexBytes(final HttpServletResponse res, final byte[] entryBytes, final int status, final Integer errorCode)
             throws IOException {
+        final byte[] html = injectAnalytics(entryBytes);
         // X-Content-Type-Options: nosniff is not set here. For serveIndex()'s caller
         // (StaticThemeFilter, a REQUEST dispatch) Tomcat's HttpHeaderSecurityFilter (web.xml)
         // adds it. That filter is REQUEST-dispatch only, so it never runs for serveErrorPage()'s

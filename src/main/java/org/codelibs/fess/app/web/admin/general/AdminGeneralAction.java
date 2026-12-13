@@ -251,6 +251,8 @@ public class AdminGeneralAction extends FessAdminAction {
         fessConfig.setNotificationAdvanceSearch(form.notificationAdvanceSearch);
         // A blank value is stored as null, which removes the property.
         fessConfig.setThemeSettings(ThemeSettingsUtil.toStoredValue(form.themeSettings));
+        fessConfig.setAnalyticsGa4Id(form.analyticsGa4Id != null ? form.analyticsGa4Id.trim() : null);
+        fessConfig.setAnalyticsGtmId(form.analyticsGtmId != null ? form.analyticsGtmId.trim() : null);
         fessConfig.setSlackWebhookUrls(form.slackWebhookUrls);
         fessConfig.setGoogleChatWebhookUrls(form.googleChatWebhookUrls);
         fessConfig.setLogNotificationEnabled(isCheckboxEnabled(form.logNotificationEnabled));
@@ -422,6 +424,8 @@ public class AdminGeneralAction extends FessAdminAction {
         form.notificationSearchTop = fessConfig.getNotificationSearchTop();
         form.notificationAdvanceSearch = fessConfig.getNotificationAdvanceSearch();
         form.themeSettings = ThemeSettingsUtil.toText(fessConfig.getThemeSettingsMap());
+        form.analyticsGa4Id = fessConfig.getAnalyticsGa4Id();
+        form.analyticsGtmId = fessConfig.getAnalyticsGtmId();
         form.slackWebhookUrls = fessConfig.getSlackWebhookUrls();
         form.googleChatWebhookUrls = fessConfig.getGoogleChatWebhookUrls();
         form.logNotificationEnabled = fessConfig.isLogNotificationEnabled() ? Constants.TRUE : Constants.FALSE;

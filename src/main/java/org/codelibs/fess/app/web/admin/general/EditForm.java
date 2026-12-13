@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.app.web.admin.general;
 
+import org.codelibs.fess.Constants;
 import org.lastaflute.web.validation.Required;
 import org.lastaflute.web.validation.theme.conversion.ValidateTypeFailure;
 
@@ -439,6 +440,16 @@ public class EditForm {
      */
     @Size(max = 110000)
     public String themeSettings;
+
+    /** Google Analytics 4 measurement ID (G-XXXXXXXXXX). The theme pages send no data to it while empty. */
+    @Size(max = 100)
+    @Pattern(regexp = "^\\s*(" + Constants.ANALYTICS_GA4_ID_REGEX + ")?\\s*$")
+    public String analyticsGa4Id;
+
+    /** Google Tag Manager container ID (GTM-XXXXXXX). */
+    @Size(max = 100)
+    @Pattern(regexp = "^\\s*(" + Constants.ANALYTICS_GTM_ID_REGEX + ")?\\s*$")
+    public String analyticsGtmId;
 
     /** Slack webhook URLs for notifications. */
     @Size(max = 10000)

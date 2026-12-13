@@ -30,6 +30,7 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -71,6 +72,79 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
                 } catch (final Exception ignore) {}
             });
         } catch (final Exception ignore) {}
+    }
+
+    // --- analytics (GA4 / GTM) -----------------------
+
+    private static final String ANALYTICS_INDEX = "<html><head><meta http-equiv=\"Content-Security-Policy\""
+            + " content=\"default-src 'self'; script-src 'self'; connect-src 'self'\"><title>T</title></head><body></body></html>";
+
+    private CapturingResponse serveWithAnalytics(final String ga4Id, final String gtmId) throws Exception {
+        final Path tmp = Files.createTempDirectory("tv-analytics-");
+        try {
+            if (ga4Id != null) {
+                ComponentUtil.getSystemProperties().setProperty(Constants.ANALYTICS_GA4_ID_PROPERTY, ga4Id);
+            }
+            if (gtmId != null) {
+                ComponentUtil.getSystemProperties().setProperty(Constants.ANALYTICS_GTM_ID_PROPERTY, gtmId);
+            }
+            Files.writeString(tmp.resolve("index.html"), ANALYTICS_INDEX);
+            final CapturingResponse res = new CapturingResponse();
+            new StaticThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, manifest()), "/search");
+            assertEquals(res.body().length, (int) res.contentLength);
+            return res;
+        } finally {
+            ComponentUtil.getSystemProperties().remove(Constants.ANALYTICS_GA4_ID_PROPERTY);
+            ComponentUtil.getSystemProperties().remove(Constants.ANALYTICS_GTM_ID_PROPERTY);
+            deleteTree(tmp);
+        }
+    }
+
+    @Test
+    public void test_analytics_offByDefault() throws Exception {
+        final CapturingResponse res = serveWithAnalytics(null, null);
+        final String body = new String(res.body(), StandardCharsets.UTF_8);
+
+        assertFalse(body.contains("analytics.js"));
+        assertTrue(body.contains("http-equiv=\"Content-Security-Policy\""));
+        assertFalse(res.headers.get("Content-Security-Policy").contains("google"));
+    }
+
+    @Test
+    public void test_analytics_addsScriptAndPolicyWhenConfigured() throws Exception {
+        final CapturingResponse res = serveWithAnalytics("G-ABC123", "GTM-XYZ9");
+        final String body = new String(res.body(), StandardCharsets.UTF_8);
+        final String csp = res.headers.get("Content-Security-Policy");
+
+        assertTrue(
+                body.contains("<script src=\"js/analytics.js\" data-ga4-id=\"G-ABC123\" data-gtm-id=\"GTM-XYZ9\" defer></script></head>"));
+        assertFalse(body.contains("http-equiv=\"Content-Security-Policy\""));
+        assertTrue(csp.contains("script-src 'self' https://www.googletagmanager.com;"));
+        assertTrue(
+                csp.contains("connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com;"));
+        assertFalse(csp.contains("unsafe-eval"));
+        assertTrue(csp.endsWith("frame-ancestors 'none'"));
+    }
+
+    @Test
+    public void test_analytics_ignoresMalformedId() throws Exception {
+        final CapturingResponse res = serveWithAnalytics("G-1\"><script>alert(1)</script>", null);
+
+        assertFalse(new String(res.body(), StandardCharsets.UTF_8).contains("alert"));
+        assertFalse(res.headers.get("Content-Security-Policy").contains("google"));
+    }
+
+    @Test
+    public void test_analytics_readsLegacyGtmId() throws Exception {
+        System.setProperty(Constants.LEGACY_GTM_ID_PROPERTY, "GTM-OLD1");
+        try {
+            final String legacy = new String(serveWithAnalytics(null, null).body(), StandardCharsets.UTF_8);
+            assertTrue(legacy.contains("data-gtm-id=\"GTM-OLD1\""));
+            final String current = new String(serveWithAnalytics(null, "GTM-NEW1").body(), StandardCharsets.UTF_8);
+            assertTrue(current.contains("data-gtm-id=\"GTM-NEW1\""));
+        } finally {
+            System.clearProperty(Constants.LEGACY_GTM_ID_PROPERTY);
+        }
     }
 
     // --- serveIndex: normal path -----------------------
