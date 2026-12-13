@@ -15,14 +15,24 @@
  */
 package org.codelibs.fess.app.service;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.List;
 import java.util.Map;
 
 import org.apache.logging.log4j.Level;
+import org.codelibs.fesen.opensearch.action.ActionRequest;
+import org.codelibs.fesen.opensearch.action.support.PlainActionFuture;
+import org.codelibs.fesen.opensearch.action.support.WriteRequest.RefreshPolicy;
+import org.codelibs.fesen.opensearch.action.update.UpdateAction;
+import org.codelibs.fesen.opensearch.action.update.UpdateRequest;
+import org.codelibs.fesen.opensearch.action.update.UpdateRequestBuilder;
+import org.codelibs.fesen.opensearch.action.update.UpdateResponse;
+import org.codelibs.fesen.opensearch.transport.client.Client;
 import org.codelibs.fess.app.service.CrawlStateService.ConfigMetadata;
 import org.codelibs.fess.entity.CrawlProgress;
+import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.DataConfig;
 import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
@@ -637,6 +647,41 @@ public class CrawlStateServiceTest extends UnitFessTestCase {
         } finally {
             appender.detach();
         }
+    }
+
+    @Test
+    public void test_storeMetadata_makesTheWriteSearchableAtOnce() {
+        // the admin screen loads a configuration by a search and saves it on the condition that it is unchanged since
+        // then: a write that the search does not see yet would get that save refused
+        final List<ActionRequest> requests = new ArrayList<>();
+        final Client engine =
+                (Client) Proxy.newProxyInstance(Client.class.getClassLoader(), new Class<?>[] { Client.class }, (proxy, method, args) -> {
+                    if ("prepareUpdate".equals(method.getName())) {
+                        return new UpdateRequestBuilder((Client) proxy, UpdateAction.INSTANCE, (String) args[0], (String) args[1]);
+                    }
+                    if ("execute".equals(method.getName()) && args.length == 2) {
+                        requests.add((ActionRequest) args[1]);
+                        final PlainActionFuture<UpdateResponse> future = PlainActionFuture.newFuture();
+                        future.onResponse(null);
+                        return future;
+                    }
+                    throw new UnsupportedOperationException(method.toString());
+                });
+        final SearchEngineClient searchEngineClient = new SearchEngineClient() {
+            @Override
+            public UpdateRequestBuilder prepareUpdate(final String index, final String id) {
+                return engine.prepareUpdate(index, id);
+            }
+        };
+        ComponentUtil.register(searchEngineClient, "searchEngineClient");
+
+        new CrawlStateService().storeMetadata("fess_config.web_config", "1", "{}", "5s");
+
+        assertEquals(1, requests.size());
+        final UpdateRequest request = (UpdateRequest) requests.get(0);
+        assertEquals("fess_config.web_config", request.index());
+        assertEquals("1", request.id());
+        assertEquals(RefreshPolicy.IMMEDIATE, request.getRefreshPolicy());
     }
 
     @Test
