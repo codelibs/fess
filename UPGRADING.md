@@ -58,6 +58,11 @@ not collapse the results. Turn the setting on again on its General screen.
 `400 invalid_request` to a `collapse_group` longer than `api.param.max.length` and to a `track_total_hits` longer than
 100 characters.
 
+**The classic API plugin honors `login.required`.** While it is on, `/json` and `/suggest` of
+`fess-webapp-classic-api` answer `401` to an anonymous caller, as `/api/v1` and `/api/v2` do; the ping is still served.
+A valid access token still works for search, scroll, labels, popular words and suggest, and the favorites need a
+logged-in user. Update the plugin to its 15.11 version to get this.
+
 **Bad words are limited to 120 characters.** The Bad Word screen and the admin API refuse a longer word, and a CSV
 upload skips it with a warning.
 
