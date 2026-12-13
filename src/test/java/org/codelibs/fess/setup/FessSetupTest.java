@@ -450,8 +450,8 @@ public class FessSetupTest {
         java.nio.file.Files.writeString(tempDir.resolve("fess-ds-zeta-2.0.0.jar"), "x");
 
         assertEquals(1, run("upgrade", "plugins", "--repository", tempDir.toUri().toString(), "--dest", tempDir.toString()));
-        assertTrue(err().contains("fess-ds-acme stays at 1.0.0"), err());
-        assertTrue(err().contains("fess-ds-zeta stays at 2.0.0"), err());
+        assertTrue(err().contains("could not upgrade fess-ds-acme from 1.0.0"), err());
+        assertTrue(err().contains("could not upgrade fess-ds-zeta from 2.0.0"), err());
         assertTrue(err().contains("Not upgraded: fess-ds-acme, fess-ds-zeta"), err());
     }
 

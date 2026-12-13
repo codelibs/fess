@@ -871,7 +871,7 @@ public final class FessSetup {
             } catch (final SetupException e) {
                 // A jar of the user's own, or a plugin with no build for this Fess yet, must not
                 // leave every plugin after it built for the previous release.
-                err.println("error: " + artifactId + " stays at " + current + ": " + e.getMessage());
+                err.println("error: could not upgrade " + artifactId + " from " + current + ": " + e.getMessage());
                 failed.add(artifactId);
             }
         }
