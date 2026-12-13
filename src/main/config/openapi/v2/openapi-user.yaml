@@ -86,7 +86,7 @@ info:
   license:
     name: Apache 2.0
     url: http://www.apache.org/licenses/LICENSE-2.0.html
-  version: 15.10.0
+  version: 15.11.0
 externalDocs:
   description: API Documentation
   url: https://fess.codelibs.org/15.10/api/
@@ -1236,6 +1236,15 @@ paths:
         `rag.chat.document.max.parts` parts is answered from its leading
         parts only; this endpoint does not report that (the streaming
         endpoint sends a `document_truncated` warning).
+
+        A failure of the LLM carries its error code in
+        `error.details.error_code`, the same code as in the `error` event of
+        `/chat/stream`. `rate_limit`, `service_unavailable` (also when no LLM
+        is available), `connection_error`, `timeout`, `auth_error` and
+        `model_not_found` are answered `service_unavailable` (503); a rate
+        limit of the LLM is not 429, which is the caller's own limit. Any
+        other code (such as `context_length_exceeded` or `unknown`) is
+        answered `internal_error` (500).
       operationId: chatV2
       parameters:
         - { $ref: '#/components/parameters/CsrfHeader' }
@@ -1261,6 +1270,15 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503':
+          description: |-
+            The LLM could not answer (`service_unavailable`, with
+            `error.details.error_code`), or the search engine could not take
+            the `doc_id` lookup (`Retry-After`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 
   /search/summary:
     post:
@@ -1294,14 +1312,16 @@ paths:
         - `error` - terminal (`{ error_code }`, an LLM error code such as `rate_limit`,
           `service_unavailable`, `auth_error`, `timeout` or `unknown`); nothing is shown
 
-        After `rate_limit`, `service_unavailable` or `auth_error` from the LLM the LLM is skipped
-        for `rag.summary.circuit.breaker.seconds` and `error` is sent at once. A completed summary
+        After `rate_limit`, `service_unavailable`, `auth_error` or `model_not_found` from the LLM,
+        or `connection_error` or `timeout` before any text arrived, the LLM is skipped for
+        `rag.summary.circuit.breaker.seconds` and `error` is sent at once. A completed summary
         and `no_answer` are cached (`rag.summary.cache.*`) per query, filters, roles and hits; a
         cached summary is replayed as `sources`, one `chunk` and `done` with `cached: true`.
 
         Failures before the stream starts produce a JSON envelope: `invalid_request` (400, also
         when the summary is not enabled or `q` is missing), `service_unavailable` (503, no LLM),
-        `rate_limited` (429, `api.summary.rate.limit.per.user.per.minute`) and the errors of `/search`.
+        `rate_limited` (429, `api.summary.rate.limit.per.user.per.minute`), `forbidden` (403, missing
+        or stale CSRF token), `password_change_required` (403) and the errors of `/search`.
         Requires `X-Fess-CSRF-Token`.
       operationId: searchSummaryV2
       parameters:
@@ -1330,6 +1350,7 @@ paths:
                   data: {"cached":false}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
@@ -1369,6 +1390,8 @@ paths:
         - `error` — terminal mid-stream failure
           (`{ phase?, message, error_code }`). The `message` field carries the
           same string as `error_code`; clients should localize on `error_code`.
+          It is an LLM error code, as in `error.details.error_code` of `/chat`;
+          an LLM that is not available is `service_unavailable`.
 
         Pre-stream validation failures still produce a JSON envelope
         (same error codes as `/chat`, including the `rag.chat.permissions`
