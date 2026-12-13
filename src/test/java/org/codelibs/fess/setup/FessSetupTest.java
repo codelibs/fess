@@ -445,6 +445,17 @@ public class FessSetupTest {
     }
 
     @Test
+    public void test_upgrade_aPluginThatDoesNotResolveDoesNotStopTheOthers() throws Exception {
+        java.nio.file.Files.writeString(tempDir.resolve("fess-ds-acme-1.0.0.jar"), "x");
+        java.nio.file.Files.writeString(tempDir.resolve("fess-ds-zeta-2.0.0.jar"), "x");
+
+        assertEquals(1, run("upgrade", "plugins", "--repository", tempDir.toUri().toString(), "--dest", tempDir.toString()));
+        assertTrue(err().contains("fess-ds-acme stays at 1.0.0"), err());
+        assertTrue(err().contains("fess-ds-zeta stays at 2.0.0"), err());
+        assertTrue(err().contains("Not upgraded: fess-ds-acme, fess-ds-zeta"), err());
+    }
+
+    @Test
     public void test_sizes_useTheUnitThatSuitsTheTotal() {
         assertEquals("512/1024 MiB", FessSetup.sizes(512L << 20, 1024L << 20));
         assertEquals("4/9 KiB", FessSetup.sizes(4096L, 9728L));
