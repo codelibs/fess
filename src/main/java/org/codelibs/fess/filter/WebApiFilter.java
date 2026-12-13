@@ -17,9 +17,14 @@ package org.codelibs.fess.filter;
 
 import java.io.IOException;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.codelibs.fess.api.WebApiManager;
 import org.codelibs.fess.api.WebApiManagerFactory;
+import org.codelibs.fess.api.v2.V2ErrorCode;
+import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -35,6 +40,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * This filter intercepts HTTP requests and delegates processing to appropriate web API managers.
  */
 public class WebApiFilter implements Filter {
+
+    private static final Logger logger = LogManager.getLogger(WebApiFilter.class);
 
     /**
      * Default constructor.
@@ -65,6 +72,10 @@ public class WebApiFilter implements Filter {
     /**
      * Filters HTTP requests and processes them through appropriate web API managers.
      *
+     * <p>A manager that does not check by itself for a login session that must change its password
+     * first (see {@link WebApiManager#isPasswordChangeRequirementHandled()}), such as one provided by
+     * a plugin, is not called for such a session.</p>
+     *
      * @param request The servlet request
      * @param response The servlet response
      * @param chain The filter chain
@@ -78,9 +89,42 @@ public class WebApiFilter implements Filter {
         final WebApiManager webApiManager = webApiManagerFactory.get((HttpServletRequest) request);
         if (webApiManager == null) {
             chain.doFilter(request, response);
-        } else {
+        } else if (webApiManager.isPasswordChangeRequirementHandled()
+                || !refusePasswordChangeRequired((HttpServletRequest) request, (HttpServletResponse) response)) {
             webApiManager.process((HttpServletRequest) request, (HttpServletResponse) response, chain);
         }
+    }
+
+    /**
+     * Refuses the request of a login session that must change its password first (see
+     * {@link FessUserBean#isPasswordChangeRequired()}) with {@code 403 password_change_required}.
+     *
+     * <p>A failure to resolve the user of a session is answered as an internal error, not passed: the
+     * session could be one that is held back.</p>
+     *
+     * @param request the incoming request; one without a session has no login to hold back
+     * @param response the response to write the error envelope to
+     * @return {@code true} when an error envelope was written and the request must not be processed
+     * @throws IOException if the error envelope cannot be written
+     */
+    protected boolean refusePasswordChangeRequired(final HttpServletRequest request, final HttpServletResponse response)
+            throws IOException {
+        if (request.getSession(false) == null) {
+            return false;
+        }
+        try {
+            if (!ComponentUtil.getFessLoginAssist().getSavedUserBean().map(FessUserBean::isPasswordChangeRequired).orElse(false)) {
+                return false;
+            }
+        } catch (final RuntimeException e) {
+            ComponentUtil.getV2EnvelopeWriter()
+                    .writeInternalError(response, e, logger,
+                            LogUtil.sanitize(WebApiManagerFactory.abbreviateLongSegments(request.getServletPath())));
+            return true;
+        }
+        ComponentUtil.getV2EnvelopeWriter()
+                .writeError(response, V2ErrorCode.PASSWORD_CHANGE_REQUIRED, "the password must be changed before this session can be used");
+        return true;
     }
 
 }
