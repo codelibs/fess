@@ -46,4 +46,20 @@ public interface WebApiManager {
      */
     void process(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws IOException, ServletException;
 
+    /**
+     * Tells whether this manager decides by itself what a login session that must change its
+     * password first may reach (see
+     * {@link org.codelibs.fess.mylasta.action.FessUserBean#isPasswordChangeRequired()}).
+     *
+     * <p>When it does not, {@link org.codelibs.fess.filter.WebApiFilter} refuses the requests of
+     * such a session with {@code 403 password_change_required} without calling
+     * {@link #process(HttpServletRequest, HttpServletResponse, FilterChain)}. A manager that
+     * returns {@code true} has to check the session itself.</p>
+     *
+     * @return true if this manager checks the session itself
+     */
+    default boolean isPasswordChangeRequirementHandled() {
+        return false;
+    }
+
 }

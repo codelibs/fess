@@ -99,6 +99,16 @@ public class SearchEngineApiManager extends BaseApiManager {
         return servletPath.startsWith(pathPrefix);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>{@link #process} refuses such a session in the same way as a user without an accepted role.</p>
+     */
+    @Override
+    public boolean isPasswordChangeRequirementHandled() {
+        return true;
+    }
+
     @Override
     public void process(final HttpServletRequest request, final HttpServletResponse response, final FilterChain chain)
             throws IOException, ServletException {

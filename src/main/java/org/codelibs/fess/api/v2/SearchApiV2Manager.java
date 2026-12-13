@@ -240,6 +240,17 @@ public class SearchApiV2Manager extends BaseApiManager {
         return servletPath != null && (servletPath.equals(pathPrefix) || servletPath.startsWith(pathPrefix + "/"));
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Some endpoints stay open to a session that must change its password, the password change
+     * among them, so {@link #process} decides per endpoint.</p>
+     */
+    @Override
+    public boolean isPasswordChangeRequirementHandled() {
+        return true;
+    }
+
     @Override
     public void process(final HttpServletRequest request, final HttpServletResponse response, final FilterChain chain)
             throws IOException, ServletException {
