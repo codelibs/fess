@@ -431,7 +431,6 @@ describe("buildResultCard", () => {
     // the test i18n has no messages loaded, so t() returns the key
     expect(text("minhash")).toContain("result.similar");
     expect(text("host")).toContain("result.same_host");
-    expect(text("site")).toContain("result.same_site");
     expect(text(undefined)).toContain("result.similar");
   });
 
@@ -1828,7 +1827,7 @@ describe("runSearch — favorites and similar docs", () => {
   });
 
   it("words the banner by what the results are collapsed by", async () => {
-    for (const [type, key] of [["host", "labels.same_host_result_status"], ["site", "labels.same_site_result_status"]]) {
+    for (const [type, key] of [["host", "labels.same_host_result_status"], ["minhash", "labels.similar_doc_result_status"]]) {
       api.getConfig.mockReturnValue({ ...FULL_CFG, features: { ...FULL_CFG.features, collapse_type: type } });
       installApiDispatch({ search: makeSearchEnv([{ doc_id: "d1", title: "T", url: "https://e.com/1" }]) });
       mountBody(SEARCH_FIXTURE);

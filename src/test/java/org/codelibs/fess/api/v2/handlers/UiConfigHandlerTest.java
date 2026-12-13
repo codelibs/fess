@@ -676,7 +676,7 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     @Test
     public void test_features_collapseType_isNoneByDefaultAndFollowsTheSetting() throws Exception {
         try {
-            for (final String type : new String[] { null, "none", "host", "site" }) {
+            for (final String type : new String[] { null, "none", "host" }) {
                 if (type == null) {
                     ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
                 } else {

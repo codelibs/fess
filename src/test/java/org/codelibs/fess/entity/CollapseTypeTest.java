@@ -39,11 +39,6 @@ public class CollapseTypeTest extends UnitFessTestCase {
             public String getIndexFieldHost() {
                 return "host";
             }
-
-            @Override
-            public String getIndexFieldSite() {
-                return "site";
-            }
         };
     }
 
@@ -52,7 +47,6 @@ public class CollapseTypeTest extends UnitFessTestCase {
         assertEquals(CollapseType.NONE, CollapseType.parse("none"));
         assertEquals(CollapseType.MINHASH, CollapseType.parse("minhash"));
         assertEquals(CollapseType.HOST, CollapseType.parse("host"));
-        assertEquals(CollapseType.SITE, CollapseType.parse("site"));
         assertEquals(CollapseType.HOST, CollapseType.parse(" Host "));
     }
 
@@ -69,6 +63,8 @@ public class CollapseTypeTest extends UnitFessTestCase {
         assertEquals(CollapseType.NONE, CollapseType.parse(""));
         assertEquals(CollapseType.NONE, CollapseType.parse("  "));
         assertEquals(CollapseType.NONE, CollapseType.parse("path"));
+        // the site field holds a document's own URL, so it makes no groups
+        assertEquals(CollapseType.NONE, CollapseType.parse("site"));
     }
 
     @Test
@@ -77,7 +73,6 @@ public class CollapseTypeTest extends UnitFessTestCase {
         assertNull(CollapseType.NONE.getField(fessConfig));
         assertEquals("content_minhash_bits", CollapseType.MINHASH.getField(fessConfig));
         assertEquals("host", CollapseType.HOST.getField(fessConfig));
-        assertEquals("site", CollapseType.SITE.getField(fessConfig));
     }
 
     @Test

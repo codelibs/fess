@@ -126,9 +126,9 @@ public class AbstractDocumentSearcherTest extends UnitFessTestCase {
 
     @Test
     public void test_processResponse_aGroupOfOneHasNoCollapsedDocs() {
-        ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "site");
+        ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "host");
         try {
-            final Map<String, Object> doc = processResponse(collapsedResponse("site", 1, 5)).getDocumentList().get(0);
+            final Map<String, Object> doc = processResponse(collapsedResponse("host", 1, 5)).getDocumentList().get(0);
             assertFalse(doc.containsKey("collapsed_docs_count"));
             assertFalse(doc.containsKey("collapsed_docs_group"));
             assertFalse(doc.containsKey("collapsed_docs"));
@@ -234,8 +234,8 @@ public class AbstractDocumentSearcherTest extends UnitFessTestCase {
     private static SearchResponse collapsedResponse(final String collapseField, final int groupSize, final long groupCount) {
         final SearchHit inner1 = new SearchHit(1, "i1", Map.of(), Map.of());
         final SearchHit inner2 = new SearchHit(2, "i2", Map.of(), Map.of());
-        final SearchHit hit = new SearchHit(0, "d0", Map.of(), Map.of(collapseField,
-                new DocumentField(collapseField, List.of(collapseField.equals("host") ? "example.com" : "example.com/site"))));
+        final SearchHit hit =
+                new SearchHit(0, "d0", Map.of(), Map.of(collapseField, new DocumentField(collapseField, List.of("example.com"))));
         hit.setInnerHits(Map.of("collapsed_docs",
                 new SearchHits(new SearchHit[] { inner1, inner2 }, new TotalHits(groupSize, TotalHits.Relation.EQUAL_TO), 1f)));
         final SearchHits hits = new SearchHits(new SearchHit[] { hit }, new TotalHits(1000, TotalHits.Relation.EQUAL_TO), 1f);

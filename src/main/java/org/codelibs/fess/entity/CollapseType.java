@@ -35,10 +35,7 @@ public enum CollapseType {
     MINHASH("minhash"),
 
     /** Documents of the same host are collapsed. */
-    HOST("host"),
-
-    /** Documents of the same site are collapsed. */
-    SITE("site");
+    HOST("host");
 
     private final String value;
 
@@ -83,10 +80,10 @@ public enum CollapseType {
      * Tells whether the groups of a collapsed search can be counted: the collapse field is a keyword,
      * which the content signature is not.
      *
-     * @return true for {@link #HOST} and {@link #SITE}
+     * @return true for {@link #HOST}
      */
     public boolean isCountable() {
-        return this == HOST || this == SITE;
+        return this == HOST;
     }
 
     /**
@@ -99,7 +96,6 @@ public enum CollapseType {
         return switch (this) {
         case MINHASH -> fessConfig.getIndexFieldContentMinhashBits();
         case HOST -> fessConfig.getIndexFieldHost();
-        case SITE -> fessConfig.getIndexFieldSite();
         default -> null;
         };
     }

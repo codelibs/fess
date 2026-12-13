@@ -37,6 +37,10 @@ import org.codelibs.fess.util.ConfigEnvUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
+
 public class AdminGeneralActionTest extends UnitFessTestCase {
 
     /**
@@ -85,9 +89,9 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_updateConfig_resultCollapsed_pluginless_appliesHostAndSite() {
+    public void test_updateConfig_resultCollapsed_pluginless_appliesHost() {
         assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_VANILLA, "none", "host", "host");
-        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_CLOUD, "minhash", "site", "site");
+        assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_CLOUD, "minhash", "host", "host");
         assertResultCollapsedAfterUpdate(Constants.FESEN_TYPE_AWS, "host", "none", "none");
     }
 
@@ -96,8 +100,7 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
         for (final String type : new String[] { "default", "opensearch", "unknown" }) {
             assertResultCollapsedAfterUpdate(type, "none", "minhash", "minhash");
             assertResultCollapsedAfterUpdate(type, "minhash", "host", "host");
-            assertResultCollapsedAfterUpdate(type, "host", "site", "site");
-            assertResultCollapsedAfterUpdate(type, "site", "none", "none");
+            assertResultCollapsedAfterUpdate(type, "host", "none", "none");
         }
     }
 
@@ -118,11 +121,29 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
             AdminGeneralAction.updateForm(fessConfig, form);
             assertEquals("minhash", form.resultCollapsed);
 
+            ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "host");
+            AdminGeneralAction.updateForm(fessConfig, form);
+            assertEquals("host", form.resultCollapsed);
+
+            // a type that is not offered any more reads as none
             ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "site");
             AdminGeneralAction.updateForm(fessConfig, form);
-            assertEquals("site", form.resultCollapsed);
+            assertEquals("none", form.resultCollapsed);
         } finally {
             ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+        }
+    }
+
+    @Test
+    public void test_editForm_resultCollapsed_acceptsOnlyTheTypesAndTheSwitch() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            final Validator validator = factory.getValidator();
+            for (final String value : new String[] { "", "none", "minhash", "host", "HOST", "true", "false", "on" }) {
+                assertTrue(value, validator.validateValue(EditForm.class, "resultCollapsed", value).isEmpty());
+            }
+            for (final String value : new String[] { "site", "path" }) {
+                assertFalse(value, validator.validateValue(EditForm.class, "resultCollapsed", value).isEmpty());
+            }
         }
     }
 

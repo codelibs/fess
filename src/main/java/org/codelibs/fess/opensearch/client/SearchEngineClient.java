@@ -3286,7 +3286,7 @@ public class SearchEngineClient implements Client {
             }
             searchRequestBuilder.setCollapse(getCollapseBuilder(fessConfig));
             if (collapseType.isCountable()) {
-                // The hit total counts documents; the pager counts the hosts or sites the hits stand for.
+                // The hit total counts documents; the pager counts the hosts the hits stand for.
                 searchRequestBuilder.addAggregation(AggregationBuilders.cardinality(Constants.COLLAPSE_GROUP_COUNT_AGGREGATION)
                         .field(collapseType.getField(fessConfig)));
             }

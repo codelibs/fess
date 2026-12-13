@@ -34,20 +34,20 @@ upgrade.
 (the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it
 from another admin account on the Users page; nothing else changes.
 
-**Result collapsing can fold the hits by host or site, and its names changed.** `result.collapsed`, the
+**Result collapsing can fold the hits by host, and its names changed.** `result.collapsed`, the
 "Collapse Duplicate Results" setting of the General screen, was an on/off switch for folding documents of a
-similar content. It is now one of `none`, `minhash` (similar content, the former "on"), `host` and `site`. A stored
-`true` or `on` reads as `minhash` and `false` as `none`, so nothing has to be changed. `host` and `site` need no
-plugin, so a search engine of type `vanilla` or `aws` can choose them; it still cannot choose `minhash`, and a stored
+similar content. It is now one of `none`, `minhash` (similar content, the former "on") and `host`. A stored
+`true` or `on` reads as `minhash` and `false` as `none`, so nothing has to be changed. `host` needs no
+plugin, so a search engine of type `vanilla` or `aws` can choose it; it still cannot choose `minhash`, and a stored
 `minhash` reads as `none` there. The admin API (`result_collapsed` of `/api/admin/general`) now returns the type name
-instead of `true` or `false`. It accepts the four type names, `true`, `false`, `on` and an empty string, ignoring case;
-an empty string means `none`. Any other value is rejected with HTTP `400` (`response.status` is `1`). With `host` or
-`site`, `record_count`, the pages and the hit count of the search log count the hosts or sites, not the documents, and a
+instead of `true` or `false`. It accepts the three type names, `true`, `false`, `on` and an empty string, ignoring case;
+an empty string means `none`. Any other value is rejected with HTTP `400` (`response.status` is `1`). With `host`,
+`record_count`, the pages and the hit count of the search log count the hosts, not the documents, and a
 search made for retrieval (for example by the AI search mode) is collapsed too, as with `minhash`.
 
 A hit that stands for several documents carries `collapsed_docs_count` and `collapsed_docs_group` where it carried
 `similar_docs_count` and `similar_docs_hash`; `collapsed_docs_group` is the value the documents share (the content
-signature, the host or the site). The search parameter `sdh` is now `collapse_group`, and lists the documents of
+signature or the host). The search parameter `sdh` is now `collapse_group`, and lists the documents of
 the group that `collapsed_docs_group` names. The old names are not read any more: a search with `sdh` is not narrowed to
 the group, and a client or theme of its own must read and send the new names. The bundled theme does. The default of
 `query.collapse.inner.hits.name`, which is the prefix of those response keys, is now `collapsed_docs`; a value set in
@@ -55,7 +55,7 @@ the group, and a client or theme of its own must read and send the new names. Th
 `collapsed_docs_*` keys, so if your `fess_config.properties` still has `query.collapse.inner.hits.name=similar_docs`,
 set it to `collapsed_docs`; otherwise the theme shows no link to the rest of a group.
 
-If you go back to 15.10 after choosing `minhash`, `host` or `site` in 15.11, 15.10 reads that value as off and does
+If you go back to 15.10 after choosing `minhash` or `host` in 15.11, 15.10 reads that value as off and does
 not collapse the results. Turn the setting on again on its General screen.
 
 **A too long `collapse_group` or `track_total_hits` is an invalid request.** `GET /api/v2/search` answers

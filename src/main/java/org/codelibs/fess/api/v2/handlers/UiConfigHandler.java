@@ -483,7 +483,7 @@ public class UiConfigHandler {
             features.put("search_export", cfg.isApiSearchExport());
             // similar_documents: whether GET /api/v2/documents/{doc_id}/similar is available.
             features.put("similar_documents", cfg.isApiSearchSimilar());
-            // collapse_type: what the results are collapsed by (none, minhash, host or site), so the theme
+            // collapse_type: what the results are collapsed by (none, minhash or host), so the theme
             // words the link to the documents a hit stands for.
             features.put("collapse_type", cfg.getResultCollapseType().getValue());
             // user_tag: whether logged-in users can manage their tags and put them on documents

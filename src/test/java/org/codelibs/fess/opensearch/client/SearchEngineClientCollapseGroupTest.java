@@ -80,11 +80,6 @@ public class SearchEngineClientCollapseGroupTest extends UnitFessTestCase {
             }
 
             @Override
-            public String getIndexFieldSite() {
-                return "site";
-            }
-
-            @Override
             public String getQueryCollapseInnerHitsName() {
                 return "collapsed_docs";
             }
@@ -151,20 +146,17 @@ public class SearchEngineClientCollapseGroupTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_collapseGroup_filtersOnTheHostOrSiteTheResultsAreCollapsedBy() {
+    public void test_collapseGroup_filtersOnTheHostTheResultsAreCollapsedBy() {
         ComponentUtil.register(new DocumentHelper(), "documentHelper");
-        // the host and the site are keyword fields, so no plugin is needed
+        // the host is a keyword field, so no plugin is needed
         for (final String type : new String[] { "default", "vanilla" }) {
-            for (final String field : new String[] { "host", "site" }) {
-                final FessConfig fessConfig = useSearchEngineType(type);
-                collapsedBy(field);
+            final FessConfig fessConfig = useSearchEngineType(type);
+            collapsedBy("host");
 
-                final QueryBuilder query =
-                        builderWithGroup("example.com").buildQueryContext(new StubQueryHelper(), null, fessConfig).getQueryBuilder();
+            final QueryBuilder query =
+                    builderWithGroup("example.com").buildQueryContext(new StubQueryHelper(), null, fessConfig).getQueryBuilder();
 
-                assertEquals(type + "/" + field, List.of(QueryBuilders.termQuery(field, "example.com")),
-                        ((BoolQueryBuilder) query).filter());
-            }
+            assertEquals(type, List.of(QueryBuilders.termQuery("host", "example.com")), ((BoolQueryBuilder) query).filter());
         }
     }
 
@@ -180,7 +172,7 @@ public class SearchEngineClientCollapseGroupTest extends UnitFessTestCase {
     @Test
     public void test_getCollapseBuilder_collapsesByTheConfiguredField() {
         final FessConfig fessConfig = useSearchEngineType("default");
-        for (final String type : new String[] { "minhash", "host", "site" }) {
+        for (final String type : new String[] { "minhash", "host" }) {
             collapsedBy(type);
 
             final String field = "minhash".equals(type) ? "content_minhash_bits" : type;
@@ -207,16 +199,13 @@ public class SearchEngineClientCollapseGroupTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_buildCollapse_hostAndSiteCountTheGroupsForThePager() {
-        final FessConfig fessConfig = useSearchEngineType("default");
-        for (final String type : new String[] { "host", "site" }) {
-            collapsedBy(type);
+    public void test_buildCollapse_hostCountsTheGroupsForThePager() {
+        collapsedBy("host");
 
-            final String request = collapseRequest(fessConfig);
+        final String request = collapseRequest(useSearchEngineType("default"));
 
-            assertTrue(request, request.contains("\"collapse\":{\"field\":\"" + type + "\""));
-            assertTrue(request, request.contains("\"collapse_group_count\":{\"cardinality\":{\"field\":\"" + type + "\"}}"));
-        }
+        assertTrue(request, request.contains("\"collapse\":{\"field\":\"host\""));
+        assertTrue(request, request.contains("\"collapse_group_count\":{\"cardinality\":{\"field\":\"host\"}}"));
     }
 
     @Test

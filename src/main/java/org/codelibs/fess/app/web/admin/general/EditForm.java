@@ -136,10 +136,10 @@ public class EditForm {
     public String loginRequired;
 
     /**
-     * What the search results are collapsed by: none, minhash (similar content), host or site.
+     * What the search results are collapsed by: none, minhash (similar content) or host.
      * The true and false of the switch this replaced are still accepted.
      */
-    @Pattern(regexp = "(?i)^(none|minhash|host|site|true|false|on)?$")
+    @Pattern(regexp = "(?i)^(none|minhash|host|true|false|on)?$")
     public String resultCollapsed;
 
     /**

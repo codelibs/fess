@@ -2319,7 +2319,7 @@ components:
           type: string
           description: |-
             Present together with `collapsed_docs_count`: the value of the
-            collapse field (the content signature, the host or the site) that
+            collapse field (the content signature or the host) that
             the group shares. Pass it as `collapse_group` to list the group.
             Never present on `/documents/all`.
         tags:
@@ -2615,11 +2615,11 @@ components:
                         (`api.search.similar`).
                     collapse_type:
                       type: string
-                      enum: [none, minhash, host, site]
+                      enum: [none, minhash, host]
                       description: |-
                         What the search results are collapsed by (`result.collapsed`):
-                        `minhash` is similar content, `host` and `site` are the
-                        documents of the same host or site.
+                        `minhash` is similar content, `host` is the documents of
+                        the same host.
                     user_tag:
                       type: boolean
                       description: |-
