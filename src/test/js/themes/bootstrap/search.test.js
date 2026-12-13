@@ -1840,6 +1840,27 @@ describe("runSearch — favorites and similar docs", () => {
     }
   });
 
+  it("keeps the listed collapse group in the address bar, one history entry for opening and closing it", async () => {
+    setLocation("/search?q=foo");
+    api.getConfig.mockReturnValue(FULL_CFG);
+    installApiDispatch({ search: makeSearchEnv([{ doc_id: "d1", title: "T", url: "https://e.com/1", collapsed_docs_count: 3, collapsed_docs_group: "example.com" }]) });
+    mountBody(SEARCH_FIXTURE);
+    _state.q = "foo";
+    await runSearch();
+    await settle();
+    const historyLength = history.length;
+    document.querySelector("#result0 a.similar").click();
+    await settle();
+    expect(new URLSearchParams(location.search).get("collapse_group")).toBe("example.com");
+    expect(history.length).toBe(historyLength + 1);
+
+    document.querySelector("#similar-doc-banner button.btn-close").click();
+    await settle();
+    expect(new URLSearchParams(location.search).get("collapse_group")).toBeNull();
+    expect(new URLSearchParams(location.search).get("q")).toBe("foo");
+    expect(history.length).toBe(historyLength + 2);
+  });
+
   it("renders a similar link that starts a similarity search on click", async () => {
     api.getConfig.mockReturnValue(FULL_CFG);
     installApiDispatch({ search: makeSearchEnv([{ doc_id: "d1", title: "T", url: "https://e.com/1", collapsed_docs_count: 3, collapsed_docs_group: "h1" }]) });
