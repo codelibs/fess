@@ -287,6 +287,11 @@ export function promptLogin() {
     router.redirect("sso/" + search);
     return;
   }
+  showLoginModal();
+}
+
+/** Open the login modal of the theme (the login of Fess's own accounts). */
+function showLoginModal() {
   const modal = document.getElementById("login-modal");
   if (!modal) return;
   setLoginLocked(isLoginRequired());
@@ -594,7 +599,9 @@ export async function onPasswordChangeRequired() {
     await rotateCsrf(logoutEnv);
     setLoggedOut();
     document.dispatchEvent(new CustomEvent("fess:auth:logout"));
-    promptLogin();
+    // Only a local account is ever refused this way, so ask for its login here even when SSO is
+    // served: promptLogin would leave for the identity provider without a word.
+    showLoginModal();
     const err = document.getElementById("login-error");
     if (err) {
       err.textContent = t("auth.password_change_required");

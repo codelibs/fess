@@ -1143,6 +1143,20 @@ describe("attach — forced password change", () => {
     expect(isShown("login-error")).toBe(true);
     expect(document.getElementById("login-error").textContent).toBe("auth.password_change_required");
   });
+
+  it("asks for the login of the local account, not of the identity provider, when SSO is served", async () => {
+    api.getConfig.mockReturnValue({ features: { sso_enabled: true } });
+    api.post.mockReset();
+    api.post.mockResolvedValueOnce({ csrf_token: "L" });
+    router.redirect.mockClear();
+    bootstrap.Modal.getOrCreateInstance.mockClear();
+
+    await onPasswordChangeRequired();
+
+    expect(router.redirect).not.toHaveBeenCalled();
+    expect(bootstrap.Modal.getOrCreateInstance).toHaveBeenCalledWith(document.getElementById("login-modal"));
+    expect(document.getElementById("login-error").textContent).toBe("auth.password_change_required");
+  });
 });
 
 // Kept last: vi.resetModules() below must not disturb the statically imported suites above.
