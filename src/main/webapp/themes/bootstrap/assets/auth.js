@@ -365,6 +365,12 @@ function showModalStep(step) {
   // current password a password manager pairs with the new one.
   if (step === "password") mountPasswordFields(changeStep);
   else unmountPasswordFields(changeStep);
+  // The dialog is named after the step it shows.
+  const modal = document.getElementById("login-modal");
+  if (modal) modal.setAttribute("aria-labelledby", step === "password" ? "password-change-title" : "login-modal-title");
+  // The button that had the focus went away with the login step: move to the first field of the
+  // new step, which also tells a screen reader that the dialog changed.
+  if (step === "password") document.getElementById("password-change-new")?.focus();
 }
 
 /** The step #login-form shows: "password" while the new-password step is shown, else "login". */
@@ -733,6 +739,13 @@ export function attach() {
           confirm_password: confirmPassword
         });
       } catch (e) {
+        // The session may have ended under the dialog (another tab logged it out, or it expired).
+        // The change cannot be made on it, so ask for a login, which leads back to this step.
+        if (await isSessionEnded(e)) {
+          await rotateCsrf();
+          returnToLogin(username, t("auth.password_change_required"));
+          return;
+        }
         changeErr.textContent = localizePasswordError(e);
         changeErr.classList.remove("d-none");
         return;
@@ -756,21 +769,28 @@ export function attach() {
         hideLoginModal();
         announceLogin(relogin.user);
       } catch (e) {
-        setLoggedOut();
-        // A guest again: while login is required the modal must stay open.
-        setLoginLocked(isLoginRequired());
-        showModalStep("login");
-        document.getElementById("login-username").value = username;
-        // Neither the old nor the new password stays in the form (showModalStep took the
-        // new-password inputs out).
-        document.getElementById("login-password").value = "";
-        err.textContent = loginErrorMessage(e);
-        err.classList.remove("d-none");
-        document.dispatchEvent(new CustomEvent("fess:auth:logout"));
+        returnToLogin(username, loginErrorMessage(e));
       }
     } finally {
       if (changeSubmit) changeSubmit.disabled = false;
     }
+  }
+
+  /** Leave the new-password step for the login form, as a guest, with the reason shown in it. */
+  function returnToLogin(username, message) {
+    pendingPasswordChange = null;
+    pendingLoginAnnounce = null;
+    setLoggedOut();
+    // A guest again: while login is required the modal must stay open.
+    setLoginLocked(isLoginRequired());
+    showModalStep("login");
+    document.getElementById("login-username").value = username;
+    // Neither the old nor the new password stays in the form (showModalStep took the
+    // new-password inputs out).
+    document.getElementById("login-password").value = "";
+    err.textContent = message;
+    err.classList.remove("d-none");
+    document.dispatchEvent(new CustomEvent("fess:auth:logout"));
   }
   return probeMe();
 }

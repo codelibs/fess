@@ -1100,6 +1100,47 @@ describe("attach — forced password change", () => {
     expect(document.getElementById("password-change-new")).toBeNull();
   });
 
+  it("moves to the new-password field and names the dialog after the step", async () => {
+    api.post.mockResolvedValueOnce({ user: ADMIN, csrf_token: "A", password_change_required: true });
+    const modal = document.getElementById("login-modal");
+    submit("login-form");
+    await flush();
+    expect(document.activeElement).toBe(document.getElementById("password-change-new"));
+    expect(modal.getAttribute("aria-labelledby")).toBe("password-change-title");
+    modal.dispatchEvent(new Event("hidden.bs.modal"));
+    expect(modal.getAttribute("aria-labelledby")).toBe("login-modal-title");
+  });
+
+  it("asks for a login when the session ended under the new-password step", async () => {
+    // Another tab of the same browser was refused and logged the session out: the change is then
+    // rejected by the CSRF check (403, no reason) and /auth/me says nobody is signed in.
+    api.post
+      .mockResolvedValueOnce({ user: ADMIN, csrf_token: "A", password_change_required: true })
+      .mockRejectedValueOnce({ code: "forbidden", httpStatus: 403 });
+    submit("login-form");
+    await flush();
+    api.get.mockImplementation((path) => Promise.resolve(path === "/auth/me" ? { authenticated: false } : { csrf_token: "R" }));
+    const logouts = vi.fn();
+    document.addEventListener("fess:auth:logout", logouts);
+    try {
+      setNewPassword("N3w-password!");
+      submit("login-form");
+      await flush();
+    } finally {
+      document.removeEventListener("fess:auth:logout", logouts);
+    }
+    expect(isShown("login-step")).toBe(true);
+    expect(isShown("password-change-step")).toBe(false);
+    expect(document.getElementById("login-error").textContent).toBe("auth.password_change_required");
+    expect(document.getElementById("login-password").value).toBe("");
+    expect(document.getElementById("password-change-new")).toBeNull();
+    expect(api.setAuthenticated).toHaveBeenLastCalledWith(false);
+    expect(api.setCsrfToken).toHaveBeenLastCalledWith("R");
+    expect(logouts).toHaveBeenCalledTimes(1);
+    // The held login is never announced.
+    expect(logins).toBe(0);
+  });
+
   it("leaves the new-password step alone when a request is refused with password_change_required", async () => {
     api.post.mockResolvedValueOnce({ user: ADMIN, csrf_token: "A", password_change_required: true });
     submit("login-form");
