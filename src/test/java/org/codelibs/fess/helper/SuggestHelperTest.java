@@ -36,6 +36,9 @@ import org.codelibs.fesen.opensearch.transport.client.Client;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exbhv.BadWordBhv;
+import org.dbflute.cbean.result.ListResultBean;
+import org.dbflute.bhv.readable.CBCall;
+import org.codelibs.fess.opensearch.config.cbean.BadWordCB;
 import org.codelibs.fess.opensearch.config.exbhv.ElevateWordBhv;
 import org.codelibs.fess.opensearch.config.exentity.BadWord;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
@@ -491,6 +494,66 @@ public class SuggestHelperTest extends UnitFessTestCase {
         } catch (Exception e) {
             assertTrue(true);
         }
+    }
+
+    @Test
+    public void test_storeAllBadWords_skipsWordTooLongForTheSuggestIndex() {
+        final List<String> stored = new ArrayList<>();
+        final SuggestHelper helper = badWordHelper(stored,
+                new IllegalStateException("Validation Failed: 1: id [a2V5] is too long, must be no longer than 512 bytes but was: 548;"));
+
+        helper.storeAllBadWords(false);
+
+        assertEquals(List.of("first", "last"), stored);
+    }
+
+    @Test
+    public void test_storeAllBadWords_reportsOtherFailures() {
+        final List<String> stored = new ArrayList<>();
+        final SuggestHelper helper = badWordHelper(stored, new IllegalStateException("connection refused"));
+
+        try {
+            helper.storeAllBadWords(false);
+            fail();
+        } catch (final SuggestSettingsException e) {
+            assertEquals("connection refused", e.getCause().getMessage());
+        }
+        assertEquals(List.of("first"), stored);
+    }
+
+    // a helper holding the words "first", "rejected" and "last", where writing "rejected" fails with the cause
+    private SuggestHelper badWordHelper(final List<String> stored, final Exception cause) {
+        ComponentUtil.register(new BadWordBhv() {
+            @Override
+            public ListResultBean<BadWord> selectList(final CBCall<BadWordCB> cbLambda) {
+                final ListResultBean<BadWord> list = new ListResultBean<>();
+                for (final String word : new String[] { "first", "rejected", "last" }) {
+                    final BadWord badWord = new BadWord();
+                    badWord.setSuggestWord(word);
+                    list.add(badWord);
+                }
+                return list;
+            }
+        }, BadWordBhv.class.getCanonicalName());
+        return new SuggestHelper() {
+            @Override
+            protected void deleteAllBadWords() {
+                // no suggest index
+            }
+
+            @Override
+            protected void indexBadWord(final String word, final boolean apply) {
+                if ("rejected".equals(word)) {
+                    throw new SuggestSettingsException("Failed to add to array.", cause);
+                }
+                stored.add(word);
+            }
+
+            @Override
+            public synchronized void refresh() {
+                // no suggest index
+            }
+        };
     }
 
     @Test
