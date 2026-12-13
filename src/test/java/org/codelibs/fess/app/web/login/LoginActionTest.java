@@ -757,6 +757,51 @@ public class LoginActionTest extends UnitFessTestCase {
         assertEquals(0, assist.accepted);
     }
 
+    /**
+     * LastaFlute answers HTTP 500 when an execute method whose form has validators returns without validate().
+     * It checks that after the method has returned, so the same check is made here.
+     */
+    @Test
+    public void test_changePassword_withoutTheOldPasswordValidatesTheFormBeforeItRedirects() throws Exception {
+        final java.util.List<String> changed = new java.util.ArrayList<>();
+        final LoginAction markedAction =
+                assistedAction(markedUser(), new MarkAssist(), recordingUserService(changed), new java.util.ArrayList<>());
+        final org.lastaflute.web.ruts.config.ActionExecute execute = registerChangePasswordExecute();
+
+        final org.lastaflute.web.response.HtmlResponse response = markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
+
+        new org.lastaflute.web.ruts.RedCardableAssist(execute, null, markedAction).checkValidatorCalled();
+        assertTrue(response.isRedirectTo());
+        assertEquals("/login/", response.getRoutingPath());
+        assertTrue(changed.isEmpty());
+    }
+
+    /** A form the validator rejects goes to the login page too: the new-password page cannot be completed. */
+    @Test
+    public void test_changePassword_anEmptyFormWithoutTheOldPasswordSendsAMarkedSessionToLogInAgain() throws Exception {
+        final java.util.List<String> changed = new java.util.ArrayList<>();
+        final LoginAction markedAction =
+                assistedAction(markedUser(), new MarkAssist(), recordingUserService(changed), new java.util.ArrayList<>());
+        registerChangePasswordExecute();
+
+        assertValidationError(() -> markedAction.changePassword(new PasswordForm())).handle(data -> {
+            final org.lastaflute.web.response.HtmlResponse response = (org.lastaflute.web.response.HtmlResponse) data.hookError();
+            assertTrue(response.isRedirectTo());
+            assertEquals("/login/", response.getRoutingPath());
+        });
+        assertTrue(changed.isEmpty());
+    }
+
+    /** Registers the execute method of the request, as the framework does, and returns it. */
+    private static org.lastaflute.web.ruts.config.ActionExecute registerChangePasswordExecute() {
+        final org.lastaflute.web.ruts.config.ActionExecute execute = new org.dbflute.utflute.lastaflute.mock.MockRomanticActionCustomizer()
+                .createActionMapping(new org.lastaflute.di.core.meta.impl.ComponentDefImpl(LoginAction.class, "loginAction"))
+                .searchByMethodName("changePassword")
+                .get(0);
+        org.lastaflute.web.util.LaActionExecuteUtil.setActionExecute(execute);
+        return execute;
+    }
+
     @Test
     public void test_changePassword_liftsTheMarkOfTheSession() throws Exception {
         final MarkAssist assist = new MarkAssist();
@@ -845,11 +890,7 @@ public class LoginActionTest extends UnitFessTestCase {
         };
         final LoginAction markedAction = assistedAction(bean, assist, userService, new java.util.ArrayList<>());
         getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "admin");
-        final org.lastaflute.web.ruts.config.ActionExecute execute = new org.dbflute.utflute.lastaflute.mock.MockRomanticActionCustomizer()
-                .createActionMapping(new org.lastaflute.di.core.meta.impl.ComponentDefImpl(LoginAction.class, "loginAction"))
-                .searchByMethodName("changePassword")
-                .get(0);
-        org.lastaflute.web.util.LaActionExecuteUtil.setActionExecute(execute);
+        final org.lastaflute.web.ruts.config.ActionExecute execute = registerChangePasswordExecute();
         assertTrue(execute.getFormMeta().get().isValidatorAnnotated());
         mockTokenRequested(markedAction.getClass());
 
