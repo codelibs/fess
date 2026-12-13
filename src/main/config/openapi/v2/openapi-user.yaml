@@ -314,6 +314,7 @@ paths:
                 $ref: '#/components/schemas/SearchResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -331,10 +332,13 @@ paths:
         and flushes. Clients MUST inspect the last line's first key to
         distinguish stream-complete from server-crashed.
 
-        The query is built with the same parameter set as `GET /search`
-        (`q`, `sort`, `num`, `lang`, `ex_q`, `collapse_group`, `fields.*`, `as.*`,
-        `track_total_hits`, `facet.*`, `geo.*`). When scroll search is disabled
-        via `api.search.scroll=false` the endpoint responds with
+        The query is built from these parameters of `GET /search`: `q`,
+        `sort`, `lang`, `ex_q`, `fields.*` and `as.*`. `num` is the size of
+        each batch read from the search engine, not a limit on the stream.
+        Collapsing and `collapse_group` do not apply: every matching document
+        is streamed. `collapse_group` is ignored, as are `start`, `offset`,
+        `track_total_hits`, `facet.*` and `geo.*`. When scroll search is
+        disabled via `api.search.scroll=false` the endpoint responds with
         `invalid_request` (400).
       operationId: scrollSearchV2
       security: [{}, { sessionCookie: [] }, { accessToken: [] }]
@@ -373,13 +377,6 @@ paths:
           style: form
           explode: true
           schema: { type: array, maxItems: 100, items: { type: string, maxLength: 1000 } }
-        - name: collapse_group
-          in: query
-          description: |-
-            The `collapsed_docs_group` of a hit: lists the documents of that
-            collapse group instead of one hit for it, without collapsing.
-          required: false
-          schema: { type: string, maxLength: 1000 }
       responses:
         '200':
           description: |-
@@ -412,6 +409,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -424,10 +422,10 @@ paths:
         Returns the documents matching the search as a file download
         (`Content-Disposition: attachment`), up to `api.search.export.max.size`
         documents. The query is built with the same parameter set as
-        `GET /documents/all`. Only the fields listed in
-        `api.search.export.fields` that are also permitted by
-        `QueryFieldConfig#isApiResponseField` are exported. The same role
-        filter as `GET /search` applies.
+        `GET /documents/all`, so collapsing and `collapse_group` do not apply
+        here either. Only the fields listed in `api.search.export.fields` that
+        are also permitted by `QueryFieldConfig#isApiResponseField` are
+        exported. The same role filter as `GET /search` applies.
 
         The CSV file has a header row of field names, is encoded as
         `csv.file.encoding` (a UTF-8 file starts with a byte order mark), and a
@@ -477,13 +475,6 @@ paths:
           style: form
           explode: true
           schema: { type: array, maxItems: 100, items: { type: string, maxLength: 1000 } }
-        - name: collapse_group
-          in: query
-          description: |-
-            The `collapsed_docs_group` of a hit: lists the documents of that
-            collapse group instead of one hit for it, without collapsing.
-          required: false
-          schema: { type: string, maxLength: 1000 }
       responses:
         '200':
           description: The export file.
@@ -512,6 +503,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -591,6 +583,7 @@ paths:
                 $ref: '#/components/schemas/SimilarDocumentsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -640,6 +633,7 @@ paths:
                 $ref: '#/components/schemas/SuggestWordsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -659,6 +653,7 @@ paths:
                 $ref: '#/components/schemas/LabelsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -697,6 +692,7 @@ paths:
                 $ref: '#/components/schemas/PopularWordsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -720,6 +716,7 @@ paths:
                 $ref: '#/components/schemas/RelatedQueriesResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -744,6 +741,7 @@ paths:
                 $ref: '#/components/schemas/RelatedContentResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -1057,6 +1055,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PasskeyListResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -1518,6 +1517,7 @@ paths:
                 $ref: '#/components/schemas/FavoritesListResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
@@ -1549,6 +1549,7 @@ paths:
                 $ref: '#/components/schemas/SearchHistoryResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -1569,6 +1570,7 @@ paths:
                 $ref: '#/components/schemas/FavoriteGetResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -1620,6 +1622,7 @@ paths:
                 $ref: '#/components/schemas/TagsListResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
@@ -1756,6 +1759,7 @@ paths:
                 $ref: '#/components/schemas/DocumentTagsResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -1857,6 +1861,7 @@ paths:
                 $ref: '#/components/schemas/CacheResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -1931,8 +1936,12 @@ components:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
     Forbidden:
       description: |-
-        Caller is not permitted (e.g. missing or stale CSRF token, or a
-        signed-in user outside `rag.chat.permissions` on the chat endpoints).
+        Caller is not permitted. `error.code` is `forbidden` (e.g. a missing
+        or stale CSRF token on a state-changing request, or a signed-in user
+        outside `rag.chat.permissions` on the chat endpoints), or
+        `password_change_required` when the session has to change its
+        password before it can use the endpoint (see "Password change before
+        use" in the introduction).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }

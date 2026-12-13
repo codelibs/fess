@@ -36,7 +36,8 @@ similar content. It is now one of `none`, `minhash` (similar content, the former
 `true` or `on` reads as `minhash` and `false` as `none`, so nothing has to be changed. `host` and `site` need no
 plugin, so a search engine of type `vanilla` or `aws` can choose them; it still cannot choose `minhash`, and a stored
 `minhash` reads as `none` there. The admin API (`result_collapsed` of `/api/admin/general`) now returns the type name
-instead of `true` or `false`, and accepts both, as well as `on`; any other value is rejected with `400`. With `host` or
+instead of `true` or `false`. It accepts the four type names, `true`, `false`, `on` and an empty string, ignoring case;
+an empty string means `none`. Any other value is rejected with HTTP `400` (`response.status` is `1`). With `host` or
 `site`, `record_count`, the pages and the hit count of the search log count the hosts or sites, not the documents, and a
 search made for retrieval (for example by the AI search mode) is collapsed too, as with `minhash`.
 
