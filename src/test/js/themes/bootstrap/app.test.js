@@ -677,6 +677,77 @@ describe("main", () => {
   });
 });
 
+describe("main: the page stays hidden until it is set up", () => {
+  const root = document.documentElement;
+  const loading = () => root.hasAttribute("data-fess-loading");
+
+  beforeEach(() => {
+    mountFullDom();
+    root.setAttribute("data-fess-loading", "");
+  });
+
+  afterEach(() => {
+    root.removeAttribute("data-fess-loading");
+  });
+
+  it("is still hidden while a boot request is pending, and shown when the boot ends", async () => {
+    let answer;
+    auth.attach.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    const booted = main();
+    await flush();
+    expect(loading()).toBe(true);
+    answer(null);
+    await booted;
+    expect(loading()).toBe(false);
+  });
+
+  it("is shown before the microtasks the route queues, so a deferred focus() takes effect", async () => {
+    let loadingAtMicrotask;
+    router.dispatch.mockImplementationOnce(() => {
+      expect(loading()).toBe(true);
+      Promise.resolve().then(() => { loadingAtMicrotask = loading(); });
+    });
+    await main();
+    expect(loadingAtMicrotask).toBe(false);
+  });
+
+  it("measures the header again after the route, before the page is shown", async () => {
+    const header = document.querySelector(".navbar.fixed-top");
+    let height = 100;
+    let loadingAtLastMeasure;
+    Object.defineProperty(header, "offsetHeight", {
+      configurable: true,
+      get: () => { loadingAtLastMeasure = loading(); return height; },
+    });
+    router.dispatch.mockImplementationOnce(() => { height = 56; });
+    await main();
+    // 56px header + the 16px gap; jsdom has no font size of its own.
+    expect(document.body.style.paddingTop).toBe("72px");
+    expect(loadingAtLastMeasure).toBe(true);
+  });
+
+  it("is shown when the boot fails", async () => {
+    auth.attach.mockRejectedValueOnce(new Error("boot failed"));
+    await expect(main()).rejects.toThrow("boot failed");
+    expect(loading()).toBe(false);
+  });
+
+  it("is shown when login is asked for instead of running the route", async () => {
+    auth.isLoginGateClosed.mockReturnValue(true);
+    router.currentPath.mockReturnValue("/search");
+    await main();
+    expect(auth.promptLogin).toHaveBeenCalledTimes(1);
+    expect(loading()).toBe(false);
+  });
+
+  it("finishes the boot when the timer of theme-init.js has already shown the page", async () => {
+    root.removeAttribute("data-fess-loading");
+    await expect(main()).resolves.toBeUndefined();
+    expect(router.dispatch).toHaveBeenCalledTimes(1);
+    expect(loading()).toBe(false);
+  });
+});
+
 describe("login gate", () => {
   it.each(["/", "/index", "/index.html", "/search", "/chat", "/cache", "/cache/doc"])("gates %s", (path) => {
     expect(isLoginGatedPath(path)).toBe(true);

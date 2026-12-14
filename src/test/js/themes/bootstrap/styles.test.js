@@ -45,3 +45,28 @@ describe("styles.css dark colour scheme", () => {
     expect(css).toMatch(/\[data-bs-theme="dark"\] \.text-danger \{ color: var\(--bs-danger-text-emphasis\) !important; \}/);
   });
 });
+
+describe("styles.css while app.js sets the page up", () => {
+  const html = readFileSync(join(repoRoot, "src/main/webapp/themes/bootstrap/index.html"), "utf8");
+  // Applied to the shipped index.html, so a rule that no longer matches its markup fails here.
+  const hidden = ["#brand-link", "#query", "#header-nav", "#headerNavToggle", "#page-root", "footer"];
+
+  it("hides everything but the navbar of index.html, and shows it once the mark is gone", () => {
+    document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    const visibility = selector => getComputedStyle(document.querySelector(selector)).visibility;
+    try {
+      document.documentElement.setAttribute("data-fess-loading", "");
+      expect(visibility("header .navbar")).toBe("visible");
+      hidden.forEach(selector => expect(visibility(selector), selector).toBe("hidden"));
+      document.documentElement.removeAttribute("data-fess-loading");
+      hidden.forEach(selector => expect(visibility(selector), selector).toBe("visible"));
+    } finally {
+      document.documentElement.removeAttribute("data-fess-loading");
+      style.remove();
+      document.body.innerHTML = "";
+    }
+  });
+});
