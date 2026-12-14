@@ -143,7 +143,7 @@ Os testes de integração exigem um servidor Fess em execução com OpenSearch. 
 
 Aguarde até que o Fess esteja pronto (isso pode levar até 60 segundos):
 
-    $ curl -s "http://localhost:8080/api/v1/health"
+    $ curl -s "http://localhost:8080/api/v2/health"
 
 Você deverá ver uma resposta JSON quando o Fess estiver pronto.
 

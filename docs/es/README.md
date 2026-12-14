@@ -143,7 +143,7 @@ Las pruebas de integración requieren un servidor Fess en ejecución con OpenSea
 
 Espera a que Fess esté listo (esto puede tardar hasta 60 segundos):
 
-    $ curl -s "http://localhost:8080/api/v1/health"
+    $ curl -s "http://localhost:8080/api/v2/health"
 
 Deberías ver una respuesta JSON cuando Fess esté listo.
 

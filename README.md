@@ -160,7 +160,7 @@ Integration tests require a running Fess server with OpenSearch.
 
     Wait for Fess to become ready (this may take up to 60 seconds). It returns a JSON response when ready:
 
-        $ curl -s "http://localhost:8080/api/v1/health"
+        $ curl -s "http://localhost:8080/api/v2/health"
 
 3. Clone the test data (required for `SearchApiTests`):
 

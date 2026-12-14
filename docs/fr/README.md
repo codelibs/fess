@@ -143,7 +143,7 @@ Les tests d'intégration nécessitent un serveur Fess en cours d'exécution avec
 
 Attendez que Fess soit prêt (cela peut prendre jusqu'à 60 secondes) :
 
-    $ curl -s "http://localhost:8080/api/v1/health"
+    $ curl -s "http://localhost:8080/api/v2/health"
 
 Vous devriez voir une réponse JSON lorsque Fess est prêt.
 
