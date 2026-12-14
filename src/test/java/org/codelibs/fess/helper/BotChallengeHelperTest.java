@@ -15,6 +15,9 @@
  */
 package org.codelibs.fess.helper;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -22,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -79,7 +83,7 @@ public class BotChallengeHelperTest extends UnitFessTestCase {
 
             @Override
             public String getBotChallengePaths() {
-                return "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1/documents,/json";
+                return shippedPaths();
             }
 
             @Override
@@ -99,6 +103,17 @@ public class BotChallengeHelperTest extends UnitFessTestCase {
         });
         ComponentUtil.register(new RateLimitHelper(), "rateLimitHelper");
         helper = newHelper();
+    }
+
+    /** The value of {@code bot.challenge.paths} the distribution ships with. */
+    private String shippedPaths() {
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("fess_config.properties")) {
+            final Properties properties = new Properties();
+            properties.load(in);
+            return properties.getProperty("bot.challenge.paths");
+        } catch (final IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private BotChallengeHelper newHelper() {
@@ -356,6 +371,19 @@ public class BotChallengeHelperTest extends UnitFessTestCase {
         assertFalse(helper.isGatedPath("/js/bot-challenge.js"));
         assertFalse(helper.isGatedPath(null));
         assertFalse(helper.isGatedPath(""));
+    }
+
+    @Test
+    public void test_isGatedPath_v1Api_exceptTheHealthCheck() {
+        for (final String path : new String[] { "/api/v1", "/api/v1/", "/api/v1/documents", "/api/v1/Documents", "/api/v1/documents/all",
+                "/api/v1/chat", "/api/v1/chat/stream", "/api/v1/labels", "/api/v1/popular-words", "/api/v1/suggest-words",
+                "/api/v1/favorites", "/api/v1/health/documents", "/api/v1/healthx", "/suggest", "/suggest/" }) {
+            assertTrue(path, helper.isGatedPath(path));
+        }
+        for (final String path : new String[] { "/api/v1/health", "/api/v1/health/", "/api/v1x", "/suggestion", "/mcp",
+                "/api/v2/suggest-words", "/api/v2/popular-words", "/api/v2/labels" }) {
+            assertFalse(path, helper.isGatedPath(path));
+        }
     }
 
     @Test

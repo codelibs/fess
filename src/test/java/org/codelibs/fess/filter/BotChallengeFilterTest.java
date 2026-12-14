@@ -42,6 +42,8 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
 
     private boolean enabled = true;
 
+    private boolean validToken;
+
     private BotChallengeFilter filter;
 
     @Override
@@ -72,7 +74,7 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
 
             @Override
             public String getBotChallengePaths() {
-                return "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1/documents,/json";
+                return "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1,/json,/suggest";
             }
 
             @Override
@@ -94,7 +96,7 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
         ComponentUtil.register(new BotChallengeHelper() {
             @Override
             protected boolean hasValidAccessToken(final HttpServletRequest request) {
-                return false;
+                return validToken;
             }
         }, "botChallengeHelper");
         filter = new BotChallengeFilter() {
@@ -155,7 +157,8 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_ungatedPath_passesThrough() throws Exception {
-        for (final String path : new String[] { "/", "/admin/", "/api/v2/health", "/js/bot-challenge.js", "/searchable" }) {
+        for (final String path : new String[] { "/", "/admin/", "/api/v1/health", "/api/v2/health", "/js/bot-challenge.js",
+                "/searchable" }) {
             assertTrue(path, passesThrough(request(path, "GET", BROWSER_UA, null), response()));
         }
     }
@@ -180,7 +183,8 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_api_withoutAPass_getsAJsonBody() throws Exception {
-        for (final String path : new String[] { "/api/v2/search", "/api/v2/documents/export", "/json" }) {
+        for (final String path : new String[] { "/api/v2/search", "/api/v2/documents/export", "/api/v1", "/json", "/suggest",
+                "/suggest/" }) {
             final MockletHttpServletResponse response = response();
             assertFalse(path, passesThrough(request(path, "GET", BROWSER_UA, null), response));
             assertEquals(403, response.getStatus());
@@ -190,6 +194,15 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
             assertTrue(body, body.contains("\"error\":\"challenge_required\""));
             assertTrue(body, body.contains("\"challenge_url\":\"/search\""));
         }
+    }
+
+    @Test
+    public void test_anAccessToken_exemptsAnApiButNotAPage() throws Exception {
+        validToken = true;
+        for (final String path : new String[] { "/api/v1", "/api/v2/search", "/json", "/suggest", "/suggest/" }) {
+            assertTrue(path, passesThrough(request(path, "GET", BROWSER_UA, null), response()));
+        }
+        assertFalse(passesThrough(request("/search", "GET", BROWSER_UA, null), response()));
     }
 
     @Test

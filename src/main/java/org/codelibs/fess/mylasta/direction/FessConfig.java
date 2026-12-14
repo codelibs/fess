@@ -3568,8 +3568,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /**
      * Get the value for the key 'bot.challenge.paths'. <br>
-     * The value is, e.g. /search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1/documents,/json <br>
-     * comment: Comma-separated path prefixes (without the context path) that require the pass cookie.
+     * The value is, e.g. /search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1,/json,/suggest <br>
+     * comment: Comma-separated path prefixes (without the context path) that require the pass cookie. The health checks (/api/v1/health, /api/v2/health) never require it.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getBotChallengePaths();
