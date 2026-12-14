@@ -5,6 +5,14 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.11
 
+**Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess does
+not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`), `fess-webapp-classic-api` (`/json`) or
+`fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their searches fail with `AbstractMethodError`,
+because `SearchRequestParams#getSimilarDocHash` is now `getCollapseGroup`: `/api/v1` and `/json` answer `500`, with the
+trace in `logs/server_0.log`. Run `bin/fess-setup upgrade plugins` after the upgrade (with Docker, change the versions
+listed in `FESS_PLUGINS`), and rebuild a plugin of your own that extends `SearchRequestParams`. `bin/fess-setup check`
+reports each JAR that was built for another release.
+
 **A login with a password listed in `password.invalid.admin.passwords` (the default `admin` of the `admin` user)
 can only change the password until it is changed.** Until 15.10 such a login was asked for a new password but
 was already signed in, so every other page, the admin screens and `/api/v2` worked without the change. Now the
