@@ -221,10 +221,37 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.title).toBe("T");
   });
 
-  it("hands the content over untouched when the server reports no address", async () => {
-    const content = '<base href="x/"><img src="a.png">';
-    const { text } = await cachedDoc(content, null);
-    expect(text).toBe(content);
+  it("leaves the URLs as they are when the server reports no address", async () => {
+    const { doc } = await cachedDoc('<base href="x/"><img src="a.png"><a href="b.html">b</a>', null);
+    expect(doc.querySelector("img").getAttribute("src")).toBe("a.png");
+    expect(doc.querySelector("a").getAttribute("href")).toBe("b.html");
+    expect(doc.querySelectorAll("base[href]").length).toBe(0);
+  });
+
+  it("opens no link or form target with a reference to the viewer (rel=noopener noreferrer)", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<a id="a1" href="https://x/" target="_blank" rel="opener">1</a>' +
+      '<a id="a2" href="https://x/" rel="nofollow">2</a>' +
+      '<a id="a3" href="https://x/" rel="OPENER nofollow noopener">3</a>' +
+      '<a id="a4" href="https://x/">4</a>' +
+      '<a id="a5" name="anchor">5</a>' +
+      '<map><area id="m1" href="https://x/" target="_blank" rel="opener"></map>' +
+      '<form id="f1" action="https://x/" target="_blank"></form>'));
+    const tokens = (id) => doc.getElementById(id).getAttribute("rel").split(/\s+/).sort();
+    expect(tokens("a1")).toEqual(["noopener", "noreferrer"]);
+    expect(tokens("a2")).toEqual(["nofollow", "noopener", "noreferrer"]);
+    expect(tokens("a3")).toEqual(["nofollow", "noopener", "noreferrer"]);
+    expect(tokens("a4")).toEqual(["noopener", "noreferrer"]);
+    expect(tokens("m1")).toEqual(["noopener", "noreferrer"]);
+    expect(tokens("f1")).toEqual(["noopener", "noreferrer"]);
+    expect(doc.getElementById("a5").hasAttribute("rel")).toBe(false);
+  });
+
+  it("sets rel=noopener noreferrer also when the server reports no address", async () => {
+    const { doc } = await cachedDoc(
+      '<a id="a1" href="https://x/" target="_blank" rel="opener nofollow">1</a><form id="f1" target="_blank"></form>', null);
+    expect(doc.getElementById("a1").getAttribute("rel").split(/\s+/).sort()).toEqual(["nofollow", "noopener", "noreferrer"]);
+    expect(doc.getElementById("f1").getAttribute("rel").split(/\s+/).sort()).toEqual(["noopener", "noreferrer"]);
   });
 
   it("does not touch the viewer's own DOM while resolving", async () => {
