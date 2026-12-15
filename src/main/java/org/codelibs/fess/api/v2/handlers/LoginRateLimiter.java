@@ -72,6 +72,12 @@ public class LoginRateLimiter {
     /** Default sweep interval in seconds; matches a 5-minute schedule. */
     static final int SWEEP_INTERVAL_SECONDS = 300;
 
+    /**
+     * Age in milliseconds after which a hit is stale. It is the conservative upper bound of the
+     * sliding windows the callers use (60s), shared by the eviction at the cap and {@link #sweep}.
+     */
+    private static final long IDLE_WINDOW_MS = SWEEP_INTERVAL_SECONDS * 1_000L;
+
     /** Default maximum number of distinct (scope, key) entries in the map. */
     static final int DEFAULT_MAX_ENTRIES = 100_000;
 
@@ -171,10 +177,10 @@ public class LoginRateLimiter {
      */
     private Entry insertWithEviction(final String mapKey, final long now) {
         if (entries.size() >= effectiveCap) {
-            // Conservative idle threshold: any hit older than the sweep interval is stale.
+            // Conservative idle threshold: any hit older than IDLE_WINDOW_MS is stale.
             // (The handler's sliding windows are bounded by 60s; we use 5min as a defensive
             // upper bound so this remains safe even if future callers raise window sizes.)
-            final long idleWindowMs = SWEEP_INTERVAL_SECONDS * 1_000L;
+            final long idleWindowMs = IDLE_WINDOW_MS;
             String victim = null;
             for (final Map.Entry<String, Entry> en : entries.entrySet()) {
                 final Entry candidate = en.getValue();
@@ -501,7 +507,12 @@ public class LoginRateLimiter {
         }
     }
 
-    /** Removes empty entries; safe to call from any thread. */
+    /**
+     * Removes entries that no longer count anything; safe to call from any thread. Hits are pruned
+     * lazily by {@link #allow}, so an entry used once and abandoned keeps its last hit: drop the hits
+     * older than {@link #IDLE_WINDOW_MS} first, then remove the entry if it has no hit left. A locked-out
+     * entry is left as it is.
+     */
     public void sweep() {
         final long now = clock.getAsLong();
         synchronized (entries) {
@@ -510,7 +521,13 @@ public class LoginRateLimiter {
                 final Map.Entry<String, Entry> en = it.next();
                 final Entry existing = en.getValue();
                 synchronized (existing) {
-                    if (existing.hits.isEmpty() && existing.lockUntilEpochMs < now) {
+                    if (existing.lockUntilEpochMs >= now) {
+                        continue;
+                    }
+                    while (!existing.hits.isEmpty() && existing.hits.peekFirst() < now - IDLE_WINDOW_MS) {
+                        existing.hits.pollFirst();
+                    }
+                    if (existing.hits.isEmpty()) {
                         it.remove();
                     }
                 }

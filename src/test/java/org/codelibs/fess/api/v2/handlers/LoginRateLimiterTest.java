@@ -114,6 +114,67 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
         }
     }
 
+    // ── sweep() reclaims entries that were used once and abandoned ──────────────
+
+    @SuppressWarnings("unchecked")
+    private static int entryCount(final LoginRateLimiter rl) throws Exception {
+        final java.lang.reflect.Field field = LoginRateLimiter.class.getDeclaredField("entries");
+        field.setAccessible(true);
+        final java.util.Map<String, ?> entries = (java.util.Map<String, ?>) field.get(rl);
+        synchronized (entries) {
+            return entries.size();
+        }
+    }
+
+    @Test
+    public void test_sweep_removesEntriesWhoseHitsAreAllStale() throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0]);
+        for (int i = 0; i < 10; i++) {
+            assertTrue(rl.allow(LoginRateLimiter.Scope.USER, "user" + i, 5, 60));
+        }
+        assertEquals(10, entryCount(rl));
+
+        now[0] += 6L * 60L * 1_000L;
+        rl.sweep();
+
+        assertEquals(0, entryCount(rl));
+    }
+
+    @Test
+    public void test_sweep_keepsLockedOutEntries() throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0]);
+        rl.allow(LoginRateLimiter.Scope.USER, "locked", 5, 60);
+        rl.lockOut(LoginRateLimiter.Scope.USER, "locked", 900);
+        rl.allow(LoginRateLimiter.Scope.USER, "idle", 5, 60);
+
+        now[0] += 6L * 60L * 1_000L;
+        rl.sweep();
+
+        assertEquals(1, entryCount(rl));
+        assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "locked", 5, 60), "the lockout must survive the sweep");
+    }
+
+    @Test
+    public void test_sweep_keepsEntriesWithARecentHit() throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0]);
+        for (int i = 0; i < 10; i++) {
+            rl.allow(LoginRateLimiter.Scope.USER, "user" + i, 5, 60);
+        }
+
+        now[0] += 30_000L;
+        rl.sweep();
+
+        assertEquals(10, entryCount(rl));
+        // the recorded hit is still counted
+        for (int i = 0; i < 4; i++) {
+            assertTrue(rl.allow(LoginRateLimiter.Scope.USER, "user0", 5, 60));
+        }
+        assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "user0", 5, 60));
+    }
+
     // ── MJ-5: clear() removes the bucket ────────────────────────────────────────
 
     @Test
