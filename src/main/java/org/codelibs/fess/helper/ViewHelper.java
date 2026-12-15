@@ -110,6 +110,10 @@ public class ViewHelper {
     /** HTTP header name for content disposition */
     protected static final String CONTENT_DISPOSITION = "Content-Disposition";
 
+    /** MIME types of scripts, which are sent as a binary stream by the content proxy. */
+    protected static final Set<String> SCRIPT_MIME_TYPES = Set.of("text/javascript", "application/javascript", "application/x-javascript",
+            "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript");
+
     /** Cache key for highlighted cache content */
     protected static final String HL_CACHE = "hl_cache";
 
@@ -905,6 +909,10 @@ public class ViewHelper {
             response.contentTypeOctetStream();
             return;
         }
+        if (isScriptMimeType(mimeType)) {
+            response.contentTypeOctetStream();
+            return;
+        }
         if (mimeType.startsWith("text/")) {
             final String charset = responseData.getCharSet();
             if (charset != null) {
@@ -913,6 +921,19 @@ public class ViewHelper {
             }
         }
         response.contentType(mimeType);
+    }
+
+    /**
+     * Checks whether the MIME type is a script type, ignoring case and parameters.
+     * Script content is sent as a binary stream so that it is not run from the Fess origin.
+     *
+     * @param mimeType the MIME type
+     * @return true if the MIME type is a script type
+     */
+    protected boolean isScriptMimeType(final String mimeType) {
+        final int index = mimeType.indexOf(';');
+        final String type = (index >= 0 ? mimeType.substring(0, index) : mimeType).trim().toLowerCase(Locale.ROOT);
+        return SCRIPT_MIME_TYPES.contains(type);
     }
 
     /**

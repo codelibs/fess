@@ -39,7 +39,9 @@ import org.codelibs.fess.mylasta.direction.FessProp;
 import org.codelibs.fess.opensearch.config.exentity.PathMapping;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.crawler.entity.ResponseData;
 import org.dbflute.optional.OptionalThing;
+import org.lastaflute.web.response.StreamResponse;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -649,6 +651,31 @@ public class ViewHelperTest extends UnitFessTestCase {
         String noDigitText = "Contact us at $support for help.";
         String[] noDigitQueries = { "$support" };
         assertEquals("Contact us at <strong>$support</strong> for help.", viewHelper.replaceHighlightQueries(noDigitText, noDigitQueries));
+    }
+
+    @Test
+    public void test_writeContentType_scriptTypesAreSentAsOctetStream() {
+        for (final String mimeType : new String[] { "text/javascript", "application/javascript", "application/x-javascript",
+                "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript", "TEXT/JavaScript",
+                "text/javascript; charset=UTF-8" }) {
+            assertEquals(mimeType, "application/octet-stream", writeContentType(mimeType, "UTF-8"));
+        }
+    }
+
+    @Test
+    public void test_writeContentType_otherTypesAreUnchanged() {
+        assertEquals("text/plain; charset=UTF-8", writeContentType("text/plain", "UTF-8"));
+        assertEquals("application/pdf", writeContentType("application/pdf", null));
+        assertEquals("application/octet-stream", writeContentType(null, null));
+    }
+
+    private String writeContentType(final String mimeType, final String charset) {
+        final ResponseData responseData = new ResponseData();
+        responseData.setMimeType(mimeType);
+        responseData.setCharSet(charset);
+        final StreamResponse response = new StreamResponse("test");
+        viewHelper.writeContentType(response, responseData);
+        return response.getContentType();
     }
 
     private void registerRateLimitHelper() {
