@@ -323,6 +323,9 @@ footer[role="contentinfo"] {
 @media (max-width: 575.98px) {
   #result .info { display: none; }
   #result .more { display: block; }
+  /* "More.." opens the info line of its result (search.js). */
+  #result li.show-info .info { display: block; }
+  #result li.show-info .more { display: none; }
   #result .description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 

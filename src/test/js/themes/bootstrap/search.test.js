@@ -254,6 +254,18 @@ describe("buildResultCard", () => {
     expect(li.querySelector(".description").textContent).toBe("");
   });
 
+  it("opens the info line of a result when More is clicked (phones hide it until then)", () => {
+    const li = buildResultCard({ doc_id: "d1", title: "T", url: "https://ex.com/p", last_modified: "2026-01-02T03:04:05.000Z" }, "q1", 1);
+    document.body.appendChild(li);
+    expect(li.classList.contains("show-info")).toBe(false);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    li.querySelector(".more a").dispatchEvent(click);
+    // No jump to the #result anchor: the details open in place and take the focus.
+    expect(click.defaultPrevented).toBe(true);
+    expect(li.classList.contains("show-info")).toBe(true);
+    expect(document.activeElement).toBe(li.querySelector(".info"));
+  });
+
   it("lets the browser pick the direction of the title and the snippet (dir=auto on the blocks, not on the URL)", () => {
     const li = buildResultCard({ doc_id: "d1", title: "T", url: "https://ex.com/p", content_description: "x" }, "q1", 1);
     expect(li.querySelector("h3").getAttribute("dir")).toBe("auto");

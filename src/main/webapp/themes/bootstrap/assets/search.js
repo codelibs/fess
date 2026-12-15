@@ -818,10 +818,20 @@ function buildResultCard(d, queryId, order) {
 
   // --- div.more > a (hidden on desktop via #result .more{display:none}) ---
   const more = el("div", { className: "more" });
-  more.appendChild(el("a", {
+  const moreLink = el("a", {
     text: t("labels.search_result_more"),
     attrs: { href: "#result" + idx0, "aria-label": t("labels.search_result_more") + " - " + plainTitle(d) }
-  }));
+  });
+  // Phones hide the info line (styles.css) until it is asked for, as the JSP pages did.
+  moreLink.addEventListener("click", ev => {
+    ev.preventDefault();
+    li.classList.add("show-info");
+    // The link goes away with its row: move to what it opened.
+    const details = li.querySelector(".info");
+    details.setAttribute("tabindex", "-1");
+    details.focus();
+  });
+  more.appendChild(moreLink);
   li.appendChild(more);
 
   // --- div.info > date + (size) + (owner) + (last modifier) + (cache) + (similar) + (favorite) ---
