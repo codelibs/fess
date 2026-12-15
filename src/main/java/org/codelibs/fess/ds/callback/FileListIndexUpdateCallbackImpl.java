@@ -59,6 +59,7 @@ import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.lastaflute.di.core.SingletonLaContainer;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 
@@ -158,7 +159,7 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
                     deleteDocument(localParams, dataMap);
                 } else {
                     logger.warn("Unknown event type: '{}'. Supported: [create, modify, delete]. url={}", eventType,
-                            dataMap.get(ComponentUtil.getFessConfig().getIndexFieldUrl()));
+                            maskUserInfo(dataMap.get(ComponentUtil.getFessConfig().getIndexFieldUrl())));
                 }
             } finally {
                 if (keyObj != null) {
@@ -166,6 +167,16 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
                 }
             }
         });
+    }
+
+    /**
+     * Removes the user info of a URL for logging.
+     *
+     * @param url the URL value (may be null)
+     * @return the URL without its user info, or the value itself when it is not a string
+     */
+    private static Object maskUserInfo(final Object url) {
+        return url instanceof final String s ? CredentialUrlUtil.removeUserInfo(s) : url;
     }
 
     /**
@@ -201,7 +212,8 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
             final String url = dataMap.get(fessConfig.getIndexFieldUrl()).toString();
             final CrawlerClient client = crawlerClientFactory.getClient(url);
             if (client == null) {
-                logger.warn("CrawlerClient not available for url='{}'. Protocol may not be supported.", url);
+                logger.warn("CrawlerClient not available for url='{}'. Protocol may not be supported.",
+                        CredentialUrlUtil.removeUserInfo(url));
                 return;
             }
 
@@ -218,7 +230,8 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
                 if ((maxDepth != -1 && crawlRequest.getDepth() > maxDepth) || processedUrls.contains(crawlRequest.getUrl())) {
                     if (logger.isDebugEnabled()) {
                         logger.debug("Skipping crawl request for url='{}' at depth={} (maxDepth={}, alreadyProcessed={})",
-                                crawlRequest.getUrl(), crawlRequest.getDepth(), maxDepth, processedUrls.contains(crawlRequest.getUrl()));
+                                CredentialUrlUtil.removeUserInfo(crawlRequest.getUrl()), crawlRequest.getDepth(), maxDepth,
+                                processedUrls.contains(crawlRequest.getUrl()));
                     }
                     continue;
                 }
@@ -267,7 +280,8 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
                                     .forEach(requestQueue::offer);
                         }
                     } else {
-                        logger.warn("Failed to access url='{}', depth={}", crawlRequest.getUrl(), crawlRequest.getDepth(), e);
+                        logger.warn("Failed to access url='{}', depth={}", CredentialUrlUtil.removeUserInfo(crawlRequest.getUrl()),
+                                crawlRequest.getDepth(), e);
                     }
                 }
             }
@@ -296,7 +310,7 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
             }
             if ((paramMap.get(URL_EXCLUDE_PATTERN) instanceof final Pattern pattern) && pattern.matcher(url).matches()) {
                 if (logger.isDebugEnabled()) {
-                    logger.debug("Skipping URL {} due to exclude pattern: {}", url, pattern);
+                    logger.debug("Skipping URL {} due to exclude pattern: {}", CredentialUrlUtil.removeUserInfo(url), pattern);
                 }
                 return false;
             }
@@ -455,7 +469,7 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
             final RuleManager ruleManager = SingletonLaContainer.getComponent(RuleManager.class);
             final Rule rule = ruleManager.getRule(responseData);
             if (rule == null) {
-                logger.warn("No matching url rule for url='{}'", url);
+                logger.warn("No matching url rule for url='{}'", CredentialUrlUtil.removeUserInfo(url));
             } else {
                 responseData.setRuleId(rule.getRuleId());
                 final ResponseProcessor responseProcessor = rule.getResponseProcessor();
@@ -495,7 +509,7 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
                     crawlerStatsHelper.record(keyObj, StatsAction.PROCESSED);
                 } else {
                     logger.warn("Unexpected response processor: expected=DefaultResponseProcessor, actual={}, url={}",
-                            responseProcessor.getClass().getSimpleName(), url);
+                            responseProcessor.getClass().getSimpleName(), CredentialUrlUtil.removeUserInfo(url));
                 }
             }
             return null;
@@ -542,7 +556,7 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
 
         if (logger.isDebugEnabled()) {
-            logger.debug("Deleting document: url={}", dataMap.get(fessConfig.getIndexFieldUrl()));
+            logger.debug("Deleting document: url={}", maskUserInfo(dataMap.get(fessConfig.getIndexFieldUrl())));
         }
 
         // required check
@@ -560,7 +574,7 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
                 final long count = indexingHelper.deleteDocumentByQuery(searchEngineClient,
                         QueryBuilders.prefixQuery(fessConfig.getIndexFieldUrl(), url));
                 if (logger.isDebugEnabled()) {
-                    logger.debug("Deleted {} documents for url prefix: {}", count, url);
+                    logger.debug("Deleted {} documents for url prefix: {}", count, CredentialUrlUtil.removeUserInfo(url));
                 }
             } else {
                 deleteUrlList.add(url);

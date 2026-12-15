@@ -19,8 +19,13 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import org.apache.logging.log4j.Level;
+import org.codelibs.fess.crawler.client.CrawlerClientFactory;
 import org.codelibs.fess.entity.DataStoreParams;
+import org.codelibs.fess.helper.CrawlerStatsHelper;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
@@ -31,6 +36,7 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
         indexUpdateCallback = new FileListIndexUpdateCallbackImpl(null, null, 1);
+        ComponentUtil.register(new CrawlerStatsHelper(), "crawlerStatsHelper");
     }
 
     /** Case 1: Normal merge (no duplicates) */
@@ -573,6 +579,66 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
         // Verify no exceptions occurred
         for (int i = 0; i < threadCount; i++) {
             assertNull(exceptions[i], "Thread " + i + " threw exception");
+        }
+    }
+
+    private static IndexUpdateCallback noopCallback() {
+        return new IndexUpdateCallback() {
+            @Override
+            public void store(DataStoreParams paramMap, Map<String, Object> dataMap) {
+            }
+
+            @Override
+            public long getDocumentSize() {
+                return 0;
+            }
+
+            @Override
+            public long getExecuteTime() {
+                return 0;
+            }
+
+            @Override
+            public void commit() {
+            }
+        };
+    }
+
+    @Test
+    public void test_store_unknownEventLogsTheUrlWithoutItsUserInfo() {
+        final FileListIndexUpdateCallbackImpl callback = new FileListIndexUpdateCallbackImpl(noopCallback(), null, 1);
+        final Map<String, Object> dataMap = new HashMap<>();
+        dataMap.put("event_type", "rename");
+        dataMap.put("url", "smb://user:s3cretpw@host/share/file.txt");
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(FileListIndexUpdateCallbackImpl.class);
+        try {
+            callback.store(new DataStoreParams(), dataMap);
+            callback.commit(); // waits for the stored task
+            final String logged = String.join("\n", appender.messagesAt(Level.WARN));
+            assertTrue(logged, logged.contains("Unknown event type"));
+            assertTrue(logged, logged.contains("smb://host/share/file.txt"));
+            assertFalse(logged, logged.contains("s3cretpw"));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_addDocument_unavailableClientLogsTheUrlWithoutItsUserInfo() {
+        final FileListIndexUpdateCallbackImpl callback = new FileListIndexUpdateCallbackImpl(noopCallback(), new CrawlerClientFactory(), 1);
+        final Map<String, Object> dataMap = new HashMap<>();
+        dataMap.put("url", "smb://user:s3cretpw@host/share/file.txt");
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(FileListIndexUpdateCallbackImpl.class);
+        try {
+            callback.addDocument(new DataStoreParams(), dataMap);
+            final String logged = String.join("\n", appender.messagesAt(Level.WARN));
+            assertTrue(logged, logged.contains("CrawlerClient not available"));
+            assertTrue(logged, logged.contains("smb://host/share/file.txt"));
+            assertFalse(logged, logged.contains("s3cretpw"));
+        } finally {
+            appender.detach();
         }
     }
 }
