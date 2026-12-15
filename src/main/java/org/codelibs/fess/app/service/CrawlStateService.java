@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.fesen.opensearch.action.get.GetResponse;
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.entity.CrawlProgress;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exbhv.DataConfigBhv;
@@ -58,12 +59,14 @@ import tools.jackson.databind.ObjectMapper;
  * configuration caches are not invalidated. The crawler keeps the object it last wrote for each
  * configuration and merges each change into it, so every write carries all the keys.</p>
  *
- * <p>There is one race left. The admin screen writes the whole configuration back, and its load of
- * the stored entity and that write are a few milliseconds apart. A crawler write that falls between
- * them is overwritten with the older metadata. Another write follows within a renewal interval and
- * puts the whole object back, so the loss is one renewal of the progress. Only when the lost write is
- * the one that completes the crawl is the new previous count lost until the next completed crawl, and
- * the progress then shows as running until it expires.</p>
+ * <p>Each write refreshes the index at once. The admin screen loads a configuration with a search and
+ * saves it on the condition that it is unchanged since then, so until a write is searchable the screen
+ * would load the older version and have its save refused. {@code wait_for} would not do, because the
+ * search does not see the write before the next refresh with it either.</p>
+ *
+ * <p>There is one race left, a short one. The admin screen's save is refused as changed by someone else,
+ * and the administrator has to save again, if the screen loads the entity before the refresh of a
+ * crawler write has finished, or if a crawler write falls between that load and the save.</p>
  *
  * <p>Every method that writes is failure-tolerant: a failure is reported once at WARN and then at
  * DEBUG, and never reaches the crawl.</p>
@@ -374,6 +377,7 @@ public class CrawlStateService {
                 .prepareUpdate(index, id)
                 .setRetryOnConflict(3)
                 .setDoc(METADATA_FIELD, metadata)
+                .setRefreshPolicy(Constants.TRUE)
                 .execute()
                 .actionGet(timeout);
     }
