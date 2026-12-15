@@ -97,8 +97,10 @@ const BASE_TAG = /<base\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
  * Links, image maps and forms are also given rel="noopener noreferrer": the frame lets
  * popups escape the sandbox, so a cached <a target="_blank" rel="opener"> would
  * otherwise open an unsandboxed window that keeps a reference to the viewer.
- * SVG anchors are included. The documents of frames inside the cached page (iframe
- * src and srcdoc, object, embed) are not rewritten.
+ * SVG anchors are included. A frame inside the cached page inherits the frame's sandbox,
+ * popup escape included, and loads its own document, which cannot be rewritten here:
+ * nested iframes are given an empty sandbox (no popups, no scripts), and object, embed
+ * and frame elements are removed.
  *
  * @param {string} html - cached document
  * @param {string|null} pageUrl - address of the original page
@@ -119,6 +121,8 @@ function resolveRelativeUrls(html, pageUrl) {
     if (style !== null && /url\(/i.test(style)) el.setAttribute("style", resolveCssUrls(style, pageUrl));
     if (el.localName === "style" && /url\(/i.test(el.textContent)) el.textContent = resolveCssUrls(el.textContent, pageUrl);
   });
+  doc.querySelectorAll("iframe").forEach(el => el.setAttribute("sandbox", ""));
+  doc.querySelectorAll("object, embed, frame").forEach(el => el.remove());
   doc.querySelectorAll("a, area, form").forEach(el => {
     const tokens = (el.getAttribute("rel") || "").split(/\s+/).filter(token => token && token.toLowerCase() !== "opener");
     ["noopener", "noreferrer"].forEach(token => {

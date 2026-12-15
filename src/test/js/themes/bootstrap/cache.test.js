@@ -143,7 +143,7 @@ describe("attach: relative URLs of the cached copy", () => {
       '<a id="rel" href="next.html">n</a><a id="up" href="../top.html#s">u</a><a id="root" href="/r/x.html">r</a>' +
       '<a id="proto" href="//cdn.example/y">p</a><a id="q" href="?page=2">q</a>' +
       '<img id="img" src="img/a.png"><video id="vid" poster="p.png" src="v.mp4"></video>' +
-      '<form id="frm" action="send.cgi"></form><object id="obj" data="o.swf"></object>' +
+      '<form id="frm" action="send.cgi"></form>' +
       '<iframe id="ifr" src="frame.html"></iframe>' +
       '</body></html>'));
     const attr = (id, name) => doc.getElementById(id).getAttribute(name);
@@ -156,7 +156,6 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(attr("vid", "poster")).toBe("https://site.example/docs/guide/p.png");
     expect(attr("vid", "src")).toBe("https://site.example/docs/guide/v.mp4");
     expect(attr("frm", "action")).toBe("https://site.example/docs/guide/send.cgi");
-    expect(attr("obj", "data")).toBe("https://site.example/docs/guide/o.swf");
     expect(attr("ifr", "src")).toBe("https://site.example/docs/guide/frame.html");
   });
 
@@ -255,6 +254,34 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.getElementById("s1").namespaceURI).toBe("http://www.w3.org/2000/svg");
     expect(doc.getElementById("s1").getAttribute("rel").split(/\s+/).sort()).toEqual(["noopener", "noreferrer"]);
     expect(doc.getElementById("s2").getAttribute("rel").split(/\s+/).sort()).toEqual(["nofollow", "noopener", "noreferrer"]);
+  });
+
+  it("gives nested frames an empty sandbox, whatever they ask for, and keeps their src and srcdoc", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<p id="p">text <img id="i" src="a.png"></p>' +
+      '<iframe id="f1" src="frame.html"></iframe>' +
+      '<iframe id="f2" srcdoc="&lt;a rel=opener target=_blank href=x&gt;x&lt;/a&gt;"></iframe>' +
+      '<iframe id="f3" src="frame.html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>'));
+    for (const id of ["f1", "f2", "f3"]) expect(doc.getElementById(id).getAttribute("sandbox")).toBe("");
+    expect(doc.getElementById("f1").getAttribute("src")).toBe("https://site.example/docs/guide/frame.html");
+    expect(doc.getElementById("f2").getAttribute("srcdoc")).toContain("rel=opener");
+    // the rest of the document is as it was
+    expect(doc.getElementById("p").textContent).toBe("text ");
+    expect(doc.getElementById("i").getAttribute("src")).toBe("https://site.example/docs/guide/a.png");
+  });
+
+  it("removes object, embed and frame elements", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<p id="p">before</p><object id="o" data="a.swf"><param name="x" value="y"></object><embed id="e" src="a.swf">' +
+      '<span id="after">after</span>'));
+    expect(doc.getElementById("o")).toBeNull();
+    expect(doc.getElementById("e")).toBeNull();
+    expect(doc.querySelectorAll("object, embed, param").length).toBe(0);
+    expect(doc.getElementById("p").textContent).toBe("before");
+    expect(doc.getElementById("after").textContent).toBe("after");
+    const framed = await cachedDoc(
+      '<!DOCTYPE html><html><head></head><frameset cols="50%,50%"><frame id="fr" src="a.html"><frame src="b.html"></frameset></html>');
+    expect(framed.doc.querySelectorAll("frame").length).toBe(0);
   });
 
   it("sets rel=noopener noreferrer also when the server reports no address", async () => {
