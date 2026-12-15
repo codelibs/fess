@@ -22,6 +22,10 @@ let pendingLoginAnnounce = null;
 // True while a password_change_required answer is being turned into a new login (see
 // onPasswordChangeRequired); the other requests of the page answer the same at the same time.
 let passwordChangeLogout = false;
+// True from the moment onPasswordChangeRequired asks for a local account's login until the login
+// modal closes. The page re-runs its route meanwhile, and with login.required that asks for a
+// login again, which must not leave for the identity provider under the open modal.
+let localLoginAsked = false;
 
 /** Tell the page a login finished (fess:auth:login). */
 function announceLogin(user) {
@@ -280,13 +284,18 @@ export async function endSession() {
  * modal; while login is required it cannot be closed.
  */
 export function promptLogin() {
-  if (api.getConfig()?.features?.sso_enabled) {
+  if (api.getConfig()?.features?.sso_enabled && !localLoginAsked) {
     // Carry the search the user opened: /sso/ keeps its q, num and sort (the server's
     // cookie.search.parameter.keys) and lands on it after the login, as the JSP pages did.
     const search = router.currentPath() === "/search" ? location.search : "";
     router.redirect("sso/" + search);
     return;
   }
+  showLoginModal();
+}
+
+/** Open the login modal of the theme (the login of Fess's own accounts). */
+function showLoginModal() {
   const modal = document.getElementById("login-modal");
   if (!modal) return;
   setLoginLocked(isLoginRequired());
@@ -594,13 +603,17 @@ export async function onPasswordChangeRequired() {
   // The new-password step is on screen: the change is what it asks for.
   if (pendingPasswordChange || passwordChangeLogout) return;
   passwordChangeLogout = true;
+  // Before the first await: another request of the page may ask for a login meanwhile.
+  localLoginAsked = true;
   try {
     let logoutEnv = null;
     try { logoutEnv = await api.post("/auth/logout", {}); } catch { /* the session may be gone already */ }
     await rotateCsrf(logoutEnv);
     setLoggedOut();
     document.dispatchEvent(new CustomEvent("fess:auth:logout"));
-    promptLogin();
+    // Only a local account is ever refused this way, so ask for its login here even when SSO is
+    // served: promptLogin would leave for the identity provider without a word.
+    showLoginModal();
     const err = document.getElementById("login-error");
     if (err) {
       err.textContent = t("auth.password_change_required");
@@ -657,6 +670,7 @@ export function attach() {
         err.classList.add("d-none");
         err.textContent = "";
       }
+      localLoginAsked = false;
       // Closing the modal abandons a pending password change and forgets the password.
       pendingPasswordChange = null;
       if (changeErr) {

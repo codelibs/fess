@@ -1184,6 +1184,41 @@ describe("attach — forced password change", () => {
     expect(isShown("login-error")).toBe(true);
     expect(document.getElementById("login-error").textContent).toBe("auth.password_change_required");
   });
+
+  it("asks for the login of the local account, not of the identity provider, when SSO is served", async () => {
+    api.getConfig.mockReturnValue({ features: { sso_enabled: true } });
+    api.post.mockReset();
+    api.post.mockResolvedValueOnce({ csrf_token: "L" });
+    router.redirect.mockClear();
+    bootstrap.Modal.getOrCreateInstance.mockClear();
+
+    await onPasswordChangeRequired();
+
+    expect(router.redirect).not.toHaveBeenCalled();
+    expect(bootstrap.Modal.getOrCreateInstance).toHaveBeenCalledWith(document.getElementById("login-modal"));
+    expect(document.getElementById("login-error").textContent).toBe("auth.password_change_required");
+  });
+
+  it("does not leave for the identity provider while that login is asked for, until the modal closes", async () => {
+    api.getConfig.mockReturnValue({ login_required: true, features: { sso_enabled: true } });
+    api.post.mockReset();
+    let answerLogout;
+    api.post.mockReturnValueOnce(new Promise(resolve => { answerLogout = resolve; }));
+    router.redirect.mockClear();
+
+    const asked = onPasswordChangeRequired();
+    // Another request of the page may be refused while the logout is still in flight.
+    promptLogin();
+    answerLogout({ csrf_token: "L" });
+    await asked;
+    // With login.required the page re-runs its route for the guest, which asks for a login.
+    promptLogin();
+
+    expect(router.redirect).not.toHaveBeenCalled();
+    document.getElementById("login-modal").dispatchEvent(new Event("hidden.bs.modal"));
+    promptLogin();
+    expect(router.redirect).toHaveBeenCalledTimes(1);
+  });
 });
 
 // Kept last: vi.resetModules() below must not disturb the statically imported suites above.
