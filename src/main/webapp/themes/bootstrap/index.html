@@ -360,15 +360,15 @@
              must be changed (parity login/newpassword.jsp). auth.js switches between them. -->
         <div class="d-none" id="password-change-step">
           <div class="modal-header">
-            <h2 class="modal-title h5" data-i18n="profile.title">Change Password</h2>
+            <h2 class="modal-title h5" id="password-change-title" data-i18n="profile.title">Change Password</h2>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-i18n-aria-label="aria.close"></button>
           </div>
           <div class="modal-body">
-            <p data-i18n="auth.password_change_required">You need to update your password</p>
+            <p id="password-change-reason" data-i18n="auth.password_change_required">You need to update your password</p>
             <div class="alert alert-danger d-none" id="password-change-error" role="alert"></div>
             <div class="mb-3">
               <label for="password-change-new" class="form-label" data-i18n="profile.new_password">New password</label>
-              <template class="password-field"><input class="form-control" id="password-change-new" name="new_password" type="password" autocomplete="new-password" required></template>
+              <template class="password-field"><input class="form-control" id="password-change-new" name="new_password" type="password" autocomplete="new-password" aria-describedby="password-change-reason" required></template>
             </div>
             <div class="mb-3">
               <label for="password-change-confirm" class="form-label" data-i18n="profile.confirm_password">Confirm new password</label>
