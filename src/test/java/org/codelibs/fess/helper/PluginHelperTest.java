@@ -17,10 +17,19 @@ package org.codelibs.fess.helper;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.codelibs.core.io.InputStreamUtil;
 import org.codelibs.core.io.ResourceUtil;
+import org.codelibs.curl.Curl;
+import org.codelibs.curl.CurlRequest;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.exception.PluginException;
@@ -30,6 +39,8 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.lastaflute.di.exception.IORuntimeException;
+
+import com.sun.net.httpserver.HttpServer;
 
 public class PluginHelperTest extends UnitFessTestCase {
     private PluginHelper pluginHelper;
@@ -422,6 +433,124 @@ public class PluginHelperTest extends UnitFessTestCase {
             fail("Expected PluginException");
         } catch (PluginException e) {
             assertTrue(e.getMessage().contains("url is blank"));
+        }
+    }
+
+    @Test
+    public void test_install_acceptsHttpAndHttps() throws Exception {
+        final List<String> requested = new ArrayList<>();
+        final PluginHelper testHelper = new PluginHelper() {
+            @Override
+            protected CurlRequest createCurlRequest(final String url) {
+                requested.add(url);
+                throw new IllegalStateException("download stopped: " + url);
+            }
+        };
+        for (final String url : new String[] { "http://example.invalid/a.jar", "https://example.invalid/a.jar",
+                "HTTP://example.invalid/a.jar", "HtTpS://example.invalid/a.jar" }) {
+            try {
+                testHelper.install(new Artifact("test", "1.0.0", url));
+                fail("Expected PluginException: " + url);
+            } catch (PluginException e) {
+                // the scheme was accepted and the download was attempted
+                assertTrue(url + ": " + e.getMessage(), e.getMessage().contains("Failed to install the artifact"));
+                assertTrue(url, e.getCause().getMessage().contains("download stopped"));
+            }
+        }
+        assertEquals(4, requested.size());
+    }
+
+    @Test
+    public void test_install_downloadsOverHttp() throws Exception {
+        final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/fess-ds-schemetest-1.0.0.jar", exchange -> {
+            final byte[] body = "jar-over-http".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (final OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.start();
+        final PluginHelper testHelper = new PluginHelper() {
+            @Override
+            protected CurlRequest createCurlRequest(final String url) {
+                return Curl.get(url);
+            }
+        };
+        final Path pluginDir = org.codelibs.fess.util.ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final boolean webInfExisted = Files.exists(pluginDir.getParent());
+        final Artifact artifact = new Artifact("fess-ds-schemetest", "1.0.0",
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/fess-ds-schemetest-1.0.0.jar");
+        try {
+            Files.createDirectories(pluginDir);
+            testHelper.install(artifact);
+            assertEquals("jar-over-http", Files.readString(pluginDir.resolve(artifact.getFileName())));
+        } finally {
+            server.stop(0);
+            Files.deleteIfExists(pluginDir.resolve(artifact.getFileName()));
+            cleanUpPluginDir(pluginDir, webInfExisted);
+        }
+    }
+
+    @Test
+    public void test_install_refusesOtherSchemes() throws Exception {
+        final PluginHelper testHelper = new PluginHelper() {
+            @Override
+            protected CurlRequest createCurlRequest(final String url) {
+                throw new AssertionError("must not download: " + url);
+            }
+        };
+        final Path source = Files.createTempFile("plugin-helper-test-", ".jar");
+        final Path pluginDir = org.codelibs.fess.util.ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final boolean webInfExisted = Files.exists(pluginDir.getParent());
+        final Artifact probe = new Artifact("fess-ds-schemetest", "1.0.0", "x");
+        try {
+            Files.writeString(source, "jar");
+            Files.createDirectories(pluginDir);
+            for (final String url : new String[] { source.toUri().toString(), "FILE:" + source.toUri().getPath(), source.toString(),
+                    "relative/plugin.jar", "ftp://example.invalid/a.jar", "jar:" + source.toUri() + "!/a.jar",
+                    "httpx://example.invalid/a.jar", "http-evil://example.invalid/a.jar", "://example.invalid/a.jar",
+                    "//example.invalid/a.jar" }) {
+                try {
+                    testHelper.install(new Artifact("fess-ds-schemetest", "1.0.0", url));
+                    fail("Expected PluginException: " + url);
+                } catch (PluginException e) {
+                    assertTrue(url + ": " + e.getMessage(), e.getMessage().contains("http or https"));
+                }
+                assertFalse(url, Files.exists(pluginDir.resolve(probe.getFileName())));
+            }
+        } finally {
+            Files.deleteIfExists(source);
+            Files.deleteIfExists(pluginDir.resolve(probe.getFileName()));
+            cleanUpPluginDir(pluginDir, webInfExisted);
+        }
+    }
+
+    @Test
+    public void test_installUploadedFile_copiesLocalFile() throws Exception {
+        final PluginHelper testHelper = new PluginHelper();
+        final Path source = Files.createTempFile("tmp-adminplugin-", ".jar");
+        final Path pluginDir = org.codelibs.fess.util.ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final boolean webInfExisted = Files.exists(pluginDir.getParent());
+        // the same artifact the admin upload action builds: the file name of the upload and the temporary file path
+        final Artifact artifact =
+                testHelper.getArtifactFromFileName(ArtifactType.UNKNOWN, "fess-ds-uploadtest-1.0.0.jar", source.toString());
+        try {
+            Files.writeString(source, "uploaded-jar");
+            Files.createDirectories(pluginDir);
+            testHelper.installUploadedFile(artifact);
+            assertEquals("uploaded-jar", Files.readString(pluginDir.resolve("fess-ds-uploadtest-1.0.0.jar")));
+        } finally {
+            Files.deleteIfExists(source);
+            Files.deleteIfExists(pluginDir.resolve("fess-ds-uploadtest-1.0.0.jar"));
+            cleanUpPluginDir(pluginDir, webInfExisted);
+        }
+    }
+
+    private static void cleanUpPluginDir(final Path pluginDir, final boolean webInfExisted) throws IOException {
+        if (!webInfExisted) {
+            Files.deleteIfExists(pluginDir);
+            Files.deleteIfExists(pluginDir.getParent());
         }
     }
 

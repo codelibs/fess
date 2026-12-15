@@ -381,9 +381,10 @@ public class PluginHelper {
 
     /**
      * Installs an artifact by downloading it from its URL.
+     * Only http and https URLs are downloaded.
      *
      * @param artifact the artifact to install
-     * @throws PluginException if installation fails
+     * @throws PluginException if the URL is not an http or https URL, or the installation fails
      */
     protected void install(final Artifact artifact) {
         final String fileName = artifact.getFileName();
@@ -391,23 +392,36 @@ public class PluginHelper {
         if (StringUtil.isBlank(url)) {
             throw new PluginException("url is blank: " + artifact.getName());
         }
-        if (url.startsWith("http:") || url.startsWith("https:")) {
-            try (final CurlResponse response = createCurlRequest(url).execute()) {
-                if (response.getHttpStatusCode() != 200) {
-                    throw new PluginException("HTTP Status " + response.getHttpStatusCode() + " : failed to get the artifact from " + url);
-                }
-                try (final InputStream in = response.getContentAsStream()) {
-                    CopyUtil.copy(in, ResourceUtil.getPluginPath(fileName).toFile());
-                }
-            } catch (final Exception e) {
-                throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
+        if (!url.regionMatches(true, 0, "http://", 0, 7) && !url.regionMatches(true, 0, "https://", 0, 8)) {
+            throw new PluginException("The URL of the artifact " + artifact.getName() + " must be an http or https URL.");
+        }
+        try (final CurlResponse response = createCurlRequest(url).execute()) {
+            if (response.getHttpStatusCode() != 200) {
+                throw new PluginException("HTTP Status " + response.getHttpStatusCode() + " : failed to get the artifact from " + url);
             }
-        } else {
-            try (final InputStream in = new FileInputStream(url)) {
+            try (final InputStream in = response.getContentAsStream()) {
                 CopyUtil.copy(in, ResourceUtil.getPluginPath(fileName).toFile());
-            } catch (final Exception e) {
-                throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
             }
+        } catch (final Exception e) {
+            throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
+        }
+    }
+
+    /**
+     * Installs an uploaded plugin file. The URL of the artifact is the path of the local file that holds the upload.
+     *
+     * @param artifact the artifact whose URL is the path of the uploaded file
+     * @throws PluginException if installation fails
+     */
+    public void installUploadedFile(final Artifact artifact) {
+        final String path = artifact.getUrl();
+        if (StringUtil.isBlank(path)) {
+            throw new PluginException("url is blank: " + artifact.getName());
+        }
+        try (final InputStream in = new FileInputStream(path)) {
+            CopyUtil.copy(in, ResourceUtil.getPluginPath(artifact.getFileName()).toFile());
+        } catch (final Exception e) {
+            throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
         }
     }
 
