@@ -110,9 +110,11 @@ public class ViewHelper {
     /** HTTP header name for content disposition */
     protected static final String CONTENT_DISPOSITION = "Content-Disposition";
 
-    /** MIME types of scripts, which are sent as a binary stream by the content proxy. */
-    protected static final Set<String> SCRIPT_MIME_TYPES = Set.of("text/javascript", "application/javascript", "application/x-javascript",
-            "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript");
+    /** MIME types of scripts (the JavaScript MIME type list of the MIME Sniffing standard), which are sent as a binary stream by the content proxy. */
+    protected static final Set<String> SCRIPT_MIME_TYPES = Set.of("application/ecmascript", "application/javascript",
+            "application/x-ecmascript", "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+            "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript",
+            "text/livescript", "text/x-ecmascript", "text/x-javascript");
 
     /** Cache key for highlighted cache content */
     protected static final String HL_CACHE = "hl_cache";

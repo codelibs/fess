@@ -656,8 +656,9 @@ public class ViewHelperTest extends UnitFessTestCase {
     @Test
     public void test_writeContentType_scriptTypesAreSentAsOctetStream() {
         for (final String mimeType : new String[] { "text/javascript", "application/javascript", "application/x-javascript",
-                "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript", "TEXT/JavaScript",
-                "text/javascript; charset=UTF-8" }) {
+                "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript", "application/x-ecmascript",
+                "text/x-ecmascript", "text/x-javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+                "text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "TEXT/JavaScript", "text/javascript; charset=UTF-8" }) {
             assertEquals(mimeType, "application/octet-stream", writeContentType(mimeType, "UTF-8"));
         }
     }
