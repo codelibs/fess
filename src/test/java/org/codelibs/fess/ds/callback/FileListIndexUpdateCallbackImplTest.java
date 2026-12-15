@@ -609,7 +609,7 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
         final FileListIndexUpdateCallbackImpl callback = new FileListIndexUpdateCallbackImpl(noopCallback(), null, 1);
         final Map<String, Object> dataMap = new HashMap<>();
         dataMap.put("event_type", "rename");
-        dataMap.put("url", "smb://user:s3cretpw@host/share/file.txt");
+        dataMap.put("url", "smb://user:pw-sample@host/share/file.txt");
 
         final LogCapturingAppender appender = LogCapturingAppender.attach(FileListIndexUpdateCallbackImpl.class);
         try {
@@ -618,7 +618,7 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
             final String logged = String.join("\n", appender.messagesAt(Level.WARN));
             assertTrue(logged, logged.contains("Unknown event type"));
             assertTrue(logged, logged.contains("smb://host/share/file.txt"));
-            assertFalse(logged, logged.contains("s3cretpw"));
+            assertFalse(logged, logged.contains("pw-sample"));
         } finally {
             appender.detach();
         }
@@ -628,7 +628,7 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
     public void test_addDocument_unavailableClientLogsTheUrlWithoutItsUserInfo() {
         final FileListIndexUpdateCallbackImpl callback = new FileListIndexUpdateCallbackImpl(noopCallback(), new CrawlerClientFactory(), 1);
         final Map<String, Object> dataMap = new HashMap<>();
-        dataMap.put("url", "smb://user:s3cretpw@host/share/file.txt");
+        dataMap.put("url", "smb://user:pw-sample@host/share/file.txt");
 
         final LogCapturingAppender appender = LogCapturingAppender.attach(FileListIndexUpdateCallbackImpl.class);
         try {
@@ -636,7 +636,7 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
             final String logged = String.join("\n", appender.messagesAt(Level.WARN));
             assertTrue(logged, logged.contains("CrawlerClient not available"));
             assertTrue(logged, logged.contains("smb://host/share/file.txt"));
-            assertFalse(logged, logged.contains("s3cretpw"));
+            assertFalse(logged, logged.contains("pw-sample"));
         } finally {
             appender.detach();
         }
