@@ -1951,6 +1951,168 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
         assertTrue(prompt.contains("--- SEARCH RESULTS END ---\n"));
     }
 
+    // ========== Placeholder substitution is a single pass ==========
+
+    private static List<Map<String, Object>> singleResult() {
+        final List<Map<String, Object>> searchResults = new ArrayList<>();
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("title", "Title");
+        doc.put("content", "Content");
+        searchResults.add(doc);
+        return searchResults;
+    }
+
+    @Test
+    public void test_buildEvaluationPrompt_ordinaryInputFillsAllPlaceholders() {
+        client.setTestEvaluationPrompt("max={{maxRelevantDocs}}\n{{userMessage}}\n{{query}}\n{{searchResults}}");
+        client.setTestSearchResultsGuardPrompt("guard");
+
+        final String prompt = client.testBuildEvaluationPrompt("question", "query", singleResult());
+
+        final String expected = "max=" + client.getEvaluationMaxRelevantDocs() + "\n" //
+                + "--- USER QUERY START ---\nquestion\n--- USER QUERY END ---\n" //
+                + "--- SEARCH QUERY START ---\nquery\n--- SEARCH QUERY END ---\n" //
+                + "--- SEARCH RESULTS START ---\nguard\n\n[1] Title: Title\nDescription: Content\n\n--- SEARCH RESULTS END ---\n";
+        assertEquals(expected, prompt);
+    }
+
+    @Test
+    public void test_buildEvaluationPrompt_placeholderTextInMessageIsNotSubstituted() {
+        client.setTestEvaluationPrompt("{{userMessage}}\n{{query}}\n{{searchResults}}");
+        client.setTestSearchResultsGuardPrompt("guard");
+        final String message = "{{searchResults}} and {{query}} and {{maxRelevantDocs}}";
+
+        final String prompt = client.testBuildEvaluationPrompt(message, "{{searchResults}}", singleResult());
+
+        assertTrue(prompt.contains("--- USER QUERY START ---\n" + message + "\n--- USER QUERY END ---"));
+        assertTrue(prompt.contains("--- SEARCH QUERY START ---\n{{searchResults}}\n--- SEARCH QUERY END ---"));
+        assertEquals(1, prompt.split("--- SEARCH RESULTS START ---", -1).length - 1);
+        assertEquals(1, prompt.split("\\[1\\] Title: Title", -1).length - 1);
+    }
+
+    @Test
+    public void test_buildEvaluationPrompt_messageWithPlaceholdersDoesNotGrowPrompt() {
+        client.setTestEvaluationPrompt("{{userMessage}}\n{{searchResults}}");
+        client.setTestSearchResultsGuardPrompt("guard");
+        final List<Map<String, Object>> searchResults = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            final Map<String, Object> doc = new HashMap<>();
+            doc.put("title", "Title " + i);
+            doc.put("content", "x".repeat(300));
+            searchResults.add(doc);
+        }
+        final String plain = "a".repeat(4000);
+        final String withPlaceholders = "{{searchResults}}".repeat(4000 / "{{searchResults}}".length());
+
+        final int plainLength = client.testBuildEvaluationPrompt(plain, "q", searchResults).length();
+        final int placeholderLength = client.testBuildEvaluationPrompt(withPlaceholders, "q", searchResults).length();
+
+        assertTrue(Math.abs(placeholderLength - plainLength) < 200, "plain=" + plainLength + ", placeholders=" + placeholderLength);
+    }
+
+    @Test
+    public void test_regenerateQuery_ordinaryInputFillsAllPlaceholders() {
+        client.setChatResponse("{\"query\": \"new\", \"reasoning\": \"r\"}");
+        client.setTestUserLocale(Locale.ENGLISH);
+
+        client.regenerateQuery("question", "old query", "no_results", Collections.emptyList());
+
+        final String system = client.getLastChatRequest().getMessages().get(0).getContent();
+        assertEquals("query regen prompt question old query no_results ", system);
+    }
+
+    @Test
+    public void test_regenerateQuery_placeholderTextInMessageIsNotSubstituted() {
+        client.setChatResponse("{\"query\": \"new\", \"reasoning\": \"r\"}");
+        client.setTestUserLocale(Locale.JAPANESE);
+
+        client.regenerateQuery("{{failedQuery}} {{failureReason}} {{languageInstruction}}", "{{userMessage}}", "no_results",
+                Collections.emptyList());
+
+        final String system = client.getLastChatRequest().getMessages().get(0).getContent();
+        final String languageInstruction = client.testGetLanguageInstruction();
+        assertFalse(languageInstruction.isEmpty());
+        assertEquals("query regen prompt {{failedQuery}} {{failureReason}} {{languageInstruction}} {{userMessage}} no_results "
+                + languageInstruction, system);
+    }
+
+    // The language instruction is resolved in the template, not in the text that is filled in.
+
+    private static final String LANGUAGE_PLACEHOLDER = "{{languageInstruction}}";
+
+    private static List<Map<String, Object>> documentWithContent(final String content) {
+        final List<Map<String, Object>> documents = new ArrayList<>();
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("title", "Title");
+        doc.put("url", "http://example.com/doc");
+        doc.put("content", content);
+        documents.add(doc);
+        return documents;
+    }
+
+    private String captureStreamedSystemMessage(final Runnable call) {
+        final StringBuilder captured = new StringBuilder();
+        client.setStreamChatCapture((request, callback) -> {
+            captured.append(request.getMessages().get(0).getContent());
+            callback.onChunk("response", true);
+        });
+        call.run();
+        return captured.toString();
+    }
+
+    @Test
+    public void test_generateSummaryResponse_languagePlaceholderInContentIsKept() {
+        client.setTestUserLocale(Locale.JAPANESE);
+        final String systemMsg = captureStreamedSystemMessage(() -> client.generateSummaryResponse("q",
+                documentWithContent("text " + LANGUAGE_PLACEHOLDER), Collections.emptyList(), (chunk, done) -> {}));
+
+        assertTrue(systemMsg, systemMsg.contains("text " + LANGUAGE_PLACEHOLDER));
+        assertTrue(systemMsg, systemMsg.endsWith(client.testGetLanguageInstruction()));
+    }
+
+    @Test
+    public void test_summarizeDocumentPart_languagePlaceholderInContentIsKept() {
+        client.setTestUserLocale(Locale.JAPANESE);
+        client.setChatResponse("s");
+
+        client.summarizeDocumentPart("q", "Title", "http://example.com/" + LANGUAGE_PLACEHOLDER, "text " + LANGUAGE_PLACEHOLDER, 1, 1, 800);
+
+        final String systemMsg = client.getLastChatRequest().getMessages().get(0).getContent();
+        assertTrue(systemMsg, systemMsg.contains("text " + LANGUAGE_PLACEHOLDER));
+        assertTrue(systemMsg, systemMsg.endsWith(client.testGetLanguageInstruction()));
+    }
+
+    @Test
+    public void test_generateFaqAnswerResponse_languagePlaceholderInContextIsKept() {
+        client.setTestUserLocale(Locale.JAPANESE);
+        final String systemMsg = captureStreamedSystemMessage(() -> client.generateFaqAnswerResponse("q",
+                documentWithContent("text " + LANGUAGE_PLACEHOLDER), Collections.emptyList(), (chunk, done) -> {}));
+
+        assertTrue(systemMsg, systemMsg.contains("text " + LANGUAGE_PLACEHOLDER));
+        assertTrue(systemMsg, systemMsg.endsWith(client.testGetLanguageInstruction()));
+    }
+
+    @Test
+    public void test_generateAnswer_languagePlaceholderInContextIsKept() {
+        client.setTestUserLocale(Locale.JAPANESE);
+        client.setChatResponse("a");
+
+        client.generateAnswer("q", documentWithContent("text " + LANGUAGE_PLACEHOLDER), Collections.emptyList());
+
+        final String systemMsg = client.getLastChatRequest().getMessages().get(0).getContent();
+        assertTrue(systemMsg, systemMsg.contains("text " + LANGUAGE_PLACEHOLDER));
+        assertTrue(systemMsg, systemMsg.endsWith(client.testGetLanguageInstruction()));
+    }
+
+    @Test
+    public void test_generateDocumentNotFoundResponse_languagePlaceholderInUrlIsKept() {
+        client.setTestUserLocale(Locale.JAPANESE);
+        final String systemMsg = captureStreamedSystemMessage(() -> client.generateDocumentNotFoundResponse("q",
+                "http://example.com/" + LANGUAGE_PLACEHOLDER, Collections.emptyList(), (chunk, done) -> {}));
+
+        assertEquals("doc not found http://example.com/" + LANGUAGE_PLACEHOLDER + " " + client.testGetLanguageInstruction(), systemMsg);
+    }
+
     // ========== Testable subclass ==========
 
     @FunctionalInterface
