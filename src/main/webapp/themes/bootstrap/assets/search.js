@@ -898,6 +898,8 @@ function buildResultCard(d, queryId, order) {
       state.collapseGroup = d.collapsed_docs_group;
       state.start = 0;
       state.offset = 0;
+      // A history entry of its own: Back returns to the folded results.
+      syncUrlParams(true);
       runSearch();
     });
     info.appendChild(simLink);
@@ -1019,6 +1021,7 @@ function renderSimilarDocBanner() {
     state.collapseGroup = "";
     state.start = 0;
     state.offset = 0;
+    syncUrlParams(true);
     runSearch();
   });
   banner.appendChild(closeBtn);
@@ -1284,8 +1287,9 @@ function pagingOffset() {
 }
 
 /**
- * Keep the address bar's start=, offset=, ex_q= and fields.tag= in step with state.start, the facet
- * selections and the tag filter, as the JSP paging and facet links did, so reload,
+ * Keep the address bar's start=, offset=, ex_q=, fields.tag= and collapse_group= in step with
+ * state.start, the facet selections, the tag filter and the listed collapse group, as the JSP
+ * paging and facet links did, so reload,
  * back/forward and a shared link land on the same page with the same filters (runFromUrl
  * reads them back). fields.tag is the only field filter kept here: it is set by the tag
  * facet, chips and the My tags panel, while the other fields.* come from the URL or default
@@ -1303,7 +1307,9 @@ function syncUrlParams(push) {
   const sameTags = sameList(params.getAll("fields.tag"), tags);
   const offset = pagingOffset();
   const sameOffset = (params.get("offset") || "") === (offset > 0 ? String(offset) : "");
-  if ((Number(params.get("start")) || 0) === state.start && sameOffset && sameExQ && sameTags) return;
+  const sameGroup = (params.get("collapse_group") || "") === state.collapseGroup;
+  if ((Number(params.get("start")) || 0) === state.start && sameOffset && sameExQ && sameTags && sameGroup) return;
+  if (state.collapseGroup) params.set("collapse_group", state.collapseGroup); else params.delete("collapse_group");
   if (state.start > 0) params.set("start", String(state.start)); else params.delete("start");
   if (offset > 0) params.set("offset", String(offset)); else params.delete("offset");
   if (!sameExQ) {
@@ -2254,9 +2260,8 @@ export function runFromUrl() {
   // a URL without them (e.g. a search-options submit) clears them.
   state.facets = {};
   state.facetQueries = [];
-  // The collapse group (collapse_group) is merged into the request. The SPA keeps it in memory,
-  // but JSP result and paging links carry it in the URL, so take it from there and clear
-  // it when the URL has none.
+  // The collapse group (collapse_group) is merged into the request. It travels in the URL
+  // (see syncUrlParams), so take it from there and clear it when the URL has none.
   state.collapseGroup = params.get("collapse_group") || "";
   state.fields = {};
   // Advanced-search conditions (as.q, as.epq, ...) arrive in URLs made by the JSP pages;
