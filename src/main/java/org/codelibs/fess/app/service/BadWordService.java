@@ -20,6 +20,7 @@ import java.io.Reader;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -56,6 +57,9 @@ public class BadWordService extends FessAppService {
      * refuses an ID of more than 512 bytes; 120 characters are at most 360 bytes in UTF-8.
      */
     public static final int MAX_WORD_LENGTH = 120;
+
+    /** A space in a bad word, which the create form refuses and the suggest index cannot take. */
+    private static final Pattern SPACE_PATTERN = Pattern.compile("\\s");
 
     private static final Logger logger = LogManager.getLogger(BadWordService.class);
 
@@ -174,6 +178,10 @@ public class BadWordService extends FessAppService {
                     if (!isDelete && targetWord.length() > MAX_WORD_LENGTH) {
                         logger.warn("Skipped a suggest bad word longer than {} characters: length={}", MAX_WORD_LENGTH,
                                 targetWord.length());
+                        continue;
+                    }
+                    if (!isDelete && SPACE_PATTERN.matcher(targetWord).find()) {
+                        logger.warn("Skipped a suggest bad word with a space: {}", targetWord);
                         continue;
                     }
                     final String target = targetWord;

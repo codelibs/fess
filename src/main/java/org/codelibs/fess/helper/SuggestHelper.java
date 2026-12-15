@@ -638,9 +638,42 @@ public class SuggestHelper {
         });
         for (final BadWord badWord : list) {
             final String word = badWord.getSuggestWord();
-            suggester.indexer().addBadWord(word, apply);
+            try {
+                indexBadWord(word, apply);
+            } catch (final SuggestSettingsException e) {
+                if (!isTooLongForSuggestIndex(e)) {
+                    throw e;
+                }
+                // A word stored before its length was limited: skip it so that the other words are still written.
+                logger.warn("Skipped a suggest bad word that is too long for the suggest index: id={}, length={}", badWord.getId(),
+                        word.length());
+            } catch (final IllegalArgumentException e) {
+                // The suggest index refuses a word with a space in it: skip it so that the other words are still written.
+                logger.warn("Skipped a suggest bad word that the suggest index refuses: id={}, reason={}", badWord.getId(), e.getMessage());
+            }
         }
         refresh();
+    }
+
+    /**
+     * Writes one stored bad word to the suggest index.
+     *
+     * @param word the bad word
+     * @param apply true to apply the change immediately.
+     */
+    protected void indexBadWord(final String word, final boolean apply) {
+        suggester.indexer().addBadWord(word, apply);
+    }
+
+    // the search engine refuses a document ID of more than 512 bytes, and the suggest index builds the ID from the word
+    private static boolean isTooLongForSuggestIndex(final Throwable t) {
+        for (Throwable cause = t; cause != null; cause = cause.getCause()) {
+            final String message = cause.getMessage();
+            if (message != null && message.contains("is too long, must be no longer than")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

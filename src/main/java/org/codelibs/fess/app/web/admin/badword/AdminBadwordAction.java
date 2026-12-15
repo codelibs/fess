@@ -363,12 +363,12 @@ public class AdminBadwordAction extends FessAdminAction {
 
     /**
      * Delete a bad word.
-     * @param form The edit form.
+     * @param form The delete form.
      * @return The HTML response.
      */
     @Execute
     @Secured({ ROLE })
-    public HtmlResponse delete(final EditForm form) {
+    public HtmlResponse delete(final DeleteForm form) {
         verifyCrudMode(form.crudMode, CrudMode.DETAILS, this::asListHtml);
         validate(form, messages -> {}, this::asDetailsHtml);
         verifyToken(this::asDetailsHtml);
