@@ -722,9 +722,9 @@ describe("logout", () => {
    * Log in, click logout, and return the fess:auth:logout event (null when none was sent)
    * and the order in which the event and router.redirect happened.
    */
-  async function logInThenLogOut(logoutEnv) {
+  async function logInThenLogOut(logoutEnv, config = { features: {} }) {
     document.body.innerHTML = '<ul id="auth-controls"></ul>';
-    api.getConfig.mockReturnValue({ features: {} });
+    api.getConfig.mockReturnValue(config);
     api.get.mockResolvedValueOnce({ authenticated: true, user: { name: "Al" } });
     await probeMe();
     api.post.mockResolvedValue(logoutEnv);
@@ -774,6 +774,31 @@ describe("logout", () => {
     expect(router.redirect).not.toHaveBeenCalled();
     expect(order).toEqual(["logout"]);
     expect(document.getElementById("login-btn")).not.toBeNull();
+  });
+
+  const SSO_REQUIRED = { login_required: true, features: { sso_enabled: true } };
+
+  it("ends on the login page, not on /sso/, when SSO is served and login is required", async () => {
+    const { event, order } = await logInThenLogOut({ ok: true, csrf_token: "t" }, SSO_REQUIRED);
+    expect(event.detail.redirecting).toBe(true);
+    expect(router.redirect).toHaveBeenCalledTimes(1);
+    expect(router.redirect).toHaveBeenCalledWith("login/");
+    expect(order).toEqual(["logout", "redirect"]);
+  });
+
+  it("still prefers the identity provider's logout URL when SSO is served and login is required", async () => {
+    await logInThenLogOut({ ok: true, csrf_token: "t", redirect_url: "https://idp.example.com/logout" }, SSO_REQUIRED);
+    expect(router.redirect).toHaveBeenCalledTimes(1);
+    expect(router.redirect).toHaveBeenCalledWith("https://idp.example.com/logout");
+  });
+
+  it.each([
+    ["SSO without required login", { login_required: false, features: { sso_enabled: true } }],
+    ["required login without SSO", { login_required: true, features: { sso_enabled: false } }],
+  ])("stays on the page with %s", async (_name, config) => {
+    const { event } = await logInThenLogOut({ ok: true, csrf_token: "t" }, config);
+    expect(event.detail.redirecting).toBe(false);
+    expect(router.redirect).not.toHaveBeenCalled();
   });
 });
 

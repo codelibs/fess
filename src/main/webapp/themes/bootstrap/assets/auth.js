@@ -245,8 +245,11 @@ function setLoggedIn(user) {
       await rotateCsrf(logoutEnv);
       setLoggedOut();
       // JSP parity (LogoutAction): with SSO single logout, continue to the identity
-      // provider's logout URL. Only http(s) URLs are followed.
-      const redirectUrl = ssoLogoutUrl(logoutEnv);
+      // provider's logout URL. Only http(s) URLs are followed. Without one, a site with SSO and
+      // required login ends on the login page: re-gating this page would go to /sso/, where the
+      // identity provider's session signs the user straight back in.
+      const ssoGated = isLoginRequired() && api.getConfig()?.features?.sso_enabled === true;
+      const redirectUrl = ssoLogoutUrl(logoutEnv) ?? (ssoGated ? "login/" : null);
       document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail: { redirecting: redirectUrl !== null } }));
       if (redirectUrl) router.redirect(redirectUrl);
     });
