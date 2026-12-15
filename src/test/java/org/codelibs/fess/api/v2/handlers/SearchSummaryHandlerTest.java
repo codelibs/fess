@@ -36,6 +36,7 @@ import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.llm.LlmChatRequest;
 import org.codelibs.fess.llm.LlmClient;
 import org.codelibs.fess.llm.LlmClientManager;
+import org.codelibs.fess.llm.LlmConcurrencyLimitException;
 import org.codelibs.fess.llm.LlmException;
 import org.codelibs.fess.llm.LlmMessage;
 import org.codelibs.fess.llm.LlmStreamCallback;
@@ -740,6 +741,24 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
         post(handler, "{\"q\":\"other\"}");
         final Resp cached = post(handler, "{\"q\":\"cached\"}");
         checkEquals(List.of("sources", "chunk", "done"), names(cached.events()), cached.body());
+    }
+
+    @Test
+    public void test_circuitBreaker_staysClosedWhenTheLocalWaitForAPermitTimesOut() throws Exception {
+        hits(3);
+        final SearchSummaryHandler handler = handler();
+        script = (request, callback) -> {
+            throw new LlmConcurrencyLimitException();
+        };
+        final Resp first = post(handler, "{\"q\":\"a\"}");
+        checkEquals(List.of("sources", "error"), names(first.events()), first.body());
+        assertEquals("rate_limit", first.events().get(1).data.get("error_code").asString());
+        assertEquals(1, llmCalls.size());
+
+        // The LLM itself did not refuse anything: the next question is still sent to it.
+        script = (request, callback) -> callback.onChunk("fine [1]", true);
+        assertEquals(List.of("sources", "chunk", "done"), names(post(handler, "{\"q\":\"b\"}").events()));
+        assertEquals(2, llmCalls.size());
     }
 
     @Test

@@ -815,7 +815,7 @@ public abstract class AbstractLlmClient implements LlmClient {
             if (!concurrencyLimiter.tryAcquire(getConcurrencyWaitTimeoutMs(), TimeUnit.MILLISECONDS)) {
                 logger.warn("[LLM] Concurrency limit exceeded. name={}, maxConcurrent={}, waitTimeout={}ms", getName(),
                         getMaxConcurrentRequests(), getConcurrencyWaitTimeoutMs());
-                throw new LlmException("Too many concurrent requests", LlmException.ERROR_RATE_LIMIT);
+                throw new LlmConcurrencyLimitException();
             }
             try {
                 return chatWithUsage(request);
@@ -859,7 +859,7 @@ public abstract class AbstractLlmClient implements LlmClient {
             if (!concurrencyLimiter.tryAcquire(waitTimeoutMs, TimeUnit.MILLISECONDS)) {
                 logger.warn("[LLM] Concurrency limit exceeded. name={}, maxConcurrent={}, waitTimeout={}ms", getName(),
                         getMaxConcurrentRequests(), waitTimeoutMs);
-                throw new LlmException("Too many concurrent requests", LlmException.ERROR_RATE_LIMIT);
+                throw new LlmConcurrencyLimitException();
             }
             try {
                 streamChatWithUsage(request, callback);
