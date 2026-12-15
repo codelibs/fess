@@ -5,8 +5,7 @@ FESS_CLASSPATH=$FESS_HOME/lib/classes
 # JAVA_OPTS is not a built-in JVM mechanism but some people think it is so we
 # warn them that we are not observing the value of $JAVA_OPTS
 if [ ! -z "$JAVA_OPTS" ]; then
-  echo -n "warning: ignoring JAVA_OPTS=$JAVA_OPTS; "
-  echo "pass JVM parameters via FESS_JAVA_OPTS"
+  printf '%s\n' "warning: ignoring JAVA_OPTS=$JAVA_OPTS; pass JVM parameters via FESS_JAVA_OPTS"
 fi
 
 if [ "x$FESS_MIN_MEM" = "x" ]; then

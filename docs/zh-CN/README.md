@@ -142,7 +142,7 @@ Fess 15.10 现已发布，可在 [发布页面](https://github.com/codelibs/fess
 
 等待 Fess 准备就绪（这可能需要最多 60 秒）：
 
-    $ curl -s "http://localhost:8080/api/v1/health"
+    $ curl -s "http://localhost:8080/api/v2/health"
 
 当 Fess 准备就绪时，您应该会看到一个 JSON 响应。
 

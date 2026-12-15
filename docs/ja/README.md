@@ -142,7 +142,7 @@ IDE上で`org.codelibs.fess.FessBoot`を実行またはデバッグし、http://
 
 Fessが起動するまで待ちます（最大60秒程度かかる場合があります）：
 
-    $ curl -s "http://localhost:8080/api/v1/health"
+    $ curl -s "http://localhost:8080/api/v2/health"
 
 Fessの準備ができると、JSONレスポンスが表示されます。
 
