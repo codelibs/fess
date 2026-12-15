@@ -1811,13 +1811,11 @@ public class FessPropTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_getResultCollapseType_hostAndSiteNeedNoPlugins() {
+    public void test_getResultCollapseType_hostNeedsNoPlugins() {
         try {
-            for (final CollapseType type : new CollapseType[] { CollapseType.HOST, CollapseType.SITE }) {
-                ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, type.getValue());
-                for (final String engine : new String[] { "default", "vanilla", "aws", "cloud" }) {
-                    assertEquals(engine, type, fessConfigOfType(engine).getResultCollapseType());
-                }
+            ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "host");
+            for (final String engine : new String[] { "default", "vanilla", "aws", "cloud" }) {
+                assertEquals(engine, CollapseType.HOST, fessConfigOfType(engine).getResultCollapseType());
             }
         } finally {
             ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);

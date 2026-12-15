@@ -32,11 +32,10 @@ const state = {
 
 // What the collapsed hits of a search stand for (features.collapse_type): the label of the link to
 // the documents of a group, and the banner shown while one group is listed.
-const COLLAPSE_LABELS = { minhash: "result.similar", host: "result.same_host", site: "result.same_site" };
+const COLLAPSE_LABELS = { minhash: "result.similar", host: "result.same_host" };
 const COLLAPSE_STATUS_LABELS = {
   minhash: "labels.similar_doc_result_status",
-  host: "labels.same_host_result_status",
-  site: "labels.same_site_result_status"
+  host: "labels.same_host_result_status"
 };
 
 /** Filetype values shown in the static filetype facet group. Matches query.facet.queries defaults. */

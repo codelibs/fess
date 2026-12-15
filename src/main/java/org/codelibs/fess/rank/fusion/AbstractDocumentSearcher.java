@@ -130,7 +130,7 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
                     aggregations != null && collapseType.isCountable() ? aggregations.get(Constants.COLLAPSE_GROUP_COUNT_AGGREGATION)
                             : null;
             if (groupCount != null) {
-                // The hits stand for the hosts or sites, so the pager counts them rather than the documents.
+                // The hits stand for the hosts, so the pager counts them rather than the documents.
                 builder.allRecordCount(groupCount.getValue());
                 builder.allRecordCountRelation(Relation.EQUAL_TO.toString());
             } else {

@@ -571,7 +571,7 @@ public class Constants extends CoreLibConstants {
     /** Prefix for facet query identifiers. */
     public static final String FACET_QUERY_PREFIX = "query:";
 
-    /** Name of the aggregation that counts the groups of a search collapsed by host or site. */
+    /** Name of the aggregation that counts the groups of a search collapsed by host. */
     public static final String COLLAPSE_GROUP_COUNT_AGGREGATION = "collapse_group_count";
 
     /** Query that matches all documents. */

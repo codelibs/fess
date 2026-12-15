@@ -90,7 +90,6 @@ ${fe:html(true)}
                                             <la:option value="minhash"><la:message key="labels.result_collapsed_minhash"/></la:option>
                                             </c:if>
                                             <la:option value="host"><la:message key="labels.result_collapsed_host"/></la:option>
-                                            <la:option value="site"><la:message key="labels.result_collapsed_site"/></la:option>
                                         </la:select>
                                     </div>
                                 </div>

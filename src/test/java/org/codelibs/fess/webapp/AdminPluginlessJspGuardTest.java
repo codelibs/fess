@@ -128,8 +128,8 @@ public class AdminPluginlessJspGuardTest {
         assertEquals(1, guardedBlocks(source).size(), jsp);
         assertOnlyInsideAGuard(jsp, source, "value=\"minhash\"");
         assertOnlyInsideAGuard(jsp, source, "key=\"labels.result_collapsed_minhash\"");
-        // collapsing by host or site needs no plugin
+        // collapsing by host needs no plugin
         assertTrue(source.contains("value=\"host\""), jsp);
-        assertTrue(source.contains("value=\"site\""), jsp);
+        assertTrue(!source.contains("value=\"site\""), jsp);
     }
 }
