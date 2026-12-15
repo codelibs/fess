@@ -95,6 +95,11 @@ event of `/api/v2/chat/stream` (`rate_limit` for a rate limit). A client that tr
 should also handle `503`. When no LLM client is available, the `error_code` of `/api/v2/chat/stream` is now
 `service_unavailable` instead of `unknown`.
 
+**A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
+`api.summary.rate.limit.per.user.per.minute`, the `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the
+value it ships for each of them and writes a warning to `fess.log` the first time it reads one. Add the keys from the
+15.11 file to stop the warnings.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
