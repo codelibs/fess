@@ -138,6 +138,13 @@ in `format.js` (`renderHighlightedSnippet`, `sanitizeHtml`) before it is inserte
 documents are shown in a sandboxed iframe. Theme authors who copy this code should preserve
 this pattern.
 
+## Analytics
+
+While a Google Analytics 4 or Google Tag Manager ID is set in Admin > General, Fess adds
+`js/analytics.js` to the theme's entry file. It sends `search` when the theme dispatches
+`fess:search:after` on `document` (the search response as `detail`), and `select_content`
+when a `go/` result link is clicked. A theme that keeps these two needs no analytics code.
+
 ## Customising
 
 1. Copy this directory and rename the copy, e.g. to `mytheme`.

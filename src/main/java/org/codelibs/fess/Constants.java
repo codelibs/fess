@@ -714,6 +714,18 @@ public class Constants extends CoreLibConstants {
     /** System property key of the theme settings: key=value lines passed to the active theme. */
     public static final String THEME_SETTINGS_PROPERTY = "theme.settings";
 
+    /** System property key of the Google Analytics 4 measurement ID used by the theme pages. */
+    public static final String ANALYTICS_GA4_ID_PROPERTY = "analytics.ga4.measurement.id";
+
+    /** System property key of the Google Tag Manager container ID used by the theme pages. */
+    public static final String ANALYTICS_GTM_ID_PROPERTY = "analytics.gtm.container.id";
+
+    /** The form of a Google Analytics 4 measurement ID. */
+    public static final String ANALYTICS_GA4_ID_REGEX = "G-[A-Z0-9]+";
+
+    /** The form of a Google Tag Manager container ID. */
+    public static final String ANALYTICS_GTM_ID_REGEX = "GTM-[A-Z0-9]+";
+
     // ============================================================
     // Storage Configuration
     // ============================================================

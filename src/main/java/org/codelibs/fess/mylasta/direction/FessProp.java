@@ -700,6 +700,22 @@ public interface FessProp {
         return getSystemProperty(Constants.GOOGLE_CHAT_WEBHOOK_URLS_PROPERTY, StringUtil.EMPTY);
     }
 
+    default void setAnalyticsGa4Id(final String value) {
+        setSystemProperty(Constants.ANALYTICS_GA4_ID_PROPERTY, value);
+    }
+
+    default String getAnalyticsGa4Id() {
+        return getSystemProperty(Constants.ANALYTICS_GA4_ID_PROPERTY, StringUtil.EMPTY).trim();
+    }
+
+    default void setAnalyticsGtmId(final String value) {
+        setSystemProperty(Constants.ANALYTICS_GTM_ID_PROPERTY, value);
+    }
+
+    default String getAnalyticsGtmId() {
+        return getSystemProperty(Constants.ANALYTICS_GTM_ID_PROPERTY, StringUtil.EMPTY).trim();
+    }
+
     default void setNotificationTo(final String value) {
         setSystemProperty(Constants.NOTIFICATION_TO_PROPERTY, value);
     }

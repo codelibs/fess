@@ -117,6 +117,25 @@ ${fe:html(true)}
                                     </div>
                                 </div>
                                 <div class="form-group row">
+                                    <label for="analyticsGa4Id" class="col-sm-3 text-sm-right col-form-label"><la:message
+                                            key="labels.analytics_ga4_id"/></label>
+                                    <div class="col-sm-9">
+                                        <la:errors property="analyticsGa4Id"/>
+                                        <la:text styleId="analyticsGa4Id" property="analyticsGa4Id" styleClass="form-control"
+                                                 placeholder="G-XXXXXXXXXX"/>
+                                    </div>
+                                </div>
+                                <div class="form-group row">
+                                    <label for="analyticsGtmId" class="col-sm-3 text-sm-right col-form-label"><la:message
+                                            key="labels.analytics_gtm_id"/></label>
+                                    <div class="col-sm-9">
+                                        <la:errors property="analyticsGtmId"/>
+                                        <la:text styleId="analyticsGtmId" property="analyticsGtmId" styleClass="form-control"
+                                                 placeholder="GTM-XXXXXXX"/>
+                                        <small class="form-text text-muted"><la:message key="labels.analytics_help"/></small>
+                                    </div>
+                                </div>
+                                <div class="form-group row">
                                     <label for="defaultLabelValue" class="col-sm-3 text-sm-right col-form-label"><la:message
                                             key="labels.default_label_value"/></label>
                                     <div class="col-sm-9">
