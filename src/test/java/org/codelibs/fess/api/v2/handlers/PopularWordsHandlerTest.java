@@ -139,6 +139,70 @@ public class PopularWordsHandlerTest extends UnitFessTestCase {
         assertNull(calls.get(0)[1]);
     }
 
+    @Test
+    public void test_popularWords_paramsAtTheLimits_areAccepted() throws Exception {
+        final int maxLen = ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault();
+        final int maxItems = ComponentUtil.getFessConfig().getApiParamMaxArraySizeOrDefault();
+        final List<Object[]> calls = registerRecordingHelpers(null);
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("seed", new String[] { "s".repeat(maxLen) });
+        params.put("label", labelValues(maxItems, maxLen));
+        params.put("field", labelValues(maxItems, maxLen));
+        final CapturingResponse res = new CapturingResponse();
+        new PopularWordsHandler().handle(new StubRequest("/api/v2/popular-words", params), res);
+        assertEquals(200, res.status, res.body());
+        assertEquals(1, calls.size());
+    }
+
+    @Test
+    public void test_popularWords_overLongSeed_isInvalidRequest() throws Exception {
+        final int maxLen = ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault();
+        assertInvalidRequest("seed", new String[] { "s".repeat(maxLen + 1) });
+    }
+
+    @Test
+    public void test_popularWords_tooManyLabels_isInvalidRequest() throws Exception {
+        final int maxItems = ComponentUtil.getFessConfig().getApiParamMaxArraySizeOrDefault();
+        assertInvalidRequest("label", labelValues(maxItems + 1, 5));
+    }
+
+    @Test
+    public void test_popularWords_overLongLabel_isInvalidRequest() throws Exception {
+        final int maxLen = ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault();
+        assertInvalidRequest("label", new String[] { "l".repeat(maxLen + 1) });
+    }
+
+    @Test
+    public void test_popularWords_tooManyFields_isInvalidRequest() throws Exception {
+        final int maxItems = ComponentUtil.getFessConfig().getApiParamMaxArraySizeOrDefault();
+        assertInvalidRequest("field", labelValues(maxItems + 1, 5));
+    }
+
+    @Test
+    public void test_popularWords_overLongField_isInvalidRequest() throws Exception {
+        final int maxLen = ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault();
+        assertInvalidRequest("field", new String[] { "f".repeat(maxLen + 1) });
+    }
+
+    private static String[] labelValues(final int count, final int length) {
+        final String[] values = new String[count];
+        for (int i = 0; i < count; i++) {
+            values[i] = String.format("%0" + length + "d", i);
+        }
+        return values;
+    }
+
+    private void assertInvalidRequest(final String name, final String[] values) throws Exception {
+        final List<Object[]> calls = registerRecordingHelpers(null);
+        final Map<String, String[]> params = new HashMap<>();
+        params.put(name, values);
+        final CapturingResponse res = new CapturingResponse();
+        new PopularWordsHandler().handle(new StubRequest("/api/v2/popular-words", params), res);
+        assertEquals(400, res.status, res.body());
+        assertTrue(res.body().contains("\"code\":\"invalid_request\""), res.body());
+        assertEquals(0, calls.size());
+    }
+
     private static List<Object[]> registerRecordingHelpers(final String virtualHostKey) {
         final List<Object[]> calls = new ArrayList<>();
         ComponentUtil.register(new VirtualHostHelper() {
