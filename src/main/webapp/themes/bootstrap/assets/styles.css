@@ -5,6 +5,11 @@
 body { padding-top: 4.5rem; }
 @media (max-width: 767.98px) { body { padding-top: 6.5rem; } }
 @media print { body { padding-top: 0 !important; } }
+/* Nothing but the navbar's background shows until app.js has set the page up (see theme-init.js).
+   visibility, not display: the header keeps its height, which app.js measures. */
+html[data-fess-loading] header .navbar > .container,
+html[data-fess-loading] main,
+html[data-fess-loading] footer { visibility: hidden; }
 .result-card { border: 1px solid var(--bs-border-color); border-radius: var(--fess-card-radius); padding: 1rem; margin-bottom: 1rem; background: var(--bs-body-bg); transition: box-shadow .15s ease-in-out; display: flex; gap: 1rem; align-items: flex-start; }
 .result-card:hover { box-shadow: 0 .25rem .75rem rgba(0,0,0,.08); }
 .result-card-body { flex: 1; min-width: 0; }
