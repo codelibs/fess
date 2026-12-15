@@ -244,7 +244,17 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(tokens("a4")).toEqual(["noopener", "noreferrer"]);
     expect(tokens("m1")).toEqual(["noopener", "noreferrer"]);
     expect(tokens("f1")).toEqual(["noopener", "noreferrer"]);
-    expect(doc.getElementById("a5").hasAttribute("rel")).toBe(false);
+    // an anchor without href is never followed, but is given the same relation rather than skipped
+    expect(tokens("a5")).toEqual(["noopener", "noreferrer"]);
+  });
+
+  it("also covers SVG anchors, which keep their address in xlink:href", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<svg xmlns:xlink="http://www.w3.org/1999/xlink"><a id="s1" xlink:href="https://x/" target="_blank" rel="opener">' +
+      '<text>link</text></a><a id="s2" href="https://x/" rel="nofollow"><text>link</text></a></svg>'));
+    expect(doc.getElementById("s1").namespaceURI).toBe("http://www.w3.org/2000/svg");
+    expect(doc.getElementById("s1").getAttribute("rel").split(/\s+/).sort()).toEqual(["noopener", "noreferrer"]);
+    expect(doc.getElementById("s2").getAttribute("rel").split(/\s+/).sort()).toEqual(["nofollow", "noopener", "noreferrer"]);
   });
 
   it("sets rel=noopener noreferrer also when the server reports no address", async () => {

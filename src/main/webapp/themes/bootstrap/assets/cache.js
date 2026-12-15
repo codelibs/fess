@@ -97,6 +97,8 @@ const BASE_TAG = /<base\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
  * Links, image maps and forms are also given rel="noopener noreferrer": the frame lets
  * popups escape the sandbox, so a cached <a target="_blank" rel="opener"> would
  * otherwise open an unsandboxed window that keeps a reference to the viewer.
+ * SVG anchors are included. The documents of frames inside the cached page (iframe
+ * src and srcdoc, object, embed) are not rewritten.
  *
  * @param {string} html - cached document
  * @param {string|null} pageUrl - address of the original page
@@ -117,7 +119,7 @@ function resolveRelativeUrls(html, pageUrl) {
     if (style !== null && /url\(/i.test(style)) el.setAttribute("style", resolveCssUrls(style, pageUrl));
     if (el.localName === "style" && /url\(/i.test(el.textContent)) el.textContent = resolveCssUrls(el.textContent, pageUrl);
   });
-  doc.querySelectorAll("a[href], area[href], form").forEach(el => {
+  doc.querySelectorAll("a, area, form").forEach(el => {
     const tokens = (el.getAttribute("rel") || "").split(/\s+/).filter(token => token && token.toLowerCase() !== "opener");
     ["noopener", "noreferrer"].forEach(token => {
       if (!tokens.some(existing => existing.toLowerCase() === token)) tokens.push(token);
