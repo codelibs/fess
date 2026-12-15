@@ -136,7 +136,7 @@ public class EncodingFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_encodingPrefix_controlOrBackslashInRest_isBadRequest() throws Exception {
-        for (final String servletPath : new String[] { "/sjis/\t/evil.example", "/sjis/\n/x", "/sjis/\r/x", "/eucjp/\\/x", "/sjis/a\tb",
+        for (final String servletPath : new String[] { "/sjis/\t/other.example", "/sjis/\n/x", "/sjis/\r/x", "/eucjp/\\/x", "/sjis/a\tb",
                 "/sjis/\u007f/x", "/sjis/ /x" }) {
             final AtomicReference<Boolean> chained = new AtomicReference<>(false);
             final RecordingResponse response = filterWithServletPath(servletPath, chained);
@@ -148,7 +148,7 @@ public class EncodingFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_encodingPrefix_protocolRelativeRest_isBadRequest() throws Exception {
-        for (final String servletPath : new String[] { "/sjis//evil.example", "/eucjp//evil.example" }) {
+        for (final String servletPath : new String[] { "/sjis//other.example", "/eucjp//other.example" }) {
             final AtomicReference<Boolean> chained = new AtomicReference<>(false);
             final RecordingResponse response = filterWithServletPath(servletPath, chained);
             assertEquals(servletPath, HttpServletResponse.SC_BAD_REQUEST, response.errorStatus);
