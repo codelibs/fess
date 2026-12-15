@@ -696,6 +696,14 @@ public class ViewHelperTest extends UnitFessTestCase {
         assertEquals("<strong>abc</strong> <strong>abc</strong>", viewHelper.replaceHighlightQueries("ABC aBc", new String[] { "abc" }));
     }
 
+    @Test
+    public void test_replaceHighlightQueries_caseFoldIsAsciiOnly() {
+        // the match is ASCII case-insensitive, so values differing only in non-ASCII case are distinct values
+        assertEquals("<strong>\u00C9</strong> <strong>\u00E9</strong>",
+                viewHelper.replaceHighlightQueries("\u00C9 \u00E9", new String[] { "\u00C9", "\u00E9" }));
+        assertEquals("<strong>\u00E9</strong> \u00C9", viewHelper.replaceHighlightQueries("\u00E9 \u00C9", new String[] { "\u00E9" }));
+    }
+
     private void registerRateLimitHelper() {
         final RateLimitHelper rateLimitHelper = new RateLimitHelper();
         rateLimitHelper.init();

@@ -694,7 +694,7 @@ public class ViewHelper {
         final Map<String, String> queryMap = new LinkedHashMap<>();
         for (final String query : queries) {
             if (StringUtil.isNotBlank(query)) {
-                queryMap.putIfAbsent(query.toLowerCase(Locale.ROOT), query);
+                queryMap.putIfAbsent(foldAsciiCase(query), query);
             }
         }
         if (queryMap.isEmpty()) {
@@ -724,11 +724,21 @@ public class ViewHelper {
         return buf.toString();
     }
 
+    // the same case folding as Pattern.CASE_INSENSITIVE, which is ASCII only
+    private static String foldAsciiCase(final String value) {
+        final StringBuilder buf = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            final char c = value.charAt(i);
+            buf.append(c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c);
+        }
+        return buf.toString();
+    }
+
     private String highlightSegment(final Pattern queryPattern, final Map<String, String> queryMap, final String segment) {
         // a single pass, so that the highlight tags inserted here are never scanned again
         return queryPattern.matcher(segment).replaceAll(r -> {
             final String matched = r.group();
-            final String query = queryMap.getOrDefault(matched.toLowerCase(Locale.ROOT), matched);
+            final String query = queryMap.getOrDefault(foldAsciiCase(matched), matched);
             return Matcher.quoteReplacement(highlightTagPre + query + highlightTagPost);
         });
     }
