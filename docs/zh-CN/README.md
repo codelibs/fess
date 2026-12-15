@@ -135,9 +135,27 @@ Fess 15.10 现已发布，可在 [发布页面](https://github.com/codelibs/fess
     $ mvn antrun:run  # 下载 OpenSearch 插件（如果尚未下载）
     $ mvn package     # 构建软件包
 
-#### 2. 启动 Fess 服务器
+#### 2. 启动 OpenSearch
+
+Fess 不包含 OpenSearch。请使用 [CI 工作流](../../.github/workflows/maven.yml)所用的镜像启动它：
+
+    $ docker run -d --name fess-opensearch -p 127.0.0.1:9200:9200 \
+        -e discovery.type=single-node \
+        -e cluster.name=fess-search \
+        -e DISABLE_INSTALL_DEMO_CONFIG=true \
+        -e DISABLE_SECURITY_PLUGIN=true \
+        -e FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary \
+        -e OPENSEARCH_JAVA_OPTS="-Xms1g -Xmx1g" \
+        ghcr.io/codelibs/fess-opensearch:3.10.1
+
+等待它响应：
+
+    $ curl -s "http://localhost:9200/_cluster/health"
+
+#### 3. 启动 Fess 服务器
 
     $ unzip target/releases/fess-*.zip
+    $ export FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary  # OpenSearch 容器内的词典目录
     $ ./fess-*/bin/fess &
 
 等待 Fess 准备就绪（这可能需要最多 60 秒）：
@@ -146,19 +164,13 @@ Fess 15.10 现已发布，可在 [发布页面](https://github.com/codelibs/fess
 
 当 Fess 准备就绪时，您应该会看到一个 JSON 响应。
 
-#### 3. 克隆测试数据
-
-SearchApiTests 需要：
-
-    $ git clone https://github.com/codelibs/fess-testdata.git /tmp/fess-testdata
-
 #### 4. 运行集成测试
 
-    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9201"
+    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200"
 
 要运行单个测试用例：
 
-    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9201" -Dtest=SearchApiTests
+    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200" -Dtest=KeyMatchTests
 
 ### 翻译为您的语言
 

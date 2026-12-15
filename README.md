@@ -153,26 +153,38 @@ Integration tests require a running Fess server with OpenSearch.
         $ mvn antrun:run  # download OpenSearch plugins, if not done already
         $ mvn package
 
-2. Start the Fess server:
+2. Start OpenSearch. Fess does not bundle it; this is the image that [the CI workflow](.github/workflows/maven.yml) uses:
+
+        $ docker run -d --name fess-opensearch -p 127.0.0.1:9200:9200 \
+            -e discovery.type=single-node \
+            -e cluster.name=fess-search \
+            -e DISABLE_INSTALL_DEMO_CONFIG=true \
+            -e DISABLE_SECURITY_PLUGIN=true \
+            -e FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary \
+            -e OPENSEARCH_JAVA_OPTS="-Xms1g -Xmx1g" \
+            ghcr.io/codelibs/fess-opensearch:3.10.1
+
+    Wait for it to respond:
+
+        $ curl -s "http://localhost:9200/_cluster/health"
+
+3. Start the Fess server:
 
         $ unzip target/releases/fess-*.zip
+        $ export FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary  # the dictionary directory inside the OpenSearch container
         $ ./fess-*/bin/fess &
 
     Wait for Fess to become ready (this may take up to 60 seconds). It returns a JSON response when ready:
 
         $ curl -s "http://localhost:8080/api/v2/health"
 
-3. Clone the test data (required for `SearchApiTests`):
-
-        $ git clone https://github.com/codelibs/fess-testdata.git /tmp/fess-testdata
-
 4. Run the tests:
 
-        $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9201"
+        $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200"
 
     To run a single test case:
 
-        $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9201" -Dtest=SearchApiTests
+        $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200" -Dtest=KeyMatchTests
 
 ## Contributing
 
