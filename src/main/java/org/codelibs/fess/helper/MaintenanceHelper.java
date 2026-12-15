@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -40,6 +41,7 @@ import org.codelibs.curl.CurlResponse;
 import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.codelibs.fesen.opensearch.core.action.ActionListener;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.app.web.admin.backup.AdminBackupAction;
 import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl;
@@ -48,6 +50,9 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.IpAddressUtil;
 import org.codelibs.fess.util.SearchEngineUtil;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Helper for the maintenance operations offered by the maintenance screen and the admin API.
@@ -442,7 +447,7 @@ public class MaintenanceHelper {
                     return true;
                 }
                 final String data = "{\"index\":{\"_index\":\"" + index + "\",\"_id\":\"" + StringEscapeUtils.escapeJson(hit.getId())
-                        + "\"}}\n" + hit.getSourceAsString() + "\n";
+                        + "\"}}\n" + toDiagnosticSource(hit.getIndex(), hit.getSourceAsString()) + "\n";
                 try {
                     zos.write(data.getBytes(Constants.CHARSET_UTF_8));
                 } catch (final IOException e) {
@@ -487,6 +492,39 @@ public class MaintenanceHelper {
     protected static String maskIfSensitive(final String key, final String value) {
         return AdminSysteminfoAction.isMaskedValue(key) ? AdminSysteminfoAction.MASKED_VALUE
                 : CredentialUrlUtil.removeUserInfoInText(value);
+    }
+
+    /**
+     * Returns the source of a fess_basic_config document as it is written to the diagnostic. The value of a
+     * request header is replaced with the placeholder shown on the system info screen, the name stays so that
+     * the diagnostic still tells which headers are sent. The password of a web or file authentication is
+     * written in the form the backup export uses, see {@link AdminBackupAction#encryptPassword(String, String)}.
+     * A document of any other index is returned as it is.
+     *
+     * @param index the name of the index the document was read from
+     * @param source the source of the document
+     * @return the source to write to the diagnostic
+     */
+    protected static String toDiagnosticSource(final String index, final String source) {
+        if (index == null || source == null) {
+            return source;
+        }
+        try {
+            if ("request_header".equals(index.substring(index.lastIndexOf('.') + 1))) {
+                final ObjectMapper mapper = new ObjectMapper();
+                final Map<String, Object> doc = mapper.readValue(source, new TypeReference<Map<String, Object>>() {
+                });
+                if (doc.containsKey("value")) {
+                    doc.put("value", AdminSysteminfoAction.MASKED_VALUE);
+                    return mapper.writeValueAsString(doc);
+                }
+                return source;
+            }
+            return AdminBackupAction.encryptPassword(index, source);
+        } catch (final RuntimeException e) {
+            logger.warn("Failed to protect the stored credentials of a document in {}.", index, e);
+            return "{}";
+        }
     }
 
     /**
