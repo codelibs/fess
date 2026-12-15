@@ -52,10 +52,11 @@ instead of `true` or `false`. It accepts the three type names, `true`, `false`, 
 an empty string means `none`. Any other value is rejected with HTTP `400` (`response.status` is `1`). With `host`,
 `record_count`, the pages and the hit count of the search log count the hosts, not the documents, and a
 search made for retrieval (for example by the AI search mode) is collapsed too, as with `minhash`. These host counts
-hold for keyword search only. In hybrid search with semantic search, the hits of the semantic searcher are not
-collapsed when Fess performs the Rank Fusion (the default), so a host can appear more than once and `record_count` is
-not the number of hosts. `minhash` also cannot be used with documents that the content chunk job has split into
-differing chunks. See "Result Collapsing and Rank Fusion" in the Rank Fusion guide of the documentation.
+hold for keyword search and, in hybrid search, when the search engine performs the fusion
+(`rank.fusion.engine.enabled=true`). When Fess performs the Rank Fusion (the default), the hits of the semantic
+searcher are not collapsed, so a host can appear more than once and `record_count` is not the number of hosts.
+`minhash` also cannot be used with documents that the content chunk job has split into differing chunks (the search
+fails or is partial). See "Result Collapsing and Rank Fusion" in the Rank Fusion guide of the documentation.
 
 A hit that stands for several documents carries `collapsed_docs_count` and `collapsed_docs_group` where it carried
 `similar_docs_count` and `similar_docs_hash`; `collapsed_docs_group` is the value the documents share (the content
