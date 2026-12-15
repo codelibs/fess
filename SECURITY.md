@@ -2,9 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are released in the latest version of Fess. Please upgrade to the latest release to receive them.
-
-Versions that have passed their end of life no longer receive fixes. The support period of each version is listed on the [Product Support Period](https://fess.codelibs.org/eol.html) page.
+Security fixes are delivered in new releases. The supported versions and their end-of-life dates are listed on the [Product Support Period](https://fess.codelibs.org/eol.html) page.
 
 ## Reporting a Vulnerability
 
@@ -26,6 +24,6 @@ Please give us a reasonable time to investigate and release a fix before disclos
 
 ## Scope
 
-This policy covers the [codelibs/fess](https://github.com/codelibs/fess) repository. Other CodeLibs repositories, such as Fess plugins and libraries, can be reported through the private vulnerability reporting of the repository concerned, where it is available.
+This policy covers the [codelibs/fess](https://github.com/codelibs/fess) repository.
 
 For questions about using Fess securely, see the [documentation](https://fess.codelibs.org/) or ask on the [forum](https://discuss.codelibs.org/c/FessEN/).
