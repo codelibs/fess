@@ -1648,6 +1648,12 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 9999999999999 */
     String API_CLICK_MAX_TIMESTAMP = "api.click.max.timestamp";
 
+    /** The key of the configuration. e.g. 20 */
+    String API_SUGGEST_MAX_TERMS = "api.suggest.max.terms";
+
+    /** The key of the configuration. e.g. 5 */
+    String API_SUGGEST_MAX_LANGUAGES = "api.suggest.max.languages";
+
     /** The key of the configuration. e.g. -1 */
     String SEARCHLOG_AGG_SHARD_SIZE = "searchlog.agg.shard.size";
 
@@ -8745,6 +8751,40 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     Long getApiClickMaxTimestampAsLong();
 
     /**
+     * Get the value for the key 'api.suggest.max.terms'. <br>
+     * The value is, e.g. 20 <br>
+     * comment: Maximum number of space-separated terms in the q parameter of the v2 suggest-words API.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getApiSuggestMaxTerms();
+
+    /**
+     * Get the value for the key 'api.suggest.max.terms' as {@link Integer}. <br>
+     * The value is, e.g. 20 <br>
+     * comment: Maximum number of space-separated terms in the q parameter of the v2 suggest-words API.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getApiSuggestMaxTermsAsInteger();
+
+    /**
+     * Get the value for the key 'api.suggest.max.languages'. <br>
+     * The value is, e.g. 5 <br>
+     * comment: Maximum number of distinct lang values accepted by the v2 suggest-words API.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getApiSuggestMaxLanguages();
+
+    /**
+     * Get the value for the key 'api.suggest.max.languages' as {@link Integer}. <br>
+     * The value is, e.g. 5 <br>
+     * comment: Maximum number of distinct lang values accepted by the v2 suggest-words API.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getApiSuggestMaxLanguagesAsInteger();
+
+    /**
      * Get the value for the key 'searchlog.agg.shard.size'. <br>
      * The value is, e.g. -1 <br>
      * comment: searchlog
@@ -14776,6 +14816,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsLong(FessConfig.API_CLICK_MAX_TIMESTAMP);
         }
 
+        public String getApiSuggestMaxTerms() {
+            return get(FessConfig.API_SUGGEST_MAX_TERMS);
+        }
+
+        public Integer getApiSuggestMaxTermsAsInteger() {
+            return getAsInteger(FessConfig.API_SUGGEST_MAX_TERMS);
+        }
+
+        public String getApiSuggestMaxLanguages() {
+            return get(FessConfig.API_SUGGEST_MAX_LANGUAGES);
+        }
+
+        public Integer getApiSuggestMaxLanguagesAsInteger() {
+            return getAsInteger(FessConfig.API_SUGGEST_MAX_LANGUAGES);
+        }
+
         public String getSearchlogAggShardSize() {
             return get(FessConfig.SEARCHLOG_AGG_SHARD_SIZE);
         }
@@ -16732,6 +16788,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.API_PARAM_MAX_LENGTH, "1000");
             defaultMap.put(FessConfig.API_PARAM_MAX_ARRAY_SIZE, "100");
             defaultMap.put(FessConfig.API_CLICK_MAX_TIMESTAMP, "9999999999999");
+            defaultMap.put(FessConfig.API_SUGGEST_MAX_TERMS, "20");
+            defaultMap.put(FessConfig.API_SUGGEST_MAX_LANGUAGES, "5");
             defaultMap.put(FessConfig.SEARCHLOG_AGG_SHARD_SIZE, "-1");
             defaultMap.put(FessConfig.SEARCHLOG_REQUEST_HEADERS, "");
             defaultMap.put(FessConfig.SEARCHLOG_PROCESS_batch_size, "100");

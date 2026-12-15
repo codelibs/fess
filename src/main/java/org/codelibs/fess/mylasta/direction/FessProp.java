@@ -3219,6 +3219,38 @@ public interface FessProp {
         return 9999999999999L;
     }
 
+    /**
+     * Returns the maximum number of space-separated terms (ASCII or ideographic space) accepted in the
+     * {@code q} parameter of the v2 suggest-words API. Each term costs several analysis calls.
+     *
+     * <p>Named {@code ...OrDefault} rather than {@code ...AsInteger}/{@code ...AsLong} on purpose: freegen
+     * emits those two suffixes for every key in {@code fess_config.properties}, and a generated declaration
+     * in {@link FessConfig} plus its {@code SimpleImpl} body would override this default and drop the
+     * fallback below.</p>
+     *
+     * @return maximum count; defaults to {@code 20}
+     */
+    default int getApiSuggestMaxTermsOrDefault() {
+        final Integer value = getAsInteger("api.suggest.max.terms");
+        return value != null ? value : 20;
+    }
+
+    /**
+     * Returns the maximum number of distinct {@code lang} values accepted by the v2 suggest-words API.
+     * Each language multiplies the analysis calls made for every term of {@code q}.
+     *
+     * <p>Named {@code ...OrDefault} rather than {@code ...AsInteger}/{@code ...AsLong} on purpose: freegen
+     * emits those two suffixes for every key in {@code fess_config.properties}, and a generated declaration
+     * in {@link FessConfig} plus its {@code SimpleImpl} body would override this default and drop the
+     * fallback below.</p>
+     *
+     * @return maximum count; defaults to {@code 5}
+     */
+    default int getApiSuggestMaxLanguagesOrDefault() {
+        final Integer value = getAsInteger("api.suggest.max.languages");
+        return value != null ? value : 5;
+    }
+
     Integer getRankFusionPaginationDepthAsInteger();
 
     Integer getIndexerMaxResultWindowSizeAsInteger();

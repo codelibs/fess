@@ -1368,6 +1368,8 @@ public class FessPropTest extends UnitFessTestCase {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         assertEquals(1000, fessConfig.getApiParamMaxLengthOrDefault());
         assertEquals(100, fessConfig.getApiParamMaxArraySizeOrDefault());
+        assertEquals(20, fessConfig.getApiSuggestMaxTermsOrDefault());
+        assertEquals(5, fessConfig.getApiSuggestMaxLanguagesOrDefault());
         assertEquals(100, fessConfig.getPasswordMaxLengthOrDefault());
         assertEquals(1000, fessConfig.getQueryFacetFieldsSizeMaxOrDefault());
         assertEquals(2147483647L, fessConfig.getQueryFacetFieldsMinDocCountMaxOrDefault());
@@ -1398,6 +1400,8 @@ public class FessPropTest extends UnitFessTestCase {
         };
         assertEquals(1000, fessConfig.getApiParamMaxLengthOrDefault());
         assertEquals(100, fessConfig.getApiParamMaxArraySizeOrDefault());
+        assertEquals(20, fessConfig.getApiSuggestMaxTermsOrDefault());
+        assertEquals(5, fessConfig.getApiSuggestMaxLanguagesOrDefault());
         assertEquals(100, fessConfig.getPasswordMaxLengthOrDefault());
         assertEquals(1000, fessConfig.getQueryFacetFieldsSizeMaxOrDefault());
         assertEquals(2147483647L, fessConfig.getQueryFacetFieldsMinDocCountMaxOrDefault());
