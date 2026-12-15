@@ -125,6 +125,25 @@ public class ActivityHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_loginFailure_longUserNameIsCut() {
+        activityHelper.useEcsFormat = false;
+        final String name64 = "a".repeat(63) + "b";
+        activityHelper.loginFailure(OptionalThing.of(new LocalUserCredential(name64, "pw")));
+        assertEquals("action:LOGIN_FAILURE\tclass:LocalUserCredential\tuser:" + name64, localLogMsg.get());
+
+        activityHelper.loginFailure(OptionalThing.of(new LocalUserCredential(name64 + "c".repeat(500), "pw")));
+        assertEquals("action:LOGIN_FAILURE\tclass:LocalUserCredential\tuser:" + name64 + "...", localLogMsg.get());
+    }
+
+    @Test
+    public void test_loginFailure_longUserNameIsNotCutInsideASurrogatePair() {
+        activityHelper.useEcsFormat = false;
+        final String name = "\uD83D\uDE00".repeat(70);
+        activityHelper.loginFailure(OptionalThing.of(new LocalUserCredential(name, "pw")));
+        assertEquals("action:LOGIN_FAILURE\tclass:LocalUserCredential\tuser:" + "\uD83D\uDE00".repeat(64) + "...", localLogMsg.get());
+    }
+
+    @Test
     public void test_logout() {
         activityHelper.useEcsFormat = false;
         activityHelper.logout(OptionalThing.empty());

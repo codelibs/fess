@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.chat.ChatClient.ChatSearchResult;
 import org.codelibs.fess.llm.IntentDetectionResult;
@@ -34,6 +35,7 @@ import org.codelibs.fess.llm.LlmClientManager;
 import org.codelibs.fess.llm.LlmMessage;
 import org.codelibs.fess.llm.LlmStreamCallback;
 import org.codelibs.fess.llm.RelevanceEvaluationResult;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -384,6 +386,87 @@ public class ChatClientQueryRegenerationTest extends UnitFessTestCase {
         assertTrue(client.regenerationCalls.isEmpty());
         assertEquals("a", result.getMessage().getSources().get(0).getDocId());
         assertFalse(client.events.stream().anyMatch(e -> e.startsWith("fallback:")));
+    }
+
+    // ===================================================================================
+    //                                                                             Logging
+    //                                                                             =======
+
+    /** Runs every path of the refinement loop that logs a query. */
+    private void runPathsThatLogQueries() {
+        // regenerations until the limit, each with new hits that are not relevant
+        ScriptedChatClient client = new ScriptedChatClient();
+        client.intentQuery = "zz-query-0";
+        client.hits.put("zz-query-0", List.of(doc("a")));
+        client.hits.put("zz-query-1", List.of(doc("b")));
+        client.hits.put("zz-query-2", List.of(doc("c")));
+        client.regeneratedQueries.addAll(List.of("zz-query-1", "zz-query-2"));
+        client.stream();
+        // a regenerated query that was searched already
+        client = new ScriptedChatClient();
+        client.intentQuery = "zz-query-3";
+        client.regeneratedQueries.add("zz-query-3");
+        client.stream();
+        // a regeneration that returns no query
+        client = new ScriptedChatClient();
+        client.intentQuery = "zz-query-4";
+        client.regeneratedQueries.add(" ");
+        client.stream();
+        // a query that the search is not allowed to run
+        client = new ScriptedChatClient();
+        client.intentQuery = "zz-query-5 *:*";
+        client.stream();
+        // the non-streaming chat
+        client = new ScriptedChatClient();
+        client.intentQuery = "zz-query-6";
+        client.regeneratedQueries.addAll(List.of("zz-query-7", "zz-query-8"));
+        client.chat(null, "question", null);
+    }
+
+    @Test
+    public void test_searchQueriesAreNotLoggedAtInfoOrAbove() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ChatClient.class.getName(), Level.INFO);
+        try {
+            runPathsThatLogQueries();
+
+            final String rendered = String.join("\n", appender.renderedEvents());
+            assertTrue(rendered, rendered.contains("Regenerating query."));
+            assertFalse(rendered, rendered.contains("zz-query"));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_searchQueriesAreLoggedAtDebug() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ChatClient.class.getName(), Level.DEBUG);
+        try {
+            runPathsThatLogQueries();
+
+            final String rendered = String.join("\n", appender.renderedEvents());
+            for (final String expected : new String[] { "Phase search completed. query=zz-query-0",
+                    "Regenerated query. newQuery=zz-query-1", "dangerous pattern. query=zz-query-5 *:*" }) {
+                assertTrue(expected + " in " + rendered, rendered.contains(expected));
+            }
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_failedSearchIsNotLoggedWithTheQueryAtWarn() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ChatClient.class.getName(), Level.INFO);
+        try {
+            // No search helper is registered, so the search itself fails.
+            final ChatSearchResult result = new ChatClient().searchDocuments("zz-query-9", Collections.emptyMap(), null);
+
+            assertTrue(result.getDocuments().isEmpty());
+            final String rendered = String.join("\n", appender.renderedEvents());
+            assertTrue(rendered, rendered.contains("Failed to search documents for RAG"));
+            assertFalse(rendered, rendered.contains("zz-query-9"));
+        } finally {
+            appender.detach();
+        }
     }
 
     // ===================================================================================

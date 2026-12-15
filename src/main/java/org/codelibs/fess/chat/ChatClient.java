@@ -196,7 +196,7 @@ public class ChatClient {
                 int regenerations = 0;
                 while (searchResult.getDocuments().isEmpty() && regenerations < maxRegenerations) {
                     regenerations++;
-                    logger.info("[RAG] Search returned 0 results, regenerating query. query={}, attempt={}", query, regenerations);
+                    logger.info("[RAG] Search returned 0 results, regenerating query. attempt={}", regenerations);
                     final String newQuery = regenerateUntriedQuery(userMessage, query, REASON_NO_RESULTS, historyForIntent, triedQueries);
                     if (newQuery == null) {
                         break;
@@ -420,7 +420,7 @@ public class ChatClient {
                     searchRequestedTime = querySearchResult.getRequestedTime();
                     callback.onPhaseComplete(ChatPhaseCallback.PHASE_SEARCH, Map.of("hitCount", searchResults.size()));
 
-                    logger.info("[RAG] Search completed. query={}, resultCount={}, elapsedTime={}ms", query, searchResults.size(),
+                    logger.info("[RAG] Search completed. resultCount={}, elapsedTime={}ms", searchResults.size(),
                             System.currentTimeMillis() - phaseStartTime);
                     if (logger.isDebugEnabled()) {
                         logger.debug("[RAG] Phase {} completed. query={}, resultCount={}, phaseElapsedTime={}ms",
@@ -452,13 +452,13 @@ public class ChatClient {
 
                     if (regenerations >= maxRegenerations) {
                         if (maxRegenerations > 0) {
-                            logger.info("[RAG] Query regeneration limit reached. query={}, reason={}, regenerations={}", query,
-                                    failureReason, regenerations);
+                            logger.info("[RAG] Query regeneration limit reached. reason={}, regenerations={}", failureReason,
+                                    regenerations);
                         }
                         break;
                     }
                     regenerations++;
-                    logger.info("[RAG] Regenerating query. query={}, reason={}, attempt={}", query, failureReason, regenerations);
+                    logger.info("[RAG] Regenerating query. reason={}, attempt={}", failureReason, regenerations);
                     final String newQuery = regenerateUntriedQuery(userMessage, query, failureReason, historyForIntent, triedQueries);
                     if (newQuery == null) {
                         break;
@@ -799,15 +799,18 @@ public class ChatClient {
             final List<LlmMessage> history, final Set<String> triedQueries) {
         final String newQuery = llmClientManager.regenerateQuery(userMessage, failedQuery, failureReason, history);
         if (StringUtil.isBlank(newQuery)) {
-            logger.info("[RAG] Query regeneration returned no query. failedQuery={}, reason={}", failedQuery, failureReason);
+            logger.info("[RAG] Query regeneration returned no query. reason={}", failureReason);
             return null;
         }
         final String trimmedQuery = newQuery.trim();
         if (!triedQueries.add(trimmedQuery)) {
-            logger.info("[RAG] Regenerated query was already searched. query={}, reason={}", trimmedQuery, failureReason);
+            logger.info("[RAG] Regenerated query was already searched. reason={}", failureReason);
             return null;
         }
-        logger.info("[RAG] Regenerated query. newQuery={}, reason={}", trimmedQuery, failureReason);
+        logger.info("[RAG] Regenerated query. reason={}", failureReason);
+        if (logger.isDebugEnabled()) {
+            logger.debug("[RAG] Regenerated query. newQuery={}", trimmedQuery);
+        }
         return trimmedQuery;
     }
 
@@ -1455,7 +1458,10 @@ public class ChatClient {
             return new ChatSearchResult(Collections.emptyList(), null, 0L);
         }
         if (DANGEROUS_QUERY_PATTERN.matcher(query).find()) {
-            logger.warn("[RAG] Rejected LLM-generated query with dangerous pattern. query={}", query);
+            logger.warn("[RAG] Rejected LLM-generated query with dangerous pattern. length={}", query.length());
+            if (logger.isDebugEnabled()) {
+                logger.debug("[RAG] Rejected LLM-generated query with dangerous pattern. query={}", query);
+            }
             return new ChatSearchResult(Collections.emptyList(), null, 0L);
         }
         return null;
@@ -1499,7 +1505,7 @@ public class ChatClient {
                 return new ChatSearchResult(docs, data.getQueryId(), data.getRequestedTime());
             }
         } catch (final Exception e) {
-            logger.warn("Failed to search documents for RAG: query={}, elapsedTime={}ms", query, System.currentTimeMillis() - startTime, e);
+            logger.warn("Failed to search documents for RAG: elapsedTime={}ms", System.currentTimeMillis() - startTime, e);
         }
 
         if (logger.isDebugEnabled()) {
