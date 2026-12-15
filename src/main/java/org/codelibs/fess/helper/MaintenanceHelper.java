@@ -41,7 +41,6 @@ import org.codelibs.curl.CurlResponse;
 import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.codelibs.fesen.opensearch.core.action.ActionListener;
 import org.codelibs.fess.Constants;
-import org.codelibs.fess.app.web.admin.backup.AdminBackupAction;
 import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl;
@@ -495,10 +494,10 @@ public class MaintenanceHelper {
     }
 
     /**
-     * Returns the source of a fess_basic_config document as it is written to the diagnostic. The value of a
-     * request header is replaced with the placeholder shown on the system info screen, the name stays so that
-     * the diagnostic still tells which headers are sent. The password of a web or file authentication is
-     * written in the form the backup export uses, see {@link AdminBackupAction#encryptPassword(String, String)}.
+     * Returns the source of a fess_basic_config document as it is written to the diagnostic. The diagnostic
+     * is sent to support and never restored, so the value of a request header and the password of a web or
+     * file authentication, even one in the {@code {cipher}} form, are replaced with the placeholder shown on
+     * the system info screen. The other fields stay so that the diagnostic still tells which settings exist.
      * A document of any other index is returned as it is.
      *
      * @param index the name of the index the document was read from
@@ -509,20 +508,25 @@ public class MaintenanceHelper {
         if (index == null || source == null) {
             return source;
         }
+        final String field = switch (index.substring(index.lastIndexOf('.') + 1)) {
+        case "request_header" -> "value";
+        case "web_authentication", "file_authentication" -> "password";
+        default -> null;
+        };
+        if (field == null) {
+            return source;
+        }
         try {
-            if ("request_header".equals(index.substring(index.lastIndexOf('.') + 1))) {
-                final ObjectMapper mapper = new ObjectMapper();
-                final Map<String, Object> doc = mapper.readValue(source, new TypeReference<Map<String, Object>>() {
-                });
-                if (doc.containsKey("value")) {
-                    doc.put("value", AdminSysteminfoAction.MASKED_VALUE);
-                    return mapper.writeValueAsString(doc);
-                }
+            final ObjectMapper mapper = new ObjectMapper();
+            final Map<String, Object> doc = mapper.readValue(source, new TypeReference<Map<String, Object>>() {
+            });
+            if (!(doc.get(field) instanceof final String value) || value.isEmpty()) {
                 return source;
             }
-            return AdminBackupAction.encryptPassword(index, source);
+            doc.put(field, AdminSysteminfoAction.MASKED_VALUE);
+            return mapper.writeValueAsString(doc);
         } catch (final RuntimeException e) {
-            logger.warn("Failed to protect the stored credentials of a document in {}.", index, e);
+            logger.warn("Failed to mask the stored credentials of a document in {}.", index, e);
             return "{}";
         }
     }

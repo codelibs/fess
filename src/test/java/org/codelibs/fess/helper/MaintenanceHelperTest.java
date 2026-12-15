@@ -160,15 +160,27 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_toDiagnosticSource_keepsAStoredPasswordInTheCipherFormOnly() {
+    public void test_toDiagnosticSource_masksThePasswordOfAnAuthentication() {
+        final String cipher = org.codelibs.fess.util.ParameterUtil.encryptCredential("plain-pass-2");
         for (final String index : new String[] { "fess_config.web_authentication", "fess_config.file_authentication" }) {
-            final String plain = "{\"username\":\"u\",\"password\":\"plain-pass-1\",\"hostname\":\"h\"}";
-            final String written = MaintenanceHelper.toDiagnosticSource(index, plain);
-            assertFalse(written, written.contains("plain-pass-1"));
-            final Map<String, Object> doc = toMap(written);
-            assertTrue(written, ((String) doc.get("password")).startsWith(Constants.CIPHER_PREFIX));
-            assertEquals("u", doc.get("username"));
-            assertEquals("h", doc.get("hostname"));
+            for (final String password : new String[] { "plain-pass-1", cipher }) {
+                final String source = "{\"username\":\"u\",\"password\":\"" + password + "\",\"hostname\":\"h\"}";
+                final String written = MaintenanceHelper.toDiagnosticSource(index, source);
+                assertFalse(written, written.contains("plain-pass"));
+                assertFalse(written, written.contains(Constants.CIPHER_PREFIX));
+                final Map<String, Object> doc = toMap(written);
+                assertEquals("XXXXXXXX", doc.get("password"));
+                assertEquals("u", doc.get("username"));
+                assertEquals("h", doc.get("hostname"));
+            }
+        }
+    }
+
+    @Test
+    public void test_toDiagnosticSource_leavesAnAuthenticationWithoutPasswordUnchanged() {
+        for (final String source : new String[] { "{\"username\":\"u\"}", "{\"username\":\"u\",\"password\":\"\"}",
+                "{\"username\":\"u\",\"password\":null}" }) {
+            assertSame(source, MaintenanceHelper.toDiagnosticSource("fess_config.web_authentication", source));
         }
     }
 
