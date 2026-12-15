@@ -834,8 +834,8 @@ public final class FessSetup {
      * @param definitions the setup definition
      * @param out the stream for normal output
      * @param err the stream for errors
-     * @return 0 on success, 2 on a usage error
-     * @throws SetupException if a download or a file operation fails
+     * @return 0 on success, 1 if a plugin could not be upgraded, 2 on a usage error
+     * @throws SetupException if the plugin directory cannot be read
      */
     private static int upgrade(final String[] args, final Map<String, ComponentDefinition> definitions, final PrintStream out,
             final PrintStream err) throws SetupException {
@@ -853,25 +853,37 @@ public final class FessSetup {
             return EXIT_OK;
         }
         int upgraded = 0;
+        final List<String> failed = new ArrayList<>();
         for (final String artifactId : artifactIds) {
             final String current = installedVersions(directory, artifactId);
-            final Resolved wanted = resolve(sources, artifactId, null);
-            // The file version, not the version, because a snapshot is on disk under the build
-            // it came from: comparing 15.9.0-SNAPSHOT with the installed timestamp would either
-            // re-download every time or never notice a newer build.
-            if (wanted.fileVersion().equals(current)) {
-                out.println(artifactId + " is already at " + current);
-                continue;
+            try {
+                final Resolved wanted = resolve(sources, artifactId, null);
+                // The file version, not the version, because a snapshot is on disk under the build
+                // it came from: comparing 15.9.0-SNAPSHOT with the installed timestamp would either
+                // re-download every time or never notice a newer build.
+                if (wanted.fileVersion().equals(current)) {
+                    out.println(artifactId + " is already at " + current);
+                    continue;
+                }
+                out.println(artifactId + " " + current + " -> " + wanted.fileVersion());
+                installOne(sources, artifactId, wanted, directory, out);
+                upgraded++;
+            } catch (final SetupException e) {
+                // A jar of the user's own, or a plugin with no build for this Fess yet, must not
+                // leave every plugin after it built for the previous release.
+                err.println("error: could not upgrade " + artifactId + " from " + current + ": " + e.getMessage());
+                failed.add(artifactId);
             }
-            out.println(artifactId + " " + current + " -> " + wanted.fileVersion());
-            installOne(sources, artifactId, wanted, directory, out);
-            upgraded++;
         }
         out.println();
-        if (upgraded == 0) {
-            out.println("Nothing to do.");
-        } else {
+        if (upgraded > 0) {
             out.println("Restart Fess to load the new versions.");
+        } else if (failed.isEmpty()) {
+            out.println("Nothing to do.");
+        }
+        if (!failed.isEmpty()) {
+            err.println("Not upgraded: " + String.join(", ", failed));
+            return EXIT_FAILED;
         }
         return EXIT_OK;
     }
