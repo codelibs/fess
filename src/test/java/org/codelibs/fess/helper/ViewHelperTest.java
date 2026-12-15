@@ -697,6 +697,14 @@ public class ViewHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_replaceHighlightQueries_regexAndReplacementCharactersAreLiteral() {
+        assertEquals("a <strong>$1</strong> b", viewHelper.replaceHighlightQueries("a $1 b", new String[] { "$1" }));
+        assertEquals("a <strong>\\</strong> b", viewHelper.replaceHighlightQueries("a \\ b", new String[] { "\\" }));
+        assertEquals("<strong>a.b</strong> axb", viewHelper.replaceHighlightQueries("a.b axb", new String[] { "a.b" }));
+        assertEquals("<strong>(x|y)</strong> x", viewHelper.replaceHighlightQueries("(x|y) x", new String[] { "(x|y)" }));
+    }
+
+    @Test
     public void test_replaceHighlightQueries_caseFoldIsAsciiOnly() {
         // the match is ASCII case-insensitive, so values differing only in non-ASCII case are distinct values
         assertEquals("<strong>\u00C9</strong> <strong>\u00E9</strong>",
