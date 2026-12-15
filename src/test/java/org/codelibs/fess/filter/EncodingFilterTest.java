@@ -16,14 +16,18 @@
 package org.codelibs.fess.filter;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 
 public class EncodingFilterTest extends UnitFessTestCase {
 
@@ -63,6 +67,103 @@ public class EncodingFilterTest extends UnitFessTestCase {
         final AtomicReference<String> seen = new AtomicReference<>();
         createFilter().doFilter(request, getMockResponse(), (req, res) -> seen.set(req.getCharacterEncoding()));
         return seen.get();
+    }
+
+    /** A request that reports a fixed servlet path. */
+    private static class PathRequest extends HttpServletRequestWrapper {
+        private final String servletPath;
+
+        PathRequest(final HttpServletRequest request, final String servletPath) {
+            super(request);
+            this.servletPath = servletPath;
+        }
+
+        @Override
+        public String getServletPath() {
+            return servletPath;
+        }
+    }
+
+    /** A response that records the redirect location and the error status instead of sending them. */
+    private static class RecordingResponse extends HttpServletResponseWrapper {
+        String location;
+
+        int errorStatus;
+
+        RecordingResponse(final HttpServletResponse response) {
+            super(response);
+        }
+
+        @Override
+        public void sendRedirect(final String location) {
+            this.location = location;
+        }
+
+        @Override
+        public void sendError(final int sc) {
+            errorStatus = sc;
+        }
+
+        @Override
+        public void sendError(final int sc, final String msg) {
+            errorStatus = sc;
+        }
+    }
+
+    private EncodingFilter createRedirectFilter() {
+        final EncodingFilter filter = createFilter();
+        filter.encodingMap.put("/sjis/", "Shift_JIS");
+        filter.encodingMap.put("/eucjp/", "EUC-JP");
+        filter.servletContext = (ServletContext) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] { ServletContext.class }, (proxy, method, args) -> "getContextPath".equals(method.getName()) ? "" : null);
+        return filter;
+    }
+
+    private RecordingResponse filterWithServletPath(final String servletPath, final AtomicReference<Boolean> chained) throws Exception {
+        final RecordingResponse response = new RecordingResponse(getMockResponse());
+        createRedirectFilter().doFilter(new PathRequest(getMockRequest(), servletPath), response, (req, res) -> chained.set(true));
+        return response;
+    }
+
+    @Test
+    public void test_encodingPrefix_redirectsToTheRest() throws Exception {
+        final AtomicReference<Boolean> chained = new AtomicReference<>(false);
+        final RecordingResponse response = filterWithServletPath("/sjis/search/", chained);
+        assertEquals("/search/", response.location);
+        assertEquals(0, response.errorStatus);
+        assertFalse(chained.get());
+    }
+
+    @Test
+    public void test_encodingPrefix_controlOrBackslashInRest_isBadRequest() throws Exception {
+        for (final String servletPath : new String[] { "/sjis/\t/evil.example", "/sjis/\n/x", "/sjis/\r/x", "/eucjp/\\/x", "/sjis/a\tb",
+                "/sjis/\u007f/x", "/sjis/ /x" }) {
+            final AtomicReference<Boolean> chained = new AtomicReference<>(false);
+            final RecordingResponse response = filterWithServletPath(servletPath, chained);
+            assertEquals(servletPath, HttpServletResponse.SC_BAD_REQUEST, response.errorStatus);
+            assertNull(response.location, servletPath);
+            assertFalse(servletPath, chained.get());
+        }
+    }
+
+    @Test
+    public void test_encodingPrefix_protocolRelativeRest_isBadRequest() throws Exception {
+        for (final String servletPath : new String[] { "/sjis//evil.example", "/eucjp//evil.example" }) {
+            final AtomicReference<Boolean> chained = new AtomicReference<>(false);
+            final RecordingResponse response = filterWithServletPath(servletPath, chained);
+            assertEquals(servletPath, HttpServletResponse.SC_BAD_REQUEST, response.errorStatus);
+            assertNull(response.location, servletPath);
+            assertFalse(servletPath, chained.get());
+        }
+    }
+
+    @Test
+    public void test_unmatchedPath_continuesTheChain() throws Exception {
+        final AtomicReference<Boolean> chained = new AtomicReference<>(false);
+        final RecordingResponse response = filterWithServletPath("/search", chained);
+        assertNull(response.location);
+        assertEquals(0, response.errorStatus);
+        assertTrue(chained.get());
     }
 
     @Test
