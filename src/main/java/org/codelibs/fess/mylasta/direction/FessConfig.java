@@ -2530,7 +2530,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Get the value for the key 'app.password.algorithm'. <br>
      * The value is, e.g. bcrypt <br>
      * comment: <br>
-     * Password hashing (new mechanism, Spring Security v5.8 compatible)<br>
+     * Password hashing (new mechanism, Spring Security v5.8 compatible).<br>
      * Supported: bcrypt (built in), or the id of a PasswordEncoder component named {id}PasswordEncoder that a plugin supplies
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
@@ -3593,7 +3593,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'virtual.host.headers'. <br>
      * The value is, e.g.  <br>
-     * comment: Virtual Host: Host:fess.codelibs.org=fess
+     * comment: <br>
+     * Virtual hosts, one per line, as NAME:VALUE=KEY (header name, header value, virtual host key), e.g. Host:fess.codelibs.org=fess.<br>
+     * A request whose header has that value is served as that virtual host. Only letters, digits and underscores of the key are kept; admin, common, error, login and profile are not accepted.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getVirtualHostHeaders();
@@ -3601,7 +3603,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'virtual.host.headers' as {@link Integer}. <br>
      * The value is, e.g.  <br>
-     * comment: Virtual Host: Host:fess.codelibs.org=fess
+     * comment: <br>
+     * Virtual hosts, one per line, as NAME:VALUE=KEY (header name, header value, virtual host key), e.g. Host:fess.codelibs.org=fess.<br>
+     * A request whose header has that value is served as that virtual host. Only letters, digits and underscores of the key are kept; admin, common, error, login and profile are not accepted.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
@@ -7857,7 +7861,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'session.tracking.modes'. <br>
      * The value is, e.g. cookie <br>
-     * comment: Session tracking modes
+     * comment: Session tracking modes of the servlet container, comma-separated (cookie, url, ssl).
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getSessionTrackingModes();
@@ -8747,7 +8751,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'searchlog.agg.shard.size'. <br>
      * The value is, e.g. -1 <br>
-     * comment: searchlog
+     * comment: Shard size of the terms aggregations of the search log, chat log and related query analytics. -1 leaves the size to OpenSearch.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getSearchlogAggShardSize();
@@ -8755,7 +8759,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'searchlog.agg.shard.size' as {@link Integer}. <br>
      * The value is, e.g. -1 <br>
-     * comment: searchlog
+     * comment: Shard size of the terms aggregations of the search log, chat log and related query analytics. -1 leaves the size to OpenSearch.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
@@ -9225,7 +9229,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'user.code.request.parameter'. <br>
      * The value is, e.g. userCode <br>
-     * comment: User code settings
+     * comment: Name of the request parameter that carries the user code.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getUserCodeRequestParameter();
@@ -11374,7 +11378,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'index.export.path'. <br>
      * The value is, e.g. /var/lib/fess/export <br>
-     * comment: Index Export
+     * comment: Directory the index export job writes its files to.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getIndexExportPath();
@@ -11534,7 +11538,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'theme.directory.path'. <br>
      * The value is, e.g. themes <br>
-     * comment: Theme system (see docs/superpowers/specs/2026-05-21-fess-static-theme-design.md)
+     * comment: Directory that holds the installed themes. A relative path is resolved against the web application root.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getThemeDirectoryPath();
