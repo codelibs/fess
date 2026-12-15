@@ -741,7 +741,7 @@ Check these logs for troubleshooting:
 
 - **Documentation**: https://fess.codelibs.org/
 - **GitHub Issues**: https://github.com/codelibs/fess/issues
-- **Discussions**: https://github.com/codelibs/fess/discussions
+- **Forum**: https://discuss.codelibs.org/
 
 ---
 
