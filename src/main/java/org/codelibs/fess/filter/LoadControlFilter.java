@@ -65,14 +65,14 @@ public class LoadControlFilter implements Filter {
     @Override
     public void doFilter(final ServletRequest request, final ServletResponse response, final FilterChain chain)
             throws IOException, ServletException {
-        if (!ComponentUtil.available()) {
+        if (!isAvailable()) {
             chain.doFilter(request, response);
             return;
         }
 
         final HttpServletRequest httpRequest = (HttpServletRequest) request;
         final HttpServletResponse httpResponse = (HttpServletResponse) response;
-        final String path = httpRequest.getRequestURI().substring(httpRequest.getContextPath().length());
+        final String path = getPath(httpRequest);
 
         if (isExcludedPath(path)) {
             chain.doFilter(request, response);
@@ -104,6 +104,34 @@ public class LoadControlFilter implements Filter {
         } else {
             httpResponse.sendError(429);
         }
+    }
+
+    /**
+     * Tells whether the components the filter depends on are available.
+     *
+     * @return true if load control can be applied
+     */
+    protected boolean isAvailable() {
+        return ComponentUtil.available();
+    }
+
+    /**
+     * Gets the path of the request without the context path, in the form the servlet container resolved it.
+     * The raw request URI is not used because it can name the same resource as another path
+     * (for example {@code /themes/../api/v2/search} or {@code /search;x.png}). Falls back to the raw
+     * request URI when the container reports no servlet path.
+     *
+     * @param request the request
+     * @return the path
+     */
+    protected String getPath(final HttpServletRequest request) {
+        final String servletPath = request.getServletPath() == null ? "" : request.getServletPath();
+        final String pathInfo = request.getPathInfo() == null ? "" : request.getPathInfo();
+        final String path = servletPath + pathInfo;
+        if (!path.isEmpty()) {
+            return path;
+        }
+        return request.getRequestURI().substring(request.getContextPath().length());
     }
 
     /**
