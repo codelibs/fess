@@ -1227,6 +1227,58 @@ public class FessPropTest extends UnitFessTestCase {
         assertEquals("cn=a\\,ou=x,ou=groups,dc=example,dc=com", fessConfig.getLdapAdminGroupSecurityPrincipal("a,ou=x"));
     }
 
+    /**
+     * The DN is handed to JNDI as a String, which parses it as a CompositeName and then as an LDAP name. A
+     * separator that is not escaped makes the name unparsable (or splits the RDN); an escaped one must come
+     * back as the original value.
+     */
+    @Test
+    public void test_getLdapAdminSecurityPrincipal_isParsedByJndiAsOneRdn() throws Exception {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            @Override
+            public String getLdapAdminUserFilter() {
+                return "uid=%s";
+            }
+
+            @Override
+            public String getLdapAdminUserBaseDn() {
+                return "ou=users,dc=example,dc=com";
+            }
+
+            @Override
+            public String getLdapAdminRoleFilter() {
+                return "cn=%s";
+            }
+
+            @Override
+            public String getLdapAdminRoleBaseDn() {
+                return "ou=roles,dc=example,dc=com";
+            }
+
+            @Override
+            public String getLdapAdminGroupFilter() {
+                return "cn=%s";
+            }
+
+            @Override
+            public String getLdapAdminGroupBaseDn() {
+                return "ou=groups,dc=example,dc=com";
+            }
+        };
+
+        for (final String name : new String[] { "taro", "a,b", "a+b;c", "a,ou=x", "a<b>c", "#a" }) {
+            for (final String dn : new String[] { fessConfig.getLdapAdminUserSecurityPrincipal(name),
+                    fessConfig.getLdapAdminRoleSecurityPrincipal(name), fessConfig.getLdapAdminGroupSecurityPrincipal(name) }) {
+                final javax.naming.CompositeName composite = new javax.naming.CompositeName(dn);
+                assertEquals(dn, 1, composite.size());
+                final javax.naming.ldap.LdapName ldapName = new javax.naming.ldap.LdapName(composite.get(0));
+                assertEquals(dn, 4, ldapName.size());
+                assertEquals(dn, name, ldapName.getRdn(ldapName.size() - 1).getValue());
+            }
+        }
+    }
+
     @Test
     public void test_getCrawlerMetadataNameMapping_markdownFrontMatterTitle() {
         // The Markdown extractor reports a front matter "title:" as frontmatter.title; without a
