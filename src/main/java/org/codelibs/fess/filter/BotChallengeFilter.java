@@ -76,7 +76,7 @@ public class BotChallengeFilter implements Filter {
             handleVerify(helper, httpRequest, httpResponse);
             return;
         }
-        final boolean apiRequest = path.startsWith("/api/") || path.equals("/json") || path.startsWith("/json/");
+        final boolean apiRequest = isApiPath(path);
         if (!helper.isGatedPath(path) || helper.hasValidPass(httpRequest) || helper.isExempt(httpRequest, apiRequest)) {
             chain.doFilter(request, response);
             return;
@@ -111,6 +111,18 @@ public class BotChallengeFilter implements Filter {
         final String servletPath = request.getServletPath() == null ? "" : request.getServletPath();
         final String pathInfo = request.getPathInfo() == null ? "" : request.getPathInfo();
         return servletPath + pathInfo;
+    }
+
+    /**
+     * Tells whether a path is one of an API, which is answered with JSON and can be exempted by an access token. The
+     * classic API plugin serves its search and suggest APIs outside {@code /api/}.
+     *
+     * @param path the path without the context path
+     * @return true for an API path
+     */
+    protected boolean isApiPath(final String path) {
+        return path.startsWith("/api/") || "/json".equals(path) || path.startsWith("/json/") || "/suggest".equals(path)
+                || path.startsWith("/suggest/");
     }
 
     /**

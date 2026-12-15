@@ -22,6 +22,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -73,6 +74,9 @@ public class BotChallengeHelper {
     /** The string an automated headless Chromium puts in its User-Agent and Sec-CH-UA header. */
     protected static final String HEADLESS_MARK = "headlesschrome";
 
+    /** The health checks of the APIs, which monitoring calls without a pass, whatever {@code bot.challenge.paths} lists. */
+    private static final Set<String> HEALTH_PATHS = Set.of("/api/v1/health", "/api/v1/health/", "/api/v2/health", "/api/v2/health/");
+
     private static final String PASS_VERSION = "v1";
 
     private static final String CHALLENGE_VERSION = "c1";
@@ -105,10 +109,10 @@ public class BotChallengeHelper {
      * Tells whether a request path needs the pass cookie.
      *
      * @param path the path without the context path, may be null
-     * @return true when the path is one of the prefixes of {@code bot.challenge.paths}, or below one
+     * @return true when the path is one of the prefixes of {@code bot.challenge.paths}, or below one, and is not a health check
      */
     public boolean isGatedPath(final String path) {
-        if (StringUtil.isBlank(path)) {
+        if (StringUtil.isBlank(path) || HEALTH_PATHS.contains(path)) {
             return false;
         }
         return split(ComponentUtil.getFessConfig().getBotChallengePaths()).anyMatch(prefix -> {

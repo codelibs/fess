@@ -386,7 +386,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 16 */
     String BOT_CHALLENGE_POW_DIFFICULTY_BITS = "bot.challenge.pow.difficulty.bits";
 
-    /** The key of the configuration. e.g. /search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1/documents,/json */
+    /** The key of the configuration. e.g. /search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1,/json,/suggest */
     String BOT_CHALLENGE_PATHS = "bot.challenge.paths";
 
     /** The key of the configuration. e.g.  */
@@ -3568,8 +3568,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /**
      * Get the value for the key 'bot.challenge.paths'. <br>
-     * The value is, e.g. /search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1/documents,/json <br>
-     * comment: Comma-separated path prefixes (without the context path) that require the pass cookie.
+     * The value is, e.g. /search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1,/json,/suggest <br>
+     * comment: Comma-separated path prefixes (without the context path) that require the pass cookie. The health checks (/api/v1/health, /api/v2/health) never require it.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getBotChallengePaths();
@@ -16343,7 +16343,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.BOT_CHALLENGE_TTL_SECONDS, "1800");
             defaultMap.put(FessConfig.BOT_CHALLENGE_POW_DIFFICULTY_BITS, "16");
             defaultMap.put(FessConfig.BOT_CHALLENGE_PATHS,
-                    "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1/documents,/json");
+                    "/search,/chat,/api/v2/search,/api/v2/chat,/api/v2/documents,/api/v2/related-content,/api/v2/related-queries,/api/v1,/json,/suggest");
             defaultMap.put(FessConfig.BOT_CHALLENGE_EXEMPT_IPS, "");
             defaultMap.put(FessConfig.BOT_CHALLENGE_EXEMPT_USER_AGENTS, "Googlebot,bingbot");
             defaultMap.put(FessConfig.VIRTUAL_HOST_HEADERS, "");
