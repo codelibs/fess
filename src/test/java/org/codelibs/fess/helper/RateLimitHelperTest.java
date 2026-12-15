@@ -227,6 +227,58 @@ public class RateLimitHelperTest extends UnitFessTestCase {
         assertEquals("3.3.3.3", rateLimitHelper.getClientIp(request));
     }
 
+    private String clientIpBehindTrustedProxy(final String... forwardedForLines) {
+        final MockletHttpServletRequest request = getMockRequest();
+        request.setRemoteAddr("127.0.0.1"); // trusted proxy by default config
+        for (final String line : forwardedForLines) {
+            request.addHeader("X-Forwarded-For", line);
+        }
+        return rateLimitHelper.getClientIp(request);
+    }
+
+    @Test
+    public void test_getClientIp_forwardedHopWithPort_usesTheAddressOnly() {
+        // Some load balancers write the source port after the address, so the same client would get a new key per connection.
+        assertEquals("192.0.2.7", clientIpBehindTrustedProxy("192.0.2.7:51234"));
+        assertEquals("192.0.2.7", clientIpBehindTrustedProxy("192.0.2.7:51235"));
+        assertEquals("192.0.2.7", clientIpBehindTrustedProxy("198.51.100.1, 192.0.2.7:51234"));
+    }
+
+    @Test
+    public void test_getClientIp_forwardedHopWithBracketedIpv6_usesTheAddressOnly() {
+        assertEquals("2001:db8::1", clientIpBehindTrustedProxy("[2001:db8::1]:51234"));
+        assertEquals("2001:db8::1", clientIpBehindTrustedProxy("[2001:db8::1]:51235"));
+        assertEquals("2001:db8::1", clientIpBehindTrustedProxy("[2001:db8::1]"));
+    }
+
+    @Test
+    public void test_getClientIp_forwardedHopWithPort_isMatchedAgainstTrustedProxies() {
+        // A trusted proxy that adds its port to the hop it writes is still skipped.
+        assertEquals("203.0.113.50", clientIpBehindTrustedProxy("203.0.113.50, 127.0.0.1:4433"));
+        assertEquals("203.0.113.50", clientIpBehindTrustedProxy("203.0.113.50, [::1]:4433"));
+        assertEquals("203.0.113.50", clientIpBehindTrustedProxy("203.0.113.50, [0:0:0:0:0:0:0:1]"));
+    }
+
+    @Test
+    public void test_getClientIp_forwardedHopWithoutPort_isUnchanged() {
+        assertEquals("203.0.113.50", clientIpBehindTrustedProxy("203.0.113.50"));
+        assertEquals("2001:db8::1", clientIpBehindTrustedProxy("2001:db8::1"));
+        // The last group of an address is not a port.
+        assertEquals("2001:db8::1:5", clientIpBehindTrustedProxy("2001:db8::1:5"));
+        assertEquals("2001:db8:0:0:0:0:0:1", clientIpBehindTrustedProxy("2001:db8:0:0:0:0:0:1"));
+        assertEquals("::ffff:192.0.2.1", clientIpBehindTrustedProxy("::ffff:192.0.2.1"));
+        assertEquals("fe80::1%eth0", clientIpBehindTrustedProxy("fe80::1%eth0"));
+        assertEquals("unknown", clientIpBehindTrustedProxy("unknown"));
+    }
+
+    @Test
+    public void test_getClientIp_forwardedHopWithUnexpectedSuffix_isUnchanged() {
+        assertEquals("192.0.2.7:abc", clientIpBehindTrustedProxy("192.0.2.7:abc"));
+        assertEquals("192.0.2.7:", clientIpBehindTrustedProxy("192.0.2.7:"));
+        assertEquals("[2001:db8::1]x", clientIpBehindTrustedProxy("[2001:db8::1]x"));
+        assertEquals("[2001:db8::1", clientIpBehindTrustedProxy("[2001:db8::1"));
+    }
+
     @Test
     public void test_getClientIp_ipv6LoopbackProxy_isTrusted() {
         // Java renders the IPv6 loopback as 0:0:0:0:0:0:0:1, while the shipped
