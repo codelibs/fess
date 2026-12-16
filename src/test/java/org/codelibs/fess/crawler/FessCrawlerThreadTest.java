@@ -1299,6 +1299,38 @@ public class FessCrawlerThreadTest extends UnitFessTestCase {
         assertEquals("http://example.com/page.html", responseData.getUrl());
     }
 
+    @Test
+    public void test_isContentUpdated_urlIgnoreCase_looksTheDocumentUpByTheLowerCasedUrl() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(indexedDocument(INDEXED_LAST_MODIFIED, "\"v1\""));
+        env.webConfig.setConfigParameter("config.url.ignore.case=true");
+        env.webConfig.setPermissions(new String[] { "{role}guest" });
+        env.client.headResponse = headResponse(200, new Date(java.time.Instant.parse(INDEXED_LAST_MODIFIED).toEpochMilli()));
+
+        // a redirect that only changes the case is queued in its own case, and the document is stored lower-cased
+        env.thread.isContentUpdated(env.client, urlQueue("https://example.com/Page.html"));
+
+        final Map<String, Object> indexedDocument = new HashMap<>();
+        indexedDocument.put(ComponentUtil.getFessConfig().getIndexFieldUrl(), PAGE_URL);
+        indexedDocument.put(ComponentUtil.getFessConfig().getIndexFieldRole(), List.of("{role}guest"));
+        indexedDocument.put(ComponentUtil.getFessConfig().getIndexFieldVirtualHost(), List.of());
+        assertEquals(ComponentUtil.getCrawlingInfoHelper().generateId(indexedDocument), env.indexingHelper.id);
+    }
+
+    @Test
+    public void test_isContentUpdated_keepsTheCaseOfTheUrlByDefault() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(indexedDocument(INDEXED_LAST_MODIFIED, "\"v1\""));
+        env.webConfig.setPermissions(new String[] { "{role}guest" });
+        env.client.headResponse = headResponse(200, new Date(java.time.Instant.parse(INDEXED_LAST_MODIFIED).toEpochMilli()));
+
+        env.thread.isContentUpdated(env.client, urlQueue("https://example.com/Page.html"));
+
+        final Map<String, Object> indexedDocument = new HashMap<>();
+        indexedDocument.put(ComponentUtil.getFessConfig().getIndexFieldUrl(), "https://example.com/Page.html");
+        indexedDocument.put(ComponentUtil.getFessConfig().getIndexFieldRole(), List.of("{role}guest"));
+        indexedDocument.put(ComponentUtil.getFessConfig().getIndexFieldVirtualHost(), List.of());
+        assertEquals(ComponentUtil.getCrawlingInfoHelper().generateId(indexedDocument), env.indexingHelper.id);
+    }
+
     private CrawlEnvironment setUpQueueEnvironment(final String configParameter) {
         final CrawlEnvironment env = setUpCrawlEnvironment(null);
         env.webConfig.setConfigParameter(configParameter);

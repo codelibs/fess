@@ -679,6 +679,67 @@ public class ViewHelperTest extends UnitFessTestCase {
         return response.getContentType();
     }
 
+    @Test
+    public void test_replaceHighlightQueries_blankQueriesAreIgnored() {
+        final String text = "abc <b>def</b> ghi";
+        assertEquals(text, viewHelper.replaceHighlightQueries(text, new String[] { "", "", "" }));
+        assertEquals(text, viewHelper.replaceHighlightQueries(text, new String[] { " ", "" }));
+        assertEquals("<strong>abc</strong> <b>def</b> ghi", viewHelper.replaceHighlightQueries(text, new String[] { "", "abc", "" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_duplicateQueriesAreApplied_once() {
+        final String text = "stars and trees, strong notes";
+        final String expected = viewHelper.replaceHighlightQueries(text, new String[] { "s" });
+        assertEquals(expected, viewHelper.replaceHighlightQueries(text, new String[] { "s", "s", "s" }));
+        assertEquals(expected, viewHelper.replaceHighlightQueries(text, new String[] { "s", "S", "s" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_outputIsBounded() {
+        final String text = "stars and trees, strong notes";
+        final String[] queries = { "s", "t", "r", "o", "n", "g", "a", "e", "d", "i", "l", "m", "p", "c", "u", "h", "", "" };
+        final String result = viewHelper.replaceHighlightQueries(text, queries);
+        final int tagLength = "<strong>".length() + "</strong>".length();
+        assertTrue("length=" + result.length(), result.length() <= text.length() + text.length() * tagLength);
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_markupInsertedByOneQueryIsNotRescanned() {
+        // "strong" would match inside the "<strong>" tag inserted for another query
+        assertEquals("<strong>abc</strong>", viewHelper.replaceHighlightQueries("abc", new String[] { "abc", "strong" }));
+        assertEquals("<strong>abc</strong> <strong>strong</strong>",
+                viewHelper.replaceHighlightQueries("abc strong", new String[] { "abc", "strong" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_multipleWordsAreHighlighted() {
+        assertEquals("<strong>quick</strong> brown <strong>fox</strong>",
+                viewHelper.replaceHighlightQueries("quick brown fox", new String[] { "quick", "fox" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_matchIsCaseInsensitive() {
+        // the existing behavior renders the query text, not the matched text
+        assertEquals("<strong>abc</strong> <strong>abc</strong>", viewHelper.replaceHighlightQueries("ABC aBc", new String[] { "abc" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_regexAndReplacementCharactersAreLiteral() {
+        assertEquals("a <strong>$1</strong> b", viewHelper.replaceHighlightQueries("a $1 b", new String[] { "$1" }));
+        assertEquals("a <strong>\\</strong> b", viewHelper.replaceHighlightQueries("a \\ b", new String[] { "\\" }));
+        assertEquals("<strong>a.b</strong> axb", viewHelper.replaceHighlightQueries("a.b axb", new String[] { "a.b" }));
+        assertEquals("<strong>(x|y)</strong> x", viewHelper.replaceHighlightQueries("(x|y) x", new String[] { "(x|y)" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_caseFoldIsAsciiOnly() {
+        // the match is ASCII case-insensitive, so values differing only in non-ASCII case are distinct values
+        assertEquals("<strong>\u00C9</strong> <strong>\u00E9</strong>",
+                viewHelper.replaceHighlightQueries("\u00C9 \u00E9", new String[] { "\u00C9", "\u00E9" }));
+        assertEquals("<strong>\u00E9</strong> \u00C9", viewHelper.replaceHighlightQueries("\u00E9 \u00C9", new String[] { "\u00E9" }));
+    }
+
     private void registerRateLimitHelper() {
         final RateLimitHelper rateLimitHelper = new RateLimitHelper();
         rateLimitHelper.init();
