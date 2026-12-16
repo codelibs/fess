@@ -21,11 +21,11 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.timer.TimeoutManager;
-import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
 
 import jakarta.annotation.PostConstruct;
@@ -122,6 +122,9 @@ public class LoginRateLimiter {
 
     /** Age in milliseconds after which a hit is stale, shared by the eviction at the cap and {@link #sweep}. */
     private volatile long idleWindowMs = DEFAULT_IDLE_WINDOW_SECONDS * 1_000L;
+
+    /** Interval in seconds of the sweep task; {@link #init()} may override it from {@code FessConfig}. */
+    private volatile int sweepIntervalSeconds = SWEEP_INTERVAL_SECONDS;
 
     /** Set to true once the map reaches effectiveCap to avoid flooding the log. */
     private volatile boolean capWarnLogged = false;
@@ -243,20 +246,11 @@ public class LoginRateLimiter {
             // FessConfig not available in slim test harnesses — keep DEFAULT_MAX_ENTRIES.
             logger.debug("LoginRateLimiter: could not read max entries from FessConfig; using default={}", effectiveCap);
         }
-        int sweepIntervalSeconds = SWEEP_INTERVAL_SECONDS;
-        try {
-            final FessConfig fessConfig = ComponentUtil.getFessConfig();
-            final Integer configIdleWindow = fessConfig.getThemeApiLoginRateLimitIdleWindowSecondsAsInteger();
-            if (configIdleWindow != null && configIdleWindow > 0) {
-                idleWindowMs = Math.max(configIdleWindow, MIN_IDLE_WINDOW_SECONDS) * 1_000L;
-            }
-            final Integer configInterval = fessConfig.getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger();
-            if (configInterval != null && configInterval > 0) {
-                sweepIntervalSeconds = configInterval;
-            }
-        } catch (final Exception e) {
-            logger.debug("LoginRateLimiter: could not read the sweep settings from FessConfig; using defaults", e);
-        }
+        idleWindowMs = Math.max(positiveOrDefault(() -> ComponentUtil.getFessConfig().getThemeApiLoginRateLimitIdleWindowSecondsAsInteger(),
+                "theme.api.login.rate.limit.idle.window.seconds", DEFAULT_IDLE_WINDOW_SECONDS), MIN_IDLE_WINDOW_SECONDS) * 1_000L;
+        sweepIntervalSeconds =
+                positiveOrDefault(() -> ComponentUtil.getFessConfig().getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger(),
+                        "theme.api.login.rate.limit.sweep.interval.seconds", SWEEP_INTERVAL_SECONDS);
         try {
             sweepTask = TimeoutManager.getInstance().addTimeoutTarget(this::sweep, sweepIntervalSeconds, true);
             if (logger.isInfoEnabled()) {
@@ -267,6 +261,18 @@ public class LoginRateLimiter {
             // TimeoutManager may be absent in slim test DI graphs — degrade gracefully.
             logger.warn("LoginRateLimiter could not register sweep task; map will not be automatically evicted.", e);
         }
+    }
+
+    private static int positiveOrDefault(final Supplier<Integer> setting, final String key, final int defaultValue) {
+        try {
+            final Integer value = setting.get();
+            if (value != null && value > 0) {
+                return value;
+            }
+        } catch (final Exception e) {
+            logger.warn("LoginRateLimiter could not read {}; using default={}", key, defaultValue, e);
+        }
+        return defaultValue;
     }
 
     /** Stops the background sweep task on shutdown. */

@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -179,7 +180,8 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
 
     // ── sweep interval and idle window come from the configuration ──────────────
 
-    private static LoginRateLimiter initWith(final long[] now, final Integer idleWindowSeconds) {
+    private static LoginRateLimiter initWith(final long[] now, final Supplier<Integer> idleWindowSeconds,
+            final Integer sweepIntervalSeconds) {
         final FessConfig original = ComponentUtil.getFessConfig();
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
@@ -191,12 +193,12 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
 
             @Override
             public Integer getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger() {
-                return 3600;
+                return sweepIntervalSeconds;
             }
 
             @Override
             public Integer getThemeApiLoginRateLimitIdleWindowSecondsAsInteger() {
-                return idleWindowSeconds;
+                return idleWindowSeconds.get();
             }
         });
         try {
@@ -211,11 +213,33 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
 
     private int entriesAfterSweep(final Integer idleWindowSeconds, final long ageSeconds) throws Exception {
         final long[] now = { 1_000_000L };
-        final LoginRateLimiter rl = initWith(now, idleWindowSeconds);
+        final LoginRateLimiter rl = initWith(now, () -> idleWindowSeconds, 3600);
         rl.allow(LoginRateLimiter.Scope.USER, "user", 5, 60);
         now[0] += ageSeconds * 1_000L;
         rl.sweep();
         return entryCount(rl);
+    }
+
+    private static int sweepIntervalSeconds(final LoginRateLimiter rl) throws Exception {
+        final java.lang.reflect.Field field = LoginRateLimiter.class.getDeclaredField("sweepIntervalSeconds");
+        field.setAccessible(true);
+        return field.getInt(rl);
+    }
+
+    @Test
+    public void test_init_appliesTheConfiguredSweepInterval() throws Exception {
+        final long[] now = { 1_000_000L };
+        assertEquals(3600, sweepIntervalSeconds(initWith(now, () -> 300, 3600)));
+        for (final Integer value : new Integer[] { null, 0, -1 }) {
+            assertEquals(300, sweepIntervalSeconds(initWith(now, () -> 300, value)), "value=" + value);
+        }
+    }
+
+    @Test
+    public void test_init_keepsAValidSettingWhenTheOtherIsNotANumber() throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = initWith(now, () -> Integer.valueOf("abc"), 3600);
+        assertEquals(3600, sweepIntervalSeconds(rl));
     }
 
     @Test

@@ -11761,7 +11761,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'theme.api.login.rate.limit.sweep.interval.seconds'. <br>
      * The value is, e.g. 300 <br>
-     * comment: Interval at which idle rate-limit buckets are removed from memory. <br>
+     * comment: Interval at which idle rate-limit buckets are removed from memory; 0 or less means 300.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getThemeApiLoginRateLimitSweepIntervalSeconds();
@@ -11769,7 +11769,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'theme.api.login.rate.limit.sweep.interval.seconds' as {@link Integer}. <br>
      * The value is, e.g. 300 <br>
-     * comment: Interval at which idle rate-limit buckets are removed from memory. <br>
+     * comment: Interval at which idle rate-limit buckets are removed from memory; 0 or less means 300.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
@@ -11778,7 +11778,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'theme.api.login.rate.limit.idle.window.seconds'. <br>
      * The value is, e.g. 300 <br>
-     * comment: Age at which a recorded attempt no longer keeps a bucket in memory; values below 60 are read as 60. <br>
+     * comment: Age at which a recorded attempt no longer keeps a bucket in memory; 1 to 59 are read as 60, 0 or less as 300.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getThemeApiLoginRateLimitIdleWindowSeconds();
@@ -11786,7 +11786,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'theme.api.login.rate.limit.idle.window.seconds' as {@link Integer}. <br>
      * The value is, e.g. 300 <br>
-     * comment: Age at which a recorded attempt no longer keeps a bucket in memory; values below 60 are read as 60. <br>
+     * comment: Age at which a recorded attempt no longer keeps a bucket in memory; 1 to 59 are read as 60, 0 or less as 300.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
