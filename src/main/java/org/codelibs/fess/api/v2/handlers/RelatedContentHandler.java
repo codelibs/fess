@@ -22,6 +22,7 @@ import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
+import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.api.v2.V2ErrorCode;
 import org.codelibs.fess.helper.RelatedContentHelper;
 import org.codelibs.fess.util.ComponentUtil;
@@ -66,6 +67,8 @@ public class RelatedContentHandler {
      * newline. An empty or absent {@code q} yields an empty {@code content}
      * string rather than an error.</p>
      *
+     * <p>A {@code q} longer than {@code api.param.max.length} is answered with {@code 400 invalid_request}.</p>
+     *
      * @param req the incoming HTTP request
      * @param res the HTTP response to write to
      * @throws IOException if writing the envelope fails
@@ -77,7 +80,8 @@ public class RelatedContentHandler {
             return;
         }
         try {
-            final String q = req.getParameter("q");
+            final String q = V2ParamValidator.checkMaxLength(req.getParameter("q"),
+                    ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault(), "q");
             final String content;
             if (q == null || q.isBlank()) {
                 content = StringUtil.EMPTY;
@@ -90,6 +94,8 @@ public class RelatedContentHandler {
             payload.put("content", content);
             payload.put("content_type", "html");
             ComponentUtil.getV2EnvelopeWriter().writeSuccess(res, payload);
+        } catch (final InvalidRequestParameterException e) {
+            ComponentUtil.getV2EnvelopeWriter().writeInvalidRequest(res, e, V2EnvelopeWriter.messageLocale(req));
         } catch (final Exception e) {
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/related-content");
         }

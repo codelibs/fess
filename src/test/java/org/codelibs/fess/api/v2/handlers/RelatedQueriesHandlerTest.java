@@ -118,6 +118,56 @@ public class RelatedQueriesHandlerTest extends UnitFessTestCase {
         }
     }
 
+    /** A q of exactly api.param.max.length characters is passed to the helper. */
+    @Test
+    public void test_queryAtMaxLengthIsAccepted() throws Exception {
+        final int max = ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault();
+        final String q = "a".repeat(max);
+        final boolean[] called = { false };
+        ComponentUtil.register(new RelatedQueryHelper() {
+            @Override
+            public String[] getRelatedQueries(final String query) {
+                called[0] = q.equals(query);
+                return new String[0];
+            }
+        }, "relatedQueryHelper");
+        try {
+            final CapturingResponse res = new CapturingResponse();
+            final Map<String, String[]> params = new HashMap<>();
+            params.put("q", new String[] { q });
+            new RelatedQueriesHandler().handle(new StubRequest("GET", "/api/v2/related-queries", params), res);
+            assertEquals(200, res.status, res.body());
+            assertTrue(called[0]);
+        } finally {
+            ComponentUtil.register(new RelatedQueryHelper(), "relatedQueryHelper");
+        }
+    }
+
+    /** A q longer than api.param.max.length is answered with 400 invalid_request before the helper runs. */
+    @Test
+    public void test_overLongQueryIsRejected() throws Exception {
+        final int max = ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault();
+        final boolean[] called = { false };
+        ComponentUtil.register(new RelatedQueryHelper() {
+            @Override
+            public String[] getRelatedQueries(final String query) {
+                called[0] = true;
+                return new String[0];
+            }
+        }, "relatedQueryHelper");
+        try {
+            final CapturingResponse res = new CapturingResponse();
+            final Map<String, String[]> params = new HashMap<>();
+            params.put("q", new String[] { "a".repeat(max + 1) });
+            new RelatedQueriesHandler().handle(new StubRequest("GET", "/api/v2/related-queries", params), res);
+            assertEquals(400, res.status, res.body());
+            assertTrue(res.body().contains("\"code\":\"invalid_request\""), res.body());
+            assertFalse(called[0]);
+        } finally {
+            ComponentUtil.register(new RelatedQueryHelper(), "relatedQueryHelper");
+        }
+    }
+
     /** Minimal HttpServletResponse stub. */
     private static class CapturingResponse implements HttpServletResponse {
         final StringWriter sw = new StringWriter();

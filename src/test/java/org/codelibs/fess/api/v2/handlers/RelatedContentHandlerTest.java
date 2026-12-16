@@ -140,6 +140,56 @@ public class RelatedContentHandlerTest extends UnitFessTestCase {
         }
     }
 
+    /** A q of exactly api.param.max.length characters is passed to the helper. */
+    @Test
+    public void test_queryAtMaxLengthIsAccepted() throws Exception {
+        final int max = ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault();
+        final String q = "a".repeat(max);
+        final boolean[] called = { false };
+        ComponentUtil.register(new RelatedContentHelper() {
+            @Override
+            public String[] getRelatedContents(final String query) {
+                called[0] = q.equals(query);
+                return new String[0];
+            }
+        }, "relatedContentHelper");
+        try {
+            final CapturingResponse res = new CapturingResponse();
+            final Map<String, String[]> params = new HashMap<>();
+            params.put("q", new String[] { q });
+            new RelatedContentHandler().handle(new StubRequest("GET", "/api/v2/related-content", params), res);
+            assertEquals(200, res.status, res.body());
+            assertTrue(called[0]);
+        } finally {
+            ComponentUtil.register(new RelatedContentHelper(), "relatedContentHelper");
+        }
+    }
+
+    /** A q longer than api.param.max.length is answered with 400 invalid_request before the helper runs. */
+    @Test
+    public void test_overLongQueryIsRejected() throws Exception {
+        final int max = ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault();
+        final boolean[] called = { false };
+        ComponentUtil.register(new RelatedContentHelper() {
+            @Override
+            public String[] getRelatedContents(final String query) {
+                called[0] = true;
+                return new String[0];
+            }
+        }, "relatedContentHelper");
+        try {
+            final CapturingResponse res = new CapturingResponse();
+            final Map<String, String[]> params = new HashMap<>();
+            params.put("q", new String[] { "a".repeat(max + 1) });
+            new RelatedContentHandler().handle(new StubRequest("GET", "/api/v2/related-content", params), res);
+            assertEquals(400, res.status, res.body());
+            assertTrue(res.body().contains("\"code\":\"invalid_request\""), res.body());
+            assertFalse(called[0]);
+        } finally {
+            ComponentUtil.register(new RelatedContentHelper(), "relatedContentHelper");
+        }
+    }
+
     /** Minimal HttpServletResponse stub. */
     private static class CapturingResponse implements HttpServletResponse {
         final StringWriter sw = new StringWriter();
