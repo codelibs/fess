@@ -119,6 +119,13 @@ should also handle `503`. When no LLM client is available, the `error_code` of `
 value it ships for each of them and writes a warning to `fess.log` the first time it reads one. Add the keys from the
 15.11 file to stop the warnings.
 
+**A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
+`http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
+only, so a web crawl also followed a link or redirect to `file:`, `smb:`, `smb1:` or `ftp:`. Now a web crawl follows
+only the web protocols, a file crawl follows only the file protocols, and other URLs are skipped. To index files that
+a web site links to, create a file crawl configuration for them. Adding a protocol to `crawler.web.protocols` also
+lets a web crawl configuration use it in its start URLs.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
