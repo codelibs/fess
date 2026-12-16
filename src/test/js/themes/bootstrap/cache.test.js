@@ -143,7 +143,7 @@ describe("attach: relative URLs of the cached copy", () => {
       '<a id="rel" href="next.html">n</a><a id="up" href="../top.html#s">u</a><a id="root" href="/r/x.html">r</a>' +
       '<a id="proto" href="//cdn.example/y">p</a><a id="q" href="?page=2">q</a>' +
       '<img id="img" src="img/a.png"><video id="vid" poster="p.png" src="v.mp4"></video>' +
-      '<form id="frm" action="send.cgi"></form><object id="obj" data="o.swf"></object>' +
+      '<form id="frm" action="send.cgi"></form>' +
       '<iframe id="ifr" src="frame.html"></iframe>' +
       '</body></html>'));
     const attr = (id, name) => doc.getElementById(id).getAttribute(name);
@@ -156,7 +156,6 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(attr("vid", "poster")).toBe("https://site.example/docs/guide/p.png");
     expect(attr("vid", "src")).toBe("https://site.example/docs/guide/v.mp4");
     expect(attr("frm", "action")).toBe("https://site.example/docs/guide/send.cgi");
-    expect(attr("obj", "data")).toBe("https://site.example/docs/guide/o.swf");
     expect(attr("ifr", "src")).toBe("https://site.example/docs/guide/frame.html");
   });
 
@@ -221,10 +220,75 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.title).toBe("T");
   });
 
-  it("hands the content over untouched when the server reports no address", async () => {
-    const content = '<base href="x/"><img src="a.png">';
-    const { text } = await cachedDoc(content, null);
-    expect(text).toBe(content);
+  it("leaves the URLs as they are when the server reports no address", async () => {
+    const { doc } = await cachedDoc('<base href="x/"><img src="a.png"><a href="b.html">b</a>', null);
+    expect(doc.querySelector("img").getAttribute("src")).toBe("a.png");
+    expect(doc.querySelector("a").getAttribute("href")).toBe("b.html");
+    expect(doc.querySelectorAll("base[href]").length).toBe(0);
+  });
+
+  it("opens no link or form target with a reference to the viewer (rel=noopener noreferrer)", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<a id="a1" href="https://x/" target="_blank" rel="opener">1</a>' +
+      '<a id="a2" href="https://x/" rel="nofollow">2</a>' +
+      '<a id="a3" href="https://x/" rel="OPENER nofollow noopener">3</a>' +
+      '<a id="a4" href="https://x/">4</a>' +
+      '<a id="a5" name="anchor">5</a>' +
+      '<map><area id="m1" href="https://x/" target="_blank" rel="opener"></map>' +
+      '<form id="f1" action="https://x/" target="_blank"></form>'));
+    const tokens = (id) => doc.getElementById(id).getAttribute("rel").split(/\s+/).sort();
+    expect(tokens("a1")).toEqual(["noopener", "noreferrer"]);
+    expect(tokens("a2")).toEqual(["nofollow", "noopener", "noreferrer"]);
+    expect(tokens("a3")).toEqual(["nofollow", "noopener", "noreferrer"]);
+    expect(tokens("a4")).toEqual(["noopener", "noreferrer"]);
+    expect(tokens("m1")).toEqual(["noopener", "noreferrer"]);
+    expect(tokens("f1")).toEqual(["noopener", "noreferrer"]);
+    // an anchor without href is never followed, but is given the same relation rather than skipped
+    expect(tokens("a5")).toEqual(["noopener", "noreferrer"]);
+  });
+
+  it("also covers SVG anchors, which keep their address in xlink:href", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<svg xmlns:xlink="http://www.w3.org/1999/xlink"><a id="s1" xlink:href="https://x/" target="_blank" rel="opener">' +
+      '<text>link</text></a><a id="s2" href="https://x/" rel="nofollow"><text>link</text></a></svg>'));
+    expect(doc.getElementById("s1").namespaceURI).toBe("http://www.w3.org/2000/svg");
+    expect(doc.getElementById("s1").getAttribute("rel").split(/\s+/).sort()).toEqual(["noopener", "noreferrer"]);
+    expect(doc.getElementById("s2").getAttribute("rel").split(/\s+/).sort()).toEqual(["nofollow", "noopener", "noreferrer"]);
+  });
+
+  it("gives nested frames an empty sandbox, whatever they ask for, and keeps their src and srcdoc", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<p id="p">text <img id="i" src="a.png"></p>' +
+      '<iframe id="f1" src="frame.html"></iframe>' +
+      '<iframe id="f2" srcdoc="&lt;a rel=opener target=_blank href=x&gt;x&lt;/a&gt;"></iframe>' +
+      '<iframe id="f3" src="frame.html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>'));
+    for (const id of ["f1", "f2", "f3"]) expect(doc.getElementById(id).getAttribute("sandbox")).toBe("");
+    expect(doc.getElementById("f1").getAttribute("src")).toBe("https://site.example/docs/guide/frame.html");
+    expect(doc.getElementById("f2").getAttribute("srcdoc")).toContain("rel=opener");
+    // the rest of the document is as it was
+    expect(doc.getElementById("p").textContent).toBe("text ");
+    expect(doc.getElementById("i").getAttribute("src")).toBe("https://site.example/docs/guide/a.png");
+  });
+
+  it("removes object, embed and frame elements", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<p id="p">before</p><object id="o" data="a.swf"><param name="x" value="y"></object><embed id="e" src="a.swf">' +
+      '<span id="after">after</span>'));
+    expect(doc.getElementById("o")).toBeNull();
+    expect(doc.getElementById("e")).toBeNull();
+    expect(doc.querySelectorAll("object, embed, param").length).toBe(0);
+    expect(doc.getElementById("p").textContent).toBe("before");
+    expect(doc.getElementById("after").textContent).toBe("after");
+    const framed = await cachedDoc(
+      '<!DOCTYPE html><html><head></head><frameset cols="50%,50%"><frame id="fr" src="a.html"><frame src="b.html"></frameset></html>');
+    expect(framed.doc.querySelectorAll("frame").length).toBe(0);
+  });
+
+  it("sets rel=noopener noreferrer also when the server reports no address", async () => {
+    const { doc } = await cachedDoc(
+      '<a id="a1" href="https://x/" target="_blank" rel="opener nofollow">1</a><form id="f1" target="_blank"></form>', null);
+    expect(doc.getElementById("a1").getAttribute("rel").split(/\s+/).sort()).toEqual(["nofollow", "noopener", "noreferrer"]);
+    expect(doc.getElementById("f1").getAttribute("rel").split(/\s+/).sort()).toEqual(["noopener", "noreferrer"]);
   });
 
   it("does not touch the viewer's own DOM while resolving", async () => {
