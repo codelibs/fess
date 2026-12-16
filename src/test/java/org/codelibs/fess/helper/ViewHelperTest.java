@@ -39,7 +39,9 @@ import org.codelibs.fess.mylasta.direction.FessProp;
 import org.codelibs.fess.opensearch.config.exentity.PathMapping;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.crawler.entity.ResponseData;
 import org.dbflute.optional.OptionalThing;
+import org.lastaflute.web.response.StreamResponse;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -649,6 +651,93 @@ public class ViewHelperTest extends UnitFessTestCase {
         String noDigitText = "Contact us at $support for help.";
         String[] noDigitQueries = { "$support" };
         assertEquals("Contact us at <strong>$support</strong> for help.", viewHelper.replaceHighlightQueries(noDigitText, noDigitQueries));
+    }
+
+    @Test
+    public void test_writeContentType_scriptTypesAreSentAsOctetStream() {
+        for (final String mimeType : new String[] { "text/javascript", "application/javascript", "application/x-javascript",
+                "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript", "application/x-ecmascript",
+                "text/x-ecmascript", "text/x-javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+                "text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "TEXT/JavaScript", "text/javascript; charset=UTF-8" }) {
+            assertEquals(mimeType, "application/octet-stream", writeContentType(mimeType, "UTF-8"));
+        }
+    }
+
+    @Test
+    public void test_writeContentType_otherTypesAreUnchanged() {
+        assertEquals("text/plain; charset=UTF-8", writeContentType("text/plain", "UTF-8"));
+        assertEquals("application/pdf", writeContentType("application/pdf", null));
+        assertEquals("application/octet-stream", writeContentType(null, null));
+    }
+
+    private String writeContentType(final String mimeType, final String charset) {
+        final ResponseData responseData = new ResponseData();
+        responseData.setMimeType(mimeType);
+        responseData.setCharSet(charset);
+        final StreamResponse response = new StreamResponse("test");
+        viewHelper.writeContentType(response, responseData);
+        return response.getContentType();
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_blankQueriesAreIgnored() {
+        final String text = "abc <b>def</b> ghi";
+        assertEquals(text, viewHelper.replaceHighlightQueries(text, new String[] { "", "", "" }));
+        assertEquals(text, viewHelper.replaceHighlightQueries(text, new String[] { " ", "" }));
+        assertEquals("<strong>abc</strong> <b>def</b> ghi", viewHelper.replaceHighlightQueries(text, new String[] { "", "abc", "" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_duplicateQueriesAreApplied_once() {
+        final String text = "stars and trees, strong notes";
+        final String expected = viewHelper.replaceHighlightQueries(text, new String[] { "s" });
+        assertEquals(expected, viewHelper.replaceHighlightQueries(text, new String[] { "s", "s", "s" }));
+        assertEquals(expected, viewHelper.replaceHighlightQueries(text, new String[] { "s", "S", "s" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_outputIsBounded() {
+        final String text = "stars and trees, strong notes";
+        final String[] queries = { "s", "t", "r", "o", "n", "g", "a", "e", "d", "i", "l", "m", "p", "c", "u", "h", "", "" };
+        final String result = viewHelper.replaceHighlightQueries(text, queries);
+        final int tagLength = "<strong>".length() + "</strong>".length();
+        assertTrue("length=" + result.length(), result.length() <= text.length() + text.length() * tagLength);
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_markupInsertedByOneQueryIsNotRescanned() {
+        // "strong" would match inside the "<strong>" tag inserted for another query
+        assertEquals("<strong>abc</strong>", viewHelper.replaceHighlightQueries("abc", new String[] { "abc", "strong" }));
+        assertEquals("<strong>abc</strong> <strong>strong</strong>",
+                viewHelper.replaceHighlightQueries("abc strong", new String[] { "abc", "strong" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_multipleWordsAreHighlighted() {
+        assertEquals("<strong>quick</strong> brown <strong>fox</strong>",
+                viewHelper.replaceHighlightQueries("quick brown fox", new String[] { "quick", "fox" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_matchIsCaseInsensitive() {
+        // the existing behavior renders the query text, not the matched text
+        assertEquals("<strong>abc</strong> <strong>abc</strong>", viewHelper.replaceHighlightQueries("ABC aBc", new String[] { "abc" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_regexAndReplacementCharactersAreLiteral() {
+        assertEquals("a <strong>$1</strong> b", viewHelper.replaceHighlightQueries("a $1 b", new String[] { "$1" }));
+        assertEquals("a <strong>\\</strong> b", viewHelper.replaceHighlightQueries("a \\ b", new String[] { "\\" }));
+        assertEquals("<strong>a.b</strong> axb", viewHelper.replaceHighlightQueries("a.b axb", new String[] { "a.b" }));
+        assertEquals("<strong>(x|y)</strong> x", viewHelper.replaceHighlightQueries("(x|y) x", new String[] { "(x|y)" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_caseFoldIsAsciiOnly() {
+        // the match is ASCII case-insensitive, so values differing only in non-ASCII case are distinct values
+        assertEquals("<strong>\u00C9</strong> <strong>\u00E9</strong>",
+                viewHelper.replaceHighlightQueries("\u00C9 \u00E9", new String[] { "\u00C9", "\u00E9" }));
+        assertEquals("<strong>\u00E9</strong> \u00C9", viewHelper.replaceHighlightQueries("\u00E9 \u00C9", new String[] { "\u00E9" }));
     }
 
     private void registerRateLimitHelper() {

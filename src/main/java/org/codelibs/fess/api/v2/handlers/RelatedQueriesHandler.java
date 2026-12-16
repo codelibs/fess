@@ -23,6 +23,7 @@ import java.util.Map;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.api.v2.V2ErrorCode;
 import org.codelibs.fess.helper.RelatedQueryHelper;
 import org.codelibs.fess.util.ComponentUtil;
@@ -65,6 +66,8 @@ public class RelatedQueriesHandler {
      * result as a success envelope. An empty or absent {@code q} yields an
      * empty {@code queries} array rather than an error.</p>
      *
+     * <p>A {@code q} longer than {@code api.param.max.length} is answered with {@code 400 invalid_request}.</p>
+     *
      * @param req the incoming HTTP request
      * @param res the HTTP response to write to
      * @throws IOException if writing the envelope fails
@@ -76,7 +79,8 @@ public class RelatedQueriesHandler {
             return;
         }
         try {
-            final String q = req.getParameter("q");
+            final String q = V2ParamValidator.checkMaxLength(req.getParameter("q"),
+                    ComponentUtil.getFessConfig().getApiParamMaxLengthOrDefault(), "q");
             final List<String> queries;
             if (q == null || q.isBlank()) {
                 queries = List.of();
@@ -88,6 +92,8 @@ public class RelatedQueriesHandler {
             final Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("queries", queries);
             ComponentUtil.getV2EnvelopeWriter().writeSuccess(res, payload);
+        } catch (final InvalidRequestParameterException e) {
+            ComponentUtil.getV2EnvelopeWriter().writeInvalidRequest(res, e, V2EnvelopeWriter.messageLocale(req));
         } catch (final Exception e) {
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/related-queries");
         }

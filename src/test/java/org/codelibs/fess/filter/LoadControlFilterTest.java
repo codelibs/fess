@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.codelibs.fess.exception.FessSystemException;
+import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -517,6 +518,76 @@ public class LoadControlFilterTest extends UnitFessTestCase {
     }
 
     // ===================================================================================
+    //                                                          Path Resolved By The Container
+    //                                                          ==============================
+
+    /** Runs the real filter with the given CPU load and thresholds; returns true if the request was passed on. */
+    private boolean passesRealFilter(final String requestUri, final String servletPath, final int web, final int api) throws Exception {
+        ComponentUtil.setFessConfig(new LoadControlConfig(String.valueOf(web), String.valueOf(api)));
+        ComponentUtil.register(new SystemHelper() {
+            @Override
+            public short getSearchEngineCpuPercent() {
+                return 99;
+            }
+        }, "systemHelper");
+        resetMocks();
+        mockRequest.setRequestURI(requestUri);
+        mockRequest.setServletPath(servletPath);
+        new LoadControlFilter() {
+            @Override
+            protected boolean isAvailable() {
+                return true;
+            }
+        }.doFilter(mockRequest, mockResponse, mockFilterChain);
+        return mockFilterChain.wasDoFilterCalled();
+    }
+
+    @Test
+    public void test_doFilter_apiPathReachedThroughThemesDotDotIsRejected() throws Exception {
+        assertFalse(passesRealFilter("/themes/../api/v2/search", "/api/v2/search", 100, 50));
+        assertEquals(429, mockResponse.getStatus());
+    }
+
+    @Test
+    public void test_doFilter_healthPathReachedThroughDotDotStaysExcluded() throws Exception {
+        assertTrue(passesRealFilter("/api/v2/search/../health", "/api/v2/health", 10, 10));
+        assertEquals(0, mockResponse.getStatus());
+    }
+
+    @Test
+    public void test_doFilter_webPathReachedThroughAdminDotDotIsRejected() throws Exception {
+        assertFalse(passesRealFilter("/admin/../search", "/search", 50, 100));
+        assertEquals(429, mockResponse.getSendErrorCode());
+    }
+
+    @Test
+    public void test_doFilter_pathParameterDoesNotMakeWebPathStatic() throws Exception {
+        assertFalse(passesRealFilter("/search;x.png", "/search", 50, 100));
+        assertEquals(429, mockResponse.getSendErrorCode());
+    }
+
+    @Test
+    public void test_doFilter_genuineThemeAssetAndAdminStayExcluded() throws Exception {
+        assertTrue(passesRealFilter("/themes/app.js", "/themes/app.js", 10, 10));
+        assertTrue(passesRealFilter("/admin/dashboard/", "/admin/dashboard/", 10, 10));
+    }
+
+    @Test
+    public void test_getPath_joinsServletPathAndPathInfo() {
+        mockRequest.setRequestURI("/x/../api/v2/search");
+        mockRequest.setServletPath("/api");
+        mockRequest.setPathInfo("/v2/search");
+        assertEquals("/api/v2/search", new LoadControlFilter().getPath(mockRequest));
+    }
+
+    @Test
+    public void test_getPath_withoutServletPathFallsBackToRequestUriWithoutContextPath() {
+        mockRequest.setContextPath("/fess");
+        mockRequest.setRequestURI("/fess/search");
+        assertEquals("/search", new LoadControlFilter().getPath(mockRequest));
+    }
+
+    // ===================================================================================
     //                                                            ComponentUtil.available
     //                                                            ========================
 
@@ -655,6 +726,16 @@ public class LoadControlFilterTest extends UnitFessTestCase {
     private static class TestHttpServletRequest implements HttpServletRequest {
         private String requestURI = "/";
         private String contextPath = "";
+        private String servletPath = "";
+        private String pathInfo;
+
+        public void setPathInfo(final String pathInfo) {
+            this.pathInfo = pathInfo;
+        }
+
+        public void setServletPath(final String servletPath) {
+            this.servletPath = servletPath;
+        }
 
         public void setRequestURI(final String requestURI) {
             this.requestURI = requestURI;
@@ -716,7 +797,7 @@ public class LoadControlFilterTest extends UnitFessTestCase {
 
         @Override
         public String getPathInfo() {
-            return null;
+            return pathInfo;
         }
 
         @Override
@@ -756,7 +837,7 @@ public class LoadControlFilterTest extends UnitFessTestCase {
 
         @Override
         public String getServletPath() {
-            return "";
+            return servletPath;
         }
 
         @Override

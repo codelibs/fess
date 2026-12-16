@@ -191,7 +191,9 @@ public class FessCrawlerThread extends CrawlerThread {
             try {
                 final CrawlingConfig crawlingConfig = crawlingConfigHelper.get(crawlerContext.getSessionId());
                 final Map<String, Object> dataMap = new HashMap<>();
-                dataMap.put(fessConfig.getIndexFieldUrl(), url);
+                // with config.url.ignore.case the document is stored under the lower-cased URL (see isRedirectTargetCrawled),
+                // but a redirect that only changes the case is queued as it is: the id has to come from the stored form
+                dataMap.put(fessConfig.getIndexFieldUrl(), isUrlIgnoreCase() ? UrlCaseUtil.toLowerCase(url) : url);
                 final List<String> roleTypeList = new ArrayList<>();
                 final String[] permissions = crawlingConfig.getPermissions();
                 if (permissions != null) {
