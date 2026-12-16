@@ -3082,6 +3082,22 @@ public interface FessProp {
     }
 
     /**
+     * Resolves {@code api.chat.max.concurrent.requests.per.user} from the system properties,
+     * defaulting to {@code 3} on absence or parse failure. It caps the chat requests running at the
+     * same time per throttle key, the same key as {@link #getChatRateLimitPerMinute()}. A return
+     * value &le; 0 disables the cap.
+     *
+     * @return max chat requests running at the same time per throttle key, or {@code <= 0} to disable
+     */
+    default int getChatMaxConcurrentRequestsPerUser() {
+        try {
+            return Integer.parseInt(getSystemProperty("api.chat.max.concurrent.requests.per.user", "3"));
+        } catch (final NumberFormatException e) {
+            return 3;
+        }
+    }
+
+    /**
      * Returns how often, in milliseconds, the progress of the running crawls is written to the crawl
      * configurations ({@code crawler.progress.interval}, in seconds). A blank, unparsable or non-positive
      * value falls back to 10 seconds, and a value above one day is taken as one day.

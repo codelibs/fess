@@ -143,6 +143,12 @@ monitor or client that expects `400`. An over-long request header is still answe
 `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
+**The chat requests a caller has running at the same time are limited.** `POST /api/v2/chat` and
+`/api/v2/chat/stream` together run at most 3 requests at once for a signed-in user or, for an anonymous caller, for a
+client IP, so anonymous callers behind the same proxy or NAT share them. A request over the limit is answered `429`
+with `Retry-After` and `details.reason` = `concurrent_limit`. To change the limit, set the system property
+`api.chat.max.concurrent.requests.per.user`; `0` turns it off. The limit is counted on each node.
+
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
 only, so a web crawl also followed a link or redirect to `file:`, `smb:`, `smb1:` or `ftp:`. Now a web crawl follows

@@ -1212,6 +1212,11 @@ paths:
 
         Rate-limited at `api.chat.rate.limit.per.user.per.minute` (default
         30/min), per signed-in user or, for an anonymous caller, per client IP.
+        The chat requests running at the same time, `/chat` and `/chat/stream`
+        together, are also limited per the same caller by
+        `api.chat.max.concurrent.requests.per.user` (default 3, `0` disables);
+        a request over it gets `rate_limited` (429) with `details.reason` =
+        `concurrent_limit` and `Retry-After`.
         The feature is disabled (`invalid_request`) when
         `rag.chat.enabled=false`.
 
@@ -1395,7 +1400,9 @@ paths:
         Pre-stream validation failures still produce a JSON envelope
         (same error codes as `/chat`, including the `rag.chat.permissions`
         rejection: `auth_required` / `forbidden` with `details.reason` =
-        `chat_not_permitted`).
+        `chat_not_permitted`). The limit on chat requests running at the same
+        time described for `/chat` applies here too: a request over it gets a
+        JSON `rate_limited` (429) with `details.reason` = `concurrent_limit`.
 
         Invalid values supplied in `fields.label` or `extra_queries` are
         dropped silently from the resolved request — they are not surfaced to

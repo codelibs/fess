@@ -1474,6 +1474,54 @@ public class FessPropTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_getChatMaxConcurrentRequestsPerUser_defaultValue() {
+        final FessConfig fessConfig = new FessConfig.SimpleImpl();
+        assertEquals(3, fessConfig.getChatMaxConcurrentRequestsPerUser());
+    }
+
+    @Test
+    public void test_getChatMaxConcurrentRequestsPerUser_configuredValue() {
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            @Override
+            public String getSystemProperty(final String key, final String defaultValue) {
+                if ("api.chat.max.concurrent.requests.per.user".equals(key)) {
+                    return "7";
+                }
+                return defaultValue;
+            }
+        };
+        assertEquals(7, fessConfig.getChatMaxConcurrentRequestsPerUser());
+    }
+
+    @Test
+    public void test_getChatMaxConcurrentRequestsPerUser_zeroDisablesLimit() {
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            @Override
+            public String getSystemProperty(final String key, final String defaultValue) {
+                if ("api.chat.max.concurrent.requests.per.user".equals(key)) {
+                    return "0";
+                }
+                return defaultValue;
+            }
+        };
+        assertEquals(0, fessConfig.getChatMaxConcurrentRequestsPerUser());
+    }
+
+    @Test
+    public void test_getChatMaxConcurrentRequestsPerUser_invalidValue_returnsDefault() {
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            @Override
+            public String getSystemProperty(final String key, final String defaultValue) {
+                if ("api.chat.max.concurrent.requests.per.user".equals(key)) {
+                    return "bad-value";
+                }
+                return defaultValue;
+            }
+        };
+        assertEquals(3, fessConfig.getChatMaxConcurrentRequestsPerUser());
+    }
+
+    @Test
     public void test_apiV2InputBoundGetters_defaults() {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         assertEquals(1000, fessConfig.getApiParamMaxLengthOrDefault());
