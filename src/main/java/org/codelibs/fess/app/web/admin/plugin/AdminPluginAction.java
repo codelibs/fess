@@ -262,24 +262,33 @@ public class AdminPluginAction extends FessAdminAction {
      * @param artifact the artifact to install
      */
     public static void installArtifact(final Artifact artifact) {
-        new Thread(() -> {
-            final PluginHelper pluginHelper = ComponentUtil.getPluginHelper();
-            final Artifact[] artifacts = pluginHelper.getInstalledArtifacts(artifact.getType());
-            try {
-                pluginHelper.installArtifact(artifact);
-            } catch (final Exception e) {
-                logger.warn("Failed to install {}", artifact.getFileName(), e);
-            }
-            for (final Artifact a : artifacts) {
-                if (a.getName().equals(artifact.getName()) && !a.getVersion().equals(artifact.getVersion())) {
-                    try {
-                        pluginHelper.deleteInstalledArtifact(a);
-                    } catch (final Exception e) {
-                        logger.warn("Failed to delete {}", a.getFileName(), e);
-                    }
+        new Thread(() -> replaceArtifact(artifact)).start();
+    }
+
+    /**
+     * Installs the specified artifact and then removes the other installed versions of the same plugin.
+     * Nothing is removed when the installation fails.
+     *
+     * @param artifact the artifact to install
+     */
+    protected static void replaceArtifact(final Artifact artifact) {
+        final PluginHelper pluginHelper = ComponentUtil.getPluginHelper();
+        final Artifact[] artifacts = pluginHelper.getInstalledArtifacts(artifact.getType());
+        try {
+            pluginHelper.installArtifact(artifact);
+        } catch (final Exception e) {
+            logger.warn("Failed to install {}", artifact.getFileName(), e);
+            return;
+        }
+        for (final Artifact a : artifacts) {
+            if (a.getName().equals(artifact.getName()) && !a.getVersion().equals(artifact.getVersion())) {
+                try {
+                    pluginHelper.deleteInstalledArtifact(a);
+                } catch (final Exception e) {
+                    logger.warn("Failed to delete {}", a.getFileName(), e);
                 }
             }
-        }).start();
+        }
     }
 
     /**
