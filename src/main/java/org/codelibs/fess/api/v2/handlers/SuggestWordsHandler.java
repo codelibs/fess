@@ -17,6 +17,7 @@ package org.codelibs.fess.api.v2.handlers;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import org.codelibs.fess.entity.SearchRequestParams;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.helper.SuggestHelper;
 import org.codelibs.fess.helper.VirtualHostHelper;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.suggest.entity.SuggestItem;
 import org.codelibs.fess.suggest.request.suggest.SuggestRequestBuilder;
 import org.codelibs.fess.suggest.request.suggest.SuggestResponse;
@@ -67,11 +69,20 @@ public class SuggestWordsHandler {
             return;
         }
         try {
-            final String q = request.getParameter("q");
+            final FessConfig fessConfig = ComponentUtil.getFessConfig();
+            final int maxLen = fessConfig.getApiParamMaxLengthOrDefault();
+            final int maxItems = fessConfig.getApiParamMaxArraySizeOrDefault();
+            final String q = V2ParamValidator.checkMaxLength(request.getParameter("q"), maxLen, "q");
+            checkTermCount(q, fessConfig.getApiSuggestMaxTermsOrDefault());
             final String numStr = request.getParameter("num");
-            final int num = resolveSize(numStr, 10, ComponentUtil.getFessConfig().getPagingSearchPageMaxSizeAsInteger());
+            final int num = resolveSize(numStr, 10, fessConfig.getPagingSearchPageMaxSizeAsInteger());
+            // The raw arrays are bounded before they are reduced to their distinct, non-blank values.
+            V2ParamValidator.checkArray(request.getParameterValues("fn"), maxItems, maxLen, "fn");
+            V2ParamValidator.checkArray(request.getParameterValues("lang"), maxItems, maxLen, "lang");
+            V2ParamValidator.checkArray(request.getParameterValues("label"), maxItems, maxLen, "label");
             final String[] fields = SearchRequestParams.getParamValueArray(request, "fn");
-            final String[] langs = SearchRequestParams.getParamValueArray(request, "lang");
+            final String[] langs = resolveLanguages(SearchRequestParams.getParamValueArray(request, "lang"), fessConfig,
+                    fessConfig.getApiSuggestMaxLanguagesOrDefault());
             final String[] tags = SearchRequestParams.getParamValueArray(request, "label");
 
             final SuggestHelper suggestHelper = ComponentUtil.getSuggestHelper();
@@ -96,10 +107,10 @@ public class SuggestWordsHandler {
                 builder.addTag(virtualHostKey);
             }
             builder.addKind(SuggestItem.Kind.USER.toString());
-            if (ComponentUtil.getFessConfig().isSuggestSearchLog()) {
+            if (fessConfig.isSuggestSearchLog()) {
                 builder.addKind(SuggestItem.Kind.QUERY.toString());
             }
-            if (ComponentUtil.getFessConfig().isSuggestDocuments()) {
+            if (fessConfig.isSuggestDocuments()) {
                 builder.addKind(SuggestItem.Kind.DOCUMENT.toString());
             }
 
@@ -126,6 +137,56 @@ public class SuggestWordsHandler {
         } catch (final Exception e) {
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(response, e, logger, "/api/v2/suggest-words");
         }
+    }
+
+    /**
+     * Counts the terms of a suggest query the way the suggester splits it: on ASCII and ideographic
+     * spaces, with runs of spaces counting as one separator.
+     *
+     * @param q the query (may be {@code null})
+     * @return the number of non-empty terms
+     */
+    static int countTerms(final String q) {
+        if (q == null) {
+            return 0;
+        }
+        int count = 0;
+        boolean inTerm = false;
+        for (int i = 0; i < q.length(); i++) {
+            final char c = q.charAt(i);
+            if (c == ' ' || c == '\u3000') {
+                inTerm = false;
+            } else if (!inTerm) {
+                inTerm = true;
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static void checkTermCount(final String q, final int maxTerms) {
+        if (countTerms(q) > maxTerms) {
+            throw new InvalidRequestParameterException(
+                    messages -> messages.addErrorsParamTooManyValues(UserMessages.GLOBAL_PROPERTY_KEY, "q", String.valueOf(maxTerms)),
+                    "q exceeds the maximum number of values: " + maxTerms);
+        }
+    }
+
+    /**
+     * Maps the requested languages to the language codes of the search ({@code query.language.mapping}),
+     * drops the ones that are not supported and the duplicates, and keeps at most {@code maxLanguages}
+     * of them, in the order given. The suggester makes analysis calls for every term of the query and
+     * every language, so the languages are bounded; a client that sends more languages than that still
+     * gets suggestions for the first ones.
+     *
+     * @param langs the distinct, non-blank {@code lang} values of the request
+     * @param fessConfig the configuration that holds the language mapping
+     * @param maxLanguages the maximum number of languages to keep
+     * @return the languages to hand to the suggester
+     */
+    static String[] resolveLanguages(final String[] langs, final FessConfig fessConfig, final int maxLanguages) {
+        final String[] normalized = fessConfig.normalizeQueryLanguages(langs);
+        return normalized.length > maxLanguages ? Arrays.copyOf(normalized, maxLanguages) : normalized;
     }
 
     /**

@@ -3414,8 +3414,10 @@ public class SearchEngineClient implements Client {
                 facetContext.setSearchRequestType(searchRequestType);
                 queryHelper.buildBaseQuery(facetContext, c -> {});
                 final String encodedFacetQuery = BaseEncoding.base64().encode(fq.getBytes(StandardCharsets.UTF_8));
-                final FilterAggregationBuilder filterBuilder =
-                        AggregationBuilders.filter(Constants.FACET_QUERY_PREFIX + encodedFacetQuery, facetContext.getQueryBuilder());
+                // Keep a date-math range off the top level of the filter: OpenSearch 3.2+ with concurrent segment search
+                // can fail a shard with "does not implement createWeight" (opensearch-project/OpenSearch#23104).
+                final FilterAggregationBuilder filterBuilder = AggregationBuilders.filter(Constants.FACET_QUERY_PREFIX + encodedFacetQuery,
+                        QueryBuilders.boolQuery().filter(facetContext.getQueryBuilder()));
                 searchRequestBuilder.addAggregation(filterBuilder);
             }));
         }

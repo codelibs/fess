@@ -51,7 +51,12 @@ plugin, so a search engine of type `vanilla` or `aws` can choose it; it still ca
 instead of `true` or `false`. It accepts the three type names, `true`, `false`, `on` and an empty string, ignoring case;
 an empty string means `none`. Any other value is rejected with HTTP `400` (`response.status` is `1`). With `host`,
 `record_count`, the pages and the hit count of the search log count the hosts, not the documents, and a
-search made for retrieval (for example by the AI search mode) is collapsed too, as with `minhash`.
+search made for retrieval (for example by the AI search mode) is collapsed too, as with `minhash`. These host counts
+hold for keyword search and, in hybrid search, when the search engine performs the fusion
+(`rank.fusion.engine.enabled=true`). When Fess performs the Rank Fusion (the default), the hits of the semantic
+searcher are not collapsed, so a host can appear more than once and `record_count` is not the number of hosts.
+`minhash` also cannot be used with documents that the content chunk job has split into differing chunks (the search
+fails or is partial). See "Result Collapsing and Rank Fusion" in the Rank Fusion guide of the documentation.
 
 A hit that stands for several documents carries `collapsed_docs_count` and `collapsed_docs_group` where it carried
 `similar_docs_count` and `similar_docs_hash`; `collapsed_docs_group` is the value the documents share (the content
@@ -69,6 +74,12 @@ not collapse the results. Turn the setting on again on its General screen.
 **A too long `collapse_group` or `track_total_hits` is an invalid request.** `GET /api/v2/search` answers
 `400 invalid_request` to a `collapse_group` longer than `api.param.max.length` and to a `track_total_hits` longer than
 100 characters.
+
+**`GET /api/v2/suggest-words` limits its input.** It answers `400 invalid_request` to a `q` longer than
+`api.param.max.length` or with more than `api.suggest.max.terms` (default 20) space-separated terms, and to a `fn`,
+`lang` or `label` with more than `api.param.max.array.size` values or a value longer than `api.param.max.length`.
+`lang` values are mapped as in the search (`query.language.mapping`), unsupported and duplicate values are dropped,
+and only the first `api.suggest.max.languages` (default 5) are used.
 
 **A too long `q` of the related-content and related-queries APIs is an invalid request.** `GET /api/v2/related-content`
 and `GET /api/v2/related-queries` answer `400 invalid_request` to a `q` longer than `api.param.max.length` (default 1000).

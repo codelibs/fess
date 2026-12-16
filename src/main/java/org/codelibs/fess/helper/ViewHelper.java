@@ -27,6 +27,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -109,6 +110,12 @@ public class ViewHelper {
 
     /** HTTP header name for content disposition */
     protected static final String CONTENT_DISPOSITION = "Content-Disposition";
+
+    /** MIME types of scripts (the JavaScript MIME type list of the MIME Sniffing standard), which are sent as a binary stream by the content proxy. */
+    protected static final Set<String> SCRIPT_MIME_TYPES = Set.of("application/ecmascript", "application/javascript",
+            "application/x-ecmascript", "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+            "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript",
+            "text/livescript", "text/x-ecmascript", "text/x-javascript");
 
     /** Cache key for highlighted cache content */
     protected static final String HL_CACHE = "hl_cache";
@@ -688,38 +695,58 @@ public class ViewHelper {
      * @return the content with highlighted queries
      */
     protected String replaceHighlightQueries(final String cache, final String[] queries) {
+        // blank values are dropped and case-insensitive duplicates are merged, so that the work
+        // done does not depend on how many values the request repeats
+        final Map<String, String> queryMap = new LinkedHashMap<>();
+        for (final String query : queries) {
+            if (StringUtil.isNotBlank(query)) {
+                queryMap.putIfAbsent(foldAsciiCase(query), query);
+            }
+        }
+        if (queryMap.isEmpty()) {
+            return cache;
+        }
+        // longer values first so that they win over their own prefixes in the alternation
+        final String regex = queryMap.values()
+                .stream()
+                .sorted((s1, s2) -> Integer.compare(s2.length(), s1.length()))
+                .map(Pattern::quote)
+                .collect(Collectors.joining("|"));
+        final Pattern queryPattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
+
         final StringBuffer buf = new StringBuffer(cache.length() + 100);
         final StringBuffer segBuf = new StringBuffer(1000);
         final Pattern p = Pattern.compile("<[^>]+>");
         final Matcher m = p.matcher(cache);
-        final String[] regexQueries = new String[queries.length];
-        final String[] hlQueries = new String[queries.length];
-        for (int i = 0; i < queries.length; i++) {
-            regexQueries[i] = Pattern.quote(queries[i]);
-            hlQueries[i] = highlightTagPre + queries[i] + highlightTagPost;
-        }
         while (m.find()) {
             segBuf.setLength(0);
             m.appendReplacement(segBuf, StringUtil.EMPTY);
-            String segment = segBuf.toString();
-            for (int i = 0; i < queries.length; i++) {
-                segment = Pattern.compile(regexQueries[i], Pattern.CASE_INSENSITIVE)
-                        .matcher(segment)
-                        .replaceAll(Matcher.quoteReplacement(hlQueries[i]));
-            }
-            buf.append(segment);
+            buf.append(highlightSegment(queryPattern, queryMap, segBuf.toString()));
             buf.append(m.group(0));
         }
         segBuf.setLength(0);
         m.appendTail(segBuf);
-        String segment = segBuf.toString();
-        for (int i = 0; i < queries.length; i++) {
-            segment = Pattern.compile(regexQueries[i], Pattern.CASE_INSENSITIVE)
-                    .matcher(segment)
-                    .replaceAll(Matcher.quoteReplacement(hlQueries[i]));
-        }
-        buf.append(segment);
+        buf.append(highlightSegment(queryPattern, queryMap, segBuf.toString()));
         return buf.toString();
+    }
+
+    // the same case folding as Pattern.CASE_INSENSITIVE, which is ASCII only
+    private static String foldAsciiCase(final String value) {
+        final StringBuilder buf = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            final char c = value.charAt(i);
+            buf.append(c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c);
+        }
+        return buf.toString();
+    }
+
+    private String highlightSegment(final Pattern queryPattern, final Map<String, String> queryMap, final String segment) {
+        // a single pass, so that the highlight tags inserted here are never scanned again
+        return queryPattern.matcher(segment).replaceAll(r -> {
+            final String matched = r.group();
+            final String query = queryMap.getOrDefault(foldAsciiCase(matched), matched);
+            return Matcher.quoteReplacement(highlightTagPre + query + highlightTagPost);
+        });
     }
 
     /**
@@ -905,6 +932,10 @@ public class ViewHelper {
             response.contentTypeOctetStream();
             return;
         }
+        if (isScriptMimeType(mimeType)) {
+            response.contentTypeOctetStream();
+            return;
+        }
         if (mimeType.startsWith("text/")) {
             final String charset = responseData.getCharSet();
             if (charset != null) {
@@ -913,6 +944,19 @@ public class ViewHelper {
             }
         }
         response.contentType(mimeType);
+    }
+
+    /**
+     * Checks whether the MIME type is a script type, ignoring case and parameters.
+     * Script content is sent as a binary stream so that it is not run from the Fess origin.
+     *
+     * @param mimeType the MIME type
+     * @return true if the MIME type is a script type
+     */
+    protected boolean isScriptMimeType(final String mimeType) {
+        final int index = mimeType.indexOf(';');
+        final String type = (index >= 0 ? mimeType.substring(0, index) : mimeType).trim().toLowerCase(Locale.ROOT);
+        return SCRIPT_MIME_TYPES.contains(type);
     }
 
     /**
