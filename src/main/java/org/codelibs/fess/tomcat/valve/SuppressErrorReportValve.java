@@ -85,7 +85,7 @@ public class SuppressErrorReportValve extends ErrorReportValve {
         case 503 -> "Service Unavailable.";
         default -> status < 500 ? "Bad Request." : "System Error.";
         };
-        final String hint = status == 400
+        final String hint = status == 400 || status == 414
                 ? "<p>The request could not be processed: the address or its headers may be too long, or the request is malformed.</p>\n"
                 : "";
         return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>" + status + " " + text
