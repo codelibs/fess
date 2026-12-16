@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -1250,10 +1251,9 @@ public abstract class AbstractLlmClient implements LlmClient {
         }
 
         try {
-            final String promptTemplate = getQueryRegenerationPrompt();
-            final String prompt = resolveLanguageInstruction(promptTemplate.replace("{{userMessage}}", sanitizeDocumentContent(userMessage))
-                    .replace("{{failedQuery}}", sanitizeDocumentContent(failedQuery))
-                    .replace("{{failureReason}}", failureReason));
+            final String promptTemplate = resolveLanguageInstruction(getQueryRegenerationPrompt());
+            final String prompt = replacePlaceholders(promptTemplate, Map.of("{{userMessage}}", sanitizeDocumentContent(userMessage),
+                    "{{failedQuery}}", sanitizeDocumentContent(failedQuery), "{{failureReason}}", failureReason));
 
             final LlmChatRequest request = new LlmChatRequest();
             request.addSystemMessage(prompt);
@@ -1355,7 +1355,7 @@ public abstract class AbstractLlmClient implements LlmClient {
         final String sanitizedUrl =
                 sanitizeDocumentContent(documentUrl != null ? CONTROL_WHITESPACE_PATTERN.matcher(documentUrl).replaceAll("") : "");
         final String resolvedPrompt =
-                resolveLanguageInstruction(getDocumentNotFoundSystemPrompt().replace("{{documentUrl}}", sanitizedUrl));
+                replacePlaceholders(resolveLanguageInstruction(getDocumentNotFoundSystemPrompt()), Map.of("{{documentUrl}}", sanitizedUrl));
         if (logger.isDebugEnabled()) {
             logger.debug("[RAG:ANSWER] generateDocumentNotFoundResponse. resolvedPrompt={}, documentUrl={}, userMessage={}, historySize={}",
                     resolvedPrompt, documentUrl, userMessage, history.size());
@@ -1405,8 +1405,9 @@ public abstract class AbstractLlmClient implements LlmClient {
             logger.debug("[RAG:ANSWER] generateSummaryResponse. documentContentLength={}, truncated={}", totalChars, truncated);
         }
 
-        final String resolvedPrompt = resolveLanguageInstruction(getSummarySystemPrompt().replace("{{systemPrompt}}", getSystemPrompt())
-                .replace("{{documentContent}}", documentContent.toString()));
+        final String resolvedPrompt =
+                replacePlaceholders(resolveLanguageInstruction(getSummarySystemPrompt().replace("{{systemPrompt}}", getSystemPrompt())),
+                        Map.of("{{documentContent}}", documentContent.toString()));
         if (logger.isDebugEnabled()) {
             logger.debug("[RAG:ANSWER] generateSummaryResponse. resolvedPrompt={}, userMessage={}, documentCount={}, historySize={}",
                     resolvedPrompt, userMessage, documents.size(), history.size());
@@ -1426,8 +1427,9 @@ public abstract class AbstractLlmClient implements LlmClient {
             final int partIndex, final int partCount, final int maxChars) {
         final long startTime = System.currentTimeMillis();
         final String documentContent = buildSummaryDocumentEntry(title, url, partText).toString();
-        final String resolvedPrompt = resolveLanguageInstruction(
-                getSummarySystemPrompt().replace("{{systemPrompt}}", getSystemPrompt()).replace("{{documentContent}}", documentContent));
+        final String resolvedPrompt =
+                replacePlaceholders(resolveLanguageInstruction(getSummarySystemPrompt().replace("{{systemPrompt}}", getSystemPrompt())),
+                        Map.of("{{documentContent}}", documentContent));
         if (logger.isDebugEnabled()) {
             logger.debug("[RAG:ANSWER] summarizeDocumentPart. resolvedPrompt={}, userMessage={}, part={}/{}", resolvedPrompt, userMessage,
                     partIndex, partCount);
@@ -1463,8 +1465,9 @@ public abstract class AbstractLlmClient implements LlmClient {
             final List<LlmMessage> history, final LlmStreamCallback callback) {
         final String context = buildContext(documents, "faq");
 
-        final String resolvedPrompt = resolveLanguageInstruction(getFaqAnswerSystemPrompt().replace("{{systemPrompt}}", getSystemPrompt())
-                .replace("{{context}}", StringUtil.isNotBlank(context) ? context : ""));
+        final String resolvedPrompt =
+                replacePlaceholders(resolveLanguageInstruction(getFaqAnswerSystemPrompt().replace("{{systemPrompt}}", getSystemPrompt())),
+                        Map.of("{{context}}", StringUtil.isNotBlank(context) ? context : ""));
         if (logger.isDebugEnabled()) {
             logger.debug("[RAG:ANSWER] generateFaqAnswerResponse. resolvedPrompt={}, contextLength={}, userMessage={}, historySize={}",
                     resolvedPrompt, context != null ? context.length() : 0, userMessage, history.size());
@@ -1612,12 +1615,31 @@ public abstract class AbstractLlmClient implements LlmClient {
             searchResultsText.append("Description: ").append(descText != null ? descText : "").append("\n\n");
         }
 
-        return getEvaluationPrompt().replace("{{maxRelevantDocs}}", String.valueOf(getEvaluationMaxRelevantDocs()))
-                .replace("{{userMessage}}",
-                        "--- USER QUERY START ---\n" + sanitizeDocumentContent(userMessage) + "\n--- USER QUERY END ---")
-                .replace("{{query}}", "--- SEARCH QUERY START ---\n" + sanitizeDocumentContent(query) + "\n--- SEARCH QUERY END ---")
-                .replace("{{searchResults}}", "--- SEARCH RESULTS START ---\n" + getSearchResultsGuardPrompt() + "\n\n"
-                        + searchResultsText.toString() + "--- SEARCH RESULTS END ---\n");
+        return replacePlaceholders(getEvaluationPrompt(),
+                Map.of("{{maxRelevantDocs}}", String.valueOf(getEvaluationMaxRelevantDocs()), "{{userMessage}}",
+                        "--- USER QUERY START ---\n" + sanitizeDocumentContent(userMessage) + "\n--- USER QUERY END ---", "{{query}}",
+                        "--- SEARCH QUERY START ---\n" + sanitizeDocumentContent(query) + "\n--- SEARCH QUERY END ---", "{{searchResults}}",
+                        "--- SEARCH RESULTS START ---\n" + getSearchResultsGuardPrompt() + "\n\n" + searchResultsText.toString()
+                                + "--- SEARCH RESULTS END ---\n"));
+    }
+
+    /**
+     * Replaces every placeholder of a template in a single pass. The template is scanned once, so
+     * a value that itself contains placeholder text is inserted as-is and never substituted again.
+     *
+     * @param template the prompt template
+     * @param values the placeholder (including braces) to value mapping
+     * @return the template with the placeholders replaced
+     */
+    protected String replacePlaceholders(final String template, final Map<String, String> values) {
+        final Matcher matcher =
+                Pattern.compile(values.keySet().stream().map(Pattern::quote).collect(Collectors.joining("|"))).matcher(template);
+        final StringBuilder buf = new StringBuilder();
+        while (matcher.find()) {
+            matcher.appendReplacement(buf, Matcher.quoteReplacement(values.get(matcher.group())));
+        }
+        matcher.appendTail(buf);
+        return buf.toString();
     }
 
     /**
@@ -1734,9 +1756,9 @@ public abstract class AbstractLlmClient implements LlmClient {
     protected LlmChatRequest buildStreamingRequest(final String userMessage, final String context, final List<LlmMessage> history) {
         final LlmChatRequest request = new LlmChatRequest();
 
-        final String resolvedPrompt =
-                resolveLanguageInstruction(getAnswerGenerationSystemPrompt().replace("{{systemPrompt}}", getSystemPrompt())
-                        .replace("{{context}}", StringUtil.isNotBlank(context) ? context : ""));
+        final String resolvedPrompt = replacePlaceholders(
+                resolveLanguageInstruction(getAnswerGenerationSystemPrompt().replace("{{systemPrompt}}", getSystemPrompt())),
+                Map.of("{{context}}", StringUtil.isNotBlank(context) ? context : ""));
         if (logger.isDebugEnabled()) {
             logger.debug("[RAG:ANSWER] buildStreamingRequest. resolvedPrompt={}, contextLength={}, userMessage={}, historySize={}",
                     resolvedPrompt, context != null ? context.length() : 0, userMessage, history.size());
