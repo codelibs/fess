@@ -17,6 +17,7 @@ package org.codelibs.fess.app.web.admin.scheduler;
 
 import java.text.MessageFormat;
 import java.util.Base64;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -58,6 +59,9 @@ public class AdminSchedulerAction extends FessAdminAction {
     public static final String ROLE = "admin-scheduler";
 
     private static final Logger logger = LogManager.getLogger(AdminSchedulerAction.class);
+
+    /** The characters of a crawl configuration id: generated ids are made of letters, digits, '-' and '_'. */
+    private static final Pattern CONFIG_ID_PATTERN = Pattern.compile("[A-Za-z0-9_-]+");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -182,6 +186,15 @@ public class AdminSchedulerAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse createnewjob(final String type, final String id, final String name) {
+        // the id is embedded in the job script, so only the form of a generated config id is accepted
+        if (!Constants.WEB_CRAWLER_TYPE.equals(type) && !Constants.FILE_CRAWLER_TYPE.equals(type)
+                && !Constants.DATA_CRAWLER_TYPE.equals(type)) {
+            throwValidationError(messages -> messages.addErrorsInvalidStrIsIncluded(GLOBAL, "type", String.valueOf(type)),
+                    this::asListHtml);
+        }
+        if (id == null || !CONFIG_ID_PATTERN.matcher(id).matches()) {
+            throwValidationError(messages -> messages.addErrorsInvalidStrIsIncluded(GLOBAL, "id", String.valueOf(id)), this::asListHtml);
+        }
         saveToken();
         return asHtml(path_AdminScheduler_AdminSchedulerEditJsp).useForm(CreateForm.class, op -> {
             op.setup(scheduledJobForm -> {
