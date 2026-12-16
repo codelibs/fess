@@ -48,6 +48,7 @@ import org.codelibs.fess.llm.LlmUsageCollector;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.log.exentity.ChatLog;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.IpAddressUtil;
 import org.dbflute.optional.OptionalThing;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
@@ -470,6 +471,9 @@ public class ChatApiHelper {
      * attacker cannot freely rotate. The client-IP supplier is evaluated lazily so the IP is only
      * resolved for guest visitors.</p>
      *
+     * <p>The IPv6 addresses of one {@code rate.limit.ipv6.prefix.length} prefix share a key (see
+     * {@link IpAddressUtil#toBucketKey}).</p>
+     *
      * <p>The returned key is namespaced ({@code "u:"} for usernames, {@code "ip:"} for client IPs)
      * so the two key spaces never collide, and is always non-blank so the chat throttle always
      * applies.</p>
@@ -490,7 +494,8 @@ public class ChatApiHelper {
         if (!Constants.GUEST_USER.equals(username)) {
             return "u:" + username;
         }
-        return "ip:" + clientIpSupplier.get();
+        return "ip:"
+                + IpAddressUtil.toBucketKey(clientIpSupplier.get(), ComponentUtil.getFessConfig().getRateLimitIpv6PrefixLengthAsInteger());
     }
 
     /**

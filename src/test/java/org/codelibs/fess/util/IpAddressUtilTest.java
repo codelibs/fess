@@ -18,6 +18,7 @@ package org.codelibs.fess.util;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetAddress;
@@ -202,5 +203,88 @@ public class IpAddressUtilTest {
         // Scenario 3: System hostname display
         String urlHost = IpAddressUtil.getUrlHost(localhost);
         assertTrue(urlHost != null && !urlHost.isEmpty());
+    }
+
+    @Test
+    public void testToBucketKey_sameAndDifferentNetwork() {
+        assertEquals("20010db800010002/64", IpAddressUtil.toBucketKey("2001:db8:1:2::1", 64));
+        assertEquals("20010db800010002/64", IpAddressUtil.toBucketKey("2001:DB8:0001:0002:ffff:ffff:ffff:ffff", 64));
+        assertEquals("20010db800010003/64", IpAddressUtil.toBucketKey("2001:db8:1:3::1", 64));
+    }
+
+    @Test
+    public void testToBucketKey_otherPrefixLengths() {
+        assertEquals("20010db80001/48", IpAddressUtil.toBucketKey("2001:db8:1:2::1", 48));
+        assertEquals("20010db8000100/56", IpAddressUtil.toBucketKey("2001:db8:1:2::1", 56));
+        // The bits after the prefix are cleared within a byte.
+        assertEquals("20010db8000100a0/60", IpAddressUtil.toBucketKey("2001:db8:1:af::1", 60));
+        assertEquals("80/1", IpAddressUtil.toBucketKey("fd00::1", 1));
+        assertEquals("20010db8000100020000000000000000/127", IpAddressUtil.toBucketKey("2001:db8:1:2::1", 127));
+    }
+
+    @Test
+    public void testToBucketKey_prefix128KeepsTheValue() {
+        for (final String value : new String[] { "2001:db8:1:2::1", "[2001:db8:1:2::1]", "::ffff:192.0.2.1", "192.0.2.1" }) {
+            assertEquals(value, IpAddressUtil.toBucketKey(value, 128));
+        }
+    }
+
+    @Test
+    public void testToBucketKey_prefixOutOfRange() {
+        for (final int prefixLength : new int[] { 0, -1, 129, Integer.MIN_VALUE, Integer.MAX_VALUE }) {
+            assertEquals("20010db800010002/64", IpAddressUtil.toBucketKey("2001:db8:1:2::1", prefixLength), "prefix=" + prefixLength);
+        }
+    }
+
+    @Test
+    public void testToBucketKey_bracketsAndZone() {
+        assertEquals("20010db800010002/64", IpAddressUtil.toBucketKey("[2001:db8:1:2::1]", 64));
+        assertEquals("20010db800010002/64", IpAddressUtil.toBucketKey("2001:db8:1:2::1%eth0", 64));
+        assertEquals("20010db800010002/64", IpAddressUtil.toBucketKey("[2001:db8:1:2::1%25]", 64));
+    }
+
+    @Test
+    public void testToBucketKey_ipv4() {
+        assertEquals("192.0.2.1", IpAddressUtil.toBucketKey("192.0.2.1", 64));
+        assertEquals("192.0.2.1", IpAddressUtil.toBucketKey("::ffff:192.0.2.1", 64));
+        assertEquals("192.0.2.1", IpAddressUtil.toBucketKey("0:0:0:0:0:ffff:c000:0201", 64));
+    }
+
+    @Test
+    public void testToBucketKey_linkLocalAndLoopbackKeepTheFullAddress() {
+        for (final String value : new String[] { "fe80::1", "fe80::2", "fe80::1%eth0", "::1", "0:0:0:0:0:0:0:1" }) {
+            assertEquals(value, IpAddressUtil.toBucketKey(value, 64));
+        }
+    }
+
+    @Test
+    public void testToBucketKey_valuesThatAreNotAddresses() {
+        assertNull(IpAddressUtil.toBucketKey(null, 64));
+        for (final String value : new String[] { "", "unknown", "host.example", "host:80", "abc:def", "192.0.2.1:443", ".a:b", ":", "[]:",
+                "[2001:db8::1]:443", "2001:db8::1::2", "2001:db8::g", "%:", ":%", "2001:db8::1 x", "a:\u0000" }) {
+            assertEquals(value, IpAddressUtil.toBucketKey(value, 64), "value=" + value);
+        }
+    }
+
+    @Test
+    public void testToBucketKey_onlyAddressLiteralsReachInetAddress() {
+        // InetAddress asks the name service for a value that does not start with a hex digit or ':', so such a value
+        // and any value with another character must be turned away first.
+        for (final String value : new String[] { "host:80", "www.example.com:443", ".a:b", ".:", "g::1", "a:b/c", "a:b c", "a:b%c", "",
+                "[::1]" }) {
+            assertFalse(IpAddressUtil.isIPv6LiteralCandidate(value), "value=" + value);
+        }
+        for (final String value : new String[] { "2001:db8::1", "::", "::ffff:192.0.2.1", "abc:def", "192.0.2.1:443" }) {
+            assertTrue(IpAddressUtil.isIPv6LiteralCandidate(value), "value=" + value);
+        }
+    }
+
+    @Test
+    public void testInetAddressNeverLooksUpACandidateWithAColon() {
+        // What passes the check above is parsed by the JDK as a literal: an invalid one fails as a literal, without a lookup.
+        for (final String value : new String[] { "abc:def", "192.0.2.1:443", "1.2:3", "::zz", "dead:beef", ":" }) {
+            final UnknownHostException e = assertThrows(UnknownHostException.class, () -> InetAddress.getByName(value));
+            assertTrue(e.getMessage().endsWith("invalid IPv6 address literal"), value + " -> " + e.getMessage());
+        }
     }
 }

@@ -139,9 +139,19 @@ monitor or client that expects `400`. An over-long request header is still answe
 
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
-`theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`, the
+`theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
+`rate.limit.ipv6.prefix.length`, the
 `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
+
+**IPv6 clients are limited per /64 network.** Until 15.10, the limits that count by client address counted each IPv6
+address on its own, although one host normally has a whole /64. With the default `rate.limit.ipv6.prefix.length=64`,
+clients in one IPv6 /64 now share the per-address login limit and its lockout, the request limits and blocks
+(`rate.limit.*`) and the per-minute limits for guests (such as the AI search mode, the search result export and the AI
+summary). The login limit per address and user name still counts each address. Set
+`rate.limit.ipv6.prefix.length=128` to count each address on its own, as before. `rate.limit.whitelist.ips`,
+`rate.limit.blocked.ips` and `rate.limit.trusted.proxies` still match single addresses, and IPv4 clients are not
+affected.
 
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths

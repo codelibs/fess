@@ -15,8 +15,12 @@
  */
 package org.codelibs.fess.util;
 
+import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.Arrays;
+import java.util.HexFormat;
 
 /**
  * Utility class for handling IP addresses, particularly IPv6 addresses in URLs.
@@ -24,6 +28,11 @@ import java.net.InetAddress;
  * by adding brackets where necessary.
  */
 public final class IpAddressUtil {
+
+    /** The prefix length used by {@link #toBucketKey(String, int)} when the given one is out of range. */
+    public static final int DEFAULT_IPV6_PREFIX_LENGTH = 64;
+
+    private static final int IPV6_ADDRESS_BITS = 128;
 
     /**
      * Private constructor to prevent instantiation of utility class.
@@ -49,6 +58,63 @@ public final class IpAddressUtil {
         } catch (final Exception e) {
             return false;
         }
+    }
+
+    /**
+     * Returns the key under which a per-client-address limit counts an address. One IPv6 host normally controls a whole
+     * network prefix, so the addresses of one prefix share a key: the masked leading bytes in hex followed by the prefix
+     * length, as {@code 20010db800010002/64}. An IPv4-mapped address is counted as its IPv4 address. A link-local or
+     * loopback address, a value without a colon and a value that is not an address are returned unchanged. The value
+     * often comes from a request header, so it is never looked up in the name service.
+     *
+     * @param ip the client address, may be in brackets and carry a zone id, may be null
+     * @param prefixLength the number of leading bits that identify one client; 128 returns {@code ip} unchanged, and a
+     *            value outside 1 to 128 means 64
+     * @return the key of the address
+     */
+    public static String toBucketKey(final String ip, final int prefixLength) {
+        if (ip == null || ip.indexOf(':') < 0 || prefixLength == IPV6_ADDRESS_BITS) {
+            return ip;
+        }
+        String literal = ip.startsWith("[") && ip.endsWith("]") ? ip.substring(1, ip.length() - 1) : ip;
+        final int zoneIndex = literal.indexOf('%');
+        if (zoneIndex >= 0) {
+            literal = literal.substring(0, zoneIndex);
+        }
+        if (!isIPv6LiteralCandidate(literal)) {
+            return ip;
+        }
+        final InetAddress address;
+        try {
+            address = InetAddress.getByName(literal);
+        } catch (final UnknownHostException e) {
+            return ip;
+        }
+        if (address instanceof Inet4Address) {
+            // an IPv4-mapped address
+            return address.getHostAddress();
+        }
+        if (address.isLinkLocalAddress() || address.isLoopbackAddress()) {
+            return ip;
+        }
+        final int bits = prefixLength > 0 && prefixLength < IPV6_ADDRESS_BITS ? prefixLength : DEFAULT_IPV6_PREFIX_LENGTH;
+        final byte[] prefix = Arrays.copyOf(address.getAddress(), (bits + 7) / 8);
+        if (bits % 8 != 0) {
+            prefix[prefix.length - 1] &= (byte) (0xff << 8 - bits % 8);
+        }
+        return HexFormat.of().formatHex(prefix) + "/" + bits;
+    }
+
+    /**
+     * Tells whether {@link InetAddress#getByName(String)} can be given a value without a name lookup: it parses a value
+     * that starts with a hex digit or a colon and contains a colon as an address literal, or rejects it.
+     *
+     * @param value the value without brackets and zone id
+     * @return true when the value contains a colon, does not start with a dot and has only hex digits, colons and dots
+     */
+    static boolean isIPv6LiteralCandidate(final String value) {
+        return value.indexOf(':') >= 0 && value.charAt(0) != '.'
+                && value.chars().allMatch(c -> c == ':' || c == '.' || HexFormat.isHexDigit(c));
     }
 
     /**

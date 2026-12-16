@@ -283,6 +283,14 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         assertEquals("key must be IP-based and stable across requests regardless of userCode", first, second);
     }
 
+    @Test
+    public void test_resolveChatRateLimitKey_guestUser_addressesOfOneIpv6NetworkShareAKey() {
+        final String first = chatApiHelper.resolveChatRateLimitKey(Constants.GUEST_USER, () -> "2001:db8:1:2::1");
+        assertEquals("ip:20010db800010002/64", first);
+        assertEquals(first, chatApiHelper.resolveChatRateLimitKey(Constants.GUEST_USER, () -> "2001:db8:1:2:ffff::9"));
+        assertEquals("ip:20010db800010003/64", chatApiHelper.resolveChatRateLimitKey(Constants.GUEST_USER, () -> "2001:db8:1:3::1"));
+    }
+
     // ── getMaxMessageLength ───────────────────────────────────────────────────
 
     @Test
