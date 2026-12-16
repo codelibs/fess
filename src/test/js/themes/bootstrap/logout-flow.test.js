@@ -51,6 +51,8 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/chat.js", () => ({
   attachStandalone: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
+  historyState: vi.fn((s) => ({ ...s })),
+  markLogout: vi.fn(),
   register: vi.fn(),
   navigate: vi.fn(),
   attach: vi.fn(),
@@ -95,7 +97,7 @@ describe("logout with SSO single logout on a login-required site", () => {
     expect(api.post).toHaveBeenCalledWith("/auth/logout", {});
     expect(search.forgetNum).toHaveBeenCalledTimes(1);
     expect(router.redirect).toHaveBeenCalledTimes(1);
-    expect(router.redirect).toHaveBeenCalledWith("https://idp.example.com/slo?x=1");
+    expect(router.redirect).toHaveBeenCalledWith("https://idp.example.com/slo?x=1", { replace: true });
     // Only the boot fetched the config.
     expect(api.init).toHaveBeenCalledTimes(1);
   });

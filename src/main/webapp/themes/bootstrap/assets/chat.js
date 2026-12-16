@@ -8,6 +8,7 @@ import { promptLogin } from "./auth.js";
 import { t } from "./i18n.js";
 import { sanitizeHtml } from "./format.js";
 import { parseMarkdown } from "./markdown.js";
+import { historyState } from "./router.js";
 
 // ---------------------------------------------------------------------------
 // Shared state
@@ -1520,7 +1521,7 @@ export function attachStandalone() {
       const url = new URL(location.href);
       if (url.searchParams.has("doc_id")) {
         url.searchParams.delete("doc_id");
-        history.replaceState(null, "", url.pathname + url.search + url.hash);
+        history.replaceState(historyState(null), "", url.pathname + url.search + url.hash);
       }
     }
   }

@@ -708,7 +708,7 @@ describe("attachStandalone document mode", () => {
 
     expect(isShown(banner())).toBe(false);
     expect(location.search).toBe("");
-    expect(history.state).toBeNull();
+    expect(history.state).toEqual({ logoutCount: 0 });
     expect(document.querySelector('[data-bs-toggle="collapse"]').classList.contains("d-none")).toBe(false);
     // The old server session is deleted and the log is back to the welcome state.
     expect(fetch).toHaveBeenCalledTimes(1);

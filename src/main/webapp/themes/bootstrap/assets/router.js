@@ -48,6 +48,51 @@ export function currentPath() {
 }
 
 /**
+ * A history entry records how many logouts from the user menu it was written after. An entry
+ * from before the last one belongs to someone who has left, and its address holds what that
+ * user searched for.
+ */
+function logoutCountKey() {
+  return "fess.logoutCount:" + basePath();
+}
+
+function logoutCount() {
+  try {
+    return Number(localStorage.getItem(logoutCountKey())) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Call on a logout from the user menu: the entries written so far are not shown again. */
+export function markLogout() {
+  try {
+    localStorage.setItem(logoutCountKey(), String(logoutCount() + 1));
+  } catch { /* storage unavailable */ }
+}
+
+/** The state to write to a history entry. Every pushState and replaceState takes it. */
+export function historyState(state) {
+  return { ...state, logoutCount: logoutCount() };
+}
+
+/** Replace an entry from before the last logout with the top page; true when it did. */
+function dropStaleEntry() {
+  const written = history.state?.logoutCount;
+  if (written === undefined) {
+    // A new address, typed or linked.
+    history.replaceState(historyState(history.state), "");
+    return false;
+  }
+  if (written >= logoutCount()) return false;
+  history.replaceState(historyState(null), "", basePath());
+  return true;
+}
+
+// As the page loads, before anything reads the address.
+dropStaleEntry();
+
+/**
  * Navigate to a new path using pushState (or replaceState when opts.replace is true).
  * Dispatches the matching handler immediately. A relative path ("search?q=x", "./")
  * resolves against the application root.
@@ -62,7 +107,7 @@ export function currentPath() {
 export function navigate(path, opts = {}) {
   const url = new URL(path, rootUrl());
   const target = url.pathname + url.search + url.hash;
-  const state = opts.state === undefined ? null : opts.state;
+  const state = historyState(opts.state);
   if (opts.replace) {
     history.replaceState(state, "", target);
   } else {
@@ -76,9 +121,13 @@ export function navigate(path, opts = {}) {
  * provider's logout URL. A relative URL resolves against the application root.
  *
  * @param {string} url
+ * @param {{replace?: boolean}} [opts] replace takes the current history entry, so that Back
+ *   does not return to this page
  */
-export function redirect(url) {
-  location.assign(new URL(url, rootUrl()).href);
+export function redirect(url, { replace = false } = {}) {
+  const href = new URL(url, rootUrl()).href;
+  if (replace) location.replace(href);
+  else location.assign(href);
 }
 
 /**
@@ -110,7 +159,15 @@ export function attach() {
   if (_attached) return;
   _attached = true;
 
-  window.addEventListener("popstate", () => dispatch());
+  window.addEventListener("popstate", () => {
+    // Load the page again: it may still hold what the entry's user was looking at.
+    if (dropStaleEntry()) location.reload();
+    else dispatch();
+  });
+  // A page restored from the back/forward cache still shows what it showed when it was left.
+  window.addEventListener("pageshow", ev => {
+    if (ev.persisted && dropStaleEntry()) location.reload();
+  });
 
   document.addEventListener("click", ev => {
     // Under <base href> a fragment-only link resolves against the application root, so
