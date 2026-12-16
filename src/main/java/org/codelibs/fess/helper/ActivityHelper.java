@@ -47,6 +47,9 @@ import jakarta.annotation.PostConstruct;
  */
 public class ActivityHelper {
 
+    /** The longest user id, in characters, that a failed login records. */
+    protected static final int LOGIN_FAILURE_USER_MAX_LENGTH = 64;
+
     /** The control characters, and the Unicode line and paragraph separators, that must not reach an LTSV record. */
     private static final Pattern LTSV_UNSAFE_PATTERN = Pattern.compile("[\\p{Cc}\\u2028\\u2029]");
 
@@ -155,10 +158,23 @@ public class ActivityHelper {
         credential.ifPresent(c -> {
             valueMap.put("class", c.getClass().getSimpleName());
             if (c instanceof final FessCredential fessCredential) {
-                valueMap.put("user", fessCredential.getUserId());
+                valueMap.put("user", abbreviateUserId(fessCredential.getUserId()));
             }
         });
         log(valueMap);
+    }
+
+    /**
+     * Cuts a user id that a failed login submitted to {@link #LOGIN_FAILURE_USER_MAX_LENGTH} characters, so that a long
+     * value typed into the user name field is not written in full.
+     * @param userId The submitted user id (may be null).
+     * @return The user id, with "..." in place of what was cut.
+     */
+    protected String abbreviateUserId(final String userId) {
+        if (userId == null || userId.codePointCount(0, userId.length()) <= LOGIN_FAILURE_USER_MAX_LENGTH) {
+            return userId;
+        }
+        return userId.substring(0, userId.offsetByCodePoints(0, LOGIN_FAILURE_USER_MAX_LENGTH)) + "...";
     }
 
     /**

@@ -26,6 +26,8 @@ import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.apache.logging.log4j.Level;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Assertions;
@@ -1949,6 +1951,55 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
 
         assertTrue(prompt.contains("--- SEARCH RESULTS START ---\ncustom results guard\n\n"));
         assertTrue(prompt.contains("--- SEARCH RESULTS END ---\n"));
+    }
+
+    // ========== The search query the model writes is not logged at INFO ==========
+
+    @Test
+    public void test_detectIntent_infoLogDoesNotCarryTheQuery() {
+        client.setChatResponse("{\"intent\":\"search\",\"query\":\"zz-intent-query\",\"reasoning\":\"zz-reasoning\"}");
+        final LogCapturingAppender info = LogCapturingAppender.attach(AbstractLlmClient.class.getName(), Level.INFO);
+        try {
+            client.detectIntent("question");
+            client.detectIntent("question", Collections.emptyList());
+
+            final String rendered = String.join("\n", info.renderedEvents());
+            assertTrue(rendered, rendered.contains("Intent detected. intent=SEARCH"));
+            assertFalse(rendered, rendered.contains("zz-intent-query"));
+        } finally {
+            info.detach();
+        }
+        final LogCapturingAppender debug = LogCapturingAppender.attach(AbstractLlmClient.class.getName(), Level.DEBUG);
+        try {
+            client.detectIntent("question");
+
+            assertTrue(String.join("\n", debug.renderedEvents()).contains("query=zz-intent-query"));
+        } finally {
+            debug.detach();
+        }
+    }
+
+    @Test
+    public void test_regenerateQuery_infoLogDoesNotCarryTheNewQuery() {
+        client.setChatResponse("{\"query\": \"zz-regenerated-query\", \"reasoning\": \"r\"}");
+        final LogCapturingAppender info = LogCapturingAppender.attach(AbstractLlmClient.class.getName(), Level.INFO);
+        try {
+            assertEquals("zz-regenerated-query", client.regenerateQuery("question", "old", "no_results", Collections.emptyList()));
+
+            final String rendered = String.join("\n", info.renderedEvents());
+            assertTrue(rendered, rendered.contains("Query regenerated."));
+            assertFalse(rendered, rendered.contains("zz-regenerated-query"));
+        } finally {
+            info.detach();
+        }
+        final LogCapturingAppender debug = LogCapturingAppender.attach(AbstractLlmClient.class.getName(), Level.DEBUG);
+        try {
+            client.regenerateQuery("question", "old", "no_results", Collections.emptyList());
+
+            assertTrue(String.join("\n", debug.renderedEvents()).contains("newQuery=zz-regenerated-query"));
+        } finally {
+            debug.detach();
+        }
     }
 
     // ========== Placeholder substitution is a single pass ==========

@@ -1108,7 +1108,7 @@ public abstract class AbstractLlmClient implements LlmClient {
             }
             final IntentDetectionResult result = parseIntentResponse(response.getContent(), userMessage);
 
-            logger.info("[RAG:INTENT] Intent detected. intent={}, query={}, elapsedTime={}ms", result.getIntent(), result.getQuery(),
+            logger.info("[RAG:INTENT] Intent detected. intent={}, elapsedTime={}ms", result.getIntent(),
                     System.currentTimeMillis() - startTime);
             if (logger.isDebugEnabled()) {
                 logger.debug("[RAG:INTENT] Intent detection completed. intent={}, query={}, reasoning={}, elapsedTime={}ms",
@@ -1156,7 +1156,7 @@ public abstract class AbstractLlmClient implements LlmClient {
             }
             final IntentDetectionResult result = parseIntentResponse(response.getContent(), userMessage);
 
-            logger.info("[RAG:INTENT] Intent detected. intent={}, query={}, elapsedTime={}ms", result.getIntent(), result.getQuery(),
+            logger.info("[RAG:INTENT] Intent detected. intent={}, elapsedTime={}ms", result.getIntent(),
                     System.currentTimeMillis() - startTime);
             if (logger.isDebugEnabled()) {
                 logger.debug("[RAG:INTENT] Intent detection completed. intent={}, query={}, reasoning={}, elapsedTime={}ms",
@@ -1280,8 +1280,10 @@ public abstract class AbstractLlmClient implements LlmClient {
 
             final String newQuery = extractJsonString(response.getContent(), "query");
             if (StringUtil.isNotBlank(newQuery)) {
-                logger.info("[RAG:REGEN] Query regenerated. newQuery={}, elapsedTime={}ms", newQuery,
-                        System.currentTimeMillis() - startTime);
+                logger.info("[RAG:REGEN] Query regenerated. elapsedTime={}ms", System.currentTimeMillis() - startTime);
+                if (logger.isDebugEnabled()) {
+                    logger.debug("[RAG:REGEN] Query regenerated. newQuery={}", newQuery);
+                }
                 return newQuery;
             }
 
