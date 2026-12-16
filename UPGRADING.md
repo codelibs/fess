@@ -13,6 +13,26 @@ trace in `logs/server_0.log`. Run `bin/fess-setup upgrade plugins` after the upg
 listed in `FESS_PLUGINS`), and rebuild a plugin of your own that extends `SearchRequestParams`. `bin/fess-setup check`
 reports each JAR that was built for another release.
 
+**Install the themes again.** Upgrading Fess does not update a theme that you installed, such as one of
+[fess-themes](https://github.com/codelibs/fess-themes); only the bundled `bootstrap` theme comes with the
+distribution. Install the 15.11 build of each such theme
+(`bin/fess-setup install theme <name>`, or "System" > "Theme" > "Install" with the newest version in the list).
+With a 15.10 theme left in place:
+
+- with result collapsing enabled, the link to the rest of a group is missing (while `query.collapse.inner.hits.name`
+  is still `similar_docs`, the link is shown but does not narrow the search);
+- a session that has to change its password is not handled: after the new-password step is closed or the page is
+  reloaded, searches fail although the page still looks signed in;
+- with the bot challenge enabled, the first search from the home page ends in an error.
+
+**A plugin catalog cannot point to local files.** In a YAML plugin catalog (an entry of `plugin.repositories` that
+ends in `.yaml`), the `url` of each artifact must start with `http://` or `https://`. Until 15.10 any other value was
+read as the path of a file on the Fess server, so a catalog could install a JAR from a local path. 15.11 refuses such
+a URL, but the Plugin screen and `POST /api/admin/plugin` still report success; the only sign is a `Failed to install`
+warning in `fess.log`. Serve the JARs over HTTP or HTTPS, or upload a JAR file on the "Local" tab of the plugin
+installation page, which works as before (delete an older version of the plugin from the installed list).
+`bin/fess-setup` does not use these catalogs, and `--repository` with a `file:` URL works as before.
+
 **A login with a password listed in `password.invalid.admin.passwords` (the default `admin` of the `admin` user)
 can only change the password until it is changed.** Until 15.10 such a login was asked for a new password but
 was already signed in, so every other page, the admin screens and `/api/v2` worked without the change. Now the
@@ -114,10 +134,10 @@ should also handle `503`. When no LLM client is available, the `error_code` of `
 `service_unavailable` instead of `unknown`.
 
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
-`api.summary.rate.limit.per.user.per.minute`, `theme.api.login.rate.limit.sweep.interval.seconds`,
-`theme.api.login.rate.limit.idle.window.seconds`, the `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the
-value it ships for each of them and writes a warning to `fess.log` the first time it reads one. Add the keys from the
-15.11 file to stop the warnings.
+`api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
+`theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`, the
+`bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
+to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
 ## Upgrading to 15.10
 
