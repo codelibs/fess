@@ -391,20 +391,27 @@ public class PluginHelper {
         if (StringUtil.isBlank(url)) {
             throw new PluginException("url is blank: " + artifact.getName());
         }
+        final Path pluginPath = ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final Path jarPath = pluginPath.resolve(fileName).normalize();
+        // The name and the version come from the repository catalogue or the uploaded file name:
+        // only a file directly under the plugin directory may be written.
+        if (!pluginPath.equals(jarPath.getParent())) {
+            throw new PluginException(fileName + " is not a plugin file name.");
+        }
         if (url.startsWith("http:") || url.startsWith("https:")) {
             try (final CurlResponse response = createCurlRequest(url).execute()) {
                 if (response.getHttpStatusCode() != 200) {
                     throw new PluginException("HTTP Status " + response.getHttpStatusCode() + " : failed to get the artifact from " + url);
                 }
                 try (final InputStream in = response.getContentAsStream()) {
-                    CopyUtil.copy(in, ResourceUtil.getPluginPath(fileName).toFile());
+                    CopyUtil.copy(in, jarPath.toFile());
                 }
             } catch (final Exception e) {
                 throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
             }
         } else {
             try (final InputStream in = new FileInputStream(url)) {
-                CopyUtil.copy(in, ResourceUtil.getPluginPath(fileName).toFile());
+                CopyUtil.copy(in, jarPath.toFile());
             } catch (final Exception e) {
                 throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
             }
