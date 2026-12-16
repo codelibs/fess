@@ -21,6 +21,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -72,6 +73,15 @@ public class LoginRateLimiter {
     /** Default sweep interval in seconds; matches a 5-minute schedule. */
     static final int SWEEP_INTERVAL_SECONDS = 300;
 
+    /** Default age in seconds after which a hit is stale. */
+    static final int DEFAULT_IDLE_WINDOW_SECONDS = 300;
+
+    /**
+     * Lower bound of the idle window in seconds: the sliding window the callers pass to {@link #allow}.
+     * A shorter idle window would discard hits that still count.
+     */
+    static final int MIN_IDLE_WINDOW_SECONDS = 60;
+
     /** Default maximum number of distinct (scope, key) entries in the map. */
     static final int DEFAULT_MAX_ENTRIES = 100_000;
 
@@ -109,6 +119,12 @@ public class LoginRateLimiter {
      * config without requiring a per-test constructor parameter.
      */
     private volatile int effectiveCap;
+
+    /** Age in milliseconds after which a hit is stale, shared by the eviction at the cap and {@link #sweep}. */
+    private volatile long idleWindowMs = DEFAULT_IDLE_WINDOW_SECONDS * 1_000L;
+
+    /** Interval in seconds of the sweep task; {@link #init()} may override it from {@code FessConfig}. */
+    private volatile int sweepIntervalSeconds = SWEEP_INTERVAL_SECONDS;
 
     /** Set to true once the map reaches effectiveCap to avoid flooding the log. */
     private volatile boolean capWarnLogged = false;
@@ -159,11 +175,9 @@ public class LoginRateLimiter {
      * no such entry exists the map is allowed to grow above cap by one and a WARN is
      * logged (best-effort policy: prefer correctness over a strict cap).
      *
-     * <p>The {@code idleWindowMs} bound is the largest of any sliding window we care about
-     * — for the login limiter the call sites use 60s so a hit older than 60s is
-     * effectively stale. We use {@link #SWEEP_INTERVAL_SECONDS} * 1000 (i.e. 5min) as the
-     * conservative idle threshold so that an entry with very-old stale hits is still
-     * considered evictable even when called outside the normal sweep cadence.</p>
+     * <p>The {@code idleWindowMs} bound must not be shorter than any sliding window: the
+     * call sites use 60s, so it is at least {@link #MIN_IDLE_WINDOW_SECONDS} and defaults
+     * to {@link #DEFAULT_IDLE_WINDOW_SECONDS}.</p>
      *
      * <p>Must be called while holding {@code synchronized(entries)}.</p>
      *
@@ -171,10 +185,6 @@ public class LoginRateLimiter {
      */
     private Entry insertWithEviction(final String mapKey, final long now) {
         if (entries.size() >= effectiveCap) {
-            // Conservative idle threshold: any hit older than the sweep interval is stale.
-            // (The handler's sliding windows are bounded by 60s; we use 5min as a defensive
-            // upper bound so this remains safe even if future callers raise window sizes.)
-            final long idleWindowMs = SWEEP_INTERVAL_SECONDS * 1_000L;
             String victim = null;
             for (final Map.Entry<String, Entry> en : entries.entrySet()) {
                 final Entry candidate = en.getValue();
@@ -219,10 +229,11 @@ public class LoginRateLimiter {
     /**
      * Called by Lasta Di after the component is bound. Reads the
      * {@code theme.api.login.rate.limit.max.entries} property (if present) to
-     * override the default cap, then registers a periodic sweep task via
-     * {@link TimeoutManager} — the same pattern used by CoordinatorHelper and
-     * LogNotificationHelper. Sweep runs every {@link #SWEEP_INTERVAL_SECONDS}
-     * seconds to evict entries whose windows have expired.
+     * override the default cap, and {@code theme.api.login.rate.limit.idle.window.seconds}
+     * and {@code theme.api.login.rate.limit.sweep.interval.seconds}, then registers a
+     * periodic sweep task via {@link TimeoutManager} — the same pattern used by
+     * CoordinatorHelper and LogNotificationHelper. A missing or non-positive value keeps
+     * the default.
      */
     @PostConstruct
     public void init() {
@@ -235,15 +246,33 @@ public class LoginRateLimiter {
             // FessConfig not available in slim test harnesses — keep DEFAULT_MAX_ENTRIES.
             logger.debug("LoginRateLimiter: could not read max entries from FessConfig; using default={}", effectiveCap);
         }
+        idleWindowMs = Math.max(positiveOrDefault(() -> ComponentUtil.getFessConfig().getThemeApiLoginRateLimitIdleWindowSecondsAsInteger(),
+                "theme.api.login.rate.limit.idle.window.seconds", DEFAULT_IDLE_WINDOW_SECONDS), MIN_IDLE_WINDOW_SECONDS) * 1_000L;
+        sweepIntervalSeconds =
+                positiveOrDefault(() -> ComponentUtil.getFessConfig().getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger(),
+                        "theme.api.login.rate.limit.sweep.interval.seconds", SWEEP_INTERVAL_SECONDS);
         try {
-            sweepTask = TimeoutManager.getInstance().addTimeoutTarget(this::sweep, SWEEP_INTERVAL_SECONDS, true);
+            sweepTask = TimeoutManager.getInstance().addTimeoutTarget(this::sweep, sweepIntervalSeconds, true);
             if (logger.isInfoEnabled()) {
-                logger.info("LoginRateLimiter sweep scheduled: intervalSeconds={}, maxEntries={}", SWEEP_INTERVAL_SECONDS, effectiveCap);
+                logger.info("LoginRateLimiter sweep scheduled: intervalSeconds={}, idleWindowSeconds={}, maxEntries={}",
+                        sweepIntervalSeconds, idleWindowMs / 1_000L, effectiveCap);
             }
         } catch (final Exception e) {
             // TimeoutManager may be absent in slim test DI graphs — degrade gracefully.
             logger.warn("LoginRateLimiter could not register sweep task; map will not be automatically evicted.", e);
         }
+    }
+
+    private static int positiveOrDefault(final Supplier<Integer> setting, final String key, final int defaultValue) {
+        try {
+            final Integer value = setting.get();
+            if (value != null && value > 0) {
+                return value;
+            }
+        } catch (final Exception e) {
+            logger.warn("LoginRateLimiter could not read {}; using default={}", key, defaultValue, e);
+        }
+        return defaultValue;
     }
 
     /** Stops the background sweep task on shutdown. */
@@ -501,7 +530,12 @@ public class LoginRateLimiter {
         }
     }
 
-    /** Removes empty entries; safe to call from any thread. */
+    /**
+     * Removes entries that no longer count anything; safe to call from any thread. Hits are pruned
+     * lazily by {@link #allow}, so an entry used once and abandoned keeps its last hit: drop the hits
+     * older than {@link #idleWindowMs} first, then remove the entry if it has no hit left. A locked-out
+     * entry is left as it is.
+     */
     public void sweep() {
         final long now = clock.getAsLong();
         synchronized (entries) {
@@ -510,7 +544,13 @@ public class LoginRateLimiter {
                 final Map.Entry<String, Entry> en = it.next();
                 final Entry existing = en.getValue();
                 synchronized (existing) {
-                    if (existing.hits.isEmpty() && existing.lockUntilEpochMs < now) {
+                    if (existing.lockUntilEpochMs >= now) {
+                        continue;
+                    }
+                    while (!existing.hits.isEmpty() && existing.hits.peekFirst() < now - idleWindowMs) {
+                        existing.hits.pollFirst();
+                    }
+                    if (existing.hits.isEmpty()) {
                         it.remove();
                     }
                 }
