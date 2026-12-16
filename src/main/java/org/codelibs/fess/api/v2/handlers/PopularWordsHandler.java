@@ -24,10 +24,12 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
+import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.api.v2.V2ErrorCode;
 import org.codelibs.fess.entity.SearchRequestParams;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.helper.PopularWordHelper;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -65,13 +67,17 @@ public class PopularWordsHandler {
             return;
         }
         try {
-            final String seed = request.getParameter("seed");
+            final FessConfig fessConfig = ComponentUtil.getFessConfig();
+            final int maxLength = fessConfig.getApiParamMaxLengthOrDefault();
+            final int maxArraySize = fessConfig.getApiParamMaxArraySizeOrDefault();
+            final String seed = V2ParamValidator.checkMaxLength(request.getParameter("seed"), maxLength, "seed");
+            V2ParamValidator.checkArray(request.getParameterValues("label"), maxArraySize, maxLength, "label");
             String[] tags = SearchRequestParams.getParamValueArray(request, "label");
             final String virtualHostKey = ComponentUtil.getVirtualHostHelper().getVirtualHostKey();
             if (StringUtil.isNotBlank(virtualHostKey)) {
                 tags = ArrayUtils.addAll(tags, virtualHostKey);
             }
-            final String[] fields = request.getParameterValues("field");
+            final String[] fields = V2ParamValidator.checkArray(request.getParameterValues("field"), maxArraySize, maxLength, "field");
             final PopularWordHelper popularWordHelper = ComponentUtil.getPopularWordHelper();
             // null lets PopularWordHelper apply suggest.popular.word.tags and suggest.popular.word.excludes
             final List<String> words =
@@ -80,6 +86,8 @@ public class PopularWordsHandler {
             payload.put("record_count", words.size());
             payload.put("popular_words", words);
             ComponentUtil.getV2EnvelopeWriter().writeSuccess(response, payload);
+        } catch (final InvalidRequestParameterException e) {
+            ComponentUtil.getV2EnvelopeWriter().writeInvalidRequest(response, e, V2EnvelopeWriter.messageLocale(request));
         } catch (final Exception e) {
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(response, e, logger, "/api/v2/popular-words");
         }
