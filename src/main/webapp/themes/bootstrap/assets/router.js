@@ -76,9 +76,13 @@ export function navigate(path, opts = {}) {
  * provider's logout URL. A relative URL resolves against the application root.
  *
  * @param {string} url
+ * @param {{replace?: boolean}} [opts] replace takes the current history entry, so that Back
+ *   does not return to this page
  */
-export function redirect(url) {
-  location.assign(new URL(url, rootUrl()).href);
+export function redirect(url, { replace = false } = {}) {
+  const href = new URL(url, rootUrl()).href;
+  if (replace) location.replace(href);
+  else location.assign(href);
 }
 
 /**

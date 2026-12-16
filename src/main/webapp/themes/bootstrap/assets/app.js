@@ -666,7 +666,7 @@ export async function main() {
       // the search in the address bar.
       if (ev.detail?.fromUserMenu && auth.isLoginRequired()) {
         showView("");
-        router.redirect("./");
+        router.redirect("./", { replace: true });
         return;
       }
       refreshForUser();
