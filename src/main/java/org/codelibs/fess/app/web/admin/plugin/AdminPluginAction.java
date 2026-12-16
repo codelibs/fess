@@ -144,7 +144,7 @@ public class AdminPluginAction extends FessAdminAction {
                         final PluginHelper pluginHelper = ComponentUtil.getPluginHelper();
                         final Artifact artifact =
                                 pluginHelper.getArtifactFromFileName(ArtifactType.UNKNOWN, filename, tempFile.getAbsolutePath());
-                        pluginHelper.installArtifact(artifact);
+                        pluginHelper.installUploadedFile(artifact);
                     } catch (final Exception e) {
                         logger.warn("Failed to install {}", filename, e);
                     } finally {

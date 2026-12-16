@@ -23,8 +23,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 
 public class LoginRateLimiterTest extends UnitFessTestCase {
@@ -71,7 +74,7 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
     @Test
     public void test_memoryCap_evictsIdleEntries() {
         // Eviction policy picks an idle entry (no recent hits, no active lockout). The
-        // implementation uses SWEEP_INTERVAL_SECONDS (300s = 5min) as the idle threshold,
+        // implementation uses DEFAULT_IDLE_WINDOW_SECONDS (300s = 5min) as the idle threshold,
         // so we advance the clock past that bound before the cap-triggering insert.
         final long[] now = { 1_000_000L };
         final int cap = 100;
@@ -111,6 +114,151 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
         for (int i = 0; i < cap; i++) {
             assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "victim" + i, 5, 60),
                     "victim" + i + " lockout must be preserved across cap-pressure inserts");
+        }
+    }
+
+    // ── sweep() reclaims entries that were used once and abandoned ──────────────
+
+    @SuppressWarnings("unchecked")
+    private static int entryCount(final LoginRateLimiter rl) throws Exception {
+        final java.lang.reflect.Field field = LoginRateLimiter.class.getDeclaredField("entries");
+        field.setAccessible(true);
+        final java.util.Map<String, ?> entries = (java.util.Map<String, ?>) field.get(rl);
+        synchronized (entries) {
+            return entries.size();
+        }
+    }
+
+    @Test
+    public void test_sweep_removesEntriesWhoseHitsAreAllStale() throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0]);
+        for (int i = 0; i < 10; i++) {
+            assertTrue(rl.allow(LoginRateLimiter.Scope.USER, "user" + i, 5, 60));
+        }
+        assertEquals(10, entryCount(rl));
+
+        now[0] += 6L * 60L * 1_000L;
+        rl.sweep();
+
+        assertEquals(0, entryCount(rl));
+    }
+
+    @Test
+    public void test_sweep_keepsLockedOutEntries() throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0]);
+        rl.allow(LoginRateLimiter.Scope.USER, "locked", 5, 60);
+        rl.lockOut(LoginRateLimiter.Scope.USER, "locked", 900);
+        rl.allow(LoginRateLimiter.Scope.USER, "idle", 5, 60);
+
+        now[0] += 6L * 60L * 1_000L;
+        rl.sweep();
+
+        assertEquals(1, entryCount(rl));
+        assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "locked", 5, 60), "the lockout must survive the sweep");
+    }
+
+    @Test
+    public void test_sweep_keepsEntriesWithARecentHit() throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0]);
+        for (int i = 0; i < 10; i++) {
+            rl.allow(LoginRateLimiter.Scope.USER, "user" + i, 5, 60);
+        }
+
+        now[0] += 30_000L;
+        rl.sweep();
+
+        assertEquals(10, entryCount(rl));
+        // the recorded hit is still counted
+        for (int i = 0; i < 4; i++) {
+            assertTrue(rl.allow(LoginRateLimiter.Scope.USER, "user0", 5, 60));
+        }
+        assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "user0", 5, 60));
+    }
+
+    // ── sweep interval and idle window come from the configuration ──────────────
+
+    private static LoginRateLimiter initWith(final long[] now, final Supplier<Integer> idleWindowSeconds,
+            final Integer sweepIntervalSeconds) {
+        final FessConfig original = ComponentUtil.getFessConfig();
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Integer getThemeApiLoginRateLimitMaxEntriesAsInteger() {
+                return 100;
+            }
+
+            @Override
+            public Integer getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger() {
+                return sweepIntervalSeconds;
+            }
+
+            @Override
+            public Integer getThemeApiLoginRateLimitIdleWindowSecondsAsInteger() {
+                return idleWindowSeconds.get();
+            }
+        });
+        try {
+            final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0]);
+            rl.init();
+            rl.destroy();
+            return rl;
+        } finally {
+            ComponentUtil.setFessConfig(original);
+        }
+    }
+
+    private int entriesAfterSweep(final Integer idleWindowSeconds, final long ageSeconds) throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = initWith(now, () -> idleWindowSeconds, 3600);
+        rl.allow(LoginRateLimiter.Scope.USER, "user", 5, 60);
+        now[0] += ageSeconds * 1_000L;
+        rl.sweep();
+        return entryCount(rl);
+    }
+
+    private static int sweepIntervalSeconds(final LoginRateLimiter rl) throws Exception {
+        final java.lang.reflect.Field field = LoginRateLimiter.class.getDeclaredField("sweepIntervalSeconds");
+        field.setAccessible(true);
+        return field.getInt(rl);
+    }
+
+    @Test
+    public void test_init_appliesTheConfiguredSweepInterval() throws Exception {
+        final long[] now = { 1_000_000L };
+        assertEquals(3600, sweepIntervalSeconds(initWith(now, () -> 300, 3600)));
+        for (final Integer value : new Integer[] { null, 0, -1 }) {
+            assertEquals(300, sweepIntervalSeconds(initWith(now, () -> 300, value)), "value=" + value);
+        }
+    }
+
+    @Test
+    public void test_init_keepsAValidSettingWhenTheOtherIsNotANumber() throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = initWith(now, () -> Integer.valueOf("abc"), 3600);
+        assertEquals(3600, sweepIntervalSeconds(rl));
+    }
+
+    @Test
+    public void test_init_appliesTheConfiguredIdleWindow() throws Exception {
+        assertEquals(1, entriesAfterSweep(600, 599));
+        assertEquals(0, entriesAfterSweep(600, 601));
+    }
+
+    @Test
+    public void test_init_doesNotLetTheIdleWindowDropBelowTheLimitWindow() throws Exception {
+        assertEquals(1, entriesAfterSweep(1, 59));
+        assertEquals(0, entriesAfterSweep(1, 61));
+    }
+
+    @Test
+    public void test_init_keepsTheDefaultIdleWindowForAnUnusableValue() throws Exception {
+        for (final Integer value : new Integer[] { null, 0, -1 }) {
+            assertEquals(1, entriesAfterSweep(value, 299), "value=" + value);
+            assertEquals(0, entriesAfterSweep(value, 301), "value=" + value);
         }
     }
 

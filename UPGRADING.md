@@ -114,7 +114,8 @@ should also handle `503`. When no LLM client is available, the `error_code` of `
 `service_unavailable` instead of `unknown`.
 
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
-`api.summary.rate.limit.per.user.per.minute`, the `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the
+`api.summary.rate.limit.per.user.per.minute`, `theme.api.login.rate.limit.sweep.interval.seconds`,
+`theme.api.login.rate.limit.idle.window.seconds`, the `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the
 value it ships for each of them and writes a warning to `fess.log` the first time it reads one. Add the keys from the
 15.11 file to stop the warnings.
 
