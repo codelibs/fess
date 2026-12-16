@@ -2496,6 +2496,7 @@ components:
                 - lang_options
                 - label_options
                 - notifications
+                - facet_fields
                 - facet_views
                 - filetype_options
                 - csrf_required
@@ -2749,6 +2750,15 @@ components:
                     search_top: { type: string }
                     advance_search: { type: string }
                     login: { type: string }
+                facet_fields:
+                  type: array
+                  description: |-
+                    Fields configured in `query.facet.fields` that `/search` accepts
+                    as `facet.field` (built in, or listed in
+                    `query.additional.facet.fields`), in the configured order and at
+                    most `api.param.max.array.size` of them. Empty when none are
+                    configured.
+                  items: { type: string }
                 facet_views:
                   type: array
                   description: |-

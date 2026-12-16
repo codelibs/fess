@@ -94,14 +94,22 @@ const BASE_TAG = /<base\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
  * resources, and serialised again; nothing is inserted into the viewer's DOM.
  * A <base> must not reach that parser either: it is subject to the same policy.
  *
+ * Links, image maps and forms are also given rel="noopener noreferrer": the frame lets
+ * popups escape the sandbox, so a cached <a target="_blank" rel="opener"> would
+ * otherwise open an unsandboxed window that keeps a reference to the viewer.
+ * SVG anchors are included. A frame inside the cached page inherits the frame's sandbox,
+ * popup escape included, and loads its own document, which cannot be rewritten here:
+ * nested iframes are given an empty sandbox (no popups, no scripts), and object, embed
+ * and frame elements are removed.
+ *
  * @param {string} html - cached document
  * @param {string|null} pageUrl - address of the original page
- * @returns {string} html with absolute URLs; unchanged without a page address
+ * @returns {string} html with absolute URLs (not resolved without a page address) and safe link relations
  */
 function resolveRelativeUrls(html, pageUrl) {
-  if (!pageUrl) return html;
   const doc = new DOMParser().parseFromString(html.replace(BASE_TAG, ""), "text/html");
   doc.querySelectorAll("*").forEach(el => {
+    if (!pageUrl) return;
     const attrs = el.localName === "object" ? URL_ATTRS.concat("data") : URL_ATTRS;
     attrs.forEach(name => {
       const value = el.getAttribute(name);
@@ -112,6 +120,15 @@ function resolveRelativeUrls(html, pageUrl) {
     const style = el.getAttribute("style");
     if (style !== null && /url\(/i.test(style)) el.setAttribute("style", resolveCssUrls(style, pageUrl));
     if (el.localName === "style" && /url\(/i.test(el.textContent)) el.textContent = resolveCssUrls(el.textContent, pageUrl);
+  });
+  doc.querySelectorAll("iframe").forEach(el => el.setAttribute("sandbox", ""));
+  doc.querySelectorAll("object, embed, frame").forEach(el => el.remove());
+  doc.querySelectorAll("a, area, form").forEach(el => {
+    const tokens = (el.getAttribute("rel") || "").split(/\s+/).filter(token => token && token.toLowerCase() !== "opener");
+    ["noopener", "noreferrer"].forEach(token => {
+      if (!tokens.some(existing => existing.toLowerCase() === token)) tokens.push(token);
+    });
+    el.setAttribute("rel", tokens.join(" "));
   });
   return (doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">" : "") + doc.documentElement.outerHTML;
 }

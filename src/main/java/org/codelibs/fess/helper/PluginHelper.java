@@ -387,11 +387,11 @@ public class PluginHelper {
      * @throws PluginException if the URL is not an http or https URL, or the installation fails
      */
     protected void install(final Artifact artifact) {
-        final String fileName = artifact.getFileName();
         final String url = artifact.getUrl();
         if (StringUtil.isBlank(url)) {
             throw new PluginException("url is blank: " + artifact.getName());
         }
+        final Path jarPath = getPluginJarPath(artifact.getFileName());
         if (!url.regionMatches(true, 0, "http://", 0, 7) && !url.regionMatches(true, 0, "https://", 0, 8)) {
             throw new PluginException("The URL of the artifact " + artifact.getName() + " must be an http or https URL.");
         }
@@ -400,7 +400,7 @@ public class PluginHelper {
                 throw new PluginException("HTTP Status " + response.getHttpStatusCode() + " : failed to get the artifact from " + url);
             }
             try (final InputStream in = response.getContentAsStream()) {
-                CopyUtil.copy(in, ResourceUtil.getPluginPath(fileName).toFile());
+                CopyUtil.copy(in, jarPath.toFile());
             }
         } catch (final Exception e) {
             throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
@@ -418,11 +418,23 @@ public class PluginHelper {
         if (StringUtil.isBlank(path)) {
             throw new PluginException("url is blank: " + artifact.getName());
         }
+        final Path jarPath = getPluginJarPath(artifact.getFileName());
         try (final InputStream in = new FileInputStream(path)) {
-            CopyUtil.copy(in, ResourceUtil.getPluginPath(artifact.getFileName()).toFile());
+            CopyUtil.copy(in, jarPath.toFile());
         } catch (final Exception e) {
             throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
         }
+    }
+
+    private Path getPluginJarPath(final String fileName) {
+        final Path pluginPath = ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final Path jarPath = pluginPath.resolve(fileName).normalize();
+        // The name and the version come from the repository catalogue or the uploaded file name:
+        // only a file directly under the plugin directory may be written.
+        if (!pluginPath.equals(jarPath.getParent())) {
+            throw new PluginException(fileName + " is not a plugin file name.");
+        }
+        return jarPath;
     }
 
     /**
