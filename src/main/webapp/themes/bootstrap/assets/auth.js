@@ -250,7 +250,7 @@ function setLoggedIn(user) {
       // identity provider's session signs the user straight back in.
       const ssoGated = isLoginRequired() && api.getConfig()?.features?.sso_enabled === true;
       const redirectUrl = ssoLogoutUrl(logoutEnv) ?? (ssoGated ? "login/" : null);
-      document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail: { redirecting: redirectUrl !== null } }));
+      document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail: { fromUserMenu: true, redirecting: redirectUrl !== null } }));
       if (redirectUrl) router.redirect(redirectUrl);
     });
   }
