@@ -83,6 +83,7 @@ public class AbstractLlmClientUsageTest extends UnitFessTestCase {
                 fail("expected LlmException");
             } catch (final LlmException e) {
                 assertEquals(LlmException.ERROR_RATE_LIMIT, e.getErrorCode());
+                assertTrue(e instanceof LlmConcurrencyLimitException);
             }
             assertEquals(0, usage.getLlmCalls());
         }
@@ -191,6 +192,8 @@ public class AbstractLlmClientUsageTest extends UnitFessTestCase {
             fail("expected LlmException");
         } catch (final LlmException e) {
             assertEquals(LlmException.ERROR_RATE_LIMIT, e.getErrorCode());
+            // The manager passes the exception on unchanged, so the summary endpoint can tell it from a provider rate limit.
+            assertTrue(e instanceof LlmConcurrencyLimitException);
         }
     }
 
