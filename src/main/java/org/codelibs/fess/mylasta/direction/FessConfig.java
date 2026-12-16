@@ -1648,6 +1648,12 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 9999999999999 */
     String API_CLICK_MAX_TIMESTAMP = "api.click.max.timestamp";
 
+    /** The key of the configuration. e.g. 20 */
+    String API_SUGGEST_MAX_TERMS = "api.suggest.max.terms";
+
+    /** The key of the configuration. e.g. 5 */
+    String API_SUGGEST_MAX_LANGUAGES = "api.suggest.max.languages";
+
     /** The key of the configuration. e.g. -1 */
     String SEARCHLOG_AGG_SHARD_SIZE = "searchlog.agg.shard.size";
 
@@ -2374,6 +2380,12 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 100000 */
     String THEME_API_LOGIN_RATE_LIMIT_MAX_ENTRIES = "theme.api.login.rate.limit.max.entries";
 
+    /** The key of the configuration. e.g. 300 */
+    String THEME_API_LOGIN_RATE_LIMIT_SWEEP_INTERVAL_SECONDS = "theme.api.login.rate.limit.sweep.interval.seconds";
+
+    /** The key of the configuration. e.g. 300 */
+    String THEME_API_LOGIN_RATE_LIMIT_IDLE_WINDOW_SECONDS = "theme.api.login.rate.limit.idle.window.seconds";
+
     /** The key of the configuration. e.g. 15000 */
     String API_CHAT_STREAM_KEEPALIVE_INTERVAL_MS = "api.chat.stream.keepalive.interval.ms";
 
@@ -2530,7 +2542,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * Get the value for the key 'app.password.algorithm'. <br>
      * The value is, e.g. bcrypt <br>
      * comment: <br>
-     * Password hashing (new mechanism, Spring Security v5.8 compatible)<br>
+     * Password hashing (new mechanism, Spring Security v5.8 compatible).<br>
      * Supported: bcrypt (built in), or the id of a PasswordEncoder component named {id}PasswordEncoder that a plugin supplies
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
@@ -3593,7 +3605,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'virtual.host.headers'. <br>
      * The value is, e.g.  <br>
-     * comment: Virtual Host: Host:fess.codelibs.org=fess
+     * comment: <br>
+     * Virtual hosts, one per line, as NAME:VALUE=KEY (header name, header value, virtual host key), e.g. Host:fess.codelibs.org=fess.<br>
+     * A request whose header has that value is served as that virtual host. Only letters, digits and underscores of the key are kept; admin, common, error, login and profile are not accepted.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getVirtualHostHeaders();
@@ -3601,7 +3615,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'virtual.host.headers' as {@link Integer}. <br>
      * The value is, e.g.  <br>
-     * comment: Virtual Host: Host:fess.codelibs.org=fess
+     * comment: <br>
+     * Virtual hosts, one per line, as NAME:VALUE=KEY (header name, header value, virtual host key), e.g. Host:fess.codelibs.org=fess.<br>
+     * A request whose header has that value is served as that virtual host. Only letters, digits and underscores of the key are kept; admin, common, error, login and profile are not accepted.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
@@ -7857,7 +7873,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'session.tracking.modes'. <br>
      * The value is, e.g. cookie <br>
-     * comment: Session tracking modes
+     * comment: Session tracking modes of the servlet container, comma-separated (cookie, url, ssl).
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getSessionTrackingModes();
@@ -8745,9 +8761,43 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     Long getApiClickMaxTimestampAsLong();
 
     /**
+     * Get the value for the key 'api.suggest.max.terms'. <br>
+     * The value is, e.g. 20 <br>
+     * comment: Maximum number of space-separated terms in the q parameter of the v2 suggest-words API.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getApiSuggestMaxTerms();
+
+    /**
+     * Get the value for the key 'api.suggest.max.terms' as {@link Integer}. <br>
+     * The value is, e.g. 20 <br>
+     * comment: Maximum number of space-separated terms in the q parameter of the v2 suggest-words API.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getApiSuggestMaxTermsAsInteger();
+
+    /**
+     * Get the value for the key 'api.suggest.max.languages'. <br>
+     * The value is, e.g. 5 <br>
+     * comment: Maximum number of distinct lang values accepted by the v2 suggest-words API.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getApiSuggestMaxLanguages();
+
+    /**
+     * Get the value for the key 'api.suggest.max.languages' as {@link Integer}. <br>
+     * The value is, e.g. 5 <br>
+     * comment: Maximum number of distinct lang values accepted by the v2 suggest-words API.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getApiSuggestMaxLanguagesAsInteger();
+
+    /**
      * Get the value for the key 'searchlog.agg.shard.size'. <br>
      * The value is, e.g. -1 <br>
-     * comment: searchlog
+     * comment: Shard size of the terms aggregations of the search log, chat log and related query analytics. -1 leaves the size to OpenSearch.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getSearchlogAggShardSize();
@@ -8755,7 +8805,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'searchlog.agg.shard.size' as {@link Integer}. <br>
      * The value is, e.g. -1 <br>
-     * comment: searchlog
+     * comment: Shard size of the terms aggregations of the search log, chat log and related query analytics. -1 leaves the size to OpenSearch.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
@@ -9225,7 +9275,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'user.code.request.parameter'. <br>
      * The value is, e.g. userCode <br>
-     * comment: User code settings
+     * comment: Name of the request parameter that carries the user code.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getUserCodeRequestParameter();
@@ -11374,7 +11424,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'index.export.path'. <br>
      * The value is, e.g. /var/lib/fess/export <br>
-     * comment: Index Export
+     * comment: Directory the index export job writes its files to.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getIndexExportPath();
@@ -11534,7 +11584,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'theme.directory.path'. <br>
      * The value is, e.g. themes <br>
-     * comment: Theme system (see docs/superpowers/specs/2026-05-21-fess-static-theme-design.md)
+     * comment: Directory that holds the installed themes. A relative path is resolved against the web application root.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getThemeDirectoryPath();
@@ -11751,6 +11801,40 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getThemeApiLoginRateLimitMaxEntriesAsInteger();
+
+    /**
+     * Get the value for the key 'theme.api.login.rate.limit.sweep.interval.seconds'. <br>
+     * The value is, e.g. 300 <br>
+     * comment: Interval at which idle rate-limit buckets are removed from memory; 0 or less means 300.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getThemeApiLoginRateLimitSweepIntervalSeconds();
+
+    /**
+     * Get the value for the key 'theme.api.login.rate.limit.sweep.interval.seconds' as {@link Integer}. <br>
+     * The value is, e.g. 300 <br>
+     * comment: Interval at which idle rate-limit buckets are removed from memory; 0 or less means 300.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger();
+
+    /**
+     * Get the value for the key 'theme.api.login.rate.limit.idle.window.seconds'. <br>
+     * The value is, e.g. 300 <br>
+     * comment: Age at which a recorded attempt no longer keeps a bucket in memory; 1 to 59 are read as 60, 0 or less as 300.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getThemeApiLoginRateLimitIdleWindowSeconds();
+
+    /**
+     * Get the value for the key 'theme.api.login.rate.limit.idle.window.seconds' as {@link Integer}. <br>
+     * The value is, e.g. 300 <br>
+     * comment: Age at which a recorded attempt no longer keeps a bucket in memory; 1 to 59 are read as 60, 0 or less as 300.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getThemeApiLoginRateLimitIdleWindowSecondsAsInteger();
 
     /**
      * Get the value for the key 'api.chat.stream.keepalive.interval.ms'. <br>
@@ -14776,6 +14860,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsLong(FessConfig.API_CLICK_MAX_TIMESTAMP);
         }
 
+        public String getApiSuggestMaxTerms() {
+            return get(FessConfig.API_SUGGEST_MAX_TERMS);
+        }
+
+        public Integer getApiSuggestMaxTermsAsInteger() {
+            return getAsInteger(FessConfig.API_SUGGEST_MAX_TERMS);
+        }
+
+        public String getApiSuggestMaxLanguages() {
+            return get(FessConfig.API_SUGGEST_MAX_LANGUAGES);
+        }
+
+        public Integer getApiSuggestMaxLanguagesAsInteger() {
+            return getAsInteger(FessConfig.API_SUGGEST_MAX_LANGUAGES);
+        }
+
         public String getSearchlogAggShardSize() {
             return get(FessConfig.SEARCHLOG_AGG_SHARD_SIZE);
         }
@@ -16216,6 +16316,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.THEME_API_LOGIN_RATE_LIMIT_MAX_ENTRIES);
         }
 
+        public String getThemeApiLoginRateLimitSweepIntervalSeconds() {
+            return get(FessConfig.THEME_API_LOGIN_RATE_LIMIT_SWEEP_INTERVAL_SECONDS);
+        }
+
+        public Integer getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger() {
+            return getAsInteger(FessConfig.THEME_API_LOGIN_RATE_LIMIT_SWEEP_INTERVAL_SECONDS);
+        }
+
+        public String getThemeApiLoginRateLimitIdleWindowSeconds() {
+            return get(FessConfig.THEME_API_LOGIN_RATE_LIMIT_IDLE_WINDOW_SECONDS);
+        }
+
+        public Integer getThemeApiLoginRateLimitIdleWindowSecondsAsInteger() {
+            return getAsInteger(FessConfig.THEME_API_LOGIN_RATE_LIMIT_IDLE_WINDOW_SECONDS);
+        }
+
         public String getApiChatStreamKeepaliveIntervalMs() {
             return get(FessConfig.API_CHAT_STREAM_KEEPALIVE_INTERVAL_MS);
         }
@@ -16732,6 +16848,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.API_PARAM_MAX_LENGTH, "1000");
             defaultMap.put(FessConfig.API_PARAM_MAX_ARRAY_SIZE, "100");
             defaultMap.put(FessConfig.API_CLICK_MAX_TIMESTAMP, "9999999999999");
+            defaultMap.put(FessConfig.API_SUGGEST_MAX_TERMS, "20");
+            defaultMap.put(FessConfig.API_SUGGEST_MAX_LANGUAGES, "5");
             defaultMap.put(FessConfig.SEARCHLOG_AGG_SHARD_SIZE, "-1");
             defaultMap.put(FessConfig.SEARCHLOG_REQUEST_HEADERS, "");
             defaultMap.put(FessConfig.SEARCHLOG_PROCESS_batch_size, "100");
@@ -16975,6 +17093,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.THEME_API_LOGIN_RATE_LIMIT_PER_USER_PER_MINUTE, "5");
             defaultMap.put(FessConfig.THEME_API_LOGIN_LOCKOUT_SECONDS, "900");
             defaultMap.put(FessConfig.THEME_API_LOGIN_RATE_LIMIT_MAX_ENTRIES, "100000");
+            defaultMap.put(FessConfig.THEME_API_LOGIN_RATE_LIMIT_SWEEP_INTERVAL_SECONDS, "300");
+            defaultMap.put(FessConfig.THEME_API_LOGIN_RATE_LIMIT_IDLE_WINDOW_SECONDS, "300");
             defaultMap.put(FessConfig.API_CHAT_STREAM_KEEPALIVE_INTERVAL_MS, "15000");
             defaultMap.put(FessConfig.PASSKEY_ENABLED, "false");
             defaultMap.put(FessConfig.PASSKEY_RP_ID, "");

@@ -50,6 +50,7 @@ import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.helper.ChatApiHelper;
 import org.codelibs.fess.llm.LlmChatRequest;
 import org.codelibs.fess.llm.LlmClientManager;
+import org.codelibs.fess.llm.LlmConcurrencyLimitException;
 import org.codelibs.fess.llm.LlmException;
 import org.codelibs.fess.llm.LlmStreamCallback;
 import org.codelibs.fess.llm.LlmUsageCollector;
@@ -320,7 +321,8 @@ public class SearchSummaryHandler {
                         e instanceof final LlmException le ? Objects.requireNonNullElse(le.getErrorCode(), LlmException.ERROR_UNKNOWN)
                                 : LlmException.ERROR_UNKNOWN;
                 logger.warn("[RAG] /api/v2/search/summary LLM error. errorCode={}", code);
-                if (opensCircuit(code, answered[0])) {
+                // A wait for a free permit of this server that timed out says nothing about the state of the LLM.
+                if (!(e instanceof LlmConcurrencyLimitException) && opensCircuit(code, answered[0])) {
                     openCircuit(code);
                 }
                 stream.send("error", Map.of("error_code", code));

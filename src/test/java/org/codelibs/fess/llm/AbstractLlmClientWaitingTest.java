@@ -48,6 +48,8 @@ public class AbstractLlmClientWaitingTest extends UnitFessTestCase {
             fail("expected LlmException due to permit timeout");
         } catch (final LlmException expected) {
             assertEquals(LlmException.ERROR_RATE_LIMIT, expected.getErrorCode());
+            assertTrue("a local wait timeout must be told apart from a rate limit of the provider",
+                    expected instanceof LlmConcurrencyLimitException);
         }
         assertEquals("concurrency_limit", capturedReason.get());
         assertNotNull(capturedTimeout.get());

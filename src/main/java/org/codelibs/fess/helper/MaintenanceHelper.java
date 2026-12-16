@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -48,6 +49,9 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.IpAddressUtil;
 import org.codelibs.fess.util.SearchEngineUtil;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Helper for the maintenance operations offered by the maintenance screen and the admin API.
@@ -442,7 +446,7 @@ public class MaintenanceHelper {
                     return true;
                 }
                 final String data = "{\"index\":{\"_index\":\"" + index + "\",\"_id\":\"" + StringEscapeUtils.escapeJson(hit.getId())
-                        + "\"}}\n" + hit.getSourceAsString() + "\n";
+                        + "\"}}\n" + toDiagnosticSource(hit.getIndex(), hit.getSourceAsString()) + "\n";
                 try {
                     zos.write(data.getBytes(Constants.CHARSET_UTF_8));
                 } catch (final IOException e) {
@@ -487,6 +491,44 @@ public class MaintenanceHelper {
     protected static String maskIfSensitive(final String key, final String value) {
         return AdminSysteminfoAction.isMaskedValue(key) ? AdminSysteminfoAction.MASKED_VALUE
                 : CredentialUrlUtil.removeUserInfoInText(value);
+    }
+
+    /**
+     * Returns the source of a fess_basic_config document as it is written to the diagnostic. The diagnostic
+     * is sent to support and never restored, so the value of a request header and the password of a web or
+     * file authentication, even one in the {@code {cipher}} form, are replaced with the placeholder shown on
+     * the system info screen. The other fields stay so that the diagnostic still tells which settings exist.
+     * A document of any other index is returned as it is.
+     *
+     * @param index the name of the index the document was read from
+     * @param source the source of the document
+     * @return the source to write to the diagnostic
+     */
+    protected static String toDiagnosticSource(final String index, final String source) {
+        if (index == null || source == null) {
+            return source;
+        }
+        final String field = switch (index.substring(index.lastIndexOf('.') + 1)) {
+        case "request_header" -> "value";
+        case "web_authentication", "file_authentication" -> "password";
+        default -> null;
+        };
+        if (field == null) {
+            return source;
+        }
+        try {
+            final ObjectMapper mapper = new ObjectMapper();
+            final Map<String, Object> doc = mapper.readValue(source, new TypeReference<Map<String, Object>>() {
+            });
+            if (!(doc.get(field) instanceof final String value) || value.isEmpty()) {
+                return source;
+            }
+            doc.put(field, AdminSysteminfoAction.MASKED_VALUE);
+            return mapper.writeValueAsString(doc);
+        } catch (final RuntimeException e) {
+            logger.warn("Failed to mask the stored credentials of a document in {}.", index, e);
+            return "{}";
+        }
     }
 
     /**

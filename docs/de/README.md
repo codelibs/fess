@@ -136,9 +136,27 @@ Integrationstests erfordern einen laufenden Fess-Server mit OpenSearch. Befolgen
     $ mvn antrun:run  # OpenSearch-Plugins herunterladen (falls noch nicht geschehen)
     $ mvn package     # Das Paket erstellen
 
-#### 2. Fess-Server starten
+#### 2. OpenSearch starten
+
+Fess enthält OpenSearch nicht. Starten Sie es mit dem Image, das [der CI-Workflow](../../.github/workflows/maven.yml) verwendet:
+
+    $ docker run -d --name fess-opensearch -p 127.0.0.1:9200:9200 \
+        -e discovery.type=single-node \
+        -e cluster.name=fess-search \
+        -e DISABLE_INSTALL_DEMO_CONFIG=true \
+        -e DISABLE_SECURITY_PLUGIN=true \
+        -e FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary \
+        -e OPENSEARCH_JAVA_OPTS="-Xms1g -Xmx1g" \
+        ghcr.io/codelibs/fess-opensearch:3.10.1
+
+Warten Sie, bis es antwortet:
+
+    $ curl -s "http://localhost:9200/_cluster/health"
+
+#### 3. Fess-Server starten
 
     $ unzip target/releases/fess-*.zip
+    $ export FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary  # das Wörterbuchverzeichnis im OpenSearch-Container
     $ ./fess-*/bin/fess &
 
 Warten Sie, bis Fess bereit ist (dies kann bis zu 60 Sekunden dauern):
@@ -147,19 +165,13 @@ Warten Sie, bis Fess bereit ist (dies kann bis zu 60 Sekunden dauern):
 
 Wenn Fess bereit ist, sollten Sie eine JSON-Antwort sehen.
 
-#### 3. Testdaten klonen
-
-Erforderlich für SearchApiTests:
-
-    $ git clone https://github.com/codelibs/fess-testdata.git /tmp/fess-testdata
-
 #### 4. Integrationstests ausführen
 
-    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9201"
+    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200"
 
 Um einen einzelnen Testfall auszuführen:
 
-    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9201" -Dtest=SearchApiTests
+    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200" -Dtest=KeyMatchTests
 
 ### In Ihre Sprache übersetzen
 

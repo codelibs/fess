@@ -13,7 +13,7 @@ Please use the forum for usage questions rather than opening an issue.
 
 - Report bugs on [GitHub Issues](https://github.com/codelibs/fess/issues) using the bug report template. Include the Fess version, your environment, and the steps to reproduce the problem.
 - For feature ideas, follow the feature request template.
-- Do not report security vulnerabilities in a public issue. Use [private vulnerability reporting](https://github.com/codelibs/fess/security/advisories/new) instead.
+- Do not report security vulnerabilities in a public issue. Use [private vulnerability reporting](https://github.com/codelibs/fess/security/advisories/new) instead. See [SECURITY.md](SECURITY.md).
 
 ## Development Setup
 

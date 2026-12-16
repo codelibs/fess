@@ -19,11 +19,14 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.mylasta.direction.FessProp;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.LogUtil;
 
@@ -41,6 +44,12 @@ import jakarta.servlet.http.HttpServletRequest;
 public class RateLimitHelper {
 
     private static final Logger logger = LogManager.getLogger(RateLimitHelper.class);
+
+    /** A bracketed IPv6 address with an optional port, as {@code [2001:db8::1]:443}. */
+    private static final Pattern BRACKETED_ADDRESS_PATTERN = Pattern.compile("\\[([0-9A-Fa-f:.]+(?:%[\\w.-]+)?)\\](?::\\d{1,5})?");
+
+    /** An IPv4 address with a port, as {@code 192.0.2.7:443}. */
+    private static final Pattern IPV4_WITH_PORT_PATTERN = Pattern.compile("(" + FessProp.IPV4_LITERAL_PATTERN.pattern() + "):\\d{1,5}");
 
     /**
      * Request counters per IP address.
@@ -170,12 +179,36 @@ public class RateLimitHelper {
     protected String clientIpFromForwardedFor(final String xForwardedFor) {
         final String[] hops = xForwardedFor.split(",");
         for (int i = hops.length - 1; i >= 0; i--) {
-            final String hop = hops[i].trim();
+            final String hop = stripPort(hops[i].trim());
             if (StringUtil.isNotBlank(hop) && !isTrustedProxy(hop)) {
                 return hop;
             }
         }
         return null;
+    }
+
+    /**
+     * Removes the port, and the brackets of an IPv6 address, from an entry of an X-Forwarded-For chain.
+     *
+     * <p>Some load balancers write the source port after the address ({@code 192.0.2.7:51234},
+     * {@code [2001:db8::1]:51234}). Left in place, the entry would differ with every connection of the same
+     * client and would never match an address in {@code rate.limit.trusted.proxies}. Only these two shapes
+     * are rewritten; any other value, including an IPv6 address without brackets such as
+     * {@code 2001:db8::1:5}, is returned as it is.</p>
+     *
+     * @param hop one trimmed entry of the chain
+     * @return the address of the entry, without port
+     */
+    protected static String stripPort(final String hop) {
+        final Matcher bracketed = BRACKETED_ADDRESS_PATTERN.matcher(hop);
+        if (bracketed.matches()) {
+            return bracketed.group(1);
+        }
+        final Matcher withPort = IPV4_WITH_PORT_PATTERN.matcher(hop);
+        if (withPort.matches()) {
+            return withPort.group(1);
+        }
+        return hop;
     }
 
     /**

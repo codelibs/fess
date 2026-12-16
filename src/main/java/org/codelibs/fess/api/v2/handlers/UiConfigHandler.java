@@ -30,6 +30,7 @@ import org.apache.commons.lang3.LocaleUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
+import org.codelibs.core.stream.StreamUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.api.v2.SessionCsrfTokenManager;
 import org.codelibs.fess.api.v2.V2ErrorCode;
@@ -45,6 +46,7 @@ import org.codelibs.fess.helper.VirtualHostHelper;
 import org.codelibs.fess.llm.LlmClientManager;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.query.QueryFieldConfig;
 import org.codelibs.fess.sso.SsoManager;
 import org.codelibs.fess.theme.Theme;
 import org.codelibs.fess.theme.ThemeManifest;
@@ -158,6 +160,30 @@ public class UiConfigHandler {
             return "sso/";
         }
         return loginLinkEnabled;
+    }
+
+    /**
+     * Lists the fields of {@code query.facet.fields} that a search request can facet on, so that a theme
+     * can send each of them as {@code facet.field}. A field the search refuses (neither built in nor in
+     * {@code query.additional.facet.fields}) is left out, and the list is no longer than one request may
+     * carry ({@code api.param.max.array.size}).
+     *
+     * @param cfg the configuration
+     * @return the field names in the configured order; empty when none or the field configuration is unavailable
+     */
+    List<String> buildFacetFields(final FessConfig cfg) {
+        try {
+            final QueryFieldConfig queryFieldConfig = ComponentUtil.getQueryFieldConfig();
+            return StreamUtil.split(cfg.getQueryFacetFields(), ",")
+                    .get(stream -> stream.map(String::trim)
+                            .filter(queryFieldConfig::isFacetField)
+                            .distinct()
+                            .limit(cfg.getApiParamMaxArraySizeOrDefault())
+                            .toList());
+        } catch (final Exception e) {
+            logger.debug("facet fields could not be resolved; reporting none", e);
+            return List.of();
+        }
     }
 
     /**
@@ -624,6 +650,7 @@ public class UiConfigHandler {
             payload.put("lang_options", langOptions);
             payload.put("label_options", labelOptions);
             payload.put("notifications", notifications);
+            payload.put("facet_fields", buildFacetFields(cfg));
             payload.put("facet_views", facetViews);
             payload.put("filetype_options", buildFiletypeOptions());
             payload.put("csrf_required", true);

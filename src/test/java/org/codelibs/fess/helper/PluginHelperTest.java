@@ -17,6 +17,8 @@ package org.codelibs.fess.helper;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.codelibs.core.io.InputStreamUtil;
@@ -422,6 +424,60 @@ public class PluginHelperTest extends UnitFessTestCase {
             fail("Expected PluginException");
         } catch (PluginException e) {
             assertTrue(e.getMessage().contains("url is blank"));
+        }
+    }
+
+    @Test
+    public void test_install_outsidePluginDir() throws Exception {
+        final PluginHelper testHelper = new PluginHelper();
+        final Path source = Files.createTempFile("plugin-helper-test-", ".jar");
+        final Path pluginDir = org.codelibs.fess.util.ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final Path webInfDir = pluginDir.getParent();
+        final boolean webInfExisted = Files.exists(webInfDir);
+        final Artifact[] artifacts = { new Artifact("../x", "15.11.0", source.toString()),
+                new Artifact("test", "../1.0.0", source.toString()), new Artifact("sub/test", "1.0.0", source.toString()) };
+        try {
+            Files.writeString(source, "jar");
+            Files.createDirectories(pluginDir);
+            for (final Artifact artifact : artifacts) {
+                try {
+                    testHelper.install(artifact);
+                    fail("Expected PluginException: " + artifact.getFileName());
+                } catch (PluginException e) {
+                    assertTrue(e.getMessage(), e.getMessage().contains("is not a plugin file name"));
+                }
+                assertFalse(artifact.getFileName(), Files.exists(pluginDir.resolve(artifact.getFileName()).normalize()));
+            }
+        } finally {
+            Files.deleteIfExists(source);
+            Files.deleteIfExists(webInfDir.resolve("x-15.11.0.jar"));
+            cleanUpPluginDir(pluginDir, webInfExisted);
+        }
+    }
+
+    @Test
+    public void test_install_insidePluginDir() throws Exception {
+        final PluginHelper testHelper = new PluginHelper();
+        final Path source = Files.createTempFile("plugin-helper-test-", ".jar");
+        final Path pluginDir = org.codelibs.fess.util.ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final boolean webInfExisted = Files.exists(pluginDir.getParent());
+        final Artifact artifact = new Artifact("fess-ds-installtest", "1.0.0", source.toString());
+        try {
+            Files.writeString(source, "jar");
+            Files.createDirectories(pluginDir);
+            testHelper.install(artifact);
+            assertEquals("jar", Files.readString(pluginDir.resolve(artifact.getFileName())));
+        } finally {
+            Files.deleteIfExists(source);
+            Files.deleteIfExists(pluginDir.resolve(artifact.getFileName()));
+            cleanUpPluginDir(pluginDir, webInfExisted);
+        }
+    }
+
+    private static void cleanUpPluginDir(final Path pluginDir, final boolean webInfExisted) throws IOException {
+        if (!webInfExisted) {
+            Files.deleteIfExists(pluginDir);
+            Files.deleteIfExists(pluginDir.getParent());
         }
     }
 
