@@ -55,6 +55,20 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.junit.jupiter.api.Test;
+import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.opensearch.user.exentity.Role;
+import org.codelibs.fess.opensearch.user.exentity.Group;
+import javax.naming.directory.SchemaViolationException;
+import javax.naming.directory.ModificationItem;
+import javax.naming.directory.DirContext;
+import javax.naming.directory.Attributes;
+import javax.naming.directory.Attribute;
+import javax.naming.directory.InvalidAttributeValueException;
+import javax.naming.NameAlreadyBoundException;
+import java.util.Deque;
+import java.util.Base64;
+import java.util.ArrayDeque;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.TestInfo;
 
 public class LdapManagerTest extends UnitFessTestCase {
@@ -2085,5 +2099,273 @@ public class LdapManagerTest extends UnitFessTestCase {
         public void close() {
             // nothing to release
         }
+    }
+
+    /** A directory that answers as scripted and keeps what was sent to it. */
+    private static class RecordingLdapManager extends LdapManager {
+        final List<String> requests = new ArrayList<>();
+        final Deque<NamingException> refusals = new ArrayDeque<>();
+
+        @Override
+        protected void insert(final String entryDN, final Attributes entry, final Supplier<Hashtable<String, String>> envSupplier) {
+            record("add " + entryDN + (entry.get("member") == null ? "" : " member=[" + value(entry.get("member")) + "]"));
+        }
+
+        @Override
+        protected void modify(final String dn, final List<ModificationItem> modifyList,
+                final Supplier<Hashtable<String, String>> envSupplier) {
+            final StringBuilder buf = new StringBuilder("modify ").append(dn);
+            modifyList.forEach(m -> buf.append(m.getModificationOp() == DirContext.ADD_ATTRIBUTE ? " +" : " -")
+                    .append(m.getAttribute().getID())
+                    .append("=[")
+                    .append(value(m.getAttribute()))
+                    .append(']'));
+            record(buf.toString());
+        }
+
+        @Override
+        protected void delete(final String entryDN, final Supplier<Hashtable<String, String>> envSupplier) {
+            requests.add("delete " + entryDN);
+        }
+
+        @Override
+        protected void search(final String baseDn, final String filter, final String[] returningAttrs,
+                final Supplier<Hashtable<String, String>> envSupplier, final SearchConsumer consumer) {
+            try {
+                // Roles and groups to be added are not there yet; everything else is.
+                consumer.accept(
+                        baseDn.startsWith("ou=New") ? new ArrayList<>() : List.of(new SearchResult(filter, null, new BasicAttributes())));
+            } catch (final NamingException e) {
+                throw new LdapOperationException(e.getMessage(), e);
+            }
+        }
+
+        private void record(final String request) {
+            requests.add(request);
+            final NamingException refusal = refusals.poll();
+            if (refusal != null) {
+                throw new LdapOperationException("refused " + request, refusal);
+            }
+        }
+
+        private static Object value(final Attribute attribute) {
+            try {
+                return attribute.get();
+            } catch (final NamingException e) {
+                throw new LdapOperationException(e.getMessage(), e);
+            }
+        }
+    }
+
+    @SuppressWarnings("serial")
+    private RecordingLdapManager recordingLdapManager(final String baseDn) {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            @Override
+            public String getLdapAttrSurname() {
+                return "sn";
+            }
+
+            @Override
+            public String getLdapAttrGivenName() {
+                return "givenName";
+            }
+
+            @Override
+            public String getLdapAttrMail() {
+                return "mail";
+            }
+
+            @Override
+            public String getLdapAttrUidNumber() {
+                return "uidNumber";
+            }
+
+            @Override
+            public String getLdapAttrGidNumber() {
+                return "gidNumber";
+            }
+
+            @Override
+            public boolean isLdapAdminEnabled() {
+                return true;
+            }
+
+            @Override
+            public boolean isLdapAdminEnabled(final String username) {
+                return true;
+            }
+
+            @Override
+            public String getLdapAdminRoleBaseDn() {
+                return baseDn;
+            }
+
+            @Override
+            public String getLdapAdminRoleFilter() {
+                return "cn=%s";
+            }
+
+            @Override
+            public String getLdapAdminRoleObjectClasses() {
+                return "groupOfNames";
+            }
+
+            @Override
+            public String getLdapAdminGroupBaseDn() {
+                return baseDn;
+            }
+
+            @Override
+            public String getLdapAdminGroupFilter() {
+                return "cn=%s";
+            }
+
+            @Override
+            public String getLdapAdminGroupObjectClasses() {
+                return "groupOfNames";
+            }
+
+            @Override
+            public String getLdapAdminUserBaseDn() {
+                return "ou=People";
+            }
+
+            @Override
+            public String getLdapAdminUserFilter() {
+                return "uid=%s";
+            }
+        });
+        final RecordingLdapManager ldapManager = new RecordingLdapManager();
+        ldapManager.init();
+        return ldapManager;
+    }
+
+    private static Role role(final String name) {
+        final Role role = new Role();
+        role.setName(name);
+        return role;
+    }
+
+    private static Group group(final String name) {
+        final Group group = new Group();
+        group.setName(name);
+        return group;
+    }
+
+    /** A user that belongs to group "g" and has role "r". */
+    private static User member(final String name) {
+        final User user = new User();
+        user.setName(name);
+        user.setGroups(new String[] { Base64.getUrlEncoder().encodeToString("g".getBytes(StandardCharsets.UTF_8)) });
+        user.setRoles(new String[] { Base64.getUrlEncoder().encodeToString("r".getBytes(StandardCharsets.UTF_8)) });
+        return user;
+    }
+
+    /** An accepted add is all that is sent: Active Directory, for one, has no use for an empty member. */
+    @Test
+    public void test_insert_roleAndGroup_accepted() {
+        final RecordingLdapManager ldapManager = recordingLdapManager("ou=New");
+
+        ldapManager.insert(role("r"));
+        ldapManager.insert(group("g"));
+
+        assertEquals(List.of("add cn=r,ou=New", "add cn=g,ou=New"), ldapManager.requests);
+    }
+
+    /** groupOfNames requires a member, which a new role or group does not have. */
+    @Test
+    public void test_insert_roleAndGroup_requiringMember() {
+        final RecordingLdapManager ldapManager = recordingLdapManager("ou=New");
+
+        ldapManager.refusals.add(new SchemaViolationException("requires attribute 'member'"));
+        ldapManager.insert(role("r"));
+        ldapManager.refusals.add(new SchemaViolationException("requires attribute 'member'"));
+        ldapManager.insert(group("g"));
+
+        assertEquals(List.of("add cn=r,ou=New", "add cn=r,ou=New member=[]", "add cn=g,ou=New", "add cn=g,ou=New member=[]"),
+                ldapManager.requests);
+    }
+
+    /** With a member there, what the schema still objects to is the answer that matters. */
+    @Test
+    public void test_insert_group_stillAgainstTheSchema() {
+        final RecordingLdapManager ldapManager = recordingLdapManager("ou=New");
+        ldapManager.refusals.add(new SchemaViolationException("requires attribute 'member'"));
+        final SchemaViolationException second = new SchemaViolationException("attribute 'gidNumber' not allowed");
+        ldapManager.refusals.add(second);
+
+        final LdapOperationException e = assertThrows(LdapOperationException.class, () -> ldapManager.insert(group("g")));
+
+        assertSame(second, e.getCause());
+        assertEquals(2, ldapManager.requests.size());
+    }
+
+    /** A directory that will not take an empty member keeps its first answer, as Active Directory does. */
+    @Test
+    public void test_insert_group_emptyMemberRefused() {
+        final RecordingLdapManager ldapManager = recordingLdapManager("ou=New");
+        final SchemaViolationException first = new SchemaViolationException("requires attribute 'member'");
+        ldapManager.refusals.add(first);
+        ldapManager.refusals.add(new InvalidAttributeValueException("member has empty attribute"));
+
+        final LdapOperationException e = assertThrows(LdapOperationException.class, () -> ldapManager.insert(group("g")));
+
+        assertSame(first, e.getCause());
+        assertEquals(2, ldapManager.requests.size());
+    }
+
+    @Test
+    public void test_insert_role_refusedForAnotherReason() {
+        final RecordingLdapManager ldapManager = recordingLdapManager("ou=New");
+        ldapManager.refusals.add(new NameAlreadyBoundException("exists"));
+
+        assertThrows(LdapOperationException.class, () -> ldapManager.insert(role("r")));
+
+        assertEquals(List.of("add cn=r,ou=New"), ldapManager.requests);
+    }
+
+    @Test
+    public void test_delete_user_removesMemberships() {
+        final RecordingLdapManager ldapManager = recordingLdapManager("ou=Old");
+
+        ldapManager.delete(member("u"));
+
+        final String userDN = ComponentUtil.getFessConfig().getLdapAdminUserSecurityPrincipal("u");
+        assertEquals(
+                List.of("modify cn=g,ou=Old -member=[" + userDN + "]", "modify cn=r,ou=Old -member=[" + userDN + "]", "delete " + userDN),
+                ldapManager.requests);
+    }
+
+    /** The last member of a groupOfNames entry can only leave when another takes its place. */
+    @Test
+    public void test_delete_user_lastMember() {
+        final RecordingLdapManager ldapManager = recordingLdapManager("ou=Old");
+        ldapManager.refusals.add(new SchemaViolationException("requires attribute 'member'"));
+
+        ldapManager.delete(member("u"));
+
+        final String userDN = ComponentUtil.getFessConfig().getLdapAdminUserSecurityPrincipal("u");
+        assertEquals(List.of("modify cn=g,ou=Old -member=[" + userDN + "]", "modify cn=g,ou=Old -member=[" + userDN + "] +member=[]",
+                "modify cn=r,ou=Old -member=[" + userDN + "]", "delete " + userDN), ldapManager.requests);
+    }
+
+    /** JNDI only sends strings and byte arrays, so the numbers of a user or group go as text. */
+    @Test
+    public void test_numericAttributes_areSentAsText() throws Exception {
+        final RecordingLdapManager ldapManager = recordingLdapManager("ou=New");
+        final Group group = group("g");
+        group.setGidNumber(1000L);
+        final BasicAttributes groupEntry = new BasicAttributes();
+        final User user = member("u");
+        user.setUidNumber(1001L);
+        user.setGidNumber(1002L);
+        final BasicAttributes userEntry = new BasicAttributes();
+
+        ldapManager.addGroupAttributes(groupEntry, group);
+        ldapManager.addUserAttributes(userEntry, user);
+
+        assertEquals("1000", groupEntry.get("gidNumber").get());
+        assertEquals("1001", userEntry.get("uidNumber").get());
+        assertEquals("1002", userEntry.get("gidNumber").get());
     }
 }

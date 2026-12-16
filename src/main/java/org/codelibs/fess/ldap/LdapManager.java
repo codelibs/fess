@@ -46,6 +46,7 @@ import javax.naming.directory.BasicAttributes;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 import javax.naming.directory.ModificationItem;
+import javax.naming.directory.SchemaViolationException;
 import javax.naming.directory.SearchControls;
 import javax.naming.directory.SearchResult;
 import javax.naming.ldap.LdapName;
@@ -1136,9 +1137,7 @@ public class LdapManager {
                             search(fessConfig.getLdapAdminGroupBaseDn(), fessConfig.getLdapAdminGroupFilter(name), null, adminEnv,
                                     subResult -> {
                                         if (!subResult.isEmpty()) {
-                                            final List<ModificationItem> modifyList = new ArrayList<>();
-                                            modifyDeleteEntry(modifyList, "member", userDN);
-                                            modify(fessConfig.getLdapAdminGroupSecurityPrincipal(name), modifyList, adminEnv);
+                                            deleteMember(fessConfig.getLdapAdminGroupSecurityPrincipal(name), userDN, adminEnv);
                                         }
                                     });
                         });
@@ -1167,9 +1166,7 @@ public class LdapManager {
                             search(fessConfig.getLdapAdminRoleBaseDn(), fessConfig.getLdapAdminRoleFilter(name), null, adminEnv,
                                     subResult -> {
                                         if (!subResult.isEmpty()) {
-                                            final List<ModificationItem> modifyList = new ArrayList<>();
-                                            modifyDeleteEntry(modifyList, "member", userDN);
-                                            modify(fessConfig.getLdapAdminRoleSecurityPrincipal(name), modifyList, adminEnv);
+                                            deleteMember(fessConfig.getLdapAdminRoleSecurityPrincipal(name), userDN, adminEnv);
                                         }
                                     });
                         });
@@ -1560,10 +1557,10 @@ public class LdapManager {
                 .ifPresent(s -> entry.put(new BasicAttribute(fessConfig.getLdapAttrDepartmentNumber(), s)));
         OptionalUtil.ofNullable(user.getUidNumber())
                 .filter(s -> StringUtil.isNotBlank(s.toString()))
-                .ifPresent(s -> entry.put(new BasicAttribute(fessConfig.getLdapAttrUidNumber(), s)));
+                .ifPresent(s -> entry.put(new BasicAttribute(fessConfig.getLdapAttrUidNumber(), s.toString())));
         OptionalUtil.ofNullable(user.getGidNumber())
                 .filter(s -> StringUtil.isNotBlank(s.toString()))
-                .ifPresent(s -> entry.put(new BasicAttribute(fessConfig.getLdapAttrGidNumber(), s)));
+                .ifPresent(s -> entry.put(new BasicAttribute(fessConfig.getLdapAttrGidNumber(), s.toString())));
         OptionalUtil.ofNullable(user.getHomeDirectory())
                 .filter(StringUtil::isNotBlank)
                 .ifPresent(s -> entry.put(new BasicAttribute(fessConfig.getLdapAttrHomeDirectory(), s)));
@@ -1615,9 +1612,7 @@ public class LdapManager {
                     group.setName(name);
                     insert(group);
                 }
-                final List<ModificationItem> modifyList = new ArrayList<>();
-                modifyDeleteEntry(modifyList, "member", userDN);
-                modify(fessConfig.getLdapAdminGroupSecurityPrincipal(name), modifyList, adminEnv);
+                deleteMember(fessConfig.getLdapAdminGroupSecurityPrincipal(name), userDN, adminEnv);
             });
         }));
         stream(user.getRoleNames()).of(stream -> stream.forEach(name -> {
@@ -1627,9 +1622,7 @@ public class LdapManager {
                     role.setName(name);
                     insert(role);
                 }
-                final List<ModificationItem> modifyList = new ArrayList<>();
-                modifyDeleteEntry(modifyList, "member", userDN);
-                modify(fessConfig.getLdapAdminRoleSecurityPrincipal(name), modifyList, adminEnv);
+                deleteMember(fessConfig.getLdapAdminRoleSecurityPrincipal(name), userDN, adminEnv);
             });
         }));
 
@@ -1663,7 +1656,7 @@ public class LdapManager {
                 addRoleAttributes(entry, role);
                 final Attribute oc = fessConfig.getLdapAdminRoleObjectClassAttribute();
                 entry.put(oc);
-                insert(entryDN, entry, adminEnv);
+                insertMemberEntry(entryDN, entry, adminEnv);
             }
         });
 
@@ -1740,7 +1733,7 @@ public class LdapManager {
                 addGroupAttributes(entry, group);
                 final Attribute oc = fessConfig.getLdapAdminGroupObjectClassAttribute();
                 entry.put(oc);
-                insert(entryDN, entry, adminEnv);
+                insertMemberEntry(entryDN, entry, adminEnv);
             }
         });
     }
@@ -1776,7 +1769,7 @@ public class LdapManager {
     protected void addGroupAttributes(final BasicAttributes entry, final Group group) {
         OptionalUtil.ofNullable(group.getGidNumber())
                 .filter(s -> StringUtil.isNotBlank(s.toString()))
-                .ifPresent(s -> entry.put(new BasicAttribute(fessConfig.getLdapAttrGidNumber(), s)));
+                .ifPresent(s -> entry.put(new BasicAttribute(fessConfig.getLdapAttrGidNumber(), s.toString())));
     }
 
     /**
@@ -1888,6 +1881,67 @@ public class LdapManager {
             holder.get().createSubcontext(entryDN, entry);
         } catch (final NamingException e) {
             throw new LdapOperationException("Failed to add " + entryDN, e);
+        }
+    }
+
+    /**
+     * Inserts a role or group entry. A groupOfNames entry must have a member, which a new one does not
+     * have yet, so an entry rejected for its schema is sent once more with an empty DN as its member.
+     * A directory that accepts the entry as it is, such as Active Directory, never sees that member.
+     *
+     * @param entryDN the DN of the entry to insert
+     * @param entry the attributes of the entry
+     * @param envSupplier the supplier for environment configuration
+     */
+    protected void insertMemberEntry(final String entryDN, final Attributes entry, final Supplier<Hashtable<String, String>> envSupplier) {
+        try {
+            insert(entryDN, entry, envSupplier);
+        } catch (final LdapOperationException e) {
+            if (!(e.getCause() instanceof SchemaViolationException) || entry.get("member") != null) {
+                throw e;
+            }
+            logger.debug("Inserting LDAP entry with an empty member: dn={}", entryDN);
+            final Attributes entryWithMember = (Attributes) entry.clone();
+            entryWithMember.put(new BasicAttribute("member", StringUtil.EMPTY));
+            try {
+                insert(entryDN, entryWithMember, envSupplier);
+            } catch (final LdapOperationException retryFailure) {
+                // With a member there, what the schema still objects to is what has to be fixed.
+                if (retryFailure.getCause() instanceof SchemaViolationException) {
+                    retryFailure.addSuppressed(e);
+                    throw retryFailure;
+                }
+                e.addSuppressed(retryFailure);
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * Removes a user from a role or group entry. The last member of a groupOfNames entry cannot simply be
+     * removed, so a removal rejected for the schema is sent once more with an empty DN taking its place.
+     *
+     * @param entryDN the DN of the role or group entry
+     * @param userDN the DN of the user to remove
+     * @param envSupplier the supplier for environment configuration
+     */
+    protected void deleteMember(final String entryDN, final String userDN, final Supplier<Hashtable<String, String>> envSupplier) {
+        final List<ModificationItem> modifyList = new ArrayList<>();
+        modifyDeleteEntry(modifyList, "member", userDN);
+        try {
+            modify(entryDN, modifyList, envSupplier);
+        } catch (final LdapOperationException e) {
+            if (!(e.getCause() instanceof SchemaViolationException)) {
+                throw e;
+            }
+            logger.debug("Leaving an empty member in LDAP entry: dn={}", entryDN);
+            modifyAddEntry(modifyList, "member", StringUtil.EMPTY);
+            try {
+                modify(entryDN, modifyList, envSupplier);
+            } catch (final LdapOperationException retryFailure) {
+                e.addSuppressed(retryFailure);
+                throw e;
+            }
         }
     }
 
