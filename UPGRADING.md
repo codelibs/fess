@@ -124,7 +124,8 @@ value it ships for each of them and writes a warning to `fess.log` the first tim
 only, so a web crawl also followed a link or redirect to `file:`, `smb:`, `smb1:` or `ftp:`. Now a web crawl follows
 only the web protocols, a file crawl follows only the file protocols, and other URLs are skipped. To index files that
 a web site links to, create a file crawl configuration for them. Adding a protocol to `crawler.web.protocols` also
-lets a web crawl configuration use it in its start URLs.
+lets a web crawl configuration use it in its start URLs. If you removed `file` from `crawler.file.protocols`, local paths, which are crawled as
+`file:` URLs, are now skipped.
 
 ## Upgrading to 15.10
 
