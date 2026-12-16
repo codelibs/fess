@@ -22,6 +22,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
@@ -100,6 +101,214 @@ public class SuggestWordsHandlerTest extends UnitFessTestCase {
         assertEquals(503, res.status);
         assertTrue(res.body().contains("\"code\":\"service_unavailable\""), res.body());
         assertEquals("5", res.getHeader("Retry-After"));
+    }
+
+    /**
+     * Registers a suggest helper that counts how often the engine is reached and then fails as if the
+     * engine were out of reach. A request that passes the input bounds reaches the engine (503), a
+     * request that breaks a bound is answered with 400 before the engine is touched.
+     */
+    private AtomicInteger registerCountingSuggestHelper() {
+        final AtomicInteger engineCalls = new AtomicInteger();
+        org.codelibs.fess.util.ComponentUtil.register(new org.codelibs.fess.helper.SuggestHelper() {
+            @Override
+            public org.codelibs.fess.suggest.Suggester suggester() {
+                engineCalls.incrementAndGet();
+                throw new org.codelibs.curl.CurlException("Failed to access", new java.net.ConnectException("Connection refused"));
+            }
+        }, "suggestHelper");
+        return engineCalls;
+    }
+
+    private CapturingResponse handle(final Map<String, String[]> params) throws IOException {
+        final CapturingResponse res = new CapturingResponse();
+        new SuggestWordsHandler().handle(new StubRequest("/api/v2/suggest-words", params), res);
+        return res;
+    }
+
+    private void assertRejectedBeforeEngine(final CapturingResponse res, final AtomicInteger engineCalls, final String param) {
+        assertEquals(res.body(), 400, res.status);
+        assertTrue(res.body(), res.body().contains("\"code\":\"invalid_request\""));
+        assertTrue(res.body(), res.body().contains(param));
+        assertEquals("the engine must not be reached", 0, engineCalls.get());
+    }
+
+    private static String[] repeat(final String prefix, final int count) {
+        final String[] values = new String[count];
+        for (int i = 0; i < count; i++) {
+            values[i] = prefix + i;
+        }
+        return values;
+    }
+
+    @Test
+    public void test_suggestWords_normalRequest_reachesEngine() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "foo bar baz" });
+        params.put("lang", new String[] { "ja" });
+        params.put("fn", new String[] { "content" });
+        params.put("label", new String[] { "label1" });
+        final CapturingResponse res = handle(params);
+        assertEquals(res.body(), 503, res.status);
+        assertEquals(1, engineCalls.get());
+    }
+
+    @Test
+    public void test_suggestWords_queryAtLimits_reachesEngine() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        // maximum number of terms (separated by ASCII and ideographic spaces), well below the length limit
+        params.put("q", new String[] { String.join(" ", repeat("w", 10)) + "\u3000" + String.join("\u3000", repeat("v", 10)) });
+        params.put("lang", new String[] { "ja", "en", "fr", "de", "zh" });
+        final CapturingResponse res = handle(params);
+        assertEquals(res.body(), 503, res.status);
+        assertEquals(1, engineCalls.get());
+    }
+
+    @Test
+    public void test_suggestWords_overLongQuery_rejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "a".repeat(1001) });
+        assertRejectedBeforeEngine(handle(params), engineCalls, "q exceeds the maximum length of 1000");
+    }
+
+    @Test
+    public void test_suggestWords_tooManyTerms_rejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        // 21 short terms: far below the length limit, one above the term limit
+        params.put("q", new String[] { String.join(" ", repeat("w", 21)) });
+        assertRejectedBeforeEngine(handle(params), engineCalls, "q exceeds the maximum number of values: 20");
+    }
+
+    @Test
+    public void test_suggestWords_tooManyTermsWithIdeographicSpace_rejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { String.join("\u3000", repeat("w", 21)) });
+        assertRejectedBeforeEngine(handle(params), engineCalls, "q exceeds the maximum number of values: 20");
+    }
+
+    @Test
+    public void test_suggestWords_runsOfSpacesCountAsOneSeparator() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "  a" + " ".repeat(200) + "b  " });
+        final CapturingResponse res = handle(params);
+        assertEquals(res.body(), 503, res.status);
+        assertEquals(1, engineCalls.get());
+    }
+
+    @Test
+    public void test_suggestWords_manyDistinctLanguages_areTruncatedNotRejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "foo" });
+        params.put("lang", new String[] { "ja", "en", "fr", "de", "zh", "ko", "es", "it" });
+        final CapturingResponse res = handle(params);
+        assertEquals(res.body(), 503, res.status);
+        assertEquals(1, engineCalls.get());
+    }
+
+    @Test
+    public void test_resolveLanguages_truncatesToLimit() {
+        final org.codelibs.fess.mylasta.direction.FessConfig cfg = org.codelibs.fess.util.ComponentUtil.getFessConfig();
+        final String[] langs = SuggestWordsHandler.resolveLanguages(new String[] { "ja", "en", "fr", "de", "ko", "es", "it" }, cfg, 5);
+        assertEquals(java.util.List.of("ja", "en", "fr", "de", "ko"), java.util.Arrays.asList(langs));
+    }
+
+    @Test
+    public void test_resolveLanguages_collapsesAliasesAndDuplicates() {
+        final org.codelibs.fess.mylasta.direction.FessConfig cfg = org.codelibs.fess.util.ComponentUtil.getFessConfig();
+        final String[] langs = SuggestWordsHandler.resolveLanguages(new String[] { "zh_CN", "zh-cn", "ja-JP", "ja", "en_IE" }, cfg, 5);
+        assertEquals(java.util.List.of("zh-cn", "ja", "en-ie"), java.util.Arrays.asList(langs));
+    }
+
+    @Test
+    public void test_resolveLanguages_dropsUnsupported() {
+        final org.codelibs.fess.mylasta.direction.FessConfig cfg = org.codelibs.fess.util.ComponentUtil.getFessConfig();
+        final String[] langs = SuggestWordsHandler.resolveLanguages(new String[] { "xx", "ja", "not-a-language" }, cfg, 5);
+        assertEquals(java.util.List.of("ja"), java.util.Arrays.asList(langs));
+        assertEquals(0, SuggestWordsHandler.resolveLanguages(new String[0], cfg, 5).length);
+    }
+
+    @Test
+    public void test_resolveLanguages_singleLanguageUnchanged() {
+        final org.codelibs.fess.mylasta.direction.FessConfig cfg = org.codelibs.fess.util.ComponentUtil.getFessConfig();
+        assertEquals(java.util.List.of("ja"), java.util.Arrays.asList(SuggestWordsHandler.resolveLanguages(new String[] { "ja" }, cfg, 5)));
+    }
+
+    @Test
+    public void test_suggestWords_duplicateLanguagesCountOnce() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "foo" });
+        // 7 raw values but only 2 distinct, non-blank languages
+        params.put("lang", new String[] { "ja", "ja", "ja", "", "en", "en", " " });
+        final CapturingResponse res = handle(params);
+        assertEquals(res.body(), 503, res.status);
+        assertEquals(1, engineCalls.get());
+    }
+
+    @Test
+    public void test_suggestWords_hugeLanguageArray_rejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "foo" });
+        // 101 raw values that all collapse to one language: the raw array is bounded as well
+        final String[] langs = new String[101];
+        java.util.Arrays.fill(langs, "ja");
+        params.put("lang", langs);
+        assertRejectedBeforeEngine(handle(params), engineCalls, "lang exceeds the maximum number of values: 100");
+    }
+
+    @Test
+    public void test_suggestWords_overLongLanguage_rejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "foo" });
+        params.put("lang", new String[] { "x".repeat(1001) });
+        assertRejectedBeforeEngine(handle(params), engineCalls, "lang exceeds the maximum length of 1000");
+    }
+
+    @Test
+    public void test_suggestWords_tooManyFields_rejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "foo" });
+        params.put("fn", repeat("f", 101));
+        assertRejectedBeforeEngine(handle(params), engineCalls, "fn exceeds the maximum number of values: 100");
+    }
+
+    @Test
+    public void test_suggestWords_tooManyLabels_rejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "foo" });
+        params.put("label", repeat("l", 101));
+        assertRejectedBeforeEngine(handle(params), engineCalls, "label exceeds the maximum number of values: 100");
+    }
+
+    @Test
+    public void test_suggestWords_overLongLabel_rejected() throws Exception {
+        final AtomicInteger engineCalls = registerCountingSuggestHelper();
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("q", new String[] { "foo" });
+        params.put("label", new String[] { "x".repeat(1001) });
+        assertRejectedBeforeEngine(handle(params), engineCalls, "label exceeds the maximum length of 1000");
+    }
+
+    @Test
+    public void test_countTerms() {
+        assertEquals(0, SuggestWordsHandler.countTerms(null));
+        assertEquals(0, SuggestWordsHandler.countTerms(""));
+        assertEquals(0, SuggestWordsHandler.countTerms("   \u3000 "));
+        assertEquals(1, SuggestWordsHandler.countTerms("foo"));
+        assertEquals(2, SuggestWordsHandler.countTerms("foo bar"));
+        assertEquals(2, SuggestWordsHandler.countTerms(" foo   bar "));
+        assertEquals(3, SuggestWordsHandler.countTerms("foo\u3000bar baz\u3000\u3000"));
     }
 
     @Test

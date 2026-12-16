@@ -75,6 +75,12 @@ not collapse the results. Turn the setting on again on its General screen.
 `400 invalid_request` to a `collapse_group` longer than `api.param.max.length` and to a `track_total_hits` longer than
 100 characters.
 
+**`GET /api/v2/suggest-words` limits its input.** It answers `400 invalid_request` to a `q` longer than
+`api.param.max.length` or with more than `api.suggest.max.terms` (default 20) space-separated terms, and to a `fn`,
+`lang` or `label` with more than `api.param.max.array.size` values or a value longer than `api.param.max.length`.
+`lang` values are mapped as in the search (`query.language.mapping`), unsupported and duplicate values are dropped,
+and only the first `api.suggest.max.languages` (default 5) are used.
+
 **The classic API plugin honors `login.required`.** While it is on, `/json` and `/suggest` of
 `fess-webapp-classic-api` answer `401` to an anonymous caller, as `/api/v1` and `/api/v2` do; the ping is still served.
 A valid access token still works for search, scroll, labels, popular words and suggest, and the favorites need a
