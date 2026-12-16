@@ -334,4 +334,18 @@ describe("redirect", () => {
     expect(location.hash).toBe("#signin");
     setLocation("/");
   });
+
+  it("can take the current history entry instead of adding one", async () => {
+    vi.resetModules();
+    resetDom();
+    setLocation("/");
+    const r = await import(ROUTER);
+    const entries = history.length;
+    r.redirect("#kept");
+    expect(history.length).toBe(entries + 1);
+    r.redirect("#replaced", { replace: true });
+    expect(location.hash).toBe("#replaced");
+    expect(history.length).toBe(entries + 1);
+    setLocation("/");
+  });
 });

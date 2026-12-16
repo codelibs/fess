@@ -747,7 +747,7 @@ describe("logout", () => {
     expect(event).not.toBeNull();
     expect(event.detail.redirecting).toBe(true);
     expect(router.redirect).toHaveBeenCalledTimes(1);
-    expect(router.redirect).toHaveBeenCalledWith("https://idp.example.com/logout?id=1");
+    expect(router.redirect).toHaveBeenCalledWith("https://idp.example.com/logout?id=1", { replace: true });
     expect(order).toEqual(["logout", "redirect"]);
   });
 
@@ -782,14 +782,14 @@ describe("logout", () => {
     const { event, order } = await logInThenLogOut({ ok: true, csrf_token: "t" }, SSO_REQUIRED);
     expect(event.detail.redirecting).toBe(true);
     expect(router.redirect).toHaveBeenCalledTimes(1);
-    expect(router.redirect).toHaveBeenCalledWith("login/");
+    expect(router.redirect).toHaveBeenCalledWith("login/", { replace: true });
     expect(order).toEqual(["logout", "redirect"]);
   });
 
   it("still prefers the identity provider's logout URL when SSO is served and login is required", async () => {
     await logInThenLogOut({ ok: true, csrf_token: "t", redirect_url: "https://idp.example.com/logout" }, SSO_REQUIRED);
     expect(router.redirect).toHaveBeenCalledTimes(1);
-    expect(router.redirect).toHaveBeenCalledWith("https://idp.example.com/logout");
+    expect(router.redirect).toHaveBeenCalledWith("https://idp.example.com/logout", { replace: true });
   });
 
   it.each([

@@ -98,7 +98,8 @@ describe("the end of a session on a login-required site without SSO", () => {
     expect(resultsViewHidden()).toBe(true);
     expect(router.redirect).toHaveBeenCalledTimes(1);
     // Not the current URL: that would carry this search over to the next login.
-    expect(router.redirect).toHaveBeenCalledWith("./");
+    // Replacing the entry: Back must not return to the search of the user who logged out.
+    expect(router.redirect).toHaveBeenCalledWith("./", { replace: true });
     // The new page fetches the config itself.
     expect(api.init).not.toHaveBeenCalled();
   });

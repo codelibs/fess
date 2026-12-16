@@ -251,7 +251,7 @@ function setLoggedIn(user) {
       const ssoGated = isLoginRequired() && api.getConfig()?.features?.sso_enabled === true;
       const redirectUrl = ssoLogoutUrl(logoutEnv) ?? (ssoGated ? "login/" : null);
       document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail: { fromUserMenu: true, redirecting: redirectUrl !== null } }));
-      if (redirectUrl) router.redirect(redirectUrl);
+      if (redirectUrl) router.redirect(redirectUrl, { replace: true });
     });
   }
 }
