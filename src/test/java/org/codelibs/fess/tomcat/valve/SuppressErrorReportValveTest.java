@@ -160,6 +160,14 @@ public class SuppressErrorReportValveTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_page_tooLongAddress() {
+        // Tomcat 11.0.30 answers a request line over the limit with 414, not 400
+        final String page = SuppressErrorReportValve.page(414);
+        assertTrue(page, page.contains("<h1>414 URI Too Long.</h1>"));
+        assertTrue(page, page.contains("the address or its headers may be too long"));
+    }
+
+    @Test
     public void test_page_otherStatuses() {
         assertTrue(SuppressErrorReportValve.page(404).contains("<h1>404 Not Found.</h1>"));
         assertTrue(SuppressErrorReportValve.page(431).contains("Request Header Fields Too Large."));
