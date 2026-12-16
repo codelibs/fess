@@ -133,6 +133,10 @@ event of `/api/v2/chat/stream` (`rate_limit` for a rate limit). A client that tr
 should also handle `503`. When no LLM client is available, the `error_code` of `/api/v2/chat/stream` is now
 `service_unavailable` instead of `unknown`.
 
+**A search address that is too long is answered with `414`.** With the Tomcat that 15.11 ships, a request line longer
+than `tomcat.maxHttpHeaderSize` (8 KB by default) gets `414 URI Too Long`; 15.10 answered `400 Bad Request`. Update a
+monitor or client that expects `400`. An over-long request header is still answered with `400`.
+
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`, the
