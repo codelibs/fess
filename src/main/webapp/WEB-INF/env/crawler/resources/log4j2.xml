@@ -23,11 +23,12 @@
 			<DefaultRolloverStrategy fileIndex="max" min="1"
 				max="${backup.max.history}" compressionLevel="9" />
 		</RollingFile>
-		<!-- the wire and header loggers of the HTTP client write the Authorization and cookie headers and the
-		     user:password@ of a URL; its cookie handlers write the cookie values (a Location header or a link in a page) as they are on the wire -->
+		<!-- the header loggers and the cookie handlers of HttpClient 5 and 4 write the Authorization, API key and cookie
+		     headers, the user:password@ of a URL and the cookie values (a Location header or a link in a page) as they are
+		     on the wire -->
 		<Rewrite name="MaskedFile">
 			<AppenderRef ref="AppRollingFile" />
-			<CredentialMaskRewritePolicy loggers="org.apache.hc.client5.http.wire,org.apache.hc.client5.http.headers,org.apache.hc.client5.http.protocol.ResponseProcessCookies,org.apache.hc.client5.http.protocol.RequestAddCookies" />
+			<CredentialMaskRewritePolicy loggers="org.apache.hc.client5.http.wire,org.apache.hc.client5.http.headers,org.apache.hc.client5.http.protocol.ResponseProcessCookies,org.apache.hc.client5.http.protocol.RequestAddCookies,org.apache.http.wire,org.apache.http.headers,org.apache.http.client.protocol.ResponseProcessCookies,org.apache.http.client.protocol.RequestAddCookies" />
 		</Rewrite>
 		<Rewrite name="AppFile">
 			<AppenderRef ref="MaskedFile" />
@@ -60,6 +61,14 @@
 			<AppenderRef ref="AppFile" />
 			<AppenderRef ref="LogNotification" />
 		</Logger>
+		<!-- the wire loggers of HttpClient 5 and 4 write every request and response body at DEBUG (a login form, the
+		     crawled pages, what is sent to an LLM); they stay at info whatever the log level is. The header loggers
+		     (org.apache.hc.client5.http.headers, org.apache.http.headers) still write and are masked -->
+		<Logger name="org.apache.hc.client5.http.wire" level="info"/>
+		<Logger name="org.apache.http.wire" level="info"/>
+		<!-- google-http-client, used for Google APIs such as Drive and Cloud Storage, writes request and response
+		     bodies with java.util.logging at CONFIG, which DEBUG includes -->
+		<Logger name="com.google.api.client.http" level="info"/>
 		<Logger name="org.dbflute" additivity="false" level="${log.level}">
 			<AppenderRef ref="AppFile" />
 			<AppenderRef ref="LogNotification" />
