@@ -56,11 +56,13 @@ import org.codelibs.fess.helper.CrawlingInfoHelper;
 import org.codelibs.fess.helper.DuplicateHostHelper;
 import org.codelibs.fess.helper.IndexingHelper;
 import org.codelibs.fess.helper.PermissionHelper;
+import org.codelibs.fess.helper.ProtocolHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.ConfigName;
+import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.ConfigType;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.Param.Config;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.UrlCaseUtil;
@@ -155,6 +157,53 @@ public class FessCrawlerThread extends CrawlerThread {
      */
     protected static boolean isGone(final int httpStatusCode) {
         return httpStatusCode == Constants.NOT_FOUND_STATUS_CODE || httpStatusCode == GONE_STATUS_CODE;
+    }
+
+    /**
+     * Validates whether the URL queue entry is valid for crawling. In addition to the checks of the
+     * base class, the protocol of the URL has to be allowed for the crawling configuration of the session.
+     *
+     * @param urlQueue the URL queue entry to validate
+     * @return true if valid, false otherwise
+     */
+    @Override
+    protected boolean isValid(final UrlQueue<?> urlQueue) {
+        return super.isValid(urlQueue) && isAllowedProtocol(urlQueue.getUrl());
+    }
+
+    /**
+     * Returns whether the protocol of a URL may be crawled by the crawling configuration of this session.
+     * A web crawling configuration follows only the web protocols ({@code crawler.web.protocols}), and a file
+     * crawling configuration follows only the file protocols ({@code crawler.file.protocols} and the protocols
+     * added by plugins). The other crawling configuration types are not restricted here.
+     *
+     * <p>A session without a stored crawling configuration is not restricted either. WebFsIndexHelper stores the
+     * configuration of every web and file crawl before it starts the crawler, and removes it only after the crawl
+     * has finished, so this does not happen during a crawl.</p>
+     *
+     * @param url the URL
+     * @return true if the URL may be crawled
+     */
+    protected boolean isAllowedProtocol(final String url) {
+        final CrawlingConfigHelper crawlingConfigHelper = ComponentUtil.getCrawlingConfigHelper();
+        final CrawlingConfig crawlingConfig = crawlingConfigHelper.get(crawlerContext.getSessionId());
+        if (crawlingConfig == null) {
+            return true;
+        }
+        final ConfigType configType = crawlingConfigHelper.getConfigType(crawlingConfig.getConfigId());
+        if (configType != ConfigType.WEB && configType != ConfigType.FILE) {
+            return true;
+        }
+        final ProtocolHelper protocolHelper = ComponentUtil.getProtocolHelper();
+        final String value = url.trim().toLowerCase(Locale.ROOT);
+        if (configType == ConfigType.WEB ? protocolHelper.isValidWebProtocol(value) : protocolHelper.isValidFileProtocol(value)) {
+            return true;
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug("Skipped a URL whose protocol is not allowed for the crawling configuration: {}",
+                    CredentialUrlUtil.removeUserInfo(url));
+        }
+        return false;
     }
 
     /**

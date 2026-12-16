@@ -62,6 +62,7 @@ import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.codelibs.fess.opensearch.config.exentity.FailureUrl;
+import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -1106,6 +1107,138 @@ public class FessCrawlerThreadTest extends UnitFessTestCase {
 
         assertEquals(0, env.indexingHelper.deletedIds.size());
         assertEquals(1, failures.size());
+    }
+
+    // ===== isValid: a web crawl follows only the protocols of a web crawl =====
+
+    /** Registers a ProtocolHelper initialized from the crawler.web.protocols and crawler.file.protocols of the configuration. */
+    private static ProtocolHelper registerProtocolHelper() {
+        final ProtocolHelper protocolHelper = new ProtocolHelper();
+        protocolHelper.init();
+        ComponentUtil.register(protocolHelper, "protocolHelper");
+        return protocolHelper;
+    }
+
+    private static RecordingCrawlerThread matchAllUrlFilterThread(final CrawlEnvironment env) {
+        env.thread.setUpQueueing();
+        return env.thread;
+    }
+
+    @Test
+    public void test_isValid_webConfigRejectsUrlsOfOtherProtocols() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        registerProtocolHelper();
+        final RecordingCrawlerThread crawlerThread = matchAllUrlFilterThread(env);
+
+        assertFalse(crawlerThread.isValid(urlQueue("file:/data/file.txt")));
+        assertFalse(crawlerThread.isValid(urlQueue("file:///data/file.txt")));
+        assertFalse(crawlerThread.isValid(urlQueue("smb://host/share/")));
+        assertFalse(crawlerThread.isValid(urlQueue("smb://user:secret@host/share/")));
+        assertFalse(crawlerThread.isValid(urlQueue("ftp://host/x")));
+        assertFalse(crawlerThread.isValid(urlQueue("FILE:///data/file.txt")));
+        assertFalse(crawlerThread.isValid(urlQueue(" file:///data/file.txt")));
+        assertFalse(crawlerThread.isValid(urlQueue("mailto:someone@example.com")));
+    }
+
+    @Test
+    public void test_isValid_enforcesTheProtocolsOfTheWebConfigStoredInTheCrawlingConfigHelper() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        registerProtocolHelper();
+        final RecordingCrawlerThread crawlerThread = matchAllUrlFilterThread(env);
+
+        // the config of the session is the WebConfig that setUpCrawlEnvironment stored in a real CrawlingConfigHelper,
+        // as WebFsIndexHelper stores it before it starts a crawl
+        final CrawlingConfig stored = ComponentUtil.getCrawlingConfigHelper().get(env.sessionId);
+        assertSame(env.webConfig, stored);
+        assertEquals(CrawlingConfig.ConfigType.WEB, ComponentUtil.getCrawlingConfigHelper().getConfigType(stored.getConfigId()));
+
+        assertFalse(crawlerThread.isValid(urlQueue("smb://host/share/")));
+        assertTrue(crawlerThread.isValid(urlQueue("https://example.com/")));
+
+        // once the helper no longer holds the config (removed after a crawl), the protocol is not restricted
+        ComponentUtil.getCrawlingConfigHelper().remove(env.sessionId);
+        assertTrue(crawlerThread.isValid(urlQueue("smb://host/share/")));
+    }
+
+    @Test
+    public void test_isValid_webConfigKeepsUrlsOfWebProtocols() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        registerProtocolHelper();
+        final RecordingCrawlerThread crawlerThread = matchAllUrlFilterThread(env);
+
+        assertTrue(crawlerThread.isValid(urlQueue("https://example.com/")));
+        assertTrue(crawlerThread.isValid(urlQueue("http://example.com/a?b=c")));
+        assertTrue(crawlerThread.isValid(urlQueue("HTTP://example.com/")));
+    }
+
+    @Test
+    public void test_isValid_webConfigStillAppliesTheOtherChecks() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        registerProtocolHelper();
+        final RecordingCrawlerThread crawlerThread = matchAllUrlFilterThread(env);
+
+        assertFalse(crawlerThread.isValid(null));
+        assertFalse(crawlerThread.isValid(urlQueue(" ")));
+        crawlerThread.crawlerContext.setMaxDepth(1);
+        final UrlQueue<?> deep = urlQueue("https://example.com/deep");
+        deep.setDepth(2);
+        assertFalse(crawlerThread.isValid(deep));
+    }
+
+    @Test
+    public void test_isValid_fileConfigKeepsUrlsOfFileProtocols() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        registerProtocolHelper();
+        final FileConfig fileConfig = new FileConfig();
+        fileConfig.setId("1");
+        fileConfig.setName("Files");
+        fileConfig.setConfigParameter("");
+        final String fileSession = ComponentUtil.getCrawlingConfigHelper().store(UUID.randomUUID().toString(), fileConfig);
+        env.thread.crawlerContext.setSessionId(fileSession);
+        final RecordingCrawlerThread crawlerThread = matchAllUrlFilterThread(env);
+
+        assertTrue(crawlerThread.isValid(urlQueue("file:/data/")));
+        assertTrue(crawlerThread.isValid(urlQueue("smb://host/share/")));
+        assertTrue(crawlerThread.isValid(urlQueue("ftp://host/x")));
+    }
+
+    @Test
+    public void test_isValid_fileConfigRejectsUrlsOfWebProtocols() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        registerProtocolHelper();
+        final RecordingCrawlerThread crawlerThread = fileConfigThread(env);
+
+        assertFalse(crawlerThread.isValid(urlQueue("http://example.com/")));
+        assertFalse(crawlerThread.isValid(urlQueue("HTTPS://example.com/")));
+    }
+
+    @Test
+    public void test_isValid_fileConfigKeepsUrlsOfAnAddedFileProtocol() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        registerProtocolHelper().addFileProtocol("s3");
+        final RecordingCrawlerThread crawlerThread = fileConfigThread(env);
+
+        assertTrue(crawlerThread.isValid(urlQueue("s3://bucket/key")));
+    }
+
+    private static RecordingCrawlerThread fileConfigThread(final CrawlEnvironment env) {
+        final FileConfig fileConfig = new FileConfig();
+        fileConfig.setId("1");
+        fileConfig.setName("Files");
+        fileConfig.setConfigParameter("");
+        env.thread.crawlerContext.setSessionId(ComponentUtil.getCrawlingConfigHelper().store(UUID.randomUUID().toString(), fileConfig));
+        return matchAllUrlFilterThread(env);
+    }
+
+    @Test
+    public void test_isValid_withoutACrawlingConfigDoesNotRestrictTheProtocol() {
+        final CrawlEnvironment env = setUpCrawlEnvironment(null);
+        registerProtocolHelper();
+        env.thread.crawlerContext.setSessionId("no-such-session");
+        final RecordingCrawlerThread crawlerThread = matchAllUrlFilterThread(env);
+
+        assertTrue(crawlerThread.isValid(urlQueue("file:/data/")));
+        assertTrue(crawlerThread.isValid(urlQueue("https://example.com/")));
     }
 
     @Test
