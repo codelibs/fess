@@ -125,13 +125,18 @@ public class EncodingFilter implements Filter {
             final String path = entry.getKey();
             if (servletPath.startsWith(path)) {
                 req.setCharacterEncoding(entry.getValue());
+                final String rest = servletPath.substring(path.length());
+                if (!isSafeRedirectPath(rest)) {
+                    ((HttpServletResponse) response).sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return;
+                }
                 final StringBuilder locationBuf = new StringBuilder(1000);
                 final String contextPath = servletContext.getContextPath();
                 if (StringUtil.isNotBlank(contextPath) && !"/".equals(contextPath)) {
                     locationBuf.append(contextPath);
                 }
                 locationBuf.append('/');
-                locationBuf.append(servletPath.substring(path.length()));
+                locationBuf.append(rest);
                 boolean append = false;
                 final Map<String, String[]> parameterMap = new HashMap<>(req.getParameterMap());
                 parameterMap.putAll(getParameterMapFromQueryString(req, entry.getValue()));
@@ -161,6 +166,28 @@ public class EncodingFilter implements Filter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    /**
+     * Checks whether the part of the path that follows the encoding prefix can be used in the
+     * redirect location without changing the origin the browser resolves it against.
+     * Control characters, spaces and backslashes are removed or reinterpreted by browsers, and a
+     * leading slash would turn the location into a protocol-relative URL.
+     *
+     * @param rest the servlet path without the encoding prefix
+     * @return false if the redirect location would not stay on the same origin
+     */
+    protected boolean isSafeRedirectPath(final String rest) {
+        if (rest.startsWith("/")) {
+            return false;
+        }
+        for (int i = 0; i < rest.length(); i++) {
+            final char c = rest.charAt(i);
+            if (c <= 0x20 || c == 0x7F || c == '\\') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
