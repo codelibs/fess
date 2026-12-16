@@ -90,8 +90,8 @@ public class ShippedLog4j2ConfigTest {
 
     @Test
     public void test_googleHttpClientBodyDumpStaysOffAtDebugInChildProcesses() throws Exception {
-        // google-http-client (Google Drive and Cloud Storage, the token exchange of a service account) writes every
-        // request and response body with java.util.logging at CONFIG
+        // google-http-client, used for Google APIs such as Drive and Cloud Storage, writes request and response
+        // bodies with java.util.logging at CONFIG
         final Level config = LevelTranslator.toLevel(java.util.logging.Level.CONFIG);
         for (final String process : CHILD_PROCESSES) {
             runAtDebug(childConfig(process), (context, logDir) -> {

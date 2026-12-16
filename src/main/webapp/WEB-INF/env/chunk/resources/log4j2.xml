@@ -47,8 +47,8 @@
 		     (org.apache.hc.client5.http.headers, org.apache.http.headers) still write and are masked -->
 		<Logger name="org.apache.hc.client5.http.wire" level="info"/>
 		<Logger name="org.apache.http.wire" level="info"/>
-		<!-- google-http-client writes every request and response body with java.util.logging at CONFIG (a Google
-		     Drive or Cloud Storage file, an OAuth access token), which DEBUG includes -->
+		<!-- google-http-client, used for Google APIs such as Drive and Cloud Storage, writes request and response
+		     bodies with java.util.logging at CONFIG, which DEBUG includes -->
 		<Logger name="com.google.api.client.http" level="info"/>
 		<Root level="${root.log.level}">
 			<AppenderRef ref="MaskedFile" />
