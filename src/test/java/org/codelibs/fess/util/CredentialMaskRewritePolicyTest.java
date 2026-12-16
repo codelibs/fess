@@ -81,6 +81,28 @@ public class CredentialMaskRewritePolicyTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_mask_apiKeyAndSecurityTokenHeaders() {
+        // the headers the LLM and embedding plugins and the AWS SDK send their keys in
+        assertEquals("http-outgoing-0 >> x-api-key: ****", CredentialMaskRewritePolicy.mask("http-outgoing-0 >> x-api-key: sk-abc123"));
+        assertEquals("http-outgoing-0 >> x-goog-api-key: ****",
+                CredentialMaskRewritePolicy.mask("http-outgoing-0 >> x-goog-api-key: AIzaAbc123"));
+        assertEquals("http-outgoing-0 >> \"api-key: ****[\\r][\\n]\"",
+                CredentialMaskRewritePolicy.mask("http-outgoing-0 >> \"api-key: abc123[\\r][\\n]\""));
+        assertEquals("http-outgoing-0 >> X-Amz-Security-Token: ****",
+                CredentialMaskRewritePolicy.mask("http-outgoing-0 >> X-Amz-Security-Token: FwoGZXIvYXdz"));
+    }
+
+    @Test
+    public void test_mask_cookieHandlerLinesOfHttpClient4() {
+        assertEquals("Cookie [version: 0][name: sessid][value: ****][domain: localhost][path: /][expiry: null] match [localhost:8080/a]",
+                CredentialMaskRewritePolicy.mask(
+                        "Cookie [version: 0][name: sessid][value: ab]c123][domain: localhost][path: /][expiry: null] match [localhost:8080/a]"));
+        assertEquals("Cookie [version: 0][name: sessid][value: ****][domain: null][path: /][expiry: null] expired",
+                CredentialMaskRewritePolicy
+                        .mask("Cookie [version: 0][name: sessid][value: abc123][domain: null][path: /][expiry: null] expired"));
+    }
+
+    @Test
     public void test_mask_authorization() {
         assertEquals("http-outgoing-0 >> Authorization: Basic ****",
                 CredentialMaskRewritePolicy.mask("http-outgoing-0 >> Authorization: Basic dXNlcjpwYXNzd29yZA=="));

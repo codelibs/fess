@@ -30,17 +30,19 @@ import org.apache.logging.log4j.message.SimpleMessage;
 
 /**
  * Log4j rewrite policy that removes credentials from the log events of the specified loggers.
- * It is meant for the wire and header loggers of the HTTP client, which write every request and
- * response as it is on the wire: the {@code Authorization} header of a request, the {@code Cookie} and
- * {@code Set-Cookie} headers, the cookie values that the cookie handlers of the client log
- * ({@code Cookie accepted [name="value", ...]} and {@code Cookie [name: n; value: v; ...] match}), and the
- * {@code user:password@} of a URL that the server sends back in a {@code Location} header or in a page. The body of a request, such as the login form that the form
- * authentication posts, is not masked.
+ * It is meant for the header loggers and cookie handlers of HttpClient 5 and 4 (and their wire loggers, when somebody
+ * turns them on), which write every request and response as it is on the wire: the {@code Authorization} header, the
+ * API key headers ({@code x-api-key}, {@code x-goog-api-key}, {@code api-key}), {@code x-amz-security-token}, the
+ * {@code Cookie} and {@code Set-Cookie} headers, the cookie values that the cookie handlers log
+ * ({@code Cookie accepted [name="value", ...]}, {@code Cookie [name: n; value: v; ...] match} and, for HttpClient 4,
+ * {@code Cookie [version: 0][name: n][value: v]... match}), and the {@code user:password@} of a URL that the server
+ * sends back in a {@code Location} header or in a page. The body of a request, such as the login form that the form
+ * authentication posts, is not masked: the shipped {@code log4j2.xml} files keep the wire loggers off instead.
  */
 @Plugin(name = "CredentialMaskRewritePolicy", category = Core.CATEGORY_NAME, elementType = "rewritePolicy", printObject = true)
 public class CredentialMaskRewritePolicy implements RewritePolicy {
 
-    /** The text that replaces the value of an Authorization or Cookie header. */
+    /** The text that replaces the value of a header or cookie that carries a credential. */
     protected static final String MASK = "****";
 
     /** The userinfo (user:password@) in the authority of a URL, as it appears in a text. */
@@ -53,6 +55,9 @@ public class CredentialMaskRewritePolicy implements RewritePolicy {
     private static final Pattern AUTHORIZATION =
             Pattern.compile("(?i)\\b((?:proxy-)?authorization:\\s*)([a-z0-9_-]+\\s+)?(?:(?!\\[\\\\r\\]).)+");
 
+    /** The value of an API key header ({@code api-key} also matches {@code x-api-key}) or of an AWS session token header. */
+    private static final Pattern API_KEY = Pattern.compile("(?i)\\b((?:api-key|x-amz-security-token):\\s*)(?:(?!\\[\\\\r\\]).)+");
+
     /** The value of a Cookie or Set-Cookie header, up to the end of the line (or the wire log's CR LF mark). */
     private static final Pattern COOKIE = Pattern.compile("(?i)\\b((?:set-)?cookie:\\s*)(?:(?!\\[\\\\r\\]).)+");
 
@@ -61,6 +66,10 @@ public class CredentialMaskRewritePolicy implements RewritePolicy {
 
     /** The value in the {@code Cookie [name: n; value: v; ...] match [...]} line of the cookie handler. */
     private static final Pattern COOKIE_MATCH = Pattern.compile("(?i)(\\bcookie \\[name: [^;\\]]*; value: )[^;\\]]*");
+
+    /** The value in the {@code Cookie [version: 0][name: n][value: v][domain: ...]} lines of the HttpClient 4 cookie handler. */
+    private static final Pattern COOKIE_MATCH_HC4 =
+            Pattern.compile("(?i)(\\bcookie \\[version: [^\\]]*\\]\\[name: [^\\]]*\\]\\[value: ).*?(?=\\]\\[domain: )");
 
     /** Array of logger name prefixes to apply the masking to */
     private final String[] loggerNames;
@@ -78,7 +87,7 @@ public class CredentialMaskRewritePolicy implements RewritePolicy {
      * Masks the credentials in a text.
      *
      * @param text the text (may be null)
-     * @return the text without the userinfo of URLs and with the value of Authorization and Cookie headers replaced, or the text itself when there is none
+     * @return the text without the userinfo of URLs and with the values of the credential headers and cookies replaced, or the text itself when there is none
      */
     public static String mask(final String text) {
         if (text == null) {
@@ -91,12 +100,16 @@ public class CredentialMaskRewritePolicy implements RewritePolicy {
         if (containsIgnoreCase(result, "authorization:")) {
             result = AUTHORIZATION.matcher(result).replaceAll("$1$2" + MASK);
         }
+        if (containsIgnoreCase(result, "api-key:") || containsIgnoreCase(result, "x-amz-security-token:")) {
+            result = API_KEY.matcher(result).replaceAll("$1" + MASK);
+        }
         if (containsIgnoreCase(result, "cookie:")) {
             result = COOKIE.matcher(result).replaceAll("$1" + MASK);
         }
         if (containsIgnoreCase(result, "cookie ")) {
             result = COOKIE_ACCEPTED.matcher(result).replaceAll("$1\"" + MASK + "\"");
             result = COOKIE_MATCH.matcher(result).replaceAll("$1" + MASK);
+            result = COOKIE_MATCH_HC4.matcher(result).replaceAll("$1" + MASK);
         }
         return result;
     }

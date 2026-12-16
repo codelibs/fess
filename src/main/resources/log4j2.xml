@@ -82,6 +82,11 @@
 				</Delete>
 			</DefaultRolloverStrategy>
 		</RollingFile>
+		<!-- the header loggers and the cookie handlers of HttpClient 5 and 4 write credentials and cookie values -->
+		<Rewrite name="MaskedFile">
+			<AppenderRef ref="AppFile" />
+			<CredentialMaskRewritePolicy loggers="org.apache.hc.client5.http.wire,org.apache.hc.client5.http.headers,org.apache.hc.client5.http.protocol.ResponseProcessCookies,org.apache.hc.client5.http.protocol.RequestAddCookies,org.apache.http.wire,org.apache.http.headers,org.apache.http.client.protocol.ResponseProcessCookies,org.apache.http.client.protocol.RequestAddCookies" />
+		</Rewrite>
 		<LogNotificationAppender name="LogNotification"
 			minLevel="${sys:fess.log.notification.level:-ERROR}" />
 	</Appenders>
@@ -112,6 +117,11 @@
 		     SystemHelper makes the logger follow the level of the application loggers, so a
 		     developer still reads the dump. -->
 		<Logger name="org.lastaflute.web.servlet.filter.RequestLoggingFilter" level="warn"/>
+		<!-- the wire loggers of HttpClient 5 and 4 write every request and response body at DEBUG (a login form, the
+		     crawled pages, what is sent to an LLM); they stay at info whatever the log level is. The header loggers
+		     (org.apache.hc.client5.http.headers, org.apache.http.headers) still write and are masked -->
+		<Logger name="org.apache.hc.client5.http.wire" level="info"/>
+		<Logger name="org.apache.http.wire" level="info"/>
 		<Logger name="org.codelibs.fess.llm" additivity="false" level="${llm.log.level}">
 			<AppenderRef ref="LlmFile" />
 		</Logger>
@@ -128,7 +138,7 @@
 			<AppenderRef ref="SearchLogFile" />
 		</Logger>
 		<Root level="${root.log.level}">
-			<AppenderRef ref="AppFile" />
+			<AppenderRef ref="MaskedFile" />
 			<AppenderRef ref="LogNotification" />
 		</Root>
 	</Loggers>

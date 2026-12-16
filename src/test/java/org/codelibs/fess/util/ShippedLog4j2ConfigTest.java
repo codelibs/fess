@@ -24,6 +24,8 @@ import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -36,10 +38,13 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 /**
- * Checks the shipped {@code log4j2.xml} files: the levels that keep credentials out of the application log and the
+ * Checks the shipped {@code log4j2.xml} files: the levels and the masking that keep credentials and request bodies out
+ * of the application log and the
  * logs of the crawler, suggest, thumbnail and chunk processes however verbose the log level is set.
  */
 public class ShippedLog4j2ConfigTest {
+
+    private static final String[] CHILD_PROCESSES = { "crawler", "suggest", "thumbnail", "chunk" };
 
     private static String levelOf(final String loggerName) throws Exception {
         final DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
@@ -74,28 +79,110 @@ public class ShippedLog4j2ConfigTest {
         // with the user:password@ of the URL. A child process routes java.util.logging to Log4j, where FINE is DEBUG,
         // and a job run at debug sets every logger the configuration does not pin to debug.
         assertEquals(Level.DEBUG, LevelTranslator.toLevel(java.util.logging.Level.FINE));
-        final Path logDir = Files.createTempDirectory("log4j2-env");
+        for (final String process : CHILD_PROCESSES) {
+            runAtDebug(childConfig(process), (context, logDir) -> {
+                assertTrue(context.getLogger("org.codelibs.fess.Test").isDebugEnabled(), process + " runs at debug");
+                assertFalse(context.getLogger("org.codelibs.curl.CurlRequest").isDebugEnabled(), process);
+                assertTrue(context.getLogger("org.codelibs.curl.CurlRequest").isWarnEnabled(), process);
+            });
+        }
+    }
+
+    @Test
+    public void test_googleHttpClientBodyDumpStaysOffAtDebugInChildProcesses() throws Exception {
+        // google-http-client (Google Drive and Cloud Storage, the token exchange of a service account) writes every
+        // request and response body with java.util.logging at CONFIG
+        final Level config = LevelTranslator.toLevel(java.util.logging.Level.CONFIG);
+        for (final String process : CHILD_PROCESSES) {
+            runAtDebug(childConfig(process), (context, logDir) -> {
+                final org.apache.logging.log4j.core.Logger logger = context.getLogger("com.google.api.client.http.HttpTransport");
+                assertFalse(logger.isEnabled(config), process);
+                assertTrue(logger.isWarnEnabled(), process);
+            });
+        }
+    }
+
+    @Test
+    public void test_httpClientWireLogStaysOffAtDebug() throws Exception {
+        // the wire logger of HttpClient writes the request and response bodies: the login form that the form
+        // authentication posts, the pages that are crawled, what is sent to an LLM
+        for (final File config : allConfigs()) {
+            runAtDebug(config, (context, logDir) -> {
+                for (final String name : new String[] { "org.apache.hc.client5.http.wire", "org.apache.http.wire" }) {
+                    assertFalse(context.getLogger(name).isDebugEnabled(), config + " " + name);
+                }
+                for (final String name : new String[] { "org.apache.hc.client5.http.headers", "org.apache.http.headers" }) {
+                    assertTrue(context.getLogger(name).isDebugEnabled(), config + " " + name);
+                }
+            });
+        }
+    }
+
+    @Test
+    public void test_httpClientCredentialsAreMaskedAtDebug() throws Exception {
+        for (final File config : allConfigs()) {
+            runAtDebug(config, (context, logDir) -> {
+                for (final String name : new String[] { "org.apache.hc.client5.http.headers", "org.apache.http.headers" }) {
+                    context.getLogger(name).debug("http-outgoing-0 >> Authorization: Basic secret1");
+                    context.getLogger(name).debug("http-outgoing-0 >> x-api-key: secret2");
+                    context.getLogger(name).debug("http-outgoing-0 >> Cookie: sessid=secret3");
+                }
+                context.getLogger("org.apache.hc.client5.http.protocol.ResponseProcessCookies")
+                        .debug("Cookie accepted [sessid=\"secret4\", domain:localhost, path:/, expiry:null]");
+                context.getLogger("org.apache.http.client.protocol.ResponseProcessCookies")
+                        .debug("Cookie accepted [sessid=\"secret5\", version:0, domain:localhost, path:/, expiry:null]");
+                context.getLogger("org.apache.hc.client5.http.protocol.RequestAddCookies")
+                        .debug("Cookie [name: sessid; value: secret6; domain: localhost; path: /; expiry: null] match [localhost]");
+                context.getLogger("org.apache.http.client.protocol.RequestAddCookies")
+                        .debug("Cookie [version: 0][name: sessid][value: secret7][domain: localhost][path: /] match [localhost]");
+
+                context.stop();
+                final String log = Files.readString(logDir.resolve("fess.log"));
+                assertTrue(log.contains("Authorization: Basic ****"), config + "\n" + log);
+                assertTrue(log.contains("x-api-key: ****"), config + "\n" + log);
+                assertFalse(log.contains("secret"), config + "\n" + log);
+            });
+        }
+    }
+
+    private static File childConfig(final String process) {
+        return new File("src/main/webapp/WEB-INF/env/" + process + "/resources/log4j2.xml");
+    }
+
+    private static List<File> allConfigs() {
+        final List<File> configs = new ArrayList<>();
+        configs.add(new File("src/main/resources/log4j2.xml"));
+        for (final String process : CHILD_PROCESSES) {
+            configs.add(childConfig(process));
+        }
+        return configs;
+    }
+
+    private interface ContextCheck {
+        void accept(LoggerContext context, Path logDir) throws Exception;
+    }
+
+    private static void runAtDebug(final File config, final ContextCheck check) throws Exception {
+        assertTrue(config.isFile(), config.getPath());
+        final Path logDir = Files.createTempDirectory("log4j2-config");
         final String oldLogLevel = System.getProperty("fess.log.level");
         final String oldLogPath = System.getProperty("fess.log.path");
+        final String oldLogName = System.getProperty("fess.log.name");
         System.setProperty("fess.log.level", "debug");
         System.setProperty("fess.log.path", logDir.toString());
+        System.setProperty("fess.log.name", "fess");
         try {
-            for (final String process : new String[] { "crawler", "suggest", "thumbnail", "chunk" }) {
-                final File config = new File("src/main/webapp/WEB-INF/env/" + process + "/resources/log4j2.xml");
-                assertTrue(config.isFile(), config.getPath());
-                final LoggerContext context = new LoggerContext(process, null, config.toURI());
-                try {
-                    context.start();
-                    assertTrue(context.getLogger("org.codelibs.fess.Test").isDebugEnabled(), process + " runs at debug");
-                    assertFalse(context.getLogger("org.codelibs.curl.CurlRequest").isDebugEnabled(), process);
-                    assertTrue(context.getLogger("org.codelibs.curl.CurlRequest").isWarnEnabled(), process);
-                } finally {
-                    context.stop();
-                }
+            final LoggerContext context = new LoggerContext(config.getPath(), null, config.toURI());
+            try {
+                context.start();
+                check.accept(context, logDir);
+            } finally {
+                context.stop();
             }
         } finally {
             restoreProperty("fess.log.level", oldLogLevel);
             restoreProperty("fess.log.path", oldLogPath);
+            restoreProperty("fess.log.name", oldLogName);
             try (var files = Files.walk(logDir)) {
                 files.sorted((a, b) -> b.compareTo(a)).forEach(f -> f.toFile().delete());
             }
