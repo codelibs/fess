@@ -244,6 +244,7 @@ function setLoggedIn(user) {
       try { logoutEnv = await api.post("/auth/logout", {}); } catch { /* server may have already invalidated */ }
       await rotateCsrf(logoutEnv);
       setLoggedOut();
+      router.markLogout();
       // JSP parity (LogoutAction): with SSO single logout, continue to the identity
       // provider's logout URL. Only http(s) URLs are followed. Without one, a site with SSO and
       // required login ends on the login page: re-gating this page would go to /sso/, where the

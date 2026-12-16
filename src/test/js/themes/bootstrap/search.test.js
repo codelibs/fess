@@ -23,6 +23,8 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => ({
   }),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
+  historyState: vi.fn((s) => ({ ...s })),
+  markLogout: vi.fn(),
   navigate: vi.fn(),
 }));
 

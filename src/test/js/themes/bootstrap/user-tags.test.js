@@ -20,6 +20,8 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => ({
   url: vi.fn((path) => "api/v2" + path),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
+  historyState: vi.fn((s) => ({ ...s })),
+  markLogout: vi.fn(),
   navigate: vi.fn(),
 }));
 

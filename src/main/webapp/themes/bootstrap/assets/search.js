@@ -1,7 +1,7 @@
 import * as api from "./api.js";
 import { t, languageLabel, getLocale } from "./i18n.js";
 import { escapeHtml, formatFileSize, formatDate, renderHighlightedSnippet, renderSnippetText, sanitizeAdminHtml } from "./format.js";
-import { navigate } from "./router.js";
+import { historyState, navigate } from "./router.js";
 
 /** Guard: prevent duplicate event-listener registration on hot-reload. */
 let attached = false;
@@ -1321,7 +1321,7 @@ function syncUrlParams(push) {
   }
   const qs = params.toString();
   const url = location.pathname + (qs ? "?" + qs : "");
-  if (push) history.pushState(null, "", url); else history.replaceState(null, "", url);
+  if (push) history.pushState(historyState(null), "", url); else history.replaceState(historyState(null), "", url);
 }
 
 /**

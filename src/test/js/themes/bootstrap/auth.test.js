@@ -22,6 +22,8 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => ({
 }));
 
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
+  historyState: vi.fn((s) => ({ ...s })),
+  markLogout: vi.fn(),
   redirect: vi.fn(),
   currentPath: vi.fn(() => "/"),
 }));
@@ -749,6 +751,17 @@ describe("logout", () => {
     expect(router.redirect).toHaveBeenCalledTimes(1);
     expect(router.redirect).toHaveBeenCalledWith("https://idp.example.com/logout?id=1", { replace: true });
     expect(order).toEqual(["logout", "redirect"]);
+  });
+
+  it("marks the logout before announcing it, so that the entries written so far are not shown again", async () => {
+    const calls = [];
+    router.markLogout.mockClear();
+    router.markLogout.mockImplementation(() => calls.push("mark"));
+    const { order } = await logInThenLogOut({ ok: true, csrf_token: "t" });
+    expect(router.markLogout).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["mark"]);
+    expect(order).toEqual(["logout"]);
+    router.markLogout.mockImplementation(() => {});
   });
 
   it("does not follow a redirect_url that is not http(s)", async () => {

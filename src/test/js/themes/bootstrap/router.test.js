@@ -121,7 +121,7 @@ describe("navigate", () => {
     r.register((p) => p === "/go", (p) => { seen = p; });
     r.navigate("/go");
     expect(push).toHaveBeenCalledTimes(1);
-    expect(push).toHaveBeenCalledWith(null, "", "/go");
+    expect(push).toHaveBeenCalledWith({ logoutCount: 0 }, "", "/go");
     expect(replace).not.toHaveBeenCalled();
     expect(location.pathname).toBe("/go");
     expect(seen).toBe("/go");
@@ -134,7 +134,7 @@ describe("navigate", () => {
     r.register((p) => p === "/rep", (p) => { seen = p; });
     r.navigate("/rep", { replace: true });
     expect(replace).toHaveBeenCalledTimes(1);
-    expect(replace).toHaveBeenCalledWith(null, "", "/rep");
+    expect(replace).toHaveBeenCalledWith({ logoutCount: 0 }, "", "/rep");
     expect(push).not.toHaveBeenCalled();
     expect(location.pathname).toBe("/rep");
     expect(seen).toBe("/rep");
@@ -143,10 +143,10 @@ describe("navigate", () => {
   it("stores opts.state as the history entry state (push and replace)", () => {
     r.register(() => true, () => {});
     r.navigate("/chat?doc_id=d1", { state: { docTitle: "T" } });
-    expect(history.state).toEqual({ docTitle: "T" });
+    expect(history.state).toEqual({ docTitle: "T", logoutCount: 0 });
     expect(location.search).toBe("?doc_id=d1");
     r.navigate("/chat?doc_id=d1", { replace: true, state: { docTitle: "U" } });
-    expect(history.state).toEqual({ docTitle: "U" });
+    expect(history.state).toEqual({ docTitle: "U", logoutCount: 0 });
   });
 });
 
@@ -312,7 +312,7 @@ describe("context path", () => {
     setLocation("/fess/search?q=x");
     const replace = vi.spyOn(history, "replaceState");
     r.navigate("./", { replace: true });
-    expect(replace).toHaveBeenCalledWith(null, "", "/fess/");
+    expect(replace).toHaveBeenCalledWith({ logoutCount: 0 }, "", "/fess/");
     expect(r.currentPath()).toBe("/");
   });
 

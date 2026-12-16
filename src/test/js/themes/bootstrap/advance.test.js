@@ -15,6 +15,8 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/search.js", () => ({
   attachSuggest: () => {},
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
+  historyState: vi.fn((s) => ({ ...s })),
+  markLogout: vi.fn(),
   navigate: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => ({

@@ -661,10 +661,10 @@ export async function main() {
       // Leaving for the identity provider's logout: do not reload or re-gate this page, which
       // would start a second navigation and cancel single logout.
       if (ev.detail && ev.detail.redirecting) return;
-      // A logout from the user menu of a site that requires login: start over at the top page, so
-      // that whoever logs in next finds neither what was on screen (results, chat, cached copy) nor
-      // the search in the address bar.
-      if (ev.detail?.fromUserMenu && auth.isLoginRequired()) {
+      // A logout from the user menu: start over at the top page, so that whoever uses the browser
+      // next finds neither what was on screen (results, chat, cached copy) nor the search in the
+      // address bar.
+      if (ev.detail?.fromUserMenu) {
         showView("");
         router.redirect("./", { replace: true });
         return;
