@@ -19,9 +19,12 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.codelibs.fess.entity.FacetInfo;
+import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
+import org.codelibs.fess.helper.QueryHelper;
 import org.codelibs.fess.helper.TagTypeHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.TagType;
@@ -34,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.codelibs.fesen.opensearch.action.search.SearchAction;
 import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
+import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 import org.codelibs.fesen.opensearch.search.aggregations.AggregationBuilder;
 import org.codelibs.fesen.opensearch.search.aggregations.bucket.terms.TermsAggregationBuilder;
 
@@ -140,6 +144,26 @@ public class SearchEngineClientFacetFieldTest extends UnitFessTestCase {
                 .buildFacet(null, queryFieldConfig, ComponentUtil.getFessConfig());
 
         assertEquals(2, searchRequestBuilder.request().source().aggregations().count());
+    }
+
+    @Test
+    public void test_buildFacet_queryIsWrappedInBoolFilter() {
+        final FacetInfo facetInfo = new FacetInfo();
+        facetInfo.query = new String[] { "timestamp:[now/d-1d TO *]" };
+        final QueryHelper queryHelper = new QueryHelper() {
+            @Override
+            public void buildBaseQuery(final QueryContext queryContext, final Consumer<QueryContext> context) {
+                queryContext.setQueryBuilder(QueryBuilders.rangeQuery("timestamp").gte("now/d-1d"));
+            }
+        };
+
+        final SearchRequestBuilder searchRequestBuilder = newSearchRequestBuilder();
+        SearchConditionBuilder.builder(searchRequestBuilder)
+                .facetInfo(facetInfo)
+                .buildFacet(queryHelper, queryFieldConfig, ComponentUtil.getFessConfig());
+
+        final String json = searchRequestBuilder.request().source().toString().replaceAll("\\s", "");
+        assertTrue(json.contains("\"filter\":{\"bool\":{\"filter\":[{\"range\":{\"timestamp\""), json);
     }
 
     private SearchRequestBuilder buildTagFacet(final SearchRequestType type) {
