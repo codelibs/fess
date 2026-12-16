@@ -1610,7 +1610,7 @@ public interface FessProp {
 
     default String getLdapAdminUserSecurityPrincipal(final String name) {
         final StringBuilder buf = new StringBuilder(100);
-        buf.append(String.format(getLdapAdminUserFilter(), LdapUtil.escapeValue(name)));
+        buf.append(String.format(getLdapAdminUserFilter(), LdapUtil.escapeDnValue(name)));
         if (StringUtil.isNotBlank(getLdapAdminUserBaseDn())) {
             buf.append(',').append(getLdapAdminUserBaseDn());
         }
@@ -1635,7 +1635,7 @@ public interface FessProp {
 
     default String getLdapAdminRoleSecurityPrincipal(final String name) {
         final StringBuilder buf = new StringBuilder(100);
-        buf.append(String.format(getLdapAdminRoleFilter(), LdapUtil.escapeValue(name)));
+        buf.append(String.format(getLdapAdminRoleFilter(), LdapUtil.escapeDnValue(name)));
         if (StringUtil.isNotBlank(getLdapAdminRoleBaseDn())) {
             buf.append(',').append(getLdapAdminRoleBaseDn());
         }
@@ -1660,7 +1660,7 @@ public interface FessProp {
 
     default String getLdapAdminGroupSecurityPrincipal(final String name) {
         final StringBuilder buf = new StringBuilder(100);
-        buf.append(String.format(getLdapAdminGroupFilter(), LdapUtil.escapeValue(name)));
+        buf.append(String.format(getLdapAdminGroupFilter(), LdapUtil.escapeDnValue(name)));
         if (StringUtil.isNotBlank(getLdapAdminGroupBaseDn())) {
             buf.append(',').append(getLdapAdminGroupBaseDn());
         }
