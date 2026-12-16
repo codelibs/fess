@@ -30,7 +30,9 @@ import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.helper.LabelTypeHelper;
 import org.codelibs.fess.helper.OsddHelper;
 import org.codelibs.fess.mylasta.action.FessUserBean;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessProp;
+import org.codelibs.fess.query.QueryFieldConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalThing;
@@ -499,6 +501,51 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
         new UiConfigHandler().handle(new StubRequest("GET", "/api/v2/ui/config").withSession(new StubSession()), res);
         assertEquals(200, res.status, res.body());
         assertTrue(res.body().contains("\"result_link_schemes\":[\"http\",\"https\",\"ftp\""), res.body());
+    }
+
+    @Test
+    public void test_facetFields_sentInConfigPayload() throws Exception {
+        registerQueryFieldConfig();
+        final CapturingResponse res = new CapturingResponse();
+        new UiConfigHandler().handle(new StubRequest("GET", "/api/v2/ui/config").withSession(new StubSession()), res);
+        assertEquals(200, res.status, res.body());
+        assertTrue(res.body().contains("\"facet_fields\":[\"label\"]"), res.body());
+    }
+
+    @Test
+    public void test_buildFacetFields_onlyFieldsThatCanBeRequested() {
+        registerQueryFieldConfig();
+        assertEquals(java.util.List.of("filetype", "label"),
+                new UiConfigHandler().buildFacetFields(facetConfig(" filetype , no_such_field,label,,filetype", 100)));
+        assertEquals(java.util.List.of(), new UiConfigHandler().buildFacetFields(facetConfig("", 100)));
+    }
+
+    @Test
+    public void test_buildFacetFields_noMoreThanOneRequestCanCarry() {
+        registerQueryFieldConfig();
+        assertEquals(java.util.List.of("label"), new UiConfigHandler().buildFacetFields(facetConfig("label,filetype", 1)));
+    }
+
+    private void registerQueryFieldConfig() {
+        final QueryFieldConfig queryFieldConfig = new QueryFieldConfig();
+        queryFieldConfig.init();
+        ComponentUtil.register(queryFieldConfig, "queryFieldConfig");
+    }
+
+    private FessConfig facetConfig(final String facetFields, final int maxArraySize) {
+        return new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getQueryFacetFields() {
+                return facetFields;
+            }
+
+            @Override
+            public int getApiParamMaxArraySizeOrDefault() {
+                return maxArraySize;
+            }
+        };
     }
 
     @Test
