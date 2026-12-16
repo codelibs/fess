@@ -2374,6 +2374,12 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 100000 */
     String THEME_API_LOGIN_RATE_LIMIT_MAX_ENTRIES = "theme.api.login.rate.limit.max.entries";
 
+    /** The key of the configuration. e.g. 300 */
+    String THEME_API_LOGIN_RATE_LIMIT_SWEEP_INTERVAL_SECONDS = "theme.api.login.rate.limit.sweep.interval.seconds";
+
+    /** The key of the configuration. e.g. 300 */
+    String THEME_API_LOGIN_RATE_LIMIT_IDLE_WINDOW_SECONDS = "theme.api.login.rate.limit.idle.window.seconds";
+
     /** The key of the configuration. e.g. 15000 */
     String API_CHAT_STREAM_KEEPALIVE_INTERVAL_MS = "api.chat.stream.keepalive.interval.ms";
 
@@ -11753,6 +11759,40 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     Integer getThemeApiLoginRateLimitMaxEntriesAsInteger();
 
     /**
+     * Get the value for the key 'theme.api.login.rate.limit.sweep.interval.seconds'. <br>
+     * The value is, e.g. 300 <br>
+     * comment: Interval at which idle rate-limit buckets are removed from memory. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getThemeApiLoginRateLimitSweepIntervalSeconds();
+
+    /**
+     * Get the value for the key 'theme.api.login.rate.limit.sweep.interval.seconds' as {@link Integer}. <br>
+     * The value is, e.g. 300 <br>
+     * comment: Interval at which idle rate-limit buckets are removed from memory. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger();
+
+    /**
+     * Get the value for the key 'theme.api.login.rate.limit.idle.window.seconds'. <br>
+     * The value is, e.g. 300 <br>
+     * comment: Age at which a recorded attempt no longer keeps a bucket in memory; values below 60 are read as 60. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getThemeApiLoginRateLimitIdleWindowSeconds();
+
+    /**
+     * Get the value for the key 'theme.api.login.rate.limit.idle.window.seconds' as {@link Integer}. <br>
+     * The value is, e.g. 300 <br>
+     * comment: Age at which a recorded attempt no longer keeps a bucket in memory; values below 60 are read as 60. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getThemeApiLoginRateLimitIdleWindowSecondsAsInteger();
+
+    /**
      * Get the value for the key 'api.chat.stream.keepalive.interval.ms'. <br>
      * The value is, e.g. 15000 <br>
      * comment: <br>
@@ -16216,6 +16256,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.THEME_API_LOGIN_RATE_LIMIT_MAX_ENTRIES);
         }
 
+        public String getThemeApiLoginRateLimitSweepIntervalSeconds() {
+            return get(FessConfig.THEME_API_LOGIN_RATE_LIMIT_SWEEP_INTERVAL_SECONDS);
+        }
+
+        public Integer getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger() {
+            return getAsInteger(FessConfig.THEME_API_LOGIN_RATE_LIMIT_SWEEP_INTERVAL_SECONDS);
+        }
+
+        public String getThemeApiLoginRateLimitIdleWindowSeconds() {
+            return get(FessConfig.THEME_API_LOGIN_RATE_LIMIT_IDLE_WINDOW_SECONDS);
+        }
+
+        public Integer getThemeApiLoginRateLimitIdleWindowSecondsAsInteger() {
+            return getAsInteger(FessConfig.THEME_API_LOGIN_RATE_LIMIT_IDLE_WINDOW_SECONDS);
+        }
+
         public String getApiChatStreamKeepaliveIntervalMs() {
             return get(FessConfig.API_CHAT_STREAM_KEEPALIVE_INTERVAL_MS);
         }
@@ -16975,6 +17031,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.THEME_API_LOGIN_RATE_LIMIT_PER_USER_PER_MINUTE, "5");
             defaultMap.put(FessConfig.THEME_API_LOGIN_LOCKOUT_SECONDS, "900");
             defaultMap.put(FessConfig.THEME_API_LOGIN_RATE_LIMIT_MAX_ENTRIES, "100000");
+            defaultMap.put(FessConfig.THEME_API_LOGIN_RATE_LIMIT_SWEEP_INTERVAL_SECONDS, "300");
+            defaultMap.put(FessConfig.THEME_API_LOGIN_RATE_LIMIT_IDLE_WINDOW_SECONDS, "300");
             defaultMap.put(FessConfig.API_CHAT_STREAM_KEEPALIVE_INTERVAL_MS, "15000");
             defaultMap.put(FessConfig.PASSKEY_ENABLED, "false");
             defaultMap.put(FessConfig.PASSKEY_RP_ID, "");

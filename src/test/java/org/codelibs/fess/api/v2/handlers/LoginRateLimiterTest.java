@@ -24,7 +24,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 
 public class LoginRateLimiterTest extends UnitFessTestCase {
@@ -71,7 +73,7 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
     @Test
     public void test_memoryCap_evictsIdleEntries() {
         // Eviction policy picks an idle entry (no recent hits, no active lockout). The
-        // implementation uses SWEEP_INTERVAL_SECONDS (300s = 5min) as the idle threshold,
+        // implementation uses DEFAULT_IDLE_WINDOW_SECONDS (300s = 5min) as the idle threshold,
         // so we advance the clock past that bound before the cap-triggering insert.
         final long[] now = { 1_000_000L };
         final int cap = 100;
@@ -173,6 +175,67 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
             assertTrue(rl.allow(LoginRateLimiter.Scope.USER, "user0", 5, 60));
         }
         assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "user0", 5, 60));
+    }
+
+    // ── sweep interval and idle window come from the configuration ──────────────
+
+    private static LoginRateLimiter initWith(final long[] now, final Integer idleWindowSeconds) {
+        final FessConfig original = ComponentUtil.getFessConfig();
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Integer getThemeApiLoginRateLimitMaxEntriesAsInteger() {
+                return 100;
+            }
+
+            @Override
+            public Integer getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger() {
+                return 3600;
+            }
+
+            @Override
+            public Integer getThemeApiLoginRateLimitIdleWindowSecondsAsInteger() {
+                return idleWindowSeconds;
+            }
+        });
+        try {
+            final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0]);
+            rl.init();
+            rl.destroy();
+            return rl;
+        } finally {
+            ComponentUtil.setFessConfig(original);
+        }
+    }
+
+    private int entriesAfterSweep(final Integer idleWindowSeconds, final long ageSeconds) throws Exception {
+        final long[] now = { 1_000_000L };
+        final LoginRateLimiter rl = initWith(now, idleWindowSeconds);
+        rl.allow(LoginRateLimiter.Scope.USER, "user", 5, 60);
+        now[0] += ageSeconds * 1_000L;
+        rl.sweep();
+        return entryCount(rl);
+    }
+
+    @Test
+    public void test_init_appliesTheConfiguredIdleWindow() throws Exception {
+        assertEquals(1, entriesAfterSweep(600, 599));
+        assertEquals(0, entriesAfterSweep(600, 601));
+    }
+
+    @Test
+    public void test_init_doesNotLetTheIdleWindowDropBelowTheLimitWindow() throws Exception {
+        assertEquals(1, entriesAfterSweep(1, 59));
+        assertEquals(0, entriesAfterSweep(1, 61));
+    }
+
+    @Test
+    public void test_init_keepsTheDefaultIdleWindowForAnUnusableValue() throws Exception {
+        for (final Integer value : new Integer[] { null, 0, -1 }) {
+            assertEquals(1, entriesAfterSweep(value, 299), "value=" + value);
+            assertEquals(0, entriesAfterSweep(value, 301), "value=" + value);
+        }
     }
 
     // ── MJ-5: clear() removes the bucket ────────────────────────────────────────
