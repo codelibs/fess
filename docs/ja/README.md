@@ -135,9 +135,27 @@ IDE上で`org.codelibs.fess.FessBoot`を実行またはデバッグし、http://
     $ mvn antrun:run  # OpenSearchプラグインをダウンロード（未実行の場合）
     $ mvn package     # パッケージをビルド
 
-#### 2. Fessサーバーの起動
+#### 2. OpenSearchの起動
+
+FessにはOpenSearchは同梱されていません。[CIワークフロー](../../.github/workflows/maven.yml)が使うイメージで起動します：
+
+    $ docker run -d --name fess-opensearch -p 127.0.0.1:9200:9200 \
+        -e discovery.type=single-node \
+        -e cluster.name=fess-search \
+        -e DISABLE_INSTALL_DEMO_CONFIG=true \
+        -e DISABLE_SECURITY_PLUGIN=true \
+        -e FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary \
+        -e OPENSEARCH_JAVA_OPTS="-Xms1g -Xmx1g" \
+        ghcr.io/codelibs/fess-opensearch:3.10.1
+
+応答するまで待ちます：
+
+    $ curl -s "http://localhost:9200/_cluster/health"
+
+#### 3. Fessサーバーの起動
 
     $ unzip target/releases/fess-*.zip
+    $ export FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary  # OpenSearchコンテナ内の辞書ディレクトリ
     $ ./fess-*/bin/fess &
 
 Fessが起動するまで待ちます（最大60秒程度かかる場合があります）：
@@ -146,19 +164,13 @@ Fessが起動するまで待ちます（最大60秒程度かかる場合があ�
 
 Fessの準備ができると、JSONレスポンスが表示されます。
 
-#### 3. テストデータのクローン
-
-SearchApiTestsに必要です：
-
-    $ git clone https://github.com/codelibs/fess-testdata.git /tmp/fess-testdata
-
 #### 4. 統合テストの実行
 
-    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9201"
+    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200"
 
 単一のテストケースを実行するには：
 
-    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9201" -Dtest=SearchApiTests
+    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200" -Dtest=KeyMatchTests
 
 ### あなたの言語への翻訳
 
