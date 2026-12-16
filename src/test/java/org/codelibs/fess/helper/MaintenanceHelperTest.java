@@ -33,6 +33,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import org.codelibs.fesen.opensearch.transport.client.AdminClient;
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationResult;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationStatus;
 import org.codelibs.fess.helper.MaintenanceHelper.Outcome;
@@ -143,6 +144,57 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertEquals("XXXXXXXX", prop.getProperty("app.cipher.key"));
         assertEquals("XXXXXXXX", prop.getProperty("search_engine.password"));
         assertEquals("60000", prop.getProperty("index.backup.log.load.timeout"));
+    }
+
+    @Test
+    public void test_toDiagnosticSource_masksTheValueOfARequestHeader() {
+        final String source = "{\"name\":\"Authorization\",\"value\":\"Bearer abc123\",\"webConfigId\":\"w1\"}";
+
+        final String written = MaintenanceHelper.toDiagnosticSource("fess_config.request_header", source);
+
+        assertFalse(written, written.contains("abc123"));
+        final Map<String, Object> doc = toMap(written);
+        assertEquals("Authorization", doc.get("name"));
+        assertEquals("XXXXXXXX", doc.get("value"));
+        assertEquals("w1", doc.get("webConfigId"));
+    }
+
+    @Test
+    public void test_toDiagnosticSource_masksThePasswordOfAnAuthentication() {
+        final String cipher = org.codelibs.fess.util.ParameterUtil.encryptCredential("plain-pass-2");
+        for (final String index : new String[] { "fess_config.web_authentication", "fess_config.file_authentication" }) {
+            for (final String password : new String[] { "plain-pass-1", cipher }) {
+                final String source = "{\"username\":\"u\",\"password\":\"" + password + "\",\"hostname\":\"h\"}";
+                final String written = MaintenanceHelper.toDiagnosticSource(index, source);
+                assertFalse(written, written.contains("plain-pass"));
+                assertFalse(written, written.contains(Constants.CIPHER_PREFIX));
+                final Map<String, Object> doc = toMap(written);
+                assertEquals("XXXXXXXX", doc.get("password"));
+                assertEquals("u", doc.get("username"));
+                assertEquals("h", doc.get("hostname"));
+            }
+        }
+    }
+
+    @Test
+    public void test_toDiagnosticSource_leavesAnAuthenticationWithoutPasswordUnchanged() {
+        for (final String source : new String[] { "{\"username\":\"u\"}", "{\"username\":\"u\",\"password\":\"\"}",
+                "{\"username\":\"u\",\"password\":null}" }) {
+            assertSame(source, MaintenanceHelper.toDiagnosticSource("fess_config.web_authentication", source));
+        }
+    }
+
+    @Test
+    public void test_toDiagnosticSource_leavesOtherDocumentsUntouched() {
+        final String badWord = "{\"suggestWord\":\"abc\",\"value\":\"x\",\"password\":\"y\"}";
+        assertSame(badWord, MaintenanceHelper.toDiagnosticSource("fess_config.bad_word", badWord));
+        assertSame(badWord, MaintenanceHelper.toDiagnosticSource(null, badWord));
+        assertNull(MaintenanceHelper.toDiagnosticSource("fess_config.request_header", null));
+    }
+
+    private static Map<String, Object> toMap(final String json) {
+        return new tools.jackson.databind.ObjectMapper().readValue(json, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {
+        });
     }
 
     @Test
