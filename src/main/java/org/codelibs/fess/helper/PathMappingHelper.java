@@ -72,7 +72,7 @@ public class PathMappingHelper extends AbstractConfigHelper {
     protected static final Set<String> SCRIPT_ENGINE_NAMES = Set.of(Constants.DEFAULT_SCRIPT, Constants.LEGACY_SCRIPT);
 
     /** The most characters that one path mapping may read while it rewrites a text. */
-    protected static final long MAX_CHARS_READ_BY_MAPPING = 100_000_000L;
+    protected long maxCharsReadByMapping = 100_000_000L;
 
     /** Map of path mappings by process type. */
     protected final Map<String, List<PathMapping>> pathMappingMap = new HashMap<>();
@@ -232,7 +232,7 @@ public class PathMappingHelper extends AbstractConfigHelper {
         final String[] parts = text.split("\"", -1);
         try {
             final Matcher matcher = Pattern.compile(regex).matcher(StringUtil.EMPTY);
-            final long[] remaining = { MAX_CHARS_READ_BY_MAPPING };
+            final long[] remaining = { maxCharsReadByMapping };
             for (int i = 1; i < parts.length - 1; i++) {
                 matcher.reset(new LimitedCharSequence(parts[i], remaining));
                 if (matcher.find()) {
