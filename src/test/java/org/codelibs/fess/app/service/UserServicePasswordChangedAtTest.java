@@ -16,6 +16,7 @@
 package org.codelibs.fess.app.service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -52,6 +53,8 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
 
     private final List<String> accepted = new ArrayList<>();
 
+    private final List<Long> previousTimes = new ArrayList<>();
+
     private final List<String> ldapChanged = new ArrayList<>();
 
     private User stored;
@@ -64,6 +67,11 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         userService.passkeyService = new PasskeyService() {
             @Override
             public void deleteByUserName(final String userName) {
+            }
+
+            @Override
+            public boolean isEnabled() {
+                return false;
             }
         };
         stored = new User();
@@ -110,7 +118,8 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         }, "authenticationManager");
         ComponentUtil.setFessLoginAssist(new FessLoginAssist() {
             @Override
-            public void acceptPasswordChange(final String username, final long changedAt) {
+            public void acceptPasswordChange(final String username, final Long previousChangedAt, final long changedAt) {
+                previousTimes.add(previousChangedAt);
                 accepted.add(username + "@" + changedAt);
             }
         });
@@ -133,6 +142,24 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         final long changedAt = written.get(0).getPasswordChangedAt();
         assertTrue(changedAt >= before && changedAt <= after);
         assertEquals(List.of("alice@" + changedAt), accepted);
+    }
+
+    @Test
+    public void test_changePassword_tellsTheTimeThatWasStoredBefore() {
+        stored.setPasswordChangedAt(5L);
+
+        userService.changePassword("alice", "new-password");
+
+        assertEquals(List.of(5L), previousTimes);
+    }
+
+    @Test
+    public void test_endOtherSessions_tellsTheTimeThatWasStoredBefore() {
+        stored.setPasswordChangedAt(5L);
+
+        userService.endOtherSessions("alice");
+
+        assertEquals(List.of(5L), previousTimes);
     }
 
     @Test
@@ -562,6 +589,11 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
             public void deleteByUserName(final String userName) {
                 removed.add(userName);
             }
+
+            @Override
+            public boolean isEnabled() {
+                return false;
+            }
         };
         final User user = versioned("alice", "{bcrypt}typed");
         user.setId("YWxpY2U");
@@ -606,6 +638,127 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         assertTrue(accepted.isEmpty());
     }
 
+    /** Stores the user read as alice under the given name, and returns what was written. */
+    private User storeReadUserAs(final String name, final String newPassword) {
+        userService.userBhv = new UserBhv() {
+            @Override
+            public OptionalEntity<User> selectByPK(final String id) {
+                return OptionalEntity.of(versioned("alice", "{bcrypt}old"));
+            }
+
+            @Override
+            public OptionalEntity<User> selectEntity(final CBCall<UserCB> cbLambda) {
+                return OptionalEntity.empty(); // nobody holds the new name
+            }
+
+            @Override
+            public void update(final User entity, final RequestOptionCall<IndexRequestBuilder> opLambda) {
+                written.add(entity);
+            }
+        };
+        final User edited = versioned(name, "{bcrypt}old");
+        edited.setId("YWxpY2U");
+        edited.setPasswordChangedAt(5L);
+        edited.setOriginalPassword(newPassword);
+
+        userService.store(edited);
+
+        assertEquals(1, written.size());
+        return written.get(0);
+    }
+
+    @Test
+    public void test_store_ofARenamedUser_movesTheTime() {
+        final long before = System.currentTimeMillis();
+
+        final User renamed = storeReadUserAs("alicia", null);
+
+        assertTrue(renamed.getPasswordChangedAt() >= before);
+        assertTrue(accepted.isEmpty()); // no login session is kept by a rename
+    }
+
+    @Test
+    public void test_store_ofARenamedUserWithANewPassword_recordsALaterTime() {
+        final User renamed = storeReadUserAs("alicia", "typed");
+
+        assertEquals(List.of("alicia@" + renamed.getPasswordChangedAt()), accepted);
+        assertEquals(List.of(5L), previousTimes);
+        assertTrue(renamed.getPasswordChangedAt() > 5L);
+    }
+
+    @Test
+    public void test_store_ofAReadUserThatKeepsItsName_keepsTheTime() {
+        assertEquals(Long.valueOf(5L), storeReadUserAs("alice", null).getPasswordChangedAt());
+    }
+
+    /**
+     * Sets a new password on the user read as alice, and returns what happened in order: each write with the
+     * change time it carried, and the removal of the passkeys.
+     */
+    private List<String> resetPasswordOfReadUser(final boolean passkeysEnabled) {
+        final List<String> events = new ArrayList<>();
+        final Long[] storedTime = { null };
+        userService.passkeyService = new PasskeyService() {
+            @Override
+            public void deleteByUserName(final String userName) {
+                events.add("removePasskeys");
+            }
+
+            @Override
+            public boolean isEnabled() {
+                return passkeysEnabled;
+            }
+        };
+        userService.userBhv = new UserBhv() {
+            @Override
+            public OptionalEntity<User> selectByPK(final String id) {
+                return OptionalEntity.of(versioned("alice", "{bcrypt}old"));
+            }
+
+            @Override
+            public OptionalEntity<User> selectEntity(final CBCall<UserCB> cbLambda) {
+                final User current = versioned("alice", "{bcrypt}typed");
+                current.setPasswordChangedAt(storedTime[0]);
+                return OptionalEntity.of(current);
+            }
+
+            @Override
+            public void update(final User entity, final RequestOptionCall<IndexRequestBuilder> opLambda) {
+                storedTime[0] = entity.getPasswordChangedAt();
+                events.add("write@" + storedTime[0]);
+            }
+        };
+        final User edited = versioned("alice", "{bcrypt}typed");
+        edited.setId("YWxpY2U");
+        edited.setOriginalPassword("typed");
+
+        userService.store(edited);
+
+        return events;
+    }
+
+    @Test
+    public void test_store_ofAPasswordReset_movesTheTimeAgainAfterRemovingThePasskeys() {
+        final List<String> events = resetPasswordOfReadUser(true);
+
+        assertEquals(3, events.size());
+        assertEquals("removePasskeys", events.get(1));
+        final long first = Long.parseLong(events.get(0).substring("write@".length()));
+        final long second = Long.parseLong(events.get(2).substring("write@".length()));
+        assertTrue(second > first);
+        // the session that made the reset, when it is the user's own, stays
+        assertEquals(List.of("alice@" + first, "alice@" + second), accepted);
+        assertEquals(Arrays.asList(null, first), previousTimes);
+    }
+
+    @Test
+    public void test_store_ofAPasswordReset_writesOnceWhenPasskeysAreDisabled() {
+        final List<String> events = resetPasswordOfReadUser(false);
+
+        assertEquals(2, events.size());
+        assertEquals("removePasskeys", events.get(1));
+    }
+
     @Test
     public void test_store_withoutNewPassword_onUserWithoutTime_stillHasNone() {
         final User user = new User();
@@ -634,7 +787,7 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         final AtomicReference<RuntimeException> thrown = new AtomicReference<>();
         ComponentUtil.setFessLoginAssist(new FessLoginAssist() {
             @Override
-            public void acceptPasswordChange(final String username, final long changedAt) {
+            public void acceptPasswordChange(final String username, final Long previousChangedAt, final long changedAt) {
                 final RuntimeException e = new IllegalStateException("no request");
                 thrown.set(e);
                 throw e;

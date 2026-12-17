@@ -181,6 +181,9 @@ public class UserService {
                 user.setSurname(user.getName());
             }
 
+            // read before anything below changes it
+            final Long previousChangedAt = user.getPasswordChangedAt();
+
             removeInheritablePasskeys(user);
 
             ComponentUtil.getAuthenticationManager().insert(user);
@@ -203,7 +206,7 @@ public class UserService {
                 insertNew(user);
             }
             if (passwordChangedAt != null) {
-                acceptPasswordChange(username, passwordChangedAt);
+                acceptPasswordChange(username, previousChangedAt, passwordChangedAt);
                 if (versioned) {
                     removePasskeysOfResetPassword(user);
                 }
@@ -253,6 +256,11 @@ public class UserService {
      */
     protected void removePasskeysOfResetPassword(final User user) {
         passkeyService.deleteByUserName(user.getName());
+        if (passkeyService.isEnabled()) {
+            // A passkey login that ran between the write of the user and this removal has read the new time, so
+            // the time is moved once more to end that session too.
+            endOtherSessions(user.getName());
+        }
         if (logger.isInfoEnabled()) {
             logger.info("Removed the passkeys of a user whose password was reset: username={}, id={}", user.getName(), user.getId());
         }
@@ -272,6 +280,10 @@ public class UserService {
     /**
      * Removes the passkeys a user would otherwise inherit: those of its name when no row is stored under
      * its ID yet, and those of the previous and the new name when the stored row has another name.
+     *
+     * <p>Login sessions are looked up by name, so a rename also moves the password change time of the user:
+     * a session opened under the new name, by whoever held it before, then ends instead of passing to
+     * this user.</p>
      *
      * @param user the user about to be stored
      * @throws UserConflictException if the stored row is renamed to the name of another user
@@ -294,6 +306,7 @@ public class UserService {
             refuseMappedNameConflict(user);
             passkeyService.deleteByUserName(previousName);
             passkeyService.deleteByUserName(username);
+            user.setPasswordChangedAt(nextPasswordChangedAt(user));
             if (logger.isInfoEnabled()) {
                 logger.info("Removed the passkeys of a renamed user: previousName={}, username={}, id={}", previousName, username,
                         user.getId());
@@ -531,12 +544,13 @@ public class UserService {
                         verifyCurrentPassword(username, currentPassword, entity);
                     }
                     entity.setPassword(encodedPassword);
+                    final Long previousChangedAt = entity.getPasswordChangedAt();
                     final long passwordChangedAt = nextPasswordChangedAt(entity);
                     entity.setPasswordChangedAt(passwordChangedAt);
                     if (!updateIfUnchanged(entity)) {
                         continue;
                     }
-                    acceptPasswordChange(username, passwordChangedAt);
+                    acceptPasswordChange(username, previousChangedAt, passwordChangedAt);
 
                     if (logger.isInfoEnabled()) {
                         logger.info("Password changed successfully for user: username={}, id={}", username, entity.getId());
@@ -588,6 +602,7 @@ public class UserService {
                 return;
             }
             final User entity = found.get();
+            final Long previousChangedAt = entity.getPasswordChangedAt();
             final long changedAt = nextPasswordChangedAt(entity);
             entity.setPasswordChangedAt(changedAt);
             // The whole document is written back, so the write is conditional on what was read: without
@@ -596,7 +611,7 @@ public class UserService {
             if (!updateIfUnchanged(entity)) {
                 continue;
             }
-            acceptPasswordChange(username, changedAt);
+            acceptPasswordChange(username, previousChangedAt, changedAt);
             if (logger.isInfoEnabled()) {
                 logger.info("Ended the login sessions of the user: username={}, id={}", username, entity.getId());
             }
@@ -667,11 +682,12 @@ public class UserService {
      * password has been changed by then, so a failure here is not one of the change.</p>
      *
      * @param username the name of the user
+     * @param previousChangedAt the time the user document held before the change, or null
      * @param changedAt the recorded time
      */
-    protected void acceptPasswordChange(final String username, final long changedAt) {
+    protected void acceptPasswordChange(final String username, final Long previousChangedAt, final long changedAt) {
         try {
-            ComponentUtil.getFessLoginAssist().acceptPasswordChange(username, changedAt);
+            ComponentUtil.getFessLoginAssist().acceptPasswordChange(username, previousChangedAt, changedAt);
         } catch (final RuntimeException e) {
             if (logger.isDebugEnabled()) {
                 logger.debug("Could not update the login session for the password change: username={}", username, e);

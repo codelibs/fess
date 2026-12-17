@@ -546,6 +546,11 @@ public class LoginActionTest extends UnitFessTestCase {
     /** An action of the given user that asks the given login assist, with no password held by the session. */
     private LoginAction assistedAction(final FessUserBean bean, final FessLoginAssist assist, final UserService userService,
             final java.util.List<FessUserBean> redirected) throws Exception {
+        return assistedAction(() -> OptionalThing.of(bean), assist, userService, redirected);
+    }
+
+    private LoginAction assistedAction(final java.util.function.Supplier<OptionalThing<FessUserBean>> session, final FessLoginAssist assist,
+            final UserService userService, final java.util.List<FessUserBean> redirected) throws Exception {
         suppressBindingOf(FessLoginAssist.class);
         suppressBindingOf(UserService.class);
         suppressBindingOf(PasskeyService.class);
@@ -556,7 +561,7 @@ public class LoginActionTest extends UnitFessTestCase {
 
             @Override
             protected OptionalThing<FessUserBean> getUserBean() {
-                return OptionalThing.of(bean);
+                return session.get();
             }
 
             @Override
@@ -827,6 +832,31 @@ public class LoginActionTest extends UnitFessTestCase {
         assertEquals(1, assist.accepted);
         assertNull(getMockRequest().getSession(true).getAttribute(OLD_PASSWORD_KEY));
         assertEquals(1, redirected.size());
+    }
+
+    /** A session that was behind another change is not kept, and may end while its own change is handled. */
+    @Test
+    public void test_changePassword_whenTheSessionEndsMeanwhile_goesToTheLoginPage() throws Exception {
+        final FessUserBean bean = markedUser();
+        bean.setPasswordChangedAt(0L);
+        final boolean[] ended = { false };
+        final UserService userService = new UserService() {
+            @Override
+            public void changePassword(final String username, final String currentPassword, final String password) {
+                ended[0] = true;
+            }
+        };
+        final java.util.List<FessUserBean> redirected = new java.util.ArrayList<>();
+        final LoginAction markedAction =
+                assistedAction(() -> ended[0] ? OptionalThing.empty() : OptionalThing.of(bean), new MarkAssist(), userService, redirected);
+        getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "admin");
+
+        mockTokenRequested(markedAction.getClass());
+        final org.lastaflute.web.response.HtmlResponse response = markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
+
+        assertTrue(response.isRedirectTo());
+        assertEquals("/login/", response.getRoutingPath());
+        assertTrue(redirected.isEmpty());
     }
 
     /** An authentication chain that leaves the stored password as it is (LDAP without sync) does not lift the mark. */

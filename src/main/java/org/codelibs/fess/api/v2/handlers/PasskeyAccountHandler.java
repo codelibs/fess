@@ -511,7 +511,8 @@ public class PasskeyAccountHandler {
      * password change). The session check of {@link FessLoginAssist#getSavedUserBean()} runs only every
      * {@code password.changed.check.interval} seconds; this one is made on the request, so the passkey is not stored in between.
      * A session that remembers no time (one opened before the time was recorded) is taken as opened at 0, as
-     * {@link FessLoginAssist} does when the stored user has none.
+     * {@link FessLoginAssist} does when the stored user has none. A session that is gone by now is taken as opened before
+     * the change too: the look at it made here may be the one that ended it because of that change.
      */
     private boolean isOpenedBeforePasswordChange(final FessLoginAssist assist, final User stored) {
         final Long changedAt = stored.getPasswordChangedAt();
@@ -520,7 +521,7 @@ public class PasskeyAccountHandler {
         }
         final OptionalThing<FessUserBean> userBean = assist.getSavedUserBean();
         if (userBean == null || !userBean.isPresent()) {
-            return false;
+            return true;
         }
         final Long openedAt = userBean.get().getPasswordChangedAt();
         return changedAt.longValue() > (openedAt != null ? openedAt.longValue() : 0L);

@@ -187,8 +187,9 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         assertEquals(32, Base64.getUrlDecoder().decode(passkey.getUserHandle()).length);
 
         service.now = 2000L;
-        final String userName = service.verifyLogin(session, login(client));
-        assertEquals("alice", userName);
+        final Passkey verified = service.verifyLogin(session, login(client));
+        assertEquals("alice", verified.getUserName());
+        assertEquals(passkey.getId(), verified.getId());
         final Passkey stored = service.store.get(passkey.getId());
         assertEquals(Long.valueOf(2000L), stored.getLastUsedAt());
         assertTrue(stored.getSignCount() > 0L);
@@ -227,7 +228,7 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         final ClientPlatform client = newClient(ORIGIN);
         register(client, user("alice"), "laptop");
         final String response = login(client);
-        assertEquals("alice", service.verifyLogin(session, response));
+        assertEquals("alice", userNameOfLogin(session, response));
 
         assertRejected("reason=no_challenge", () -> service.verifyLogin(session, response));
     }
@@ -251,7 +252,7 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         final String response = login(client);
         service.now = 10_000L + 5 * 60 * 1000L;
 
-        assertEquals("alice", service.verifyLogin(session, response));
+        assertEquals("alice", userNameOfLogin(session, response));
     }
 
     @Test
@@ -306,7 +307,7 @@ public class PasskeyServiceTest extends UnitFessTestCase {
 
         final String assertion = login(client);
         final StubHttpSession loginNode = copyThroughSerializer(serializer, session, PasskeyService.LOGIN_CHALLENGE_KEY);
-        assertEquals("alice", service.verifyLogin(loginNode, assertion));
+        assertEquals("alice", userNameOfLogin(loginNode, assertion));
     }
 
     @Test
@@ -459,7 +460,7 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         register(client, user("alice"), "laptop");
         client.setOrigin(new Origin("https://fess.example.com"));
 
-        assertEquals("alice", service.verifyLogin(session, login(client)));
+        assertEquals("alice", userNameOfLogin(session, login(client)));
     }
 
     @Test
@@ -836,8 +837,8 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         final Passkey passkey = register(client, user("alice"), "laptop");
         assertEquals(Long.valueOf(0L), passkey.getSignCount());
 
-        assertEquals("alice", service.verifyLogin(session, login(client)));
-        assertEquals("alice", service.verifyLogin(session, login(client)));
+        assertEquals("alice", userNameOfLogin(session, login(client)));
+        assertEquals("alice", userNameOfLogin(session, login(client)));
         assertEquals(Long.valueOf(0L), service.store.get(passkey.getId()).getSignCount());
     }
 
@@ -861,7 +862,7 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         final Passkey passkey = register(client, user("alice"), "laptop");
         passkey.setSignCount(0L);
 
-        assertEquals("alice", service.verifyLogin(session, login(client)));
+        assertEquals("alice", userNameOfLogin(session, login(client)));
         assertTrue(service.store.get(passkey.getId()).getSignCount() > 0L);
     }
 
@@ -914,7 +915,7 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         final Passkey passkey = register(client, user("alice"), "laptop");
         service.conflictsLeft = 1;
 
-        assertEquals("alice", service.verifyLogin(session, login(client)));
+        assertEquals("alice", userNameOfLogin(session, login(client)));
         assertEquals(2, service.updateCalls.get());
         assertEquals(Long.valueOf(1000L), service.store.get(passkey.getId()).getLastUsedAt());
     }
@@ -957,6 +958,21 @@ public class PasskeyServiceTest extends UnitFessTestCase {
         assertEquals(0, service.getPasskeys("alice").size());
         assertEquals(1, service.store.size());
         assertNotNull(service.store.get(bobs.getId()));
+    }
+
+    @Test
+    public void test_exists() {
+        final Passkey alices = register(newClient(ORIGIN), user("alice"), "laptop");
+
+        assertTrue(service.exists("alice", alices.getId()));
+        assertFalse(service.exists("bob", alices.getId()));
+        assertFalse(service.exists("alice", "unknown"));
+        service.delete("alice", alices.getId());
+        assertFalse(service.exists("alice", alices.getId()));
+    }
+
+    private String userNameOfLogin(final HttpSession loginSession, final String responseJson) {
+        return service.verifyLogin(loginSession, responseJson).getUserName();
     }
 
     // -----------------------------------------------------------------------
