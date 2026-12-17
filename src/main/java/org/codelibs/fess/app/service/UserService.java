@@ -256,6 +256,11 @@ public class UserService {
      */
     protected void removePasskeysOfResetPassword(final User user) {
         passkeyService.deleteByUserName(user.getName());
+        if (passkeyService.isEnabled()) {
+            // A passkey login that ran between the write of the user and this removal has read the new time, so
+            // the time is moved once more to end that session too.
+            endOtherSessions(user.getName());
+        }
         if (logger.isInfoEnabled()) {
             logger.info("Removed the passkeys of a user whose password was reset: username={}, id={}", user.getName(), user.getId());
         }

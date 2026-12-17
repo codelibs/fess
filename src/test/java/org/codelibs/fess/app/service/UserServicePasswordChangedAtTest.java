@@ -16,6 +16,7 @@
 package org.codelibs.fess.app.service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -66,6 +67,11 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         userService.passkeyService = new PasskeyService() {
             @Override
             public void deleteByUserName(final String userName) {
+            }
+
+            @Override
+            public boolean isEnabled() {
+                return false;
             }
         };
         stored = new User();
@@ -583,6 +589,11 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
             public void deleteByUserName(final String userName) {
                 removed.add(userName);
             }
+
+            @Override
+            public boolean isEnabled() {
+                return false;
+            }
         };
         final User user = versioned("alice", "{bcrypt}typed");
         user.setId("YWxpY2U");
@@ -678,6 +689,74 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
     @Test
     public void test_store_ofAReadUserThatKeepsItsName_keepsTheTime() {
         assertEquals(Long.valueOf(5L), storeReadUserAs("alice", null).getPasswordChangedAt());
+    }
+
+    /**
+     * Sets a new password on the user read as alice, and returns what happened in order: each write with the
+     * change time it carried, and the removal of the passkeys.
+     */
+    private List<String> resetPasswordOfReadUser(final boolean passkeysEnabled) {
+        final List<String> events = new ArrayList<>();
+        final Long[] storedTime = { null };
+        userService.passkeyService = new PasskeyService() {
+            @Override
+            public void deleteByUserName(final String userName) {
+                events.add("removePasskeys");
+            }
+
+            @Override
+            public boolean isEnabled() {
+                return passkeysEnabled;
+            }
+        };
+        userService.userBhv = new UserBhv() {
+            @Override
+            public OptionalEntity<User> selectByPK(final String id) {
+                return OptionalEntity.of(versioned("alice", "{bcrypt}old"));
+            }
+
+            @Override
+            public OptionalEntity<User> selectEntity(final CBCall<UserCB> cbLambda) {
+                final User current = versioned("alice", "{bcrypt}typed");
+                current.setPasswordChangedAt(storedTime[0]);
+                return OptionalEntity.of(current);
+            }
+
+            @Override
+            public void update(final User entity, final RequestOptionCall<IndexRequestBuilder> opLambda) {
+                storedTime[0] = entity.getPasswordChangedAt();
+                events.add("write@" + storedTime[0]);
+            }
+        };
+        final User edited = versioned("alice", "{bcrypt}typed");
+        edited.setId("YWxpY2U");
+        edited.setOriginalPassword("typed");
+
+        userService.store(edited);
+
+        return events;
+    }
+
+    @Test
+    public void test_store_ofAPasswordReset_movesTheTimeAgainAfterRemovingThePasskeys() {
+        final List<String> events = resetPasswordOfReadUser(true);
+
+        assertEquals(3, events.size());
+        assertEquals("removePasskeys", events.get(1));
+        final long first = Long.parseLong(events.get(0).substring("write@".length()));
+        final long second = Long.parseLong(events.get(2).substring("write@".length()));
+        assertTrue(second > first);
+        // the session that made the reset, when it is the user's own, stays
+        assertEquals(List.of("alice@" + first, "alice@" + second), accepted);
+        assertEquals(Arrays.asList(null, first), previousTimes);
+    }
+
+    @Test
+    public void test_store_ofAPasswordReset_writesOnceWhenPasskeysAreDisabled() {
+        final List<String> events = resetPasswordOfReadUser(false);
+
+        assertEquals(2, events.size());
+        assertEquals("removePasskeys", events.get(1));
     }
 
     @Test

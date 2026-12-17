@@ -410,10 +410,10 @@ public class PasskeyService {
      *
      * @param session the HTTP session that received the login options
      * @param responseJson the authentication response (PublicKeyCredential JSON)
-     * @return the name of the local user the passkey belongs to
+     * @return the passkey that was verified; it names the local user it belongs to
      * @throws PasskeyException when the response does not verify
      */
-    public String verifyLogin(final HttpSession session, final String responseJson) {
+    public Passkey verifyLogin(final HttpSession session, final String responseJson) {
         final PendingChallenge challenge = consumeChallenge(session, LOGIN_CHALLENGE_KEY);
 
         final Assertion assertion = WebAuthn.parseAuthentication(responseJson);
@@ -458,7 +458,7 @@ public class PasskeyService {
         if (logger.isDebugEnabled()) {
             logger.debug("Verified a passkey login: credentialId={}", abbreviate(credentialId));
         }
-        return passkey.getUserName();
+        return passkey;
     }
 
     // ===================================================================================
@@ -475,6 +475,17 @@ public class PasskeyService {
     }
 
     /**
+     * Tells whether a passkey of a user is stored.
+     *
+     * @param userName the name of the user the passkey must belong to
+     * @param credentialId the credential ID of the passkey
+     * @return true if there is such a passkey of that user
+     */
+    public boolean exists(final String userName, final String credentialId) {
+        return findByCredentialId(credentialId).filter(p -> userName.equals(p.getUserName())).isPresent();
+    }
+
+    /**
      * Deletes a passkey of a user.
      *
      * @param userName the name of the user the passkey must belong to
@@ -485,8 +496,7 @@ public class PasskeyService {
         if (StringUtil.isBlank(userName) || StringUtil.isBlank(credentialId) || credentialId.length() > MAX_CREDENTIAL_ID_LENGTH) {
             return false;
         }
-        final boolean owned = findByCredentialId(credentialId).filter(p -> userName.equals(p.getUserName())).isPresent();
-        if (!owned) {
+        if (!exists(userName, credentialId)) {
             return false;
         }
         deleteBy(userName, credentialId);
