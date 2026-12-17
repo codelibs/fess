@@ -54,6 +54,7 @@ import org.codelibs.fesen.opensearch.common.unit.Fuzziness;
 import org.codelibs.fesen.opensearch.index.query.Operator;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 import org.codelibs.fesen.opensearch.index.query.TermsQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.functionscore.FunctionScoreQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.functionscore.ScoreFunctionBuilders;
 
 public class QueryHelperTest extends UnitFessTestCase {
@@ -888,7 +889,8 @@ public class QueryHelperTest extends UnitFessTestCase {
         });
 
         assertNotNull(context);
-        assertEquals("main query additional:test", context.getQueryString());
+        assertEquals("main query", context.getQueryString());
+        assertTrue(context.getQueryBuilder().toString().contains("additional:test"));
     }
 
     @Test
@@ -923,6 +925,68 @@ public class QueryHelperTest extends UnitFessTestCase {
         });
 
         assertNotNull(context);
+    }
+
+    @Test
+    public void test_build_additionalQuery_isARequiredClause() {
+        final QueryBuilder user = matchingQuery(null, "test");
+        for (final String additional : new String[] { "label:x", "-label:x", "label:x OR label:y" }) {
+            final QueryBuilder condition = matchingQuery(null, additional);
+
+            assertEquals(additional, QueryBuilders.boolQuery().must(user).must(condition), matchingQuery(additional, "test"));
+        }
+    }
+
+    @Test
+    public void test_build_additionalQuery_keepsMatchAllOfTheQuery() {
+        final QueryBuilder condition = matchingQuery(null, "-label:x");
+
+        assertEquals(QueryBuilders.boolQuery().must(QueryBuilders.matchAllQuery()).must(condition), matchingQuery("-label:x", "*:*"));
+    }
+
+    @Test
+    public void test_build_additionalQuery_ignoresTheOperatorOfARetriedSearch() {
+        final QueryBuilder condition = matchingQuery(null, "label:x filetype:y");
+        getMockRequest().setAttribute(Constants.DEFAULT_QUERY_OPERATOR, "OR");
+        final QueryBuilder user = matchingQuery(null, "test");
+
+        assertEquals(QueryBuilders.boolQuery().must(user).must(condition), matchingQuery("label:x filetype:y", "test"));
+        assertEquals("OR", getMockRequest().getAttribute(Constants.DEFAULT_QUERY_OPERATOR));
+    }
+
+    @Test
+    public void test_build_additionalQuery_isNotNarrowedByTheDefaultFieldOfTheQuery() {
+        final QueryBuilder condition = matchingQuery(null, "word");
+        final QueryBuilder user = matchingQuery(null, "allintitle:test");
+
+        assertEquals(QueryBuilders.boolQuery().must(user).must(condition), matchingQuery("word", "allintitle:test"));
+        final QueryContext context = queryHelper.build(SearchRequestType.SEARCH, "allintitle:test", ctx -> ctx.skipRoleQuery());
+        assertEquals(ComponentUtil.getFessConfig().getIndexFieldTitle(), context.getDefaultField());
+    }
+
+    @Test
+    public void test_build_additionalQuery_withoutAClauseAddsNothing() {
+        final QueryBuilder user = matchingQuery(null, "test");
+        for (final String additional : new String[] { "", " ", "sort:last_modified.desc" }) {
+            assertEquals(additional, user, matchingQuery(additional, "test"));
+        }
+    }
+
+    @Test
+    public void test_build_additionalQuery_thatCannotBeParsedFailsTheSearch() {
+        queryHelper.setAdditionalQuery("(label:x");
+
+        final InvalidQueryException e = org.junit.jupiter.api.Assertions.assertThrows(InvalidQueryException.class,
+                () -> queryHelper.build(SearchRequestType.SEARCH, "test", ctx -> ctx.skipRoleQuery()));
+        assertFalse(e.getMessage().contains("label:x"), e.getMessage());
+        assertNull(e.getCause());
+    }
+
+    /** The query that selects documents, without the score functions wrapped around it. */
+    private QueryBuilder matchingQuery(final String additionalQuery, final String query) {
+        queryHelper.setAdditionalQuery(additionalQuery);
+        final QueryContext context = queryHelper.build(SearchRequestType.SEARCH, query, ctx -> ctx.skipRoleQuery());
+        return ((FunctionScoreQueryBuilder) context.getQueryBuilder()).query();
     }
 
     /**

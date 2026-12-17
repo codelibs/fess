@@ -174,6 +174,13 @@ a web site links to, create a file crawl configuration for them. Adding a protoc
 lets a web crawl configuration use it in its start URLs. If you removed `file` from `crawler.file.protocols`, local paths, which are crawled as
 `file:` URLs, are now skipped.
 
+**The additional query is parsed on its own.** `QueryHelper.additionalQuery`, set only by a customized DI
+configuration, was appended to the query string of each search. Now it is parsed separately and every search has to
+match it as a whole, so a value that contains `OR` can return fewer results. A value that starts with `AND` or `OR` is
+not a query on its own and makes every search fail; remove the leading operator. A subclass of `QueryHelper` that
+overrides `appendAdditionalQuery` now changes only the highlight query; override `applyAdditionalQuery` to change the
+condition of the search.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

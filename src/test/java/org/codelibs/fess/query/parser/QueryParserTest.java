@@ -161,4 +161,20 @@ public class QueryParserTest extends UnitFessTestCase {
 
     }
 
+    @Test
+    public void test_withConfiguredOperator_leavesTheRequestToOtherThreads() {
+        final QueryParser parser = new QueryParser();
+        parser.init();
+        getMockRequest().setAttribute(org.codelibs.fess.Constants.DEFAULT_QUERY_OPERATOR, "OR");
+
+        final String configured = QueryParser.withConfiguredOperator(() -> {
+            // the searchers of one search run on several threads and share the request
+            assertEquals("OR", getMockRequest().getAttribute(org.codelibs.fess.Constants.DEFAULT_QUERY_OPERATOR));
+            return parser.parse("a b").toString();
+        });
+
+        assertEquals("+_default:a +_default:b", configured);
+        assertEquals("_default:a _default:b", parser.parse("a b").toString());
+    }
+
 }
