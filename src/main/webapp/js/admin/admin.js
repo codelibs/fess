@@ -271,10 +271,28 @@
     }
   }
 
+  // ---- logout -------------------------------------------------------------------------------
+  // The bundled theme does not show a history entry written before the last logout, whose address holds
+  // what that user searched for (markLogout() in themes/bootstrap/assets/router.js). A logout from the
+  // header is counted under the same key; "." of its "<context path>/logout" is the theme's basePath().
+  function countLogout(link) {
+    try {
+      var key = "fess.logoutCount:" + new URL(".", link.href).pathname;
+      localStorage.setItem(key, String((Number(localStorage.getItem(key)) || 0) + 1));
+    } catch (e) {
+      // storage unavailable: the theme cannot read a count either
+    }
+  }
+
   // ---- delegated handlers --------------------------------------------------------------------
   document.addEventListener("click", function(event) {
     var target = event.target;
     if (!(target instanceof Element)) {
+      return;
+    }
+    var logout = target.closest('.main-header a[href$="/logout"]');
+    if (logout) {
+      countLogout(logout);
       return;
     }
     var trigger = target.closest('[data-toggle="modal"]');

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import adminSource from "../../../main/webapp/js/admin/admin.js?raw";
+import { historyState, markLogout } from "../../../main/webapp/themes/bootstrap/assets/router.js";
 
 // The shipped file is a plain script that uses the globals of the page; run it as the page does.
 const run = (source) => (0, window.eval)(source);
@@ -847,5 +848,40 @@ describe("A secret value (access token)", () => {
     expect(text().textContent).toBe("abc&123");
     expect(window.getSelection().toString()).toBe("abc&123");
     expect(document.getElementById("copy").getAttribute("aria-label")).toBe("Copy");
+  });
+});
+
+describe("Logout from the header", () => {
+  const header = (path) => `<header class="main-header"><ul class="navbar-nav"><li class="nav-item">
+    <a class="nav-link" href="${path}logout"><i class="fa fa-sign-out-alt"></i></a></li></ul></header>`;
+  // jsdom cannot follow a link
+  const stay = (e) => e.preventDefault();
+
+  beforeEach(() => {
+    localStorage.clear();
+    window.addEventListener("click", stay);
+  });
+
+  afterEach(() => {
+    window.removeEventListener("click", stay);
+    document.head.innerHTML = "";
+  });
+
+  // The bundled theme drops a history entry written before its count of logouts went up. Its pages
+  // have <base href="{context path}/">, which its basePath() reads; the admin pages have none.
+  it.each(["/", "/fess/"])("is counted where the theme under %s looks for it", (path) => {
+    mount(header(path));
+    document.querySelector(".fa-sign-out-alt").click();
+
+    document.head.innerHTML = `<base href="${path}">`;
+    expect(historyState(null).logoutCount).toBe(1);
+    markLogout();
+    expect(localStorage.getItem(`fess.logoutCount:${path}`)).toBe("2");
+  });
+
+  it("is not counted for another link that ends with /logout", () => {
+    mount(`<section class="content"><a href="/docs/logout">a document address</a></section>`);
+    document.querySelector("a").click();
+    expect(localStorage.length).toBe(0);
   });
 });
