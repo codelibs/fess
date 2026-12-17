@@ -17,6 +17,7 @@ package org.codelibs.fess.query;
 
 import java.util.List;
 
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
@@ -526,6 +527,18 @@ public class StructuredQuerySplitterTest extends UnitFessTestCase {
         assertEquals(1, several.converted.size());
         assertTrue(several.converted.get(0).contains("label:a"), several.converted.get(0));
         assertTrue(several.converted.get(0).contains("-filetype:tmp"), several.converted.get(0));
+    }
+
+    @Test
+    public void test_conditionsOf_ignoresTheOperatorOfARetriedSearch() {
+        final StubProcessorSplitter usual = new StubProcessorSplitter();
+        assertNotNull(usual.conditionsOf("label:a filetype:b", SearchRequestType.JSON));
+        getMockRequest().setAttribute(Constants.DEFAULT_QUERY_OPERATOR, "OR");
+        final StubProcessorSplitter retried = new StubProcessorSplitter();
+
+        assertNotNull(retried.conditionsOf("label:a filetype:b", SearchRequestType.JSON));
+        assertEquals(usual.converted, retried.converted);
+        assertEquals("OR", getMockRequest().getAttribute(Constants.DEFAULT_QUERY_OPERATOR));
     }
 
     /** Words, phrases and optional or unconvertible clauses are the keyword branch's to apply, so none is read. */

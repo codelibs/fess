@@ -147,7 +147,7 @@ public class StructuredQuerySplitter {
 
     /**
      * Reads a query that is meant to hold conditions only, such as the additional query the
-     * keyword branch appends to every search.
+     * keyword branch requires in every search.
      *
      * <p>A word in it is a requirement of the keyword branch, which the vector branch cannot
      * apply, and embedding it would shift the search toward a word the user never typed. So
@@ -160,7 +160,7 @@ public class StructuredQuerySplitter {
      *         else, or nothing
      */
     public QueryBuilder conditionsOf(final String query, final SearchRequestType searchRequestType) {
-        final Parts parts = parts(query, searchRequestType);
+        final Parts parts = QueryParser.withConfiguredOperator(() -> parts(query, searchRequestType));
         if (parts == null || !parts.texts.isEmpty() || !parts.conditionFilter.hasClauses()) {
             return null;
         }
@@ -199,9 +199,8 @@ public class StructuredQuerySplitter {
                 return null;
             }
             // The context's string rather than the raw one, because its constructor is what
-            // strips those two prefixes. This is not quite the string the keyword branch parses:
-            // QueryHelper appends its configured additionalQuery before building its own
-            // context. The caller reads that one separately, with conditionsOf.
+            // strips those two prefixes. QueryHelper requires its configured additionalQuery as a
+            // clause of its own; the caller reads that one separately, with conditionsOf.
             parsed = getQueryParser().parse(context.getQueryString());
         } catch (final RuntimeException e) {
             // A query that cannot be parsed fails the keyword branch too, so there is nothing

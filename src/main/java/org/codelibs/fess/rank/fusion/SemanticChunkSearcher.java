@@ -254,7 +254,7 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
         if (params.getGeoInfo() != null && params.getGeoInfo().toQueryBuilder() != null || hasCollapseGroupFilter(params)) {
             return OptionalThing.empty();
         }
-        // The keyword branch appends the configured additional query to every search, usually to
+        // The keyword branch requires the configured additional query in every search, usually to
         // exclude documents (`-label:internal`). Apply it here as a condition as well, or those
         // documents come back through this branch. What cannot be applied as a condition cannot
         // be left out either, so the branch is skipped.
