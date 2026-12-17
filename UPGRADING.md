@@ -62,6 +62,22 @@ upgrade.
 (the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it
 from another admin account on the Users page; nothing else changes.
 
+**Parameter names are encrypted whatever their letter case.** The default `app.encrypt.property.pattern` now starts with
+`(?i)`. A parameter of a web, file or data store configuration, or of a web or file authentication, whose name ends in
+`password`, `passphrase`, `key`, `token` or `secret` in any letter case is stored encrypted with `app.cipher.key`, so
+`client.proxyPassword`, `crawler.web.proxyPassword` and `client.secretKey` are now covered.
+
+* A value saved by 15.10 stays in clear text until the setting is saved again. Open each setting that has such a
+  parameter and save it.
+* A `fess_config.properties` that you keep from 15.10 (an edited file that an RPM or DEB upgrade did not replace, or
+  one copied into the new installation) still has the old line. Change it to
+  `app.encrypt.property.pattern=(?i).*password|.*passphrase|.*key|.*token|.*secret`.
+* Names that hold no secret, such as `client.accessKey`, `client.ftpConfigSystemKey` or a field name in
+  `field.xpath.*` that ends in `Key`, are shown as `{cipher}...` after the next save and are used as before. The JSON
+  data store also hides such a parameter from its field scripts.
+* Before you go back to 15.10, set the same line in its `fess_config.properties`. With the old pattern, 15.10 does
+  not decrypt these values.
+
 **Result collapsing can fold the hits by host, and its names changed.** `result.collapsed`, the
 "Collapse Duplicate Results" setting of the General screen, was an on/off switch for folding documents of a
 similar content. It is now one of `none`, `minhash` (similar content, the former "on") and `host`. A stored
