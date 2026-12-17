@@ -15,8 +15,10 @@
  */
 package org.codelibs.fess.helper;
 
-import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.text.StringEscapeUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -75,16 +77,37 @@ public class NotificationHelper {
             try (CurlResponse response = Curl.post(url).header("Content-Type", "application/json").body(body).execute()) {
                 if (response.getHttpStatusCode() == 200) {
                     if (logger.isDebugEnabled()) {
-                        logger.debug("Sent {} to {}.", body, url);
+                        logger.debug("Sent {} to {}.", body, toLogTarget(url));
                     }
                 } else {
-                    logger.warn("Failed to send {} to {}. HTTP Status is {}. {}", body, url, response.getHttpStatusCode(),
+                    logger.warn("Failed to send {} to {}. HTTP Status is {}. {}", body, toLogTarget(url), response.getHttpStatusCode(),
                             response.getContentAsString());
                 }
-            } catch (final IOException e) {
-                logger.warn("Failed to send {} to {}.", body, url, e);
+            } catch (final Exception e) {
+                // the exception is not attached: the messages in its cause chain can quote the URL
+                logger.warn("Failed to send {} to {}. cause={}", body, toLogTarget(url),
+                        ExceptionUtils.getRootCause(e).getClass().getName());
             }
         }));
+    }
+
+    /**
+     * Returns the part of a webhook URL that can be written to a log. The rest of the URL is what
+     * allows posting to the webhook.
+     *
+     * @param url the webhook URL
+     * @return the host name of the URL, or a placeholder if it has none
+     */
+    protected static String toLogTarget(final String url) {
+        try {
+            final String host = new URI(url).getHost();
+            if (host != null) {
+                return host;
+            }
+        } catch (final URISyntaxException e) {
+            // the message quotes the URL, so it is not logged
+        }
+        return "(unknown host)";
     }
 
     /**
@@ -122,14 +145,16 @@ public class NotificationHelper {
             try (CurlResponse response = Curl.post(url).header("Content-Type", "application/json").body(body).execute()) {
                 if (response.getHttpStatusCode() == 200) {
                     if (logger.isDebugEnabled()) {
-                        logger.debug("Sent {} to {}.", body, url);
+                        logger.debug("Sent {} to {}.", body, toLogTarget(url));
                     }
                 } else {
-                    logger.warn("Failed to send {} to {}. HTTP Status is {}. {}", body, url, response.getHttpStatusCode(),
+                    logger.warn("Failed to send {} to {}. HTTP Status is {}. {}", body, toLogTarget(url), response.getHttpStatusCode(),
                             response.getContentAsString());
                 }
-            } catch (final IOException e) {
-                logger.warn("Failed to send {} to {}.", body, url, e);
+            } catch (final Exception e) {
+                // the exception is not attached: the messages in its cause chain can quote the URL
+                logger.warn("Failed to send {} to {}. cause={}", body, toLogTarget(url),
+                        ExceptionUtils.getRootCause(e).getClass().getName());
             }
         }));
     }

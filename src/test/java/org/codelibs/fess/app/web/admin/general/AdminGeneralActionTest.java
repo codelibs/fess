@@ -17,6 +17,8 @@ package org.codelibs.fess.app.web.admin.general;
 
 import java.lang.reflect.Method;
 import org.lastaflute.web.ruts.process.populate.FormSimpleTextParameterMeta;
+import org.lastaflute.web.response.HtmlResponse;
+import org.lastaflute.web.response.pushed.PushedFormOption;
 import org.lastaflute.web.ruts.process.populate.FormSimpleTextParameterFilter;
 import org.codelibs.fess.mylasta.direction.sponsor.FessActionAdjustmentProvider;
 import java.util.stream.Collectors;
@@ -145,6 +147,62 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
                 assertFalse(value, validator.validateValue(EditForm.class, "resultCollapsed", value).isEmpty());
             }
         }
+    }
+
+    private static final String SLACK_URL = "https://slack.example.test/hook/slack-path";
+    private static final String GOOGLE_CHAT_URL = "https://chat.example.test/hook?key=chat-query";
+
+    @Test
+    public void test_asIndexHtml_webhookUrls_maskedForViewer() throws Exception {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        fessConfig.setSlackWebhookUrls(SLACK_URL);
+        fessConfig.setGoogleChatWebhookUrls(GOOGLE_CHAT_URL);
+
+        final EditForm form = renderIndexForm(false);
+
+        assertEquals("**********", form.slackWebhookUrls);
+        assertEquals("**********", form.googleChatWebhookUrls);
+    }
+
+    @Test
+    public void test_asIndexHtml_webhookUrls_blankStaysBlankForViewer() throws Exception {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        fessConfig.setSlackWebhookUrls(StringUtil.EMPTY);
+        fessConfig.setGoogleChatWebhookUrls(StringUtil.EMPTY);
+
+        final EditForm form = renderIndexForm(false);
+
+        assertEquals("", form.slackWebhookUrls);
+        assertEquals("", form.googleChatWebhookUrls);
+    }
+
+    @Test
+    public void test_asIndexHtml_webhookUrls_shownToEditor() throws Exception {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        fessConfig.setSlackWebhookUrls(SLACK_URL);
+        fessConfig.setGoogleChatWebhookUrls(GOOGLE_CHAT_URL);
+
+        final EditForm form = renderIndexForm(true);
+
+        assertEquals(SLACK_URL, form.slackWebhookUrls);
+        assertEquals(GOOGLE_CHAT_URL, form.googleChatWebhookUrls);
+    }
+
+    @SuppressWarnings("unchecked")
+    private EditForm renderIndexForm(final boolean editable) throws Exception {
+        suppressBindingOf(org.codelibs.fess.app.web.base.login.FessLoginAssist.class);
+        final AdminGeneralAction action = new AdminGeneralAction() {
+            @Override
+            protected boolean isEditable() {
+                return editable;
+            }
+        };
+        inject(action);
+        final HtmlResponse response = action.asIndexHtml();
+        final PushedFormOption<EditForm> option = (PushedFormOption<EditForm>) response.getPushedFormInfo().get().getFormOption().get();
+        final EditForm form = new EditForm();
+        option.getFormSetupper().accept(form);
+        return form;
     }
 
     @Test

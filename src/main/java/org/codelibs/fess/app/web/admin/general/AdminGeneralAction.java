@@ -128,6 +128,11 @@ public class AdminGeneralAction extends FessAdminAction {
         return asHtml(path_AdminGeneral_AdminGeneralJsp).useForm(EditForm.class, setup -> {
             setup.setup(form -> {
                 updateForm(fessConfig, form);
+                if (!isEditable()) {
+                    // posting to a webhook needs nothing but its URL, so the view role does not get it
+                    form.slackWebhookUrls = StringUtil.isNotBlank(form.slackWebhookUrls) ? DUMMY_PASSWORD : StringUtil.EMPTY;
+                    form.googleChatWebhookUrls = StringUtil.isNotBlank(form.googleChatWebhookUrls) ? DUMMY_PASSWORD : StringUtil.EMPTY;
+                }
             });
         });
     }
