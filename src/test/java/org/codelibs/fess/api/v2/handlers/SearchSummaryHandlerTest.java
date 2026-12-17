@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
@@ -33,6 +34,7 @@ import java.util.concurrent.ScheduledFuture;
 import org.codelibs.fess.entity.SearchRenderData;
 import org.codelibs.fess.entity.SearchRequestParams;
 import org.codelibs.fess.exception.SearchEngineUnavailableException;
+import org.codelibs.fess.helper.LabelTypeHelper;
 import org.codelibs.fess.llm.LlmChatRequest;
 import org.codelibs.fess.llm.LlmClient;
 import org.codelibs.fess.llm.LlmClientManager;
@@ -579,6 +581,24 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
         final Resp guest = post(handler, "{\"q\":\"salary\"}");
         assertEquals(2, llmCalls.size(), "the original role set still hits its own entry");
         assertEquals(Map.of("cached", true), toMap(guest.events().get(2).data));
+    }
+
+    @Test
+    public void test_cache_isSharedAcrossLabelFiltersWithTheSameHits() throws Exception {
+        ComponentUtil.register(new LabelTypeHelper() {
+            @Override
+            public List<Map<String, String>> getLabelTypeItemList(
+                    final org.codelibs.fess.entity.SearchRequestParams.SearchRequestType searchRequestType, final Locale requestLocale) {
+                return List.of(Map.of("value", "a"), Map.of("value", "b"));
+            }
+        }, "labelTypeHelper");
+        hits(3);
+        post("{\"q\":\"waste\",\"fields\":{\"label\":[\"a\"]}}");
+        final Resp again = post("{\"q\":\"waste\",\"fields\":{\"label\":[\"b\"]}}");
+        assertEquals("a", searches.get(0).fields().get("label")[0]);
+        assertEquals("b", searches.get(1).fields().get("label")[0]);
+        assertEquals(1, llmCalls.size(), "the same hits are the same summary, whatever filter found them");
+        assertEquals(Map.of("cached", true), toMap(again.events().get(2).data));
     }
 
     @Test
