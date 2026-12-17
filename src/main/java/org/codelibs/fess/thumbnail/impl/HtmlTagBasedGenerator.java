@@ -18,10 +18,12 @@ package org.codelibs.fess.thumbnail.impl;
 import java.awt.Image;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
@@ -189,7 +191,7 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
         }
 
         return switch (mimeType) {
-        case "image/png", "image/gif", "image/jpeg", "image/bmp" -> true;
+        case "image/png", "image/gif", "image/jpeg", "image/bmp", "image/webp" -> true;
         default -> false;
         };
     }
@@ -253,7 +255,7 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
 
     /**
      * Checks if the content of the image, whatever its declared MIME type is, is in a format
-     * that this generator decodes: PNG, GIF, JPEG or plain BMP.
+     * that this generator decodes: PNG, GIF, JPEG, plain BMP or lossy still WebP.
      *
      * @param reader the image reader which was selected for the content
      * @param input the image input stream containing the source image data
@@ -264,6 +266,7 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
         return switch (reader.getFormatName().toLowerCase(Locale.ROOT)) {
         case "png", "gif", "jpeg" -> true;
         case "bmp" -> !hasEmbeddedImage(input);
+        case "webp" -> isLossyStillWebp(input);
         default -> false;
         };
     }
@@ -291,6 +294,77 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
             input.reset();
             input.setByteOrder(byteOrder);
         }
+    }
+
+    /**
+     * Checks if a WebP file is a lossy still image without transparency. In the extended format,
+     * the file also has to contain exactly one frame which fits in its canvas.
+     *
+     * @param input the image input stream positioned at the start of a WebP file
+     * @return true if the file is such an image
+     * @throws IOException if an error occurs while reading the file
+     */
+    private boolean isLossyStillWebp(final ImageInputStream input) throws IOException {
+        final ByteOrder byteOrder = input.getByteOrder();
+        input.mark();
+        try {
+            input.setByteOrder(ByteOrder.LITTLE_ENDIAN);
+            input.skipBytes(12); // RIFF header
+            final String firstChunk = readChunkType(input);
+            if ("VP8 ".equals(firstChunk)) {
+                return true; // the simple format: the frame is the whole image
+            }
+            if (!"VP8X".equals(firstChunk)) {
+                return false;
+            }
+            input.skipBytes(8); // chunk size and flags
+            final int canvasWidth = read24BitSize(input);
+            final int canvasHeight = read24BitSize(input);
+
+            int frames = 0;
+            long position = input.getStreamPosition();
+            while (true) {
+                input.seek(position);
+                final String type;
+                final long size;
+                try {
+                    type = readChunkType(input);
+                    size = input.readUnsignedInt();
+                } catch (final EOFException e) {
+                    return frames == 1;
+                }
+                switch (type) {
+                case "VP8 " -> {
+                    input.skipBytes(6); // frame tag and start code
+                    if ((input.readUnsignedShort() & 0x3fff) > canvasWidth || (input.readUnsignedShort() & 0x3fff) > canvasHeight) {
+                        return false;
+                    }
+                    frames++;
+                }
+                case "ALPH", "VP8L", "ANIM", "ANMF" -> {
+                    return false;
+                }
+                default -> {
+                    // metadata
+                }
+                }
+                position += 8 + size + (size & 1); // chunks are padded to an even size
+            }
+        } finally {
+            input.reset();
+            input.setByteOrder(byteOrder);
+        }
+    }
+
+    private String readChunkType(final ImageInputStream input) throws IOException {
+        final byte[] type = new byte[4];
+        input.readFully(type);
+        return new String(type, StandardCharsets.US_ASCII);
+    }
+
+    private int read24BitSize(final ImageInputStream input) throws IOException {
+        // stored as the size minus one
+        return 1 + input.readUnsignedByte() + (input.readUnsignedByte() << 8) + (input.readUnsignedByte() << 16);
     }
 
     /**

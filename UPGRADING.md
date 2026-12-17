@@ -176,8 +176,9 @@ lets a web crawl configuration use it in its start URLs. If you removed `file` f
 
 **Very large images and other image formats no longer make a thumbnail of an HTML page.** An image of more than
 `thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped without being decoded.
-The image must also be a PNG, GIF, JPEG or BMP file by its content, whatever its `Content-Type` says, and a BMP file
-that wraps a JPEG or PNG image is skipped.
+The image must also be a PNG, GIF, JPEG, BMP or WebP file by its content, whatever its `Content-Type` says, and a BMP
+file that wraps a JPEG or PNG image is skipped. WebP images are new in 15.11: one is used, also when it is served as
+`image/webp`, only if it is a lossy still image without transparency.
 
 ## Upgrading to 15.10
 

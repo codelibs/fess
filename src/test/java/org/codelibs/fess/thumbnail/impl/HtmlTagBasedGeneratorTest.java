@@ -20,11 +20,13 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.zip.CRC32;
 
 import javax.imageio.ImageIO;
@@ -32,6 +34,7 @@ import javax.imageio.stream.ImageInputStream;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.crawler.entity.ResponseData;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -161,6 +164,123 @@ public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
         for (final String format : new String[] { "png", "gif", "jpg", "bmp" }) {
             assertSaveImage(HtmlTagBasedGenerator.Result.OK, createImage(format));
         }
+    }
+
+    @Test
+    public void test_isImageMimeType_webp() throws Exception {
+        final ResponseData responseData = new ResponseData();
+        responseData.setMimeType("image/webp");
+
+        assertTrue(new HtmlTagBasedGenerator().isImageMimeType(responseData));
+    }
+
+    @Test
+    public void test_saveImage_webp() throws Exception {
+        // the second one is in the extended format and has a color profile
+        for (final String name : new String[] { "600x400.webp", "600x400_icc.webp" }) {
+            final File outputFile = File.createTempFile("generator_", ".png");
+            try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(readResource(name)))) {
+                assertEquals(HtmlTagBasedGenerator.Result.OK, new HtmlTagBasedGenerator().saveImage(input, outputFile));
+                assertImageSize(outputFile, 100, 66);
+            } finally {
+                Files.deleteIfExists(outputFile.toPath());
+            }
+        }
+    }
+
+    @Test
+    public void test_saveImage_webpLossless() throws Exception {
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, readResource("200x200_lossless.webp"));
+    }
+
+    @Test
+    public void test_saveImage_webpTransparent() throws Exception {
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, readResource("600x400_alpha.webp"));
+    }
+
+    @Test
+    public void test_saveImage_webpExtendedFormat() throws Exception {
+        assertSaveImage(HtmlTagBasedGenerator.Result.OK, createExtendedWebp(600, 400, 0, readFrame()));
+    }
+
+    @Test
+    public void test_saveImage_webpFrameLargerThanCanvas() throws Exception {
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(200, 200, 0, readFrame()));
+    }
+
+    @Test
+    public void test_saveImage_webpWithMoreThanOneFrame() throws Exception {
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(600, 400, 0, readFrame(), readFrame()));
+    }
+
+    @Test
+    public void test_saveImage_webpWithAlphaChunk() throws Exception {
+        // the chunk is not announced by the flags
+        final byte[] alpha = createWebpChunk("ALPH", new byte[] { 0, 0 });
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(600, 400, 0, alpha, readFrame()));
+    }
+
+    @Test
+    public void test_saveImage_webpWithLosslessChunk() throws Exception {
+        final byte[] lossless = readResource("200x200_lossless.webp");
+        final byte[] losslessChunk = Arrays.copyOfRange(lossless, 12, lossless.length);
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(600, 400, 0, readFrame(), losslessChunk));
+    }
+
+    @Test
+    public void test_saveImage_webpAnimation() throws Exception {
+        final byte[] frame = readFrame();
+        final ByteArrayOutputStream animationFrame = new ByteArrayOutputStream();
+        animationFrame.write(new byte[] { 0, 0, 0, 0, 0, 0 }); // position
+        animationFrame.write(to24Bit(600 - 1));
+        animationFrame.write(to24Bit(400 - 1));
+        animationFrame.write(new byte[] { 100, 0, 0, 0 }); // duration and flags
+        animationFrame.write(frame);
+
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(600, 400, 0x02, createWebpChunk("ANIM", new byte[6]),
+                createWebpChunk("ANMF", animationFrame.toByteArray())));
+    }
+
+    private byte[] readResource(final String name) throws IOException {
+        try (InputStream in = Thread.currentThread().getContextClassLoader().getResourceAsStream("thumbnail/" + name)) {
+            return in.readAllBytes();
+        }
+    }
+
+    /** Returns the image chunk of a lossy WebP file of 600 x 400. */
+    private byte[] readFrame() throws IOException {
+        final byte[] webp = readResource("600x400.webp");
+        return Arrays.copyOfRange(webp, 12, webp.length);
+    }
+
+    private byte[] to24Bit(final int value) {
+        return new byte[] { (byte) value, (byte) (value >> 8), (byte) (value >> 16) };
+    }
+
+    private byte[] createWebpChunk(final String type, final byte[] data) throws IOException {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(type.getBytes(StandardCharsets.US_ASCII));
+        out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(data.length).array());
+        out.write(data);
+        if (data.length % 2 != 0) {
+            out.write(0);
+        }
+        return out.toByteArray();
+    }
+
+    private byte[] createExtendedWebp(final int width, final int height, final int flags, final byte[]... chunks) throws IOException {
+        final ByteArrayOutputStream header = new ByteArrayOutputStream();
+        header.write(new byte[] { (byte) flags, 0, 0, 0 });
+        header.write(to24Bit(width - 1));
+        header.write(to24Bit(height - 1));
+
+        final ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.write("WEBP".getBytes(StandardCharsets.US_ASCII));
+        body.write(createWebpChunk("VP8X", header.toByteArray()));
+        for (final byte[] chunk : chunks) {
+            body.write(chunk);
+        }
+        return createWebpChunk("RIFF", body.toByteArray());
     }
 
     @Test
