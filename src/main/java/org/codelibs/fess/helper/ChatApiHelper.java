@@ -430,11 +430,13 @@ public class ChatApiHelper {
     /**
      * Resolves the effective user identifier for a chat request.
      *
-     * <p>Mirrors the logic in v1 {@code ChatApiManager#getUserId}: prefer the
-     * authenticated username, fall back to the cookie-bound userCode for guests.
-     * This keeps chat usable for anonymous SPA visitors when login is not required.</p>
+     * <p>Prefers the authenticated username and falls back to the userCode for guests, which keeps
+     * chat usable for anonymous SPA visitors when login is not required. The identifier owns the chat
+     * session and a userCode is supplied by the client, so the two kinds are prefixed ({@code "u:"} for
+     * usernames, {@code "c:"} for userCodes): neither can be read as the other, whatever a directory or
+     * identity provider puts into a username.</p>
      *
-     * @return the user identifier (never null)
+     * @return the user identifier, or null if the caller is a guest without a userCode
      */
     public String getUserId() {
         final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
@@ -449,13 +451,14 @@ public class ChatApiHelper {
      *
      * @param username the authenticated username (may be {@link Constants#GUEST_USER})
      * @param guestUserCodeSupplier supplies the fallback user-code for guest visitors
-     * @return the effective user identifier (never null)
+     * @return the prefixed username or guest user-code; null if a guest has no user-code
      */
     String resolveUserId(final String username, final java.util.function.Supplier<String> guestUserCodeSupplier) {
         if (!Constants.GUEST_USER.equals(username)) {
-            return username;
+            return "u:" + username;
         }
-        return guestUserCodeSupplier.get();
+        final String userCode = guestUserCodeSupplier.get();
+        return userCode == null ? null : "c:" + userCode;
     }
 
     /**
