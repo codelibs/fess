@@ -21,7 +21,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +34,7 @@ import java.util.function.Supplier;
 
 import javax.naming.CommunicationException;
 import javax.naming.Context;
+import javax.naming.Name;
 import javax.naming.NameNotFoundException;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
@@ -413,48 +416,25 @@ public class LdapManagerTest extends UnitFessTestCase {
     // ========================================================================
 
     @Test
-    public void test_getSAMAccountGroupName_withNullBindDn() {
+    public void test_getSAMAccountGroupName_withNullGroupDn() {
         LdapManager ldapManager = new LdapManager();
         ldapManager.init();
 
-        // Null bindDn should return empty
-        OptionalEntity<String> result = ldapManager.getSAMAccountGroupName(null, "testGroup");
+        // Null groupDn should return empty
+        OptionalEntity<String> result = ldapManager.getSAMAccountGroupName(null);
         assertFalse(result.isPresent());
     }
 
     @Test
-    public void test_getSAMAccountGroupName_withBlankBindDn() {
+    public void test_getSAMAccountGroupName_withBlankGroupDn() {
         LdapManager ldapManager = new LdapManager();
         ldapManager.init();
 
-        // Blank bindDn should return empty
-        OptionalEntity<String> result = ldapManager.getSAMAccountGroupName("", "testGroup");
+        // Blank groupDn should return empty
+        OptionalEntity<String> result = ldapManager.getSAMAccountGroupName("");
         assertFalse(result.isPresent());
 
-        result = ldapManager.getSAMAccountGroupName("   ", "testGroup");
-        assertFalse(result.isPresent());
-    }
-
-    @Test
-    public void test_getSAMAccountGroupName_withNullGroupName() {
-        LdapManager ldapManager = new LdapManager();
-        ldapManager.init();
-
-        // Null groupName should return empty
-        OptionalEntity<String> result = ldapManager.getSAMAccountGroupName("dc=example,dc=com", null);
-        assertFalse(result.isPresent());
-    }
-
-    @Test
-    public void test_getSAMAccountGroupName_withBlankGroupName() {
-        LdapManager ldapManager = new LdapManager();
-        ldapManager.init();
-
-        // Blank groupName should return empty
-        OptionalEntity<String> result = ldapManager.getSAMAccountGroupName("dc=example,dc=com", "");
-        assertFalse(result.isPresent());
-
-        result = ldapManager.getSAMAccountGroupName("dc=example,dc=com", "   ");
+        result = ldapManager.getSAMAccountGroupName("   ");
         assertFalse(result.isPresent());
     }
 
@@ -822,8 +802,8 @@ public class LdapManagerTest extends UnitFessTestCase {
             }
 
             @Override
-            protected OptionalEntity<String> getSAMAccountGroupName(final String bindDn, final String groupName) {
-                return OptionalEntity.of(groupName + "sam");
+            protected OptionalEntity<String> getSAMAccountGroupName(final String groupDn) {
+                return OptionalEntity.of(getLeafCommonName(groupDn) + "sam");
             }
         };
         ldapManager.fessConfig = ComponentUtil.getFessConfig();
@@ -833,7 +813,7 @@ public class LdapManagerTest extends UnitFessTestCase {
         final java.util.Set<String> roleSet = new java.util.HashSet<>(List.of("2group1"));
 
         ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", java.util.Set.of("CN=group1"), "(member=%s)", roleSet,
-                java.util.Set.of("group1"), roles -> {
+                java.util.Set.of("CN=group1"), roles -> {
                     published.set(roles);
                     // The permissions must be published before the state that describes them, or a
                     // reader that sees RESOLVED can still be looking at the previous set.
@@ -1090,9 +1070,9 @@ public class LdapManagerTest extends UnitFessTestCase {
             }
 
             @Override
-            protected OptionalEntity<String> getSAMAccountGroupName(final String bindDn, final String groupName) {
+            protected OptionalEntity<String> getSAMAccountGroupName(final String groupDn) {
                 principalAtLookup.set(envOfOpenContext.get());
-                return OptionalEntity.of(groupName + "sam");
+                return OptionalEntity.of(getLeafCommonName(groupDn) + "sam");
             }
         };
         ldapManager.fessConfig = ComponentUtil.getFessConfig();
@@ -1414,12 +1394,12 @@ public class LdapManagerTest extends UnitFessTestCase {
         };
         ldapManager.init();
 
-        ldapManager.getSAMAccountGroupName("dc=example,dc=com", "testGroup");
+        ldapManager.getSAMAccountGroupName("cn=testGroup,dc=example,dc=com");
 
-        assertEquals("dc=example,dc=com", context.capturedName);
-        assertEquals("(name=testGroup)", context.capturedFilter);
+        assertEquals("cn=testGroup,dc=example,dc=com", context.capturedName);
+        assertEquals("(objectClass=*)", context.capturedFilter);
         assertEquals(45000, context.capturedControls.getTimeLimit());
-        assertEquals(SearchControls.SUBTREE_SCOPE, context.capturedControls.getSearchScope());
+        assertEquals(SearchControls.OBJECT_SCOPE, context.capturedControls.getSearchScope());
     }
 
     @Test
@@ -1781,9 +1761,9 @@ public class LdapManagerTest extends UnitFessTestCase {
             }
 
             @Override
-            protected OptionalEntity<String> getSAMAccountGroupName(final String bindDn, final String groupName) {
-                lookedUp.add(groupName);
-                return OptionalEntity.of(groupName + "sam");
+            protected OptionalEntity<String> getSAMAccountGroupName(final String groupDn) {
+                lookedUp.add(groupDn);
+                return OptionalEntity.of(getLeafCommonName(groupDn) + "sam");
             }
         };
         ldapManager.fessConfig = ComponentUtil.getFessConfig();
@@ -1799,7 +1779,7 @@ public class LdapManagerTest extends UnitFessTestCase {
 
         scheduled.get(0).run();
 
-        assertEquals(List.of("group1"), lookedUp);
+        assertEquals(List.of("CN=group1,OU=group,DC=example,DC=com"), lookedUp);
         assertEquals(Set.of("2group1", "2group1sam"), Set.of(published.get()));
         assertEquals(PermissionState.RESOLVED, ldapUser.getPermissionState());
     }
@@ -1935,8 +1915,91 @@ public class LdapManagerTest extends UnitFessTestCase {
             ldapUser.setPermissionState(PermissionState.PENDING);
             final AtomicReference<String[]> published = new AtomicReference<>();
 
-            ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", Set.of(), "", new HashSet<>(Set.of("2sales")), Set.of("sales"),
-                    published::set);
+            ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", Set.of(), "", new HashSet<>(Set.of("2sales")),
+                    Set.of("cn=sales,dc=example,dc=com"), published::set);
+
+            assertEquals(PermissionState.RESOLVED, ldapUser.getPermissionState());
+            assertEquals(List.of("2sales"), List.of(published.get()));
+        }
+    }
+
+    /** Two groups may have the same CN in different OUs: a member of one gets the sAMAccountName of that group only. */
+    @Test
+    public void test_getRoles_samAccountNameComesFromTheGroupsOwnEntry() throws Exception {
+        assertEquals(Set.of("2twin", "2sam-tokyo"), resolveAgainstTwinGroups("", "CN=twin,OU=Tokyo,DC=example,DC=com"));
+    }
+
+    /** The same for a group that the nested-group filter adds. */
+    @Test
+    public void test_getRoles_samAccountNameOfANestedGroupComesFromItsOwnEntry() throws Exception {
+        assertEquals(Set.of("2child", "2sam-child", "2twin", "2sam-tokyo"),
+                resolveAgainstTwinGroups("(member=%s)", "CN=child,OU=Tokyo,DC=example,DC=com", "CN=twin,OU=Tokyo,DC=example,DC=com"));
+    }
+
+    private Set<String> resolveAgainstTwinGroups(final String groupFilter, final String directGroupDn, final String... nestedGroupDns)
+            throws NamingException {
+        registerGroupResolvingConfig(true);
+        final List<Runnable> scheduled = new ArrayList<>();
+        final LdapManager ldapManager = new CapturingLdapManager(new TwinGroupsDirContext()) {
+            @Override
+            protected Hashtable<String, String> createSearchEnv() {
+                return new Hashtable<>();
+            }
+
+            @Override
+            protected int getSearchTimeLimit() {
+                return 0;
+            }
+
+            @Override
+            protected void search(final String baseDn, final String filter, final String[] returningAttrs,
+                    final Supplier<Hashtable<String, String>> envSupplier, final SearchConsumer consumer) {
+                final List<SearchResult> results = new ArrayList<>();
+                if (filter.startsWith("(uid=")) {
+                    results.add(memberOfResult(directGroupDn));
+                } else {
+                    for (final String nestedGroupDn : nestedGroupDns) {
+                        results.add(groupResult(nestedGroupDn));
+                    }
+                }
+                try {
+                    consumer.accept(results);
+                } catch (final NamingException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+
+            @Override
+            protected void scheduleSubRoleUpdate(final LdapUser user, final String bindDn, final Set<String> subRoleSet,
+                    final String filter, final Set<String> roleSet, final Set<String> sAMAccountGroupSet,
+                    final Consumer<String[]> lazyLoading) {
+                scheduled.add(() -> updateSubRoles(user, bindDn, subRoleSet, filter, roleSet, sAMAccountGroupSet, lazyLoading));
+            }
+        };
+        ldapManager.fessConfig = ComponentUtil.getFessConfig();
+        final LdapUser ldapUser = new LdapUser(new Hashtable<>(), "testuser");
+        final AtomicReference<String[]> published = new AtomicReference<>();
+
+        ldapManager.getRoles(ldapUser, "dc=example,dc=com", "(uid=%s)", groupFilter, published::set);
+        scheduled.forEach(Runnable::run);
+
+        assertEquals(PermissionState.RESOLVED, ldapUser.getPermissionState());
+        return Set.of(published.get());
+    }
+
+    /** A read of an entry reports a missing one, or a reference that is not followed, with an exception. */
+    @Test
+    public void test_updateSubRoles_noEntryForTheGroupDn_isResolved() throws Exception {
+        for (final NamingException answer : List.of(new NameNotFoundException(), new PartialResultException())) {
+            final CapturingDirContext context = new CapturingDirContext();
+            context.searchException = answer;
+            final LdapManager ldapManager = samDirectory(context);
+            final LdapUser ldapUser = new LdapUser(new Hashtable<>(), "alice");
+            ldapUser.setPermissionState(PermissionState.PENDING);
+            final AtomicReference<String[]> published = new AtomicReference<>();
+
+            ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", Set.of(), "", new HashSet<>(Set.of("2sales")),
+                    Set.of("cn=sales,dc=example,dc=com"), published::set);
 
             assertEquals(PermissionState.RESOLVED, ldapUser.getPermissionState());
             assertEquals(List.of("2sales"), List.of(published.get()));
@@ -1966,8 +2029,8 @@ public class LdapManagerTest extends UnitFessTestCase {
         ldapUser.setPermissionState(PermissionState.PENDING);
         final AtomicBoolean published = new AtomicBoolean();
 
-        ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", Set.of(), "", new HashSet<>(Set.of("2sales")), Set.of("sales"),
-                roles -> published.set(true));
+        ldapManager.updateSubRoles(ldapUser, "dc=example,dc=com", Set.of(), "", new HashSet<>(Set.of("2sales")),
+                Set.of("cn=sales,dc=example,dc=com"), roles -> published.set(true));
 
         assertEquals(message, PermissionState.FAILED, ldapUser.getPermissionState());
         assertFalse(published.get(), message);
@@ -2068,6 +2131,12 @@ public class LdapManagerTest extends UnitFessTestCase {
         }
 
         @Override
+        public NamingEnumeration<SearchResult> search(final Name name, final String filter, final SearchControls cons)
+                throws NamingException {
+            return search(name.toString(), filter, cons);
+        }
+
+        @Override
         public void close() {
             // nothing to release
         }
@@ -2098,6 +2167,51 @@ public class LdapManagerTest extends UnitFessTestCase {
         @Override
         public void close() {
             // nothing to release
+        }
+    }
+
+    /**
+     * A directory with two groups named "twin" in two OUs. A subtree search by name answers both, the
+     * Osaka one first; a read of an entry answers that entry only.
+     */
+    private static class TwinGroupsDirContext extends CapturingDirContext {
+        private final Map<String, String> samAccountNames = new LinkedHashMap<>();
+
+        TwinGroupsDirContext() throws NamingException {
+            samAccountNames.put("CN=twin,OU=Osaka,DC=example,DC=com", "sam-osaka");
+            samAccountNames.put("CN=twin,OU=Tokyo,DC=example,DC=com", "sam-tokyo");
+            samAccountNames.put("CN=child,OU=Tokyo,DC=example,DC=com", "sam-child");
+        }
+
+        @Override
+        public NamingEnumeration<SearchResult> search(final String name, final String filter, final SearchControls cons) {
+            final String prefix = "CN=" + filter.substring("(name=".length(), filter.length() - 1) + ",";
+            return resultsOf(samAccountNames.keySet().stream().filter(dn -> dn.startsWith(prefix)).toList());
+        }
+
+        @Override
+        public NamingEnumeration<SearchResult> search(final Name name, final String filter, final SearchControls cons)
+                throws NamingException {
+            if (cons.getSearchScope() != SearchControls.OBJECT_SCOPE || !samAccountNames.containsKey(name.toString())) {
+                throw new NameNotFoundException(name.toString());
+            }
+            return resultsOf(List.of(name.toString()));
+        }
+
+        private NamingEnumeration<SearchResult> resultsOf(final List<String> dns) {
+            final Iterator<String> iterator = dns.iterator();
+            return new EmptySearchResults() {
+                @Override
+                public boolean hasMore() {
+                    return iterator.hasNext();
+                }
+
+                @Override
+                public SearchResult next() {
+                    final String dn = iterator.next();
+                    return new SearchResult(dn, null, new BasicAttributes("sAMAccountName", samAccountNames.get(dn)));
+                }
+            };
         }
     }
 
