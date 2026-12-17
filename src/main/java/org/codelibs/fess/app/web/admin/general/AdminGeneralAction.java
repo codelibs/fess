@@ -43,8 +43,10 @@ import org.lastaflute.core.mail.Postbox;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.ruts.process.ActionRuntime;
+import org.lastaflute.web.util.LaRequestUtil;
 
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Admin action for General settings.
@@ -189,9 +191,24 @@ public class AdminGeneralAction extends FessAdminAction {
         }, () -> asHtml(path_AdminGeneral_AdminGeneralJsp));
         verifyToken(() -> asHtml(path_AdminGeneral_AdminGeneralJsp));
 
+        final HttpServletRequest request = LaRequestUtil.getRequest();
+        form.ragChatPermissions = submittedValue(form.ragChatPermissions, request.getParameter("ragChatPermissions"));
+        form.ragChatLabels = submittedValue(form.ragChatLabels, request.getParameter("ragChatLabels"));
         updateConfig(fessConfig, form);
         saveInfo(messages -> messages.addSuccessUpdateCrawlerParams(GLOBAL));
         return redirect(getClass());
+    }
+
+    /**
+     * Tells a field that was submitted empty from one that the screen did not have. The form binds both as
+     * {@code null}, and {@link #updateConfig(FessConfig, EditForm)} keeps the stored value of a {@code null}.
+     *
+     * @param value the value the form bound
+     * @param parameter the request parameter of the field, or {@code null} when the request has none
+     * @return the empty string for a field that was submitted empty, otherwise the bound value
+     */
+    static String submittedValue(final String value, final String parameter) {
+        return value == null && parameter != null ? StringUtil.EMPTY : value;
     }
 
     /**

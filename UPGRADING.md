@@ -166,6 +166,12 @@ proxy or NAT, or in the same /64, share them. A request over the limit is answer
 `details.reason` = `concurrent_limit`. To change the limit, set the system property
 `api.chat.max.concurrent.requests.per.user`; `0` turns it off. The limit is counted on each node.
 
+**An empty chat restriction in `system.properties` keeps the variable from applying.** In 15.10, saving the general
+settings through the admin API could write `rag.chat.permissions=` and `rag.chat.labels=` with no value, and a stored
+value wins over `-Dfess.system.rag.chat.permissions` and `FESS_SYSTEM_RAG_CHAT_PERMISSIONS`, and the same for the
+labels. If you set one of these options and `system.properties` has the empty line, remove the line while Fess is
+stopped. 15.11 no longer writes it.
+
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
 only, so a web crawl also followed a link or redirect to `file:`, `smb:`, `smb1:` or `ftp:`. Now a web crawl follows

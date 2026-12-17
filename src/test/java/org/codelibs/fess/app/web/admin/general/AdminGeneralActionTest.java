@@ -234,6 +234,15 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_submittedValue() {
+        // submitted empty: cleared
+        assertEquals("", AdminGeneralAction.submittedValue(null, ""));
+        // not on the screen: kept
+        assertNull(AdminGeneralAction.submittedValue(null, null));
+        assertEquals("{role}a", AdminGeneralAction.submittedValue("{role}a", "{role}a"));
+    }
+
+    @Test
     public void test_updateConfig_valueFromEnvironmentIsNotStored() throws Exception {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         final DynamicProperties systemProperties = ComponentUtil.getSystemProperties();
