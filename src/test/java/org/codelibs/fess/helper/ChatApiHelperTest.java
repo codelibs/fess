@@ -246,7 +246,19 @@ public class ChatApiHelperTest extends UnitFessTestCase {
     public void test_getUserId_guestUser_fallsBackToUserCode() {
         // GUEST_USER falls back to the supplied cookie-bound user-code.
         final String userId = chatApiHelper.resolveUserId(Constants.GUEST_USER, () -> "cookie-code-xyz");
-        assertEquals("cookie-code-xyz", userId);
+        assertEquals("c:cookie-code-xyz", userId);
+    }
+
+    @Test
+    public void test_getUserId_guestUserCodeEqualToAUsername_isAnotherOwner() {
+        // A userCode is client-supplied: sending the name of a user must not yield that user's identifier.
+        final String name = "abcdefghij0123456789";
+        assertEquals("c:" + name, chatApiHelper.resolveUserId(Constants.GUEST_USER, () -> name));
+    }
+
+    @Test
+    public void test_getUserId_guestUserWithoutUserCode_returnsNull() {
+        assertNull(chatApiHelper.resolveUserId(Constants.GUEST_USER, () -> null));
     }
 
     // ── resolveChatRateLimitKey ───────────────────────────────────────────────
