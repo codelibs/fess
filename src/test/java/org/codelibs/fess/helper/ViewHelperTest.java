@@ -27,6 +27,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.logging.log4j.Level;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.core.io.FileUtil;
 import org.codelibs.core.misc.DynamicProperties;
 import org.codelibs.fesen.opensearch.core.common.text.Text;
@@ -427,6 +429,39 @@ public class ViewHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_createHighlightInfo_ignoresAScreenWidthThatIsNotANumber() {
+        final ViewHelper viewHelper = new ViewHelper();
+        viewHelper.init();
+        final int defaultSize = new HighlightInfo().getFragmentSize();
+
+        for (final String value : new String[] { "abc", "1.5", "99999999999", "1\n2" }) {
+            getMockRequest().setParameter("screen_width", value);
+            assertEquals(defaultSize, viewHelper.createHighlightInfo().getFragmentSize(), value);
+        }
+
+        // control: a number is still applied
+        getMockRequest().setParameter("screen_width", "300");
+        assertTrue(viewHelper.createHighlightInfo().getFragmentSize() < defaultSize);
+    }
+
+    @Test
+    public void test_createHighlightInfo_logsAnIgnoredScreenWidthOnOneLine() {
+        final ViewHelper viewHelper = new ViewHelper();
+        viewHelper.init();
+        getMockRequest().setParameter("screen_width", "first\nsecond");
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ViewHelper.class);
+        try {
+            viewHelper.createHighlightInfo();
+            assertEquals(List.of("Ignoring a screen width that is not a number: first?second"), appender.messagesAt(Level.DEBUG));
+            // a NumberFormatException quotes the value, so it must not be attached
+            assertNull(appender.eventsAt(Level.DEBUG).get(0).getThrown());
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
     public void test_updateHighlightInfo() {
         ViewHelper viewHelper = new ViewHelper();
         viewHelper.init();
@@ -738,6 +773,14 @@ public class ViewHelperTest extends UnitFessTestCase {
         assertEquals("<strong>\u00C9</strong> <strong>\u00E9</strong>",
                 viewHelper.replaceHighlightQueries("\u00C9 \u00E9", new String[] { "\u00C9", "\u00E9" }));
         assertEquals("<strong>\u00E9</strong> \u00C9", viewHelper.replaceHighlightQueries("\u00E9 \u00C9", new String[] { "\u00E9" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_textAfterLastTagIsHighlighted() {
+        assertEquals("<b><strong>abc</strong></b> 1 < <strong>abc</strong>",
+                viewHelper.replaceHighlightQueries("<b>abc</b> 1 < abc", new String[] { "abc" }));
+        assertEquals("<strong>abc</strong> < <strong>abc</strong>",
+                viewHelper.replaceHighlightQueries("abc < abc", new String[] { "abc" }));
     }
 
     private void registerRateLimitHelper() {

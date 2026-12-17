@@ -181,7 +181,8 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
             logger.warn("Embedding provider is unavailable; semantic chunk search falls back to keyword-only results.");
             return failedResult();
         } catch (final Exception e) {
-            logger.warn("Semantic chunk search could not embed the query; falling back to keyword-only results. query={}", query, e);
+            logger.warn("Semantic chunk search could not embed the query; falling back to keyword-only results. query={}",
+                    LogUtil.sanitize(query), e);
             return failedResult();
         }
         if (!contextOpt.isPresent()) {
@@ -201,7 +202,7 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
                 knnReadyCheckedAt = 0;
             }
             logger.warn("Semantic chunk search failed (mode={}); falling back to keyword-only results. query={}",
-                    context.isAnnMode() ? "ann" : "exact", query, e);
+                    context.isAnnMode() ? "ann" : "exact", LogUtil.sanitize(query), e);
             return failedResult();
         }
     }
@@ -253,7 +254,7 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
         if (params.getGeoInfo() != null && params.getGeoInfo().toQueryBuilder() != null || hasCollapseGroupFilter(params)) {
             return OptionalThing.empty();
         }
-        // The keyword branch appends the configured additional query to every search, usually to
+        // The keyword branch requires the configured additional query in every search, usually to
         // exclude documents (`-label:internal`). Apply it here as a condition as well, or those
         // documents come back through this branch. What cannot be applied as a condition cannot
         // be left out either, so the branch is skipped.

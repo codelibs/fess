@@ -16,6 +16,7 @@
 package org.codelibs.fess.webapp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -111,6 +112,18 @@ public class AdminSidebarEntryTest {
             }
         }
         assertEquals(List.of(), offenders, "JSP conditions that compare fesenType with a plugin-less type name");
+    }
+
+    /**
+     * The logo can be replaced by a page that includes the sidebar. It hands the brand name and the
+     * image path over as request attributes, and both are escaped where they are written.
+     */
+    @Test
+    public void test_logoOverrideIsReadFromTheRequestScope() throws Exception {
+        final String source = new String(Files.readAllBytes(SIDEBAR_JSP), StandardCharsets.UTF_8);
+        assertFalse(Pattern.compile("\\bparam(Values)?(\\.|\\[['\"])(brandName|logoPath)").matcher(source).find());
+        assertTrue(source.contains("src=\"${f:h(fe:url(requestScope.logoPath))}\""));
+        assertTrue(source.contains("alt=\"${f:h(requestScope.brandName)}\""));
     }
 
     private void assertEveryNameHasAnAction(final Pattern pattern) throws Exception {

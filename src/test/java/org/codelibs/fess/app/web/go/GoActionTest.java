@@ -21,6 +21,8 @@ import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.apache.logging.log4j.Level;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.helper.PathMappingHelper;
 import org.codelibs.fess.helper.ProtocolHelper;
@@ -531,6 +533,30 @@ public class GoActionTest extends UnitFessTestCase {
             fail("expected a 400");
         } catch (final Exception e) {
             assertClientError(400, e);
+        }
+    }
+
+    @Test
+    public void test_go_lookupFailure_logsTheDocIdOnOneLine() throws Exception {
+        goAction.setSearchHelper(new SearchHelper() {
+            @Override
+            public OptionalEntity<Map<String, Object>> getDocumentByDocId(final String docId, final String[] fields,
+                    final OptionalThing<FessUserBean> userBean) {
+                throw new IllegalStateException("lookup failed");
+            }
+        });
+        final GoForm form = newGoForm();
+        form.docId = "first\nsecond";
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(GoAction.class);
+        try {
+            goAction.index(form);
+            fail("expected a 404");
+        } catch (final Exception e) {
+            assertClientError(404, e);
+            assertEquals(java.util.List.of("Failed to request: first?second"), appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
         }
     }
 

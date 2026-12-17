@@ -465,7 +465,7 @@ public class LoginHandler {
      * @param req the incoming HTTP request
      * @param assist the login assist holding the freshly bound user bean
      */
-    private static void abandonLogin(final HttpServletRequest req, final FessLoginAssist assist) {
+    static void abandonLogin(final HttpServletRequest req, final FessLoginAssist assist) {
         try {
             assist.logout();
         } catch (final RuntimeException e) {

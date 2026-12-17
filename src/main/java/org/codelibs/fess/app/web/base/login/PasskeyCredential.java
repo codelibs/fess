@@ -35,10 +35,10 @@ public final class PasskeyCredential implements LoginCredential, FessCredential 
     /**
      * Creates the credential of a verified passkey login.
      *
-     * <p>This may be called only with the name returned by {@code PasskeyService#verifyLogin}, from the
-     * handler that has just called it. Any other caller logs a user in without a password.</p>
+     * <p>This may be called only with the user name of the passkey returned by {@code PasskeyService#verifyLogin},
+     * from the handler that has just called it. Any other caller logs a user in without a password.</p>
      *
-     * @param userName the local user name {@code PasskeyService#verifyLogin} returned
+     * @param userName the local user name of the passkey {@code PasskeyService#verifyLogin} returned
      * @return the credential
      */
     public static PasskeyCredential verified(final String userName) {

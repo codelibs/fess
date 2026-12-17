@@ -15,13 +15,24 @@
  */
 package org.codelibs.fess.helper;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.mail.send.supplement.SMailPostingDiscloser;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+
+import com.sun.net.httpserver.HttpServer;
 
 public class NotificationHelperTest extends UnitFessTestCase {
 
@@ -31,6 +42,131 @@ public class NotificationHelperTest extends UnitFessTestCase {
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
         notificationHelper = new NotificationHelper();
+    }
+
+    @Test
+    public void test_send_errorStatus_logsOnlyHost() throws Exception {
+        final AtomicInteger requests = new AtomicInteger();
+        final HttpServer server = startServer(500, requests);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(NotificationHelper.class);
+        try {
+            useWebhookUrls(webhookUrl(server.getAddress().getPort()), webhookUrl(server.getAddress().getPort()));
+
+            notificationHelper.send(null, new MockSMailPostingDiscloser());
+
+            assertEquals(2, requests.get());
+            assertEquals(2, appender.messagesOnThisThreadAt(Level.WARN).size());
+            assertOnlyHostLogged(appender, Level.WARN);
+            for (final String message : appender.messagesOnThisThreadAt(Level.WARN)) {
+                assertTrue(message, message.contains("HTTP Status is 500"));
+            }
+        } finally {
+            appender.detach();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void test_send_success_logsOnlyHost() throws Exception {
+        final AtomicInteger requests = new AtomicInteger();
+        final HttpServer server = startServer(200, requests);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(NotificationHelper.class);
+        try {
+            useWebhookUrls(webhookUrl(server.getAddress().getPort()), webhookUrl(server.getAddress().getPort()));
+
+            notificationHelper.send(null, new MockSMailPostingDiscloser());
+
+            assertEquals(2, requests.get());
+            assertEquals(2, appender.messagesOnThisThreadAt(Level.DEBUG).size());
+            assertOnlyHostLogged(appender, Level.DEBUG);
+        } finally {
+            appender.detach();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void test_send_unreachableUrl_continuesWithTheNextOne() throws Exception {
+        final AtomicInteger requests = new AtomicInteger();
+        final HttpServer server = startServer(200, requests);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(NotificationHelper.class);
+        try {
+            final String urls = webhookUrl(closedPort()) + " " + webhookUrl(server.getAddress().getPort());
+            useWebhookUrls(urls, urls);
+
+            notificationHelper.send(null, new MockSMailPostingDiscloser());
+
+            assertEquals(2, requests.get());
+            assertEquals(2, appender.messagesOnThisThreadAt(Level.WARN).size());
+            assertOnlyHostLogged(appender, Level.WARN);
+        } finally {
+            appender.detach();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void test_send_urlWithoutScheme_isNotWrittenToLog() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(NotificationHelper.class);
+        try {
+            useWebhookUrls("chat.example.test/hook/path-part", "chat.example.test/hook/path-part");
+
+            notificationHelper.send(null, new MockSMailPostingDiscloser());
+
+            assertEquals(2, appender.messagesOnThisThreadAt(Level.WARN).size());
+            for (final String message : appender.messagesOnThisThreadAt(Level.WARN)) {
+                assertTrue(message, message.contains("(unknown host)"));
+                assertFalse(message, message.contains("path-part"));
+            }
+        } finally {
+            appender.detach();
+        }
+    }
+
+    private void useWebhookUrls(final String slackUrls, final String googleChatUrls) {
+        ComponentUtil.setFessConfig(new MockFessConfig() {
+            @Override
+            public String getSlackWebhookUrls() {
+                return slackUrls;
+            }
+
+            @Override
+            public String getGoogleChatWebhookUrls() {
+                return googleChatUrls;
+            }
+        });
+    }
+
+    private static String webhookUrl(final int port) {
+        return "http://127.0.0.1:" + port + "/hook/path-part?key=query-part";
+    }
+
+    private static HttpServer startServer(final int status, final AtomicInteger requests) throws IOException {
+        final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+        server.createContext("/", exchange -> {
+            requests.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        server.start();
+        return server;
+    }
+
+    private static int closedPort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            return socket.getLocalPort();
+        }
+    }
+
+    private void assertOnlyHostLogged(final LogCapturingAppender appender, final Level level) {
+        for (final LogEvent event : appender.eventsOnThisThreadAt(level)) {
+            final String message = event.getMessage().getFormattedMessage();
+            assertTrue(message, message.contains("127.0.0.1"));
+            assertFalse(message, message.contains("path-part"));
+            assertFalse(message, message.contains("query-part"));
+            assertNull(event.getThrown());
+        }
     }
 
     @Test

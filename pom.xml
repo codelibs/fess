@@ -554,10 +554,21 @@
 								<group>${packaging.fess.group}</group>
 							</mapper>
 						</data>
+						<!-- Holds the cipher key and the initial admin password: not readable by others -->
+						<data>
+							<type>file</type>
+							<src>${project.build.directory}/fess/WEB-INF/classes/fess_config.properties</src>
+							<dst>${packaging.fess.conf.dir}/fess_config.properties</dst>
+							<mapper>
+								<type>perm</type>
+								<filemode>640</filemode>
+								<user>${packaging.fess.user}</user>
+								<group>${packaging.fess.group}</group>
+							</mapper>
+						</data>
 						<data>
 							<type>files</type>
 							<paths>
-								<path>${project.build.directory}/fess/WEB-INF/classes/fess_config.properties</path>
 								<path>${project.build.directory}/fess/WEB-INF/classes/fess_env_chunk.properties</path>
 								<path>${project.build.directory}/fess/WEB-INF/classes/fess_env_crawler.properties</path>
 								<path>${project.build.directory}/fess/WEB-INF/classes/fess_env_suggest.properties</path>
@@ -814,6 +825,9 @@
 						<mapping>
 							<directory>${packaging.fess.conf.dir}</directory>
 							<configuration>noreplace</configuration>
+							<!-- As in the bin mapping: the mapping below adds a file this one does not
+							     own, and without this the directory itself drops out of the package. -->
+							<recurseDirectories>true</recurseDirectories>
 							<sources>
 								<source>
 									<location>${project.basedir}/src/main/assemblies/files</location>
@@ -825,12 +839,27 @@
 								<source>
 									<location>${project.build.directory}/fess/WEB-INF/classes</location>
 									<includes>
-										<include>fess_config.properties</include>
 										<include>fess_env_chunk.properties</include>
 										<include>fess_env_crawler.properties</include>
 										<include>fess_env_suggest.properties</include>
 										<include>fess_env_thumbnail.properties</include>
 										<include>fess_env_web.properties</include>
+									</includes>
+								</source>
+							</sources>
+						</mapping>
+						<!-- fess_config.properties holds the cipher key and the initial admin password, so only
+						     the fess user and group can read it. It has its own mapping because filemode is per mapping. -->
+						<mapping>
+							<directory>${packaging.fess.conf.dir}</directory>
+							<directoryIncluded>false</directoryIncluded>
+							<filemode>640</filemode>
+							<configuration>noreplace</configuration>
+							<sources>
+								<source>
+									<location>${project.build.directory}/fess/WEB-INF/classes</location>
+									<includes>
+										<include>fess_config.properties</include>
 									</includes>
 								</source>
 							</sources>

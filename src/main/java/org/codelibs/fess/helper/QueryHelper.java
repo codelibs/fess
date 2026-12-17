@@ -45,6 +45,7 @@ import org.codelibs.fess.query.QueryFieldConfig;
 import org.codelibs.fess.query.parser.QueryParser;
 import org.codelibs.fess.score.QueryRescorer;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.core.message.UserMessages;
 import org.lastaflute.web.util.LaRequestUtil;
@@ -90,7 +91,7 @@ public class QueryHelper {
     /** Prefix used to identify sort parameters in search queries */
     protected String sortPrefix = "sort:";
 
-    /** Additional query string to be appended to all search queries */
+    /** Query string that every search has to match in addition to the user's query */
     protected String additionalQuery;
 
     /** Default sort builders to be applied when no explicit sorting is specified */
@@ -124,9 +125,14 @@ public class QueryHelper {
      * @return a fully constructed QueryContext ready for OpenSearch execution
      */
     public QueryContext build(final SearchRequestType searchRequestType, final String query, final Consumer<QueryContext> context) {
-        final QueryContext queryContext = new QueryContext(appendAdditionalQuery(query), true);
+        final QueryContext queryContext = new QueryContext(query, true);
         queryContext.setSearchRequestType(searchRequestType);
-        buildBaseQuery(queryContext, context);
+        buildBaseQuery(queryContext, baseContext -> {
+            if (StringUtil.isNotBlank(query)) {
+                applyAdditionalQuery(baseContext);
+            }
+            context.accept(baseContext);
+        });
         buildBoostQuery(queryContext);
         buildRoleQuery(queryContext, searchRequestType);
         buildVirtualHostQuery(queryContext, searchRequestType);
@@ -138,7 +144,40 @@ public class QueryHelper {
     }
 
     /**
-     * Appends the configured additional query to the user's query string.
+     * Requires the additional query as a clause of its own, next to the user's query. It is parsed
+     * apart from that query, with the configured default operator and without the default field of
+     * an {@code allintitle:} or {@code allinurl:} search, so it means the same in every search.
+     *
+     * @param queryContext the context that holds the query built from the user's query string
+     * @throws InvalidQueryException if the additional query cannot be parsed
+     */
+    protected void applyAdditionalQuery(final QueryContext queryContext) {
+        if (StringUtil.isBlank(additionalQuery)) {
+            return;
+        }
+        final Query parsedQuery;
+        try {
+            parsedQuery = QueryParser.withConfiguredOperator(() -> getQueryParser().parse(additionalQuery));
+        } catch (final QueryParseException e) {
+            LogUtil.warnOnce(logger, "additionalQuery", "Failed to parse the additional query: {}", additionalQuery, e);
+            throw new InvalidQueryException(messages -> messages.addErrorsInvalidQueryParseError(UserMessages.GLOBAL_PROPERTY_KEY),
+                    "Invalid additional query.");
+        }
+        final String defaultField = queryContext.getDefaultField();
+        queryContext.setDefaultField(null);
+        try {
+            final QueryBuilder queryBuilder = ComponentUtil.getQueryProcessor().execute(queryContext, parsedQuery, 1.0f);
+            if (queryBuilder != null) {
+                // not addQuery, which drops a match-all query and its score
+                queryContext.setQueryBuilder(QueryBuilders.boolQuery().must(queryContext.getQueryBuilder()).must(queryBuilder));
+            }
+        } finally {
+            queryContext.setDefaultField(defaultField);
+        }
+    }
+
+    /**
+     * Appends the configured additional query to the user's query string, for the highlight query.
      *
      * @param query the user's search query string
      * @return the query string to parse
@@ -153,12 +192,14 @@ public class QueryHelper {
     /**
      * Builds a query that names only the terms the highlighter should mark.
      *
-     * <p>The query string is parsed and converted exactly as {@link #build} does it, so the
-     * terms and their analysis match the keyword search. Only the clauses on the highlighted
-     * fields are kept, gathered into one disjunction. Excluded terms, other fields, the permission
-     * and virtual host filters, and the boost functions are dropped: they mark nothing, and the
-     * search engine would otherwise parse them again on every shard, and the fast vector
-     * highlighter would expand their wildcard and fuzzy terms against the index.</p>
+     * <p>The query string is parsed and converted as {@link #build} does it, so the terms and
+     * their analysis match the keyword search. The additional query is read as part of the same
+     * string here, because this query only marks terms and filters nothing. Only the clauses on
+     * the highlighted fields are kept, gathered into one disjunction. Excluded terms, other
+     * fields, the permission and virtual host filters, and the boost functions are dropped: they
+     * mark nothing, and the search engine would otherwise parse them again on every shard, and
+     * the fast vector highlighter would expand their wildcard and fuzzy terms against the
+     * index.</p>
      *
      * @param query the user's search query string
      * @return the highlight query, which matches nothing when no clause targets a highlighted field

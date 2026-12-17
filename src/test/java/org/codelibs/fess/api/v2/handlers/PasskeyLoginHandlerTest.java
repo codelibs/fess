@@ -28,6 +28,7 @@ import java.util.Map;
 
 import org.codelibs.fess.api.v2.SessionCsrfTokenManager;
 import org.codelibs.fess.exception.PasskeyException;
+import org.codelibs.fess.opensearch.user.exentity.Passkey;
 import org.codelibs.fess.app.service.PasskeyService;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.app.web.base.login.LocalUserCredential;
@@ -234,6 +235,46 @@ public class PasskeyLoginHandlerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_verify_passkeyRemovedWhileTheSessionWasOpened_isRefused() throws Exception {
+        final StubPasskeyService service = new StubPasskeyService(true);
+        service.userName = "alice";
+        final StubLoginAssist assist = new StubLoginAssist(false) {
+            @Override
+            public void login(final LoginCredential credential, final LoginOpCall opLambda) {
+                super.login(credential, opLambda);
+                service.removed = true; // between the verification and the answer
+            }
+        };
+        registerLoginComponents(assist);
+        final Response res = new Response();
+
+        new PasskeyLoginHandler(new LoginRateLimiter(), service).verify(new Request("POST").withSession().withBody(VALID_BODY).proxy(),
+                res.proxy());
+
+        assertEquals(401, res.status, res.body());
+        assertFalse(assist.getSavedUserBean().isPresent(), "the session that was opened is dropped");
+        assertFalse(audit.toString().contains("action:LOGIN\t"), audit.toString());
+        assertTrue(audit.toString().contains("action:LOGIN_FAILURE"), audit.toString());
+    }
+
+    @Test
+    public void test_verify_passkeyThatCannotBeReadAgain_dropsTheSession() throws Exception {
+        final StubPasskeyService service = new StubPasskeyService(true);
+        service.userName = "alice";
+        service.existsFailure = new IllegalStateException("index is gone");
+        final StubLoginAssist assist = new StubLoginAssist(false);
+        registerLoginComponents(assist);
+        final Response res = new Response();
+
+        new PasskeyLoginHandler(new LoginRateLimiter(), service).verify(new Request("POST").withSession().withBody(VALID_BODY).proxy(),
+                res.proxy());
+
+        assertEquals(500, res.status, res.body());
+        assertFalse(assist.getSavedUserBean().isPresent(), "the session that was opened is dropped");
+        assertFalse(audit.toString().contains("action:LOGIN"), audit.toString());
+    }
+
+    @Test
     public void test_verify_userRejectedAfterVerification_isTheSameFailure() throws Exception {
         final Response password = passwordFailure();
         audit.clear();
@@ -413,6 +454,8 @@ public class PasskeyLoginHandlerTest extends UnitFessTestCase {
         String userName;
         RuntimeException verifyFailure;
         RuntimeException optionsFailure;
+        RuntimeException existsFailure;
+        boolean removed;
         String lastResponseJson;
         int verifyCalls;
         int optionsCalls;
@@ -436,13 +479,24 @@ public class PasskeyLoginHandlerTest extends UnitFessTestCase {
         }
 
         @Override
-        public String verifyLogin(final HttpSession session, final String responseJson) {
+        public Passkey verifyLogin(final HttpSession session, final String responseJson) {
             verifyCalls++;
             lastResponseJson = responseJson;
             if (verifyFailure != null) {
                 throw verifyFailure;
             }
-            return userName;
+            final Passkey passkey = new Passkey();
+            passkey.setId("cred");
+            passkey.setUserName(userName);
+            return passkey;
+        }
+
+        @Override
+        public boolean exists(final String name, final String credentialId) {
+            if (existsFailure != null) {
+                throw existsFailure;
+            }
+            return !removed && name.equals(userName) && "cred".equals(credentialId);
         }
     }
 

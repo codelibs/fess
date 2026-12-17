@@ -9,10 +9,9 @@ ${fe:html(true)}
 <body class="hold-transition sidebar-mini">
 <div class="wrapper">
     <jsp:include page="/WEB-INF/view/common/admin/header.jsp"></jsp:include>
-    <jsp:include page="/WEB-INF/view/common/admin/sidebar.jsp">
-        <jsp:param name="menuCategoryType" value="log"/>
-        <jsp:param name="menuType" value="searchLog"/>
-    </jsp:include>
+    <c:set var="menuCategoryType" value="log" scope="request"/>
+    <c:set var="menuType" value="searchLog" scope="request"/>
+    <jsp:include page="/WEB-INF/view/common/admin/sidebar.jsp"/>
     <main id="mainContent" class="content-wrapper">
         <div class="content-header">
             <div class="container-fluid">
@@ -33,9 +32,8 @@ ${fe:html(true)}
             </div>
         </div>
         <section class="content">
-            <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_tabs.jsp">
-                <jsp:param name="tab" value="logs"/>
-            </jsp:include>
+            <c:set var="tab" value="logs" scope="request"/>
+            <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_tabs.jsp"/>
             <div class="row">
                 <div class="col-12">
                     <div class="card card-outline card-primary">

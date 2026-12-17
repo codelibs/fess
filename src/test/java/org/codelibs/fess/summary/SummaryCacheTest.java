@@ -16,21 +16,21 @@
 package org.codelibs.fess.summary;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 
-public class SummaryCacheTest extends UnitFessTestCase {
+import com.google.common.base.Ticker;
 
-    private static final Map<String, String[]> NO_FIELDS = Map.of();
+public class SummaryCacheTest extends UnitFessTestCase {
 
     private static final String[] NONE = new String[0];
 
     private static SummaryCache.Key key(final String query, final Set<String> roles, final String... docIds) {
-        return SummaryCache.key(query, NO_FIELDS, NONE, NONE, "", roles, List.of(docIds));
+        return SummaryCache.key(query, NONE, NONE, "", roles, List.of(docIds));
     }
 
     @Test
@@ -63,13 +63,17 @@ public class SummaryCacheTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_keyIgnoresOrderOfRolesLabelsAndQueryWhitespace() {
-        final SummaryCache.Key k1 =
-                SummaryCache.key("  fee   table ", Map.of("label", new String[] { "b", "a" }), new String[] { "y", "x" },
-                        new String[] { "ja", "en" }, "vh", new java.util.LinkedHashSet<>(List.of("r2", "r1")), List.of("d1", "d2"));
-        final SummaryCache.Key k2 = SummaryCache.key("fee table", Map.of("label", new String[] { "a", "b" }), new String[] { "x", "y" },
-                new String[] { "en", "ja" }, "vh", Set.of("r1", "r2"), List.of("d1", "d2"));
+    public void test_keyIgnoresOrderOfRolesExtraQueriesLanguagesAndQueryWhitespace() {
+        final SummaryCache.Key k1 = SummaryCache.key("  fee   table ", new String[] { "y", "x" }, new String[] { "ja", "en" }, "vh",
+                new java.util.LinkedHashSet<>(List.of("r2", "r1")), List.of("d1", "d2"));
+        final SummaryCache.Key k2 = SummaryCache.key("fee table", new String[] { "x", "y" }, new String[] { "en", "ja" }, "vh",
+                Set.of("r1", "r2"), List.of("d1", "d2"));
         assertEquals(k1, k2);
+    }
+
+    @Test
+    public void test_keyTreatsIdeographicSpaceAsWhitespace() {
+        assertEquals(key("fee table", Set.of("r"), "a"), key("\u3000fee\u3000 \u3000table\u3000", Set.of("r"), "a"));
     }
 
     @Test
@@ -80,24 +84,28 @@ public class SummaryCacheTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_keyDependsOnFiltersLanguageAndVirtualHost() {
+    public void test_keyDependsOnExtraQueriesLanguageAndVirtualHost() {
         final Set<String> roles = Set.of("r");
         final SummaryCache.Key base = key("q", roles, "a");
-        assertFalse(base.equals(SummaryCache.key("q", Map.of("label", new String[] { "x" }), NONE, NONE, "", roles, List.of("a"))));
-        assertFalse(base.equals(SummaryCache.key("q", NO_FIELDS, new String[] { "filetype:pdf" }, NONE, "", roles, List.of("a"))));
-        assertFalse(base.equals(SummaryCache.key("q", NO_FIELDS, NONE, new String[] { "ja" }, "", roles, List.of("a"))));
-        assertFalse(base.equals(SummaryCache.key("q", NO_FIELDS, NONE, NONE, "other-host", roles, List.of("a"))));
+        assertFalse(base.equals(SummaryCache.key("q", new String[] { "filetype:pdf" }, NONE, "", roles, List.of("a"))));
+        assertFalse(base.equals(SummaryCache.key("q", NONE, new String[] { "ja" }, "", roles, List.of("a"))));
+        assertFalse(base.equals(SummaryCache.key("q", NONE, NONE, "other-host", roles, List.of("a"))));
     }
 
     @Test
     public void test_entryExpiresAfterTtl() {
-        final AtomicLong now = new AtomicLong(1_000L);
-        final SummaryCache cache = new SummaryCache(10, 60, now::get);
+        final AtomicLong nanos = new AtomicLong(1_000L);
+        final SummaryCache cache = new SummaryCache(10, 60, new Ticker() {
+            @Override
+            public long read() {
+                return nanos.get();
+            }
+        });
         final SummaryCache.Key key = key("q", Set.of("r"), "a");
         cache.put(key, "answer");
-        now.addAndGet(59_999L);
+        nanos.addAndGet(TimeUnit.SECONDS.toNanos(60) - 1L);
         assertEquals("answer", cache.get(key));
-        now.addAndGet(1L);
+        nanos.addAndGet(1L);
         assertNull(cache.get(key), "expired at the ttl");
     }
 
@@ -117,13 +125,12 @@ public class SummaryCacheTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_zeroSizeOrTtlTurnsTheCacheOff() {
+    public void test_zeroOrNegativeSizeOrTtlTurnsTheCacheOff() {
         final SummaryCache.Key key = key("q", Set.of("r"), "a");
-        final SummaryCache noSize = new SummaryCache(0, 60);
-        noSize.put(key, "answer");
-        assertNull(noSize.get(key));
-        final SummaryCache noTtl = new SummaryCache(10, 0);
-        noTtl.put(key, "answer");
-        assertNull(noTtl.get(key));
+        for (final SummaryCache cache : List.of(new SummaryCache(0, 60), new SummaryCache(10, 0), new SummaryCache(-1, 60),
+                new SummaryCache(10, -1))) {
+            cache.put(key, "answer");
+            assertNull(cache.get(key));
+        }
     }
 }

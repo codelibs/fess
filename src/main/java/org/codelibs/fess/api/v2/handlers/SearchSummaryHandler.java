@@ -269,8 +269,8 @@ public class SearchSummaryHandler {
             return;
         }
         stream.send("sources", Map.of("sources", ComponentUtil.getChatApiHelper().toSourceMaps(sources)));
-        final SummaryCache.Key key = SummaryCache.key(params.query, params.fields, params.extraQueries, params.languages,
-                getVirtualHostKey(), getRoles(), sources.stream().map(ChatSource::getDocId).toList());
+        final SummaryCache.Key key = SummaryCache.key(params.query, params.extraQueries, params.languages, getVirtualHostKey(), getRoles(),
+                sources.stream().map(ChatSource::getDocId).toList());
         final String cached = getCache().get(key);
         if (cached != null) {
             if (SummaryPrompt.NO_ANSWER.equals(cached)) {

@@ -491,7 +491,7 @@ public class FessLoginAssistPasswordChangeTest extends UnitFessTestCase {
         assertTrue(assist.getSavedUserBean().isPresent());
         service.stamps.put("alice", 2000L);
 
-        assist.acceptPasswordChange("alice", 2000L);
+        assist.acceptPasswordChange("alice", null, 2000L);
 
         assertEquals(Long.valueOf(2000L), assist.session.getPasswordChangedAt());
         assertEquals(1, assist.saved.get()); // stored again, so a replicated session notices
@@ -504,7 +504,7 @@ public class FessLoginAssistPasswordChangeTest extends UnitFessTestCase {
     public void test_acceptPasswordChange_leavesOtherSessionsToTheirNextLook() {
         // an administrator changes the password of bob; bob's session is not the one of the request
         assist.session = assist.createUserBean(localUser("admin", null));
-        assist.acceptPasswordChange("bob", 3000L);
+        assist.acceptPasswordChange("bob", null, 3000L);
         assertEquals(Long.valueOf(0L), assist.session.getPasswordChangedAt()); // not the session of bob
         assertEquals(0, assist.saved.get());
 
@@ -519,7 +519,7 @@ public class FessLoginAssistPasswordChangeTest extends UnitFessTestCase {
         assist.sessionCreated = 500L;
         service.stamps.put("alice", 2000L);
 
-        assist.acceptPasswordChange("alice", 2000L);
+        assist.acceptPasswordChange("alice", null, 2000L);
 
         assertEquals(Long.valueOf(2000L), assist.session.getPasswordChangedAt());
         assertTrue(assist.getSavedUserBean().isPresent());
@@ -528,8 +528,43 @@ public class FessLoginAssistPasswordChangeTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_acceptPasswordChange_keepsAnUpToDateSessionThatChangedItAgain() {
+        assist.session = assist.createUserBean(localUser("alice", 1000L));
+        service.stamps.put("alice", 3000L);
+
+        assist.acceptPasswordChange("alice", 1000L, 3000L);
+
+        assertEquals(Long.valueOf(3000L), assist.session.getPasswordChangedAt());
+        assertTrue(assist.getSavedUserBean().isPresent());
+    }
+
+    @Test
+    public void test_acceptPasswordChange_doesNotKeepASessionThatWasAlreadyBehind() {
+        // another change (2000) was made after this session was opened, and the session has not looked since
+        assist.session = assist.createUserBean(localUser("alice", 1000L));
+        service.stamps.put("alice", 3000L);
+
+        assist.acceptPasswordChange("alice", 2000L, 3000L);
+
+        assertEquals(Long.valueOf(1000L), assist.session.getPasswordChangedAt());
+        assertEquals(0, assist.saved.get());
+        assertFalse(assist.getSavedUserBean().isPresent());
+    }
+
+    @Test
+    public void test_acceptPasswordChange_doesNotKeepABehindSessionOfAUserThatHadNoTime() {
+        assist.session = assist.createUserBean(localUser("alice", null));
+        service.stamps.put("alice", 3000L);
+
+        assist.acceptPasswordChange("alice", 2000L, 3000L);
+
+        assertEquals(Long.valueOf(0L), assist.session.getPasswordChangedAt());
+        assertFalse(assist.getSavedUserBean().isPresent());
+    }
+
+    @Test
     public void test_acceptPasswordChange_withoutSession_doesNotFail() {
-        assist.acceptPasswordChange("alice", 2000L);
+        assist.acceptPasswordChange("alice", null, 2000L);
         assertEquals(0, assist.saved.get());
     }
 
