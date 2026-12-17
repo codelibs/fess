@@ -1249,6 +1249,13 @@ public class SearchEngineClient implements Client {
                     continue;
                 }
                 addMapping(configIndex, configType, backupIndex, false);
+                if (!hasMapping(backupIndex)) {
+                    // the original must not be deleted while the new mapping cannot be applied
+                    logger.warn("[Rebuild] Failed to apply the mapping to {}. Skipping the rebuild of {}.", backupIndex, indexName);
+                    deleteIndex(backupIndex);
+                    success = false;
+                    continue;
+                }
 
                 // 2. Reindex current -> backup and verify document count
                 if (!reindex(indexName, backupIndex, true)) {
@@ -1268,7 +1275,14 @@ public class SearchEngineClient implements Client {
 
                 // 3. Delete old index and recreate with the same name (Bhv layer caches concrete index names)
                 deleteIndex(indexName);
-                if (!createIndex(configIndex, indexName)) {
+                boolean recreated = false;
+                try {
+                    recreated = createIndex(configIndex, indexName);
+                } catch (final Exception e) {
+                    // thrown while ConfigSync is unavailable, for example
+                    logger.warn("[Rebuild] Failed to create index: {}", indexName, e);
+                }
+                if (!recreated) {
                     logger.error("[Rebuild] Failed to recreate index: {}. Keeping backup: {}", indexName, backupIndex);
                     success = false;
                     continue;
@@ -1276,16 +1290,25 @@ public class SearchEngineClient implements Client {
 
                 // 4. Reindex backup -> recreated index and verify document count.
                 // The old index is gone, so the backup stays unless every document is confirmed to be back.
-                long rebuiltCount = -1;
+                boolean mapped = false;
                 try {
                     addMapping(configIndex, configType, indexName, false);
+                    mapped = hasMapping(indexName);
+                } catch (final Exception e) {
+                    logger.warn("[Rebuild] Failed to set up the mapping of {}", indexName, e);
+                }
+                // Restored even without the mapping: a job process would fill an empty, unmapped index with
+                // the default data alone, including the admin user with the initial password.
+                long rebuiltCount = -1;
+                try {
                     if (reindex(backupIndex, indexName, true)) {
                         rebuiltCount = getDocumentCount(indexName);
                     }
                 } catch (final Exception e) {
                     logger.warn("[Rebuild] Failed to reindex from {} to {}", backupIndex, indexName, e);
                 }
-                final boolean restored = rebuiltCount == sourceCount;
+                // without the mapping the field types are guessed, which the count does not show
+                final boolean restored = mapped && rebuiltCount == sourceCount;
 
                 // 5. Optionally load bulk data with CREATE mode. Not after a failed restore: it would add the
                 // missing defaults, including the admin user with the initial password.
@@ -1308,7 +1331,11 @@ public class SearchEngineClient implements Client {
                 createAlias(configIndex, indexName);
 
                 if (!restored) {
-                    if (rebuiltCount > sourceCount) {
+                    if (!mapped) {
+                        logger.error(
+                                "[Rebuild] Failed to apply the mapping to {}: expected={}, actual={}. Keeping backup: {}. Recover the documents from it before rebuilding again.",
+                                indexName, sourceCount, rebuiltCount, backupIndex);
+                    } else if (rebuiltCount > sourceCount) {
                         // documents such as search logs were written while restoring, so none is known to be missing
                         logger.warn("[Rebuild] Document count mismatch after rebuild: expected={}, actual={} for {}. Keeping backup: {}",
                                 sourceCount, rebuiltCount, indexName, backupIndex);
@@ -1338,6 +1365,20 @@ public class SearchEngineClient implements Client {
             }
         }
         return success;
+    }
+
+    /**
+     * Tells whether the fields of an index are mapped. {@link #addMapping(String, String, String, boolean)}
+     * only logs a failure to apply a mapping, so a caller that depends on it has to look.
+     *
+     * @param indexName the index name
+     * @return true if the index has mapped fields
+     */
+    protected boolean hasMapping(final String indexName) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final Map<String, MappingMetadata> mappings =
+                client.admin().indices().prepareGetMappings(indexName).execute().actionGet(fessConfig.getIndexIndicesTimeout()).mappings();
+        return mappings != null && mappings.containsKey("properties");
     }
 
     /**
