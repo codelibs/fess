@@ -251,6 +251,21 @@ public class AdminStorageActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_editTags_aCauseWithoutAMessageIsNamedByItsClass() throws Exception {
+        useAStorageTypeNoPluginServes();
+        useAStorageHolding(() -> {
+            throw new IllegalStateException();
+        });
+        final AdminStorageAction action = storageAction();
+
+        validateHtmlData(action.editTags(tagForm())).required("fileItems", List.class);
+
+        final UserMessage message =
+                ComponentUtil.getComponent(SessionManager.class).errors().get().get().silentAccessByIteratorOf("_global").next();
+        assertEquals("Failed to get tags from dir/report.txt: IllegalStateException", message.getValues()[0]);
+    }
+
+    @Test
     public void test_updateTags_aFailureShowsTheListWhenTagsAreUnreadable() throws Exception {
         useAStorageTypeNoPluginServes();
         final AdminStorageAction action = storageAction();

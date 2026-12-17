@@ -537,7 +537,9 @@ public class AdminStorageAction extends FessAdminAction {
             // the edit form without the current tags would overwrite them, so the list is shown instead
             logger.warn("Failed to get tags in {}", LogUtil.sanitize(path), e);
             // the cause is what the storage answered, such as a denied permission
-            final String reason = e.getCause() == null ? e.getMessage() : e.getMessage() + ": " + e.getCause().getMessage();
+            final Throwable cause = e.getCause();
+            final String reason = cause == null ? e.getMessage()
+                    : e.getMessage() + ": " + (cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName());
             saveError(messages -> messages.addErrorsStorageAccessError(GLOBAL, reason));
             return asListHtml(path);
         }
