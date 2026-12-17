@@ -239,7 +239,7 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         final String userId = chatApiHelper.resolveUserId("alice", () -> {
             throw new AssertionError("guest fallback must not be used for an authenticated user");
         });
-        assertEquals("alice", userId);
+        assertEquals("u:alice", userId);
     }
 
     @Test
@@ -254,6 +254,10 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         // A userCode is client-supplied: sending the name of a user must not yield that user's identifier.
         final String name = "abcdefghij0123456789";
         assertEquals("c:" + name, chatApiHelper.resolveUserId(Constants.GUEST_USER, () -> name));
+        // the reverse: a username that looks like a prefixed userCode stays a username
+        assertEquals("u:c:" + name, chatApiHelper.resolveUserId("c:" + name, () -> {
+            throw new AssertionError("guest fallback must not be used for an authenticated user");
+        }));
     }
 
     @Test
