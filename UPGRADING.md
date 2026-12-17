@@ -174,6 +174,17 @@ a web site links to, create a file crawl configuration for them. Adding a protoc
 lets a web crawl configuration use it in its start URLs. If you removed `file` from `crawler.file.protocols`, local paths, which are crawled as
 `file:` URLs, are now skipped.
 
+**The RPM and DEB packages install `fess_config.properties` with mode `0640`.** The file holds `app.cipher.key` and
+the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade does not change the mode of a
+file that you or `fess-setup init` edited, and a DEB upgrade does not change it at all, so run this after the upgrade:
+
+```bash
+sudo chmod 640 /etc/fess/fess_config.properties
+```
+
+The file stays owned by `fess:fess`. If you set another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`,
+give that user read access to it.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
