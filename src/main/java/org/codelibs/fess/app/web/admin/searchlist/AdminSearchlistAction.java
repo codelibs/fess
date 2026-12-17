@@ -41,6 +41,7 @@ import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.lastaflute.web.Execute;
@@ -438,7 +439,8 @@ public class AdminSearchlistAction extends FessAdminAction {
                 searchEngineClient.store(index, entity);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
             } catch (final Exception e) {
-                logger.warn("Failed to add {}", entity, e);
+                logger.warn("Failed to add a document: docId={}",
+                        LogUtil.sanitize(String.valueOf(entity.get(fessConfig.getIndexFieldDocId()))), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToCreateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -485,7 +487,8 @@ public class AdminSearchlistAction extends FessAdminAction {
                 searchEngineClient.store(index, entity);
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));
             } catch (final Exception e) {
-                logger.warn("Failed to update {}", entity, e);
+                logger.warn("Failed to update a document: docId={}",
+                        LogUtil.sanitize(String.valueOf(entity.get(fessConfig.getIndexFieldDocId()))), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToUpdateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }

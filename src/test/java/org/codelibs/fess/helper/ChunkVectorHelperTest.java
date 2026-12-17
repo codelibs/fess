@@ -550,9 +550,8 @@ public class ChunkVectorHelperTest extends UnitFessTestCase {
         helper.testChunks = List.of("chunk-a");
         helper.testVectors = List.of(new float[] { 1f });
         // The OUTER SearchEngineClientException's own message happens to embed the literal
-        // substring "version_conflict_engine_exception" -- simulating SearchEngineClient#store()'s
-        // real "Failed to store: " + doc message-building, where the document's own (crawled)
-        // content could coincidentally contain this substring. The CAUSE is a genuine, unrelated,
+        // substring "version_conflict_engine_exception". The wrapper's message is not where the
+        // search engine reports what went wrong. The CAUSE is a genuine, unrelated,
         // non-conflict error whose class name and message do NOT match. isVersionConflict() must
         // not be fooled by the outer frame's message -- only the cause chain (getCause() onward)
         // is message-checked -- so this must flow into the failure path, not be swallowed.

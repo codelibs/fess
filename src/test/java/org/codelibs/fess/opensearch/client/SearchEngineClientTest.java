@@ -16,6 +16,7 @@
 package org.codelibs.fess.opensearch.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -45,6 +46,8 @@ import org.codelibs.fesen.opensearch.core.rest.RestStatus;
 import org.codelibs.fesen.opensearch.transport.client.AdminClient;
 import org.codelibs.fesen.opensearch.action.ActionRequest;
 import org.codelibs.fesen.opensearch.action.ActionType;
+import org.codelibs.fesen.opensearch.action.index.IndexAction;
+import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
 import org.codelibs.fesen.opensearch.action.search.CreatePitAction;
 import org.codelibs.fesen.opensearch.action.search.CreatePitResponse;
 import org.codelibs.fesen.opensearch.action.search.DeletePitRequest;
@@ -501,6 +504,60 @@ public class SearchEngineClientTest extends UnitFessTestCase {
             @Override
             public SearchRequestBuilder prepareSearch(final String... indices) {
                 return new SearchRequestBuilder(this, SearchAction.INSTANCE);
+            }
+
+            @Override
+            public <Request extends ActionRequest, Response extends ActionResponse> ActionFuture<Response> execute(
+                    final ActionType<Response> action, final Request request) {
+                final PlainActionFuture<Response> future = PlainActionFuture.newFuture();
+                future.onFailure(failure);
+                return future;
+            }
+        };
+    }
+
+    /**
+     * A failed save names the document by index and id. The message reaches log files and the
+     * admin screen, so it must not carry the document itself.
+     */
+    @Test
+    public void test_store_failureMessageNamesIndexAndIdOnly() {
+        final OpenSearchException failure = new OpenSearchException("rejected");
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("_id", "doc-1");
+        doc.put("content", "body text of the document");
+        try {
+            clientStoreFailingWith(failure).store("fess.update", doc);
+            fail("a rejected save must be reported");
+        } catch (final SearchEngineClientException e) {
+            assertEquals("Failed to store: fess.update/doc-1", e.getMessage());
+            assertEquals(failure, e.getCause());
+        }
+    }
+
+    @Test
+    public void test_store_failureWithoutIdDoesNotCarryTheDocument() {
+        final OpenSearchException failure = new OpenSearchException("rejected");
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("content", "body text of the document");
+        try {
+            clientStoreFailingWith(failure).store("fess.update", doc);
+            fail("a rejected save must be reported");
+        } catch (final SearchEngineClientException e) {
+            assertEquals("Failed to store: fess.update/null", e.getMessage());
+            assertEquals(failure, e.getCause());
+        }
+    }
+
+    private SearchEngineClient clientStoreFailingWith(final RuntimeException failure) {
+        return new SearchEngineClient() {
+            {
+                this.client = this;
+            }
+
+            @Override
+            public IndexRequestBuilder prepareIndex() {
+                return new IndexRequestBuilder(this, IndexAction.INSTANCE);
             }
 
             @Override

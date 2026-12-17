@@ -3616,7 +3616,7 @@ public class SearchEngineClient implements Client {
             final Result result = response.getResult();
             return result == Result.CREATED || result == Result.UPDATED;
         } catch (final OpenSearchException e) {
-            throw new SearchEngineClientException("Failed to store: " + obj, e);
+            throw new SearchEngineClientException("Failed to store: " + index + "/" + id, e);
         }
     }
 
