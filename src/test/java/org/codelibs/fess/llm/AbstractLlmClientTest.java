@@ -515,9 +515,9 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
 
     @Test
     public void test_stripHtmlTags_longTextWithoutClosingBracket() {
-        final String tail = "<".repeat(500_000);
+        final String tail = "<".repeat(100_000);
         final String result =
-                Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> client.testStripHtmlTags("<p>x</p>" + tail));
+                Assertions.assertTimeoutPreemptively(Duration.ofSeconds(2), () -> client.testStripHtmlTags("<p>x</p>" + tail));
         assertEquals("x" + tail, result);
     }
 

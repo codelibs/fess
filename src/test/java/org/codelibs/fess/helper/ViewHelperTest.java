@@ -751,8 +751,8 @@ public class ViewHelperTest extends UnitFessTestCase {
 
     @Test
     public void test_replaceHighlightQueries_longTextWithoutClosingBracket() {
-        final String tail = "<".repeat(500_000);
-        final String result = Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10),
+        final String tail = "<".repeat(100_000);
+        final String result = Assertions.assertTimeoutPreemptively(Duration.ofSeconds(2),
                 () -> viewHelper.replaceHighlightQueries("<p>abc</p>" + tail, new String[] { "abc" }));
         assertEquals("<p><strong>abc</strong></p>" + tail, result);
     }
