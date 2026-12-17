@@ -239,14 +239,30 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         final String userId = chatApiHelper.resolveUserId("alice", () -> {
             throw new AssertionError("guest fallback must not be used for an authenticated user");
         });
-        assertEquals("alice", userId);
+        assertEquals("u:alice", userId);
     }
 
     @Test
     public void test_getUserId_guestUser_fallsBackToUserCode() {
         // GUEST_USER falls back to the supplied cookie-bound user-code.
         final String userId = chatApiHelper.resolveUserId(Constants.GUEST_USER, () -> "cookie-code-xyz");
-        assertEquals("cookie-code-xyz", userId);
+        assertEquals("c:cookie-code-xyz", userId);
+    }
+
+    @Test
+    public void test_getUserId_guestUserCodeEqualToAUsername_isAnotherOwner() {
+        // A userCode is client-supplied: sending the name of a user must not yield that user's identifier.
+        final String name = "abcdefghij0123456789";
+        assertEquals("c:" + name, chatApiHelper.resolveUserId(Constants.GUEST_USER, () -> name));
+        // the reverse: a username that looks like a prefixed userCode stays a username
+        assertEquals("u:c:" + name, chatApiHelper.resolveUserId("c:" + name, () -> {
+            throw new AssertionError("guest fallback must not be used for an authenticated user");
+        }));
+    }
+
+    @Test
+    public void test_getUserId_guestUserWithoutUserCode_returnsNull() {
+        assertNull(chatApiHelper.resolveUserId(Constants.GUEST_USER, () -> null));
     }
 
     // ── resolveChatRateLimitKey ───────────────────────────────────────────────
@@ -281,6 +297,14 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         assertEquals("ip:" + clientIp, first);
         // Message-first overload: assertEquals(message, expected, actual).
         assertEquals("key must be IP-based and stable across requests regardless of userCode", first, second);
+    }
+
+    @Test
+    public void test_resolveChatRateLimitKey_guestUser_addressesOfOneIpv6NetworkShareAKey() {
+        final String first = chatApiHelper.resolveChatRateLimitKey(Constants.GUEST_USER, () -> "2001:db8:1:2::1");
+        assertEquals("ip:20010db800010002/64", first);
+        assertEquals(first, chatApiHelper.resolveChatRateLimitKey(Constants.GUEST_USER, () -> "2001:db8:1:2:ffff::9"));
+        assertEquals("ip:20010db800010003/64", chatApiHelper.resolveChatRateLimitKey(Constants.GUEST_USER, () -> "2001:db8:1:3::1"));
     }
 
     // ── getMaxMessageLength ───────────────────────────────────────────────────

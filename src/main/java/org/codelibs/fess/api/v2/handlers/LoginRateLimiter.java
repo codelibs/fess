@@ -27,6 +27,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.timer.TimeoutManager;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.IpAddressUtil;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -42,6 +43,10 @@ import jakarta.annotation.PreDestroy;
  * search summary.
  * Thresholds are passed in per call so the manager can read FessConfig once and
  * forward the values; this keeps the helper test-friendly (no static config).</p>
+ *
+ * <p>{@link Scope#IP} buckets are keyed by {@link IpAddressUtil#toBucketKey}: the IPv6 addresses of one
+ * {@code rate.limit.ipv6.prefix.length} prefix share a bucket. The keys of the other scopes are used as
+ * given.</p>
  *
  * <p>Eviction: each {@link #allow} call drops timestamps older than the window
  * from the head of the queue. Idle keys remain in the map until the next call;
@@ -125,6 +130,9 @@ public class LoginRateLimiter {
 
     /** Interval in seconds of the sweep task; {@link #init()} may override it from {@code FessConfig}. */
     private volatile int sweepIntervalSeconds = SWEEP_INTERVAL_SECONDS;
+
+    /** Prefix length of the IPv6 addresses that share a {@link Scope#IP} bucket; {@link #init()} may override it. */
+    private volatile int ipv6PrefixLength = IpAddressUtil.DEFAULT_IPV6_PREFIX_LENGTH;
 
     /** Set to true once the map reaches effectiveCap to avoid flooding the log. */
     private volatile boolean capWarnLogged = false;
@@ -229,8 +237,8 @@ public class LoginRateLimiter {
     /**
      * Called by Lasta Di after the component is bound. Reads the
      * {@code theme.api.login.rate.limit.max.entries} property (if present) to
-     * override the default cap, and {@code theme.api.login.rate.limit.idle.window.seconds}
-     * and {@code theme.api.login.rate.limit.sweep.interval.seconds}, then registers a
+     * override the default cap, and {@code theme.api.login.rate.limit.idle.window.seconds},
+     * {@code theme.api.login.rate.limit.sweep.interval.seconds} and {@code rate.limit.ipv6.prefix.length}, then registers a
      * periodic sweep task via {@link TimeoutManager} — the same pattern used by
      * CoordinatorHelper and LogNotificationHelper. A missing or non-positive value keeps
      * the default.
@@ -251,6 +259,8 @@ public class LoginRateLimiter {
         sweepIntervalSeconds =
                 positiveOrDefault(() -> ComponentUtil.getFessConfig().getThemeApiLoginRateLimitSweepIntervalSecondsAsInteger(),
                         "theme.api.login.rate.limit.sweep.interval.seconds", SWEEP_INTERVAL_SECONDS);
+        ipv6PrefixLength = positiveOrDefault(() -> ComponentUtil.getFessConfig().getRateLimitIpv6PrefixLengthAsInteger(),
+                "rate.limit.ipv6.prefix.length", IpAddressUtil.DEFAULT_IPV6_PREFIX_LENGTH);
         try {
             sweepTask = TimeoutManager.getInstance().addTimeoutTarget(this::sweep, sweepIntervalSeconds, true);
             if (logger.isInfoEnabled()) {
@@ -283,6 +293,10 @@ public class LoginRateLimiter {
         }
     }
 
+    private String toMapKey(final Scope scope, final String key) {
+        return scope.name() + ":" + (scope == Scope.IP ? IpAddressUtil.toBucketKey(key, ipv6PrefixLength) : key);
+    }
+
     /**
      * Attempts to consume one slot in the (scope, key) bucket within a sliding
      * window of {@code windowSeconds}. Expired timestamps at the head of the
@@ -311,7 +325,7 @@ public class LoginRateLimiter {
         if (key == null || key.isEmpty()) {
             return false;
         }
-        final String mapKey = scope.name() + ":" + key;
+        final String mapKey = toMapKey(scope, key);
         final long now = clock.getAsLong();
         final long windowMs = windowSeconds * 1_000L;
         final Entry e;
@@ -362,7 +376,7 @@ public class LoginRateLimiter {
         if (key == null || key.isEmpty()) {
             return false;
         }
-        final String mapKey = scope.name() + ":" + key;
+        final String mapKey = toMapKey(scope, key);
         final long now = clock.getAsLong();
         final long windowMs = windowSeconds * 1_000L;
         final Entry e;
@@ -446,7 +460,7 @@ public class LoginRateLimiter {
         if (key == null || key.isEmpty() || lockoutSeconds <= 0) {
             return false;
         }
-        final String mapKey = scope.name() + ":" + key;
+        final String mapKey = toMapKey(scope, key);
         final long now = clock.getAsLong();
         final Entry e;
         synchronized (entries) {
@@ -488,7 +502,7 @@ public class LoginRateLimiter {
         if (key == null || key.isEmpty()) {
             return;
         }
-        final String mapKey = scope.name() + ":" + key;
+        final String mapKey = toMapKey(scope, key);
         synchronized (entries) {
             entries.remove(mapKey);
         }
@@ -517,7 +531,7 @@ public class LoginRateLimiter {
         if (key == null || key.isEmpty()) {
             return;
         }
-        final String mapKey = scope.name() + ":" + key;
+        final String mapKey = toMapKey(scope, key);
         final Entry e;
         synchronized (entries) {
             e = entries.get(mapKey);
