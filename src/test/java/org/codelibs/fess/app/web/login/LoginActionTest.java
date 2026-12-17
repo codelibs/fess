@@ -734,32 +734,203 @@ public class LoginActionTest extends UnitFessTestCase {
     }
 
     /**
-     * Without the password the session was opened with (the session came from another node, or /login/ was
-     * opened before the gate existed) the change cannot be checked: the session ends and the login page is shown.
+     * The password the session was opened with is kept by the node that opened it only. A session that
+     * comes from another node, or whose stash was dropped by /login/, is asked for the new password all the same:
+     * the change is checked against the passwords on the list, see
+     * {@link #test_changePassword_withoutTheOldPasswordChecksTheListedPasswords}.
      */
     @Test
-    public void test_index_aSessionThatMustChangeItsPasswordWithoutTheOldOneLogsInAgain() throws Exception {
+    public void test_index_aSessionThatMustChangeItsPasswordWithoutTheOldOneIsAskedForItToo() throws Exception {
         final MarkAssist assist = new MarkAssist();
         final java.util.List<FessUserBean> redirected = new java.util.ArrayList<>();
         final LoginAction markedAction = assistedAction(markedUser(), assist, null, redirected);
 
         final org.lastaflute.web.response.HtmlResponse response = markedAction.index();
 
-        assertEquals("/admin/login/index.jsp", response.getRoutingPath());
-        assertEquals(1, assist.logouts);
+        assertEquals("/admin/login/newpassword.jsp", response.getRoutingPath());
+        assertTokenSaved(markedAction.getClass());
+        assertEquals(0, assist.logouts);
         assertTrue(redirected.isEmpty());
     }
 
+    /** A login assist that finds the user only for the passwords the stored hash would accept. */
+    private static class StoredPasswordAssist extends MarkAssist {
+        private static final long serialVersionUID = 1L;
+
+        private final java.util.Set<String> stored;
+
+        final java.util.List<String> asked = new java.util.ArrayList<>();
+
+        StoredPasswordAssist(final String... stored) {
+            this.stored = java.util.Set.of(stored);
+        }
+
+        @Override
+        public org.dbflute.optional.OptionalEntity<FessUser> findLoginUser(
+                final org.lastaflute.web.login.credential.LoginCredential credential) {
+            final String password = ((org.codelibs.fess.app.web.base.login.LocalUserCredential) credential).getPassword();
+            asked.add(password);
+            return stored.contains(password) ? org.dbflute.optional.OptionalEntity.of(localUser().getFessUser())
+                    : org.dbflute.optional.OptionalEntity.empty();
+        }
+    }
+
+    /** A user service that records the password the change is made conditional on. */
+    private static UserService conditionalUserService(final java.util.List<String> currentPasswords, final FessUserBean bean) {
+        return new UserService() {
+            @Override
+            public void changePassword(final String username, final String currentPassword, final String password) {
+                currentPasswords.add(String.valueOf(currentPassword));
+                bean.setPasswordChangedAt(1000L);
+            }
+        };
+    }
+
+    /**
+     * The session of another node does not hold the password it was opened with. The mark says that a local user
+     * signed in with a password of the list, so the change is checked against the list: it goes through while the
+     * stored password is one of them, and the write is made conditional on it.
+     */
     @Test
-    public void test_changePassword_withoutTheOldPasswordSendsAMarkedSessionToLogInAgain() throws Exception {
-        final MarkAssist assist = new MarkAssist();
-        final LoginAction markedAction = assistedAction(markedUser(), assist, null, new java.util.ArrayList<>());
+    public void test_changePassword_withoutTheOldPasswordChecksTheListedPasswords() throws Exception {
+        final StoredPasswordAssist assist = new StoredPasswordAssist("admin");
+        final FessUserBean bean = markedUser();
+        bean.setPasswordChangedAt(0L);
+        final java.util.List<String> currentPasswords = new java.util.ArrayList<>();
+        final java.util.List<FessUserBean> redirected = new java.util.ArrayList<>();
+        final LoginAction markedAction = assistedAction(bean, assist, conditionalUserService(currentPasswords, bean), redirected);
 
-        final org.lastaflute.web.response.HtmlResponse response = markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
+        mockTokenRequested(markedAction.getClass());
+        markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
 
-        assertTrue(response.isRedirectTo());
-        assertEquals("/login/", response.getRoutingPath());
+        assertEquals(java.util.List.of("admin"), currentPasswords);
+        assertEquals(1, assist.accepted);
+        assertEquals(0, assist.logouts);
+        assertEquals(1, redirected.size());
+    }
+
+    /** Every password of the list is tried, not only the first; blank lines and the blanks around a value are ignored. */
+    @Test
+    public void test_changePassword_withoutTheOldPasswordTriesEveryListedPassword() throws Exception {
+        final org.codelibs.fess.mylasta.direction.FessConfig previous = ComponentUtil.getFessConfig();
+        ComponentUtil.setFessConfig(new org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getPasswordInvalidAdminPasswords() {
+                return "admin\n  password1  \n\npassword2";
+            }
+
+            // the rules of the new password, which the form is checked with
+            @Override
+            public String getAppPasswordAlgorithm() {
+                return "bcrypt";
+            }
+
+            @Override
+            public Integer getPasswordMinLengthAsInteger() {
+                return 8;
+            }
+
+            @Override
+            public int getPasswordMaxLengthOrDefault() {
+                return 100;
+            }
+
+            @Override
+            public boolean isPasswordRequireUppercase() {
+                return false;
+            }
+
+            @Override
+            public boolean isPasswordRequireLowercase() {
+                return false;
+            }
+
+            @Override
+            public boolean isPasswordRequireDigit() {
+                return false;
+            }
+
+            @Override
+            public boolean isPasswordRequireSpecialChar() {
+                return false;
+            }
+        });
+        try {
+            final StoredPasswordAssist assist = new StoredPasswordAssist("password2");
+            final FessUserBean bean = markedUser();
+            bean.setPasswordChangedAt(0L);
+            final java.util.List<String> currentPasswords = new java.util.ArrayList<>();
+            final LoginAction markedAction =
+                    assistedAction(bean, assist, conditionalUserService(currentPasswords, bean), new java.util.ArrayList<>());
+
+            mockTokenRequested(markedAction.getClass());
+            markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
+
+            assertEquals(java.util.List.of("admin", "password1", "password2"), assist.asked);
+            assertEquals(java.util.List.of("password2"), currentPasswords);
+        } finally {
+            ComponentUtil.setFessConfig(previous);
+        }
+    }
+
+    /**
+     * Once the stored password is not on the list (it was changed meanwhile, by another session), a session that
+     * was opened with the old one has nothing left to change: the form is refused and nothing is written.
+     */
+    @Test
+    public void test_changePassword_withoutTheOldPasswordIsRefusedWhenTheStoredPasswordIsNotListed() throws Exception {
+        final StoredPasswordAssist assist = new StoredPasswordAssist("Another-1Password");
+        final FessUserBean bean = markedUser();
+        final java.util.List<String> currentPasswords = new java.util.ArrayList<>();
+        final LoginAction markedAction =
+                assistedAction(bean, assist, conditionalUserService(currentPasswords, bean), new java.util.ArrayList<>());
+
+        mockTokenRequested(markedAction.getClass());
+        assertValidationError(() -> markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"))).handle(data -> {
+            data.requiredMessageOf("_global", "errors.no_user_for_changing_password");
+        });
+
+        assertTrue(currentPasswords.isEmpty());
         assertEquals(0, assist.accepted);
+        assertTrue(bean.isPasswordChangeRequired());
+    }
+
+    /** The password the session holds is used as before, and nothing of the list is asked. */
+    @Test
+    public void test_changePassword_withTheOldPasswordInTheSessionDoesNotAskTheList() throws Exception {
+        final StoredPasswordAssist assist = new StoredPasswordAssist("typed-at-login");
+        final FessUserBean bean = markedUser();
+        bean.setPasswordChangedAt(0L);
+        final java.util.List<String> currentPasswords = new java.util.ArrayList<>();
+        final LoginAction markedAction =
+                assistedAction(bean, assist, conditionalUserService(currentPasswords, bean), new java.util.ArrayList<>());
+        getMockRequest().getSession(true).setAttribute(OLD_PASSWORD_KEY, "typed-at-login");
+
+        mockTokenRequested(markedAction.getClass());
+        markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
+
+        assertEquals(java.util.List.of("typed-at-login"), assist.asked);
+        assertEquals(java.util.List.of("typed-at-login"), currentPasswords);
+    }
+
+    /** A session that is not marked has no list to fall back on: without the stash it is still refused. */
+    @Test
+    public void test_changePassword_anUnmarkedSessionWithoutTheOldPasswordIsRefused() throws Exception {
+        final StoredPasswordAssist assist = new StoredPasswordAssist("admin");
+        final FessUserBean bean = localUser();
+        final java.util.List<String> currentPasswords = new java.util.ArrayList<>();
+        final LoginAction plainAction =
+                assistedAction(bean, assist, conditionalUserService(currentPasswords, bean), new java.util.ArrayList<>());
+
+        mockTokenRequested(plainAction.getClass());
+        assertValidationError(() -> plainAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"))).handle(data -> {
+            data.requiredMessageOf("_global", "errors.no_user_for_changing_password");
+        });
+
+        assertTrue(assist.asked.isEmpty());
+        assertTrue(currentPasswords.isEmpty());
     }
 
     /**
@@ -767,32 +938,37 @@ public class LoginActionTest extends UnitFessTestCase {
      * It checks that after the method has returned, so the same check is made here.
      */
     @Test
-    public void test_changePassword_withoutTheOldPasswordValidatesTheFormBeforeItRedirects() throws Exception {
+    public void test_changePassword_withoutTheOldPasswordValidatesTheForm() throws Exception {
         final java.util.List<String> changed = new java.util.ArrayList<>();
-        final LoginAction markedAction =
-                assistedAction(markedUser(), new MarkAssist(), recordingUserService(changed), new java.util.ArrayList<>());
+        final FessUserBean bean = markedUser();
+        bean.setPasswordChangedAt(0L);
+        final LoginAction markedAction = assistedAction(bean, new StoredPasswordAssist("admin"), new UserService() {
+            @Override
+            public void changePassword(final String username, final String currentPassword, final String password) {
+                changed.add(username);
+                bean.setPasswordChangedAt(1000L);
+            }
+        }, new java.util.ArrayList<>());
         final org.lastaflute.web.ruts.config.ActionExecute execute = registerChangePasswordExecute();
+        mockTokenRequested(markedAction.getClass());
 
-        final org.lastaflute.web.response.HtmlResponse response = markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
+        markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
 
         new org.lastaflute.web.ruts.RedCardableAssist(execute, null, markedAction).checkValidatorCalled();
-        assertTrue(response.isRedirectTo());
-        assertEquals("/login/", response.getRoutingPath());
-        assertTrue(changed.isEmpty());
+        assertEquals(java.util.List.of("admin"), changed);
     }
 
-    /** A form the validator rejects goes to the login page too: the new-password page cannot be completed. */
+    /** A form the validator rejects shows the new-password page again, as it does with the password in the session. */
     @Test
-    public void test_changePassword_anEmptyFormWithoutTheOldPasswordSendsAMarkedSessionToLogInAgain() throws Exception {
+    public void test_changePassword_anEmptyFormWithoutTheOldPasswordShowsThePageAgain() throws Exception {
         final java.util.List<String> changed = new java.util.ArrayList<>();
         final LoginAction markedAction =
-                assistedAction(markedUser(), new MarkAssist(), recordingUserService(changed), new java.util.ArrayList<>());
+                assistedAction(markedUser(), new StoredPasswordAssist("admin"), recordingUserService(changed), new java.util.ArrayList<>());
         registerChangePasswordExecute();
 
         assertValidationError(() -> markedAction.changePassword(new PasswordForm())).handle(data -> {
             final org.lastaflute.web.response.HtmlResponse response = (org.lastaflute.web.response.HtmlResponse) data.hookError();
-            assertTrue(response.isRedirectTo());
-            assertEquals("/login/", response.getRoutingPath());
+            assertEquals("/admin/login/newpassword.jsp", response.getRoutingPath());
         });
         assertTrue(changed.isEmpty());
     }

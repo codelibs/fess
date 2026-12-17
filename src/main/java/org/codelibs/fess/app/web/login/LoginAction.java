@@ -88,8 +88,9 @@ public class LoginAction extends FessLoginAction {
      *
      * <p>A session that must change its password first is sent here from every other page, and is
      * asked for the new password. The change is checked with the password typed at the login, which
-     * only the session of this node holds (the session store never writes it); without it the session
-     * ends, and the user logs in again to reach the change.</p>
+     * only the session of the node that opened it holds (the session store never writes it); on another
+     * node it is checked against the passwords of {@code password.invalid.admin.passwords}, see
+     * {@link #changePassword(PasswordForm)}.</p>
      *
      * @return the HTML response for the login page, or the redirect for a signed-in user
      */
@@ -97,11 +98,7 @@ public class LoginAction extends FessLoginAction {
     public HtmlResponse index() {
         final OptionalThing<FessUserBean> user = getUserBean();
         if (user.isPresent() && user.get().isPasswordChangeRequired()) {
-            if (hasOldPassword()) {
-                return asNewPasswordPage();
-            }
-            fessLoginAssist.logout();
-            return asIndexPage(null).useForm(LoginForm.class);
+            return asNewPasswordPage();
         }
         getSession().ifPresent(session -> session.removeAttribute(INVALID_OLD_PASSWORD));
         if (user.isPresent()) {
@@ -130,10 +127,6 @@ public class LoginAction extends FessLoginAction {
     private HtmlResponse asNewPasswordPage() {
         saveToken();
         return asHtml(path_AdminLogin_NewpasswordJsp).useForm(PasswordForm.class);
-    }
-
-    private boolean hasOldPassword() {
-        return getSession().map(session -> session.getAttribute(INVALID_OLD_PASSWORD) != null).orElse(false);
     }
 
     private HtmlResponse asIndexPage(final LoginForm form) {
@@ -334,6 +327,12 @@ public class LoginAction extends FessLoginAction {
      * as they were, so a session that must change its password keeps the mark and the next page ends it. The
      * user signs in again with the new password, which LDAP checks, and that session is not marked.</p>
      *
+     * <p>The password of the session is checked first, with the one typed at the login when this node holds it. A
+     * session that must change its password may come from another node, which does not hold it: the mark says that
+     * a local user signed in with a password of {@code password.invalid.admin.passwords}, so the change goes through
+     * while the stored password is still one of them, and the write is made on the condition that it is that one. It
+     * is refused once the password was changed meanwhile.</p>
+     *
      * @param form the password form containing new password and confirmation
      * @return the HTML response after password change attempt
      */
@@ -343,22 +342,19 @@ public class LoginAction extends FessLoginAction {
             form.clearSecurityInfo();
             return getUserBean().map(u -> asNewPasswordPage()).orElseGet(() -> redirect(LoginAction.class));
         };
-        if (getUserBean().map(FessUserBean::isPasswordChangeRequired).orElse(false) && !hasOldPassword()) {
-            // The form cannot be completed without the password typed at the login: index() ends the session.
-            // LastaFlute answers HTTP 500 when a form with validators is left without validate().
-            validate(form, messages -> {}, () -> redirect(LoginAction.class));
-            return redirect(LoginAction.class);
-        }
-        validatePasswordForm(form, toIndexPage);
+        final String verifiedPassword = validatePasswordForm(form, toIndexPage);
         if (!getUserBean().isPresent()) {
             logger.warn("User session not found during password change - potential session timeout or security issue");
             return redirect(LoginAction.class);
         }
         final String username = getUserBean().get().getUserId();
         final Long changedAt = getUserBean().get().getPasswordChangedAt();
+        // A marked session is a local user's: the password it was verified with is the stored one, so the write may
+        // depend on it. Another session's change in between then makes this one fail instead of overwriting it.
+        final String currentPassword = getUserBean().get().isPasswordChangeRequired() ? verifiedPassword : null;
         try {
             // A directory (LDAP) session is refused when Fess cannot change the directory.
-            userService.changeOwnPassword(getUserBean().get().getFessUser(), null, form.password);
+            userService.changeOwnPassword(getUserBean().get().getFessUser(), currentPassword, form.password);
             // An authentication chain may leave the stored password as it is (LDAP without
             // ldap.admin.sync-password); only a stored one moves the change time of the session. A session
             // that was behind another change is not moved either, and ends at its next look.
@@ -377,7 +373,12 @@ public class LoginAction extends FessLoginAction {
         return getUserBean().map(this::redirectByUser).orElseGet(() -> redirect(LoginAction.class));
     }
 
-    private void validatePasswordForm(final PasswordForm form, final VaErrorHook validationErrorLambda) {
+    /**
+     * Checks the form, the token and the password the session is changing.
+     *
+     * @return the current password of the user, as verified here
+     */
+    private String validatePasswordForm(final PasswordForm form, final VaErrorHook validationErrorLambda) {
         validate(form, messages -> {}, validationErrorLambda);
         // After validate(), which LastaFlute requires of a form with validators, and before the old password is
         // checked or anything changed. Its error hook shows the page with a fresh token.
@@ -396,27 +397,47 @@ public class LoginAction extends FessLoginAction {
             }, validationErrorLambda);
         }
 
-        final String oldPassword =
-                getSession().map(session -> (String) session.getAttribute(INVALID_OLD_PASSWORD)).orElse(StringUtil.EMPTY);
+        final String[] verified = { null };
         getUserBean().ifPresent(user -> {
-            final String userId = user.getUserId();
-            // GET /login/ drops the old password, and a credential cannot be built without one.
-            if (StringUtil.isEmpty(oldPassword)) {
+            verified[0] = findCurrentPassword(user);
+            if (verified[0] == null) {
                 throwValidationError(messages -> {
                     messages.addErrorsNoUserForChangingPassword(GLOBAL);
                 }, validationErrorLambda);
             }
-            fessLoginAssist.findLoginUser(new LocalUserCredential(userId, oldPassword)).orElseGet(() -> {
-                throwValidationError(messages -> {
-                    messages.addErrorsNoUserForChangingPassword(GLOBAL);
-                }, validationErrorLambda);
-                return null;
-            });
         }).orElse(() -> {
             throwValidationError(messages -> {
                 messages.addErrorsLoginError(GLOBAL);
             }, validationErrorLambda);
         });
+        return verified[0];
+    }
+
+    /**
+     * Finds the password the user is changing: the one the session was opened with when this node holds it, and for
+     * a session that must change its password, the first password of {@code password.invalid.admin.passwords} that
+     * the stored password still is. A directory user's session has neither and is refused, as is one the list no
+     * longer fits.
+     *
+     * @param user the user of the session
+     * @return the password that logs the user in, or null when there is none
+     */
+    private String findCurrentPassword(final FessUserBean user) {
+        final String userId = user.getUserId();
+        // GET /login/ drops the old password, and a credential cannot be built without one.
+        final String held = getSession().map(session -> (String) session.getAttribute(INVALID_OLD_PASSWORD)).orElse(StringUtil.EMPTY);
+        if (StringUtil.isNotEmpty(held)) {
+            return fessLoginAssist.findLoginUser(new LocalUserCredential(userId, held)).isPresent() ? held : null;
+        }
+        if (!user.isPasswordChangeRequired()) {
+            return null;
+        }
+        return ComponentUtil.getFessConfig()
+                .getPasswordInvalidAdminPasswordList()
+                .stream()
+                .filter(listed -> fessLoginAssist.findLoginUser(new LocalUserCredential(userId, listed)).isPresent())
+                .findFirst()
+                .orElse(null);
     }
 
     /**
