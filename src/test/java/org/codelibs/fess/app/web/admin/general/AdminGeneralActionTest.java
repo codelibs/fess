@@ -71,6 +71,28 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_isLlmUsed_byEitherFeature() {
+        for (final boolean chat : new boolean[] { true, false }) {
+            for (final boolean summary : new boolean[] { true, false }) {
+                final FessConfig config = new FessConfig.SimpleImpl() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public boolean isRagChatEnabled() {
+                        return chat;
+                    }
+
+                    @Override
+                    public boolean isRagSummaryEnabled() {
+                        return summary;
+                    }
+                };
+                assertTrue((chat || summary) == AdminGeneralAction.isLlmUsed(config), "chat=" + chat + ", summary=" + summary);
+            }
+        }
+    }
+
+    @Test
     public void test_updateConfig_resultCollapsed_pluginless_keepsStoredMinhashWhenAbsent() {
         for (final String type : new String[] { Constants.FESEN_TYPE_CLOUD, Constants.FESEN_TYPE_VANILLA, Constants.FESEN_TYPE_AWS }) {
             assertResultCollapsedAfterUpdate(type, "minhash", null, "minhash");
@@ -289,6 +311,15 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
             fessConfig.setRagChatPermissions("");
             fessConfig.setRagChatLabels("");
         }
+    }
+
+    @Test
+    public void test_submittedValue() {
+        // submitted empty: cleared
+        assertEquals("", AdminGeneralAction.submittedValue(null, ""));
+        // not on the screen: kept
+        assertNull(AdminGeneralAction.submittedValue(null, null));
+        assertEquals("{role}a", AdminGeneralAction.submittedValue("{role}a", "{role}a"));
     }
 
     @Test

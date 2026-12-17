@@ -79,7 +79,8 @@
     </div>
 </div>
 <div class="row">
-    <c:forEach var="tableName" items="chatIntents,chatModels">
+    <%-- an AI summary has no intent --%>
+    <c:forEach var="tableName" items="${tab == 'summary' ? 'chatModels' : 'chatIntents,chatModels'}">
         <div class="col-lg-6">
             <div class="card">
                 <div class="card-header">

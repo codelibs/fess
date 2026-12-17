@@ -1794,6 +1794,33 @@ public class FessPropTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_ragChatRestrictions_emptyOverEmptyIsNotStored() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = new FessConfig.SimpleImpl();
+        ComponentUtil.getSystemProperties().remove(Constants.RAG_CHAT_PERMISSIONS);
+        ComponentUtil.getSystemProperties().remove(Constants.RAG_CHAT_LABELS);
+        try {
+            // nothing set: saving the empty fields stores nothing, so a later environment variable still applies
+            fessConfig.setRagChatPermissions("");
+            fessConfig.setRagChatLabels("");
+            assertNull(ComponentUtil.getSystemProperties().getProperty(Constants.RAG_CHAT_PERMISSIONS));
+            assertNull(ComponentUtil.getSystemProperties().getProperty(Constants.RAG_CHAT_LABELS));
+
+            // a set value is cleared by an empty one
+            fessConfig.setRagChatPermissions("{role}guest");
+            fessConfig.setRagChatLabels("public");
+            fessConfig.setRagChatPermissions("");
+            fessConfig.setRagChatLabels("");
+            assertEquals("", ComponentUtil.getSystemProperties().getProperty(Constants.RAG_CHAT_PERMISSIONS));
+            assertEquals("", ComponentUtil.getSystemProperties().getProperty(Constants.RAG_CHAT_LABELS));
+        } finally {
+            ComponentUtil.getSystemProperties().remove(Constants.RAG_CHAT_PERMISSIONS);
+            ComponentUtil.getSystemProperties().remove(Constants.RAG_CHAT_LABELS);
+            FessProp.propMap.clear();
+        }
+    }
+
+    @Test
     public void test_ragChatLabels_parsedAndFollowsTheProperty() {
         FessProp.propMap.clear();
         final FessConfig fessConfig = new FessConfig.SimpleImpl();
