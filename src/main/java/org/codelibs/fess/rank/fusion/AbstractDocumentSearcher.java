@@ -39,6 +39,7 @@ import org.codelibs.fess.rank.fusion.SearchResult.SearchResultBuilder;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.DocumentUtil;
 import org.codelibs.fess.util.FacetResponse;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.util.LaRequestUtil;
@@ -228,9 +229,9 @@ public abstract class AbstractDocumentSearcher extends RankFusionSearcher {
                 .append("] {\"exec_time\":")
                 .append(execTime)//
                 .append(",\"request\":")
-                .append(searchRequestBuilder.toString())//
+                .append(LogUtil.escapeJsonLineSeparators(searchRequestBuilder))//
                 .append(",\"response\":")
-                .append(response.toString())
+                .append(LogUtil.escapeJsonLineSeparators(response))
                 .append('}');
         logger.warn(buf.toString());
     }

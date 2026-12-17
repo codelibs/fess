@@ -128,6 +128,9 @@ public class SearchHandler {
             // logged as a searcher failure and answered with an empty 200 instead of invalid_request.
             params.getCollapseGroup();
             params.getTrackTotalHits();
+            // A geo parameter is parsed inside the search too: refuse it before any searcher runs, since a
+            // searcher that runs beside the main one reports it as its own failure.
+            params.getGeoInfo();
             searchHelper.search(params, data, OptionalThing.empty());
             // A search request rewriter can send the search elsewhere (e.g. a bang to another
             // search engine); the client is told where instead of being given results.

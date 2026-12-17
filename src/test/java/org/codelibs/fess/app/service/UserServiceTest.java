@@ -1254,6 +1254,11 @@ public class UserServiceTest extends UnitFessTestCase {
                     throw new IllegalStateException("simulated passkey failure");
                 }
             }
+
+            @Override
+            public boolean isEnabled() {
+                return false;
+            }
         };
         userService.userBhv = new UserBhv() {
             @Override

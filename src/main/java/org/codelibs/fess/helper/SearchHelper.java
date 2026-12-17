@@ -552,7 +552,7 @@ public class SearchHelper {
 
     /**
      * Adds the additional query of the query helper to a query as a filter. The additional query is
-     * appended to every search, usually to keep documents out of it (for example "-label:internal"),
+     * required in every search, usually to keep documents out of it (for example "-label:internal"),
      * so a document it excludes is not visible. It is a restriction: when it cannot be applied as a
      * filter, nothing can be returned safely.
      *
@@ -1061,7 +1061,7 @@ public class SearchHelper {
                                     if (!allowedKeys.contains(name)) {
                                         if (logger.isDebugEnabled()) {
                                             logger.debug("Skipping a stored search parameter outside {}: {}",
-                                                    fessConfig.getCookieSearchParameterKeys(), name);
+                                                    fessConfig.getCookieSearchParameterKeys(), LogUtil.sanitize(name));
                                         }
                                         continue;
                                     }

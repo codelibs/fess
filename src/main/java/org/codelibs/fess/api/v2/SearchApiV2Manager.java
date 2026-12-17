@@ -271,6 +271,12 @@ public class SearchApiV2Manager extends BaseApiManager {
         // servlet spec; headers set here are preserved.
         writeHeaders(response);
         final String sub = subPath(request);
+        // The branches below write sub to the application log, which is one event per line, and no
+        // route has a control character or a line separator.
+        if (sub.chars().anyMatch(c -> Character.isISOControl(c) || c == 0x2028 || c == 0x2029)) {
+            ComponentUtil.getV2EnvelopeWriter().writeError(response, V2ErrorCode.NOT_FOUND, "endpoint not found");
+            return;
+        }
 
         // Parameters Tomcat cannot decode (?q=%ff) make the first read of any parameter throw,
         // and the first read can come from any layer or handler below. Reading them here first

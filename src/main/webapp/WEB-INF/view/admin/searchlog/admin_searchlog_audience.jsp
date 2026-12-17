@@ -6,7 +6,8 @@
                 <div class="card-header">
                     <h2 class="card-title"><la:message key="labels.searchlog_chart_${chartName}"/></h2>
                     <div class="card-tools">
-                        <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"><jsp:param name="item" value="${chartName}"/></jsp:include>
+                        <c:set var="item" value="${chartName}" scope="request"/>
+                        <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"/>
                     </div>
                 </div>
                 <div class="card-body">
@@ -27,7 +28,8 @@
     <div class="card-header">
         <h2 class="card-title"><la:message key="labels.searchlog_table_weekHour"/></h2>
         <div class="card-tools">
-            <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"><jsp:param name="item" value="weekHour"/></jsp:include>
+            <c:set var="item" value="weekHour" scope="request"/>
+            <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"/>
         </div>
     </div>
     <div class="card-body table-responsive">
@@ -67,7 +69,8 @@
                 <div class="card-header">
                     <h2 class="card-title"><la:message key="labels.searchlog_table_${tableName}"/></h2>
                     <div class="card-tools">
-                        <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"><jsp:param name="item" value="${tableName}"/></jsp:include>
+                        <c:set var="item" value="${tableName}" scope="request"/>
+                        <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"/>
                     </div>
                 </div>
                 <div class="card-body p-0">
@@ -108,7 +111,8 @@
             <div class="card-header">
                 <h2 class="card-title"><la:message key="labels.searchlog_table_roles"/></h2>
                 <div class="card-tools">
-                    <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"><jsp:param name="item" value="roles"/></jsp:include>
+                    <c:set var="item" value="roles" scope="request"/>
+                    <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"/>
                 </div>
             </div>
             <div class="card-body p-0">

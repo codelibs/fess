@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.core.WhitespaceAnalyzer;
@@ -58,6 +59,9 @@ public class QueryParser {
     public QueryParser() {
         // Default constructor
     }
+
+    /** Set while the current thread parses with the configured default operator only. */
+    private static final ThreadLocal<Boolean> CONFIGURED_OPERATOR_ONLY = new ThreadLocal<>();
 
     /** The default field to search in when no field is specified in the query */
     protected String defaultField = Constants.DEFAULT_FIELD;
@@ -109,6 +113,28 @@ public class QueryParser {
             return parsed;
         }
         return mark(parsed, Occur.MUST, markers);
+    }
+
+    /**
+     * Runs a parse with the configured default operator, ignoring the one the current request has
+     * switched to, such as the OR of a search retried because it found too little. This is for a
+     * query that is not the user's, such as a condition every search has to meet. Only the calling
+     * thread is affected: the searchers of one search share the request and parse at the same time.
+     *
+     * @param <T> the type of the result
+     * @param supplier the parse to run
+     * @return the result of the supplier
+     */
+    public static <T> T withConfiguredOperator(final Supplier<T> supplier) {
+        final Boolean previous = CONFIGURED_OPERATOR_ONLY.get();
+        CONFIGURED_OPERATOR_ONLY.set(Boolean.TRUE);
+        try {
+            return supplier.get();
+        } finally {
+            if (previous == null) {
+                CONFIGURED_OPERATOR_ONLY.remove();
+            }
+        }
     }
 
     /**
@@ -175,7 +201,7 @@ public class QueryParser {
         final LuceneQueryParser parser = new LuceneQueryParser(defaultField, analyzer);
         parser.setAllowLeadingWildcard(allowLeadingWildcard);
         LaRequestUtil.getOptionalRequest().ifPresent(req -> {
-            if (req.getAttribute(Constants.DEFAULT_QUERY_OPERATOR) instanceof final String op) {
+            if (CONFIGURED_OPERATOR_ONLY.get() == null && req.getAttribute(Constants.DEFAULT_QUERY_OPERATOR) instanceof final String op) {
                 parser.setDefaultOperator(Operator.valueOf(op));
             } else {
                 parser.setDefaultOperator(defaultOperator);

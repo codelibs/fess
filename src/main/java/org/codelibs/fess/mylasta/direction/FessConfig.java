@@ -61,7 +61,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. true */
     String APP_PASSWORD_UPGRADE_ENABLED = "app.password.upgrade.enabled";
 
-    /** The key of the configuration. e.g. .*password|.*key|.*token|.*secret */
+    /** The key of the configuration. e.g. (?i).*password|.*passphrase|.*key|.*token|.*secret */
     String APP_ENCRYPT_PROPERTY_PATTERN = "app.encrypt.property.pattern";
 
     /** The key of the configuration. e.g. .*password.*|.*secret.*|.*key.*|.*token.*|.*credential.*|.*auth.*|.*private.* */
@@ -2589,11 +2589,11 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /**
      * Get the value for the key 'app.encrypt.property.pattern'. <br>
-     * The value is, e.g. .*password|.*passphrase|.*key|.*token|.*secret <br>
+     * The value is, e.g. (?i).*password|.*passphrase|.*key|.*token|.*secret <br>
      * comment: <br>
      * NOTE: app.digest.algorithm is kept for LEGACY password verification only<br>
      * (pre-upgrade hashes that have no {id} prefix). Do not use for new passwords.<br>
-     * Regex pattern for properties to encrypt.
+     * Regex pattern for properties to encrypt. (?i) makes the match ignore letter case.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getAppEncryptPropertyPattern();
@@ -16440,7 +16440,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.APP_PASSWORD_ALGORITHM, "bcrypt");
             defaultMap.put(FessConfig.APP_PASSWORD_BCRYPT_COST, "10");
             defaultMap.put(FessConfig.APP_PASSWORD_UPGRADE_ENABLED, "true");
-            defaultMap.put(FessConfig.APP_ENCRYPT_PROPERTY_PATTERN, ".*password|.*key|.*token|.*secret");
+            defaultMap.put(FessConfig.APP_ENCRYPT_PROPERTY_PATTERN, "(?i).*password|.*passphrase|.*key|.*token|.*secret");
             defaultMap.put(FessConfig.APP_LOG_SENSITIVE_PROPERTY_PATTERN,
                     ".*password.*|.*secret.*|.*key.*|.*token.*|.*credential.*|.*auth.*|.*private.*");
             defaultMap.put(FessConfig.APP_EXTENSION_NAMES, "");

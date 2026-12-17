@@ -35,6 +35,7 @@ import org.codelibs.fess.helper.ViewHelper;
 import org.codelibs.fess.opensearch.log.exentity.ClickLog;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.DocumentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.util.DfTypeUtil;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.ActionResponse;
@@ -110,7 +111,7 @@ public class GoAction extends FessSearchAction {
                 // not found" would send the user away; the error page answers 503, as the console does.
                 throw re;
             }
-            logger.warn("Failed to request: {}", form.docId, e);
+            logger.warn("Failed to request: {}", LogUtil.sanitize(form.docId), e);
         }
         if (doc == null) {
             saveErrorDetailKey("errors.docid_not_found");

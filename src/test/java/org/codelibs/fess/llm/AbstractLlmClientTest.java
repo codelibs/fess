@@ -504,6 +504,14 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
         assertEquals("link text", client.testStripHtmlTags("<a href=\"http://example.com\" class=\"link\">link text</a>"));
     }
 
+    @Test
+    public void test_stripHtmlTags_keepsTextAfterLastTag() {
+        assertEquals("bold 1 < 2", client.testStripHtmlTags("<b>bold</b> 1 < 2"));
+        assertEquals("a < b", client.testStripHtmlTags("a < b"));
+        assertEquals("1 x", client.testStripHtmlTags("1 < 2 <b>x</b>"));
+        assertEquals("<> y", client.testStripHtmlTags("<> <i>y</i>"));
+    }
+
     // ========== detectIntent with history (integration-like) ==========
 
     @Test

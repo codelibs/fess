@@ -926,6 +926,21 @@ public class SearchApiV2ManagerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_process_pathWithAControlCharacterIsNotFound() throws Exception {
+        // No route has a control character or a line separator, and the path is written to the log
+        final SearchApiV2Manager m = SearchApiV2ManagerTestSupport.newManagerWithHandlers();
+        for (final String path : new String[] { "/api/v2/search\nsecond", "/api/v2/cache/first\rsecond", "/api/v2/cache/first\u0085second",
+                "/api/v2/cache/first\u2028second", "/api/v2/cache/first\u2029second" }) {
+            for (final StubRequest request : new StubRequest[] { new StubRequest(path), new UndecodableRequest(path, 400) }) {
+                final CapturingResponse res = new CapturingResponse();
+                m.process(request, res, new NopChain());
+                assertEquals(404, res.status, res.body());
+                assertTrue(res.body().contains("endpoint not found"), res.body());
+            }
+        }
+    }
+
+    @Test
     public void test_process_parametersTooLarge_returnsPayloadTooLarge() throws Exception {
         // Tomcat reports an oversized form body through the same exception, with its own status.
         final SearchApiV2Manager m = SearchApiV2ManagerTestSupport.newManagerWithHandlers();

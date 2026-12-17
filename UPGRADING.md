@@ -62,6 +62,11 @@ upgrade.
 (the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it
 from another admin account on the Users page; nothing else changes.
 
+**Parameter names are encrypted whatever their letter case.** A parameter such as `client.proxyPassword` or
+`client.secretKey` is now stored encrypted. Save a setting again to encrypt a value saved by 15.10. If you keep your own
+`fess_config.properties`, set
+`app.encrypt.property.pattern=(?i).*password|.*passphrase|.*key|.*token|.*secret`.
+
 **Result collapsing can fold the hits by host, and its names changed.** `result.collapsed`, the
 "Collapse Duplicate Results" setting of the General screen, was an on/off switch for folding documents of a
 similar content. It is now one of `none`, `minhash` (similar content, the former "on") and `host`. A stored
@@ -174,11 +179,42 @@ a web site links to, create a file crawl configuration for them. Adding a protoc
 lets a web crawl configuration use it in its start URLs. If you removed `file` from `crawler.file.protocols`, local paths, which are crawled as
 `file:` URLs, are now skipped.
 
+**The RPM and DEB packages install `fess_config.properties` with mode `0640`.** The file holds `app.cipher.key` and
+the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade does not change the mode of a
+file that you or `fess-setup init` edited, and a DEB upgrade does not change it at all, so run this after the upgrade:
+
+```bash
+sudo chmod 640 /etc/fess/fess_config.properties
+```
+
+The file stays owned by `fess:fess`. If you set another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`,
+give that user read access to it.
+
+**The init script of the RPM and DEB packages no longer creates the PID file as root.** `bin/fess` writes it as the
+Fess user, so a `PID_DIR` that you set in `/etc/sysconfig/fess` or `/etc/default/fess` must be a directory that this
+user can write to. With a directory such as `/var/run`, `/etc/init.d/fess start` reports a failure while Fess keeps
+running, and `stop` and `status` do not find it. The default (`/var/run/fess`) and the systemd service need no change.
+On a DEB system where you edited `/etc/init.d/fess`, `dpkg` asks whether to keep your version.
+
+**The additional query is parsed on its own.** `QueryHelper.additionalQuery`, set only by a customized DI
+configuration, was appended to the query string of each search. Now it is parsed separately and every search has to
+match it as a whole, so a value that contains `OR` can return fewer results. A value that starts with `AND` or `OR` is
+not a query on its own and makes every search fail; remove the leading operator. A subclass of `QueryHelper` that
+overrides `appendAdditionalQuery` now changes only the highlight query; override `applyAdditionalQuery` to change the
+condition of the search. A user query that could be parsed only together with the appended value is now handled like
+any other query that cannot be parsed, and `QueryContext#getQueryString()` no longer contains the additional query.
+
+**Path mappings rewrite the cached page one quoted value at a time.** If a "Displaying" or "Crawling/Displaying"
+mapping no longer rewrites a link on the cache view as you expect, check that its regular expression does not span a
+quotation mark and that `$1` in its replacement means the first group of that expression. A mapping that takes too
+long on a page is skipped there with a warning in `fess.log`.
+
 **Very large images and other image formats no longer make a thumbnail of an HTML page.** An image of more than
 `thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped without being decoded.
 The image must also be a PNG, GIF, JPEG, BMP or WebP file by its content, whatever its `Content-Type` says, and a BMP
-file that wraps a JPEG or PNG image is skipped. WebP images are new in 15.11: one is used, also when it is served as
-`image/webp`, only if it is a lossy still image without transparency.
+file that wraps a JPEG or PNG image is skipped. So is a JPEG image with more than 100 scans (a progressive JPEG usually
+has about ten). WebP images are new in 15.11: one is used, also when it is served as `image/webp`, only if it is a lossy
+still image without transparency.
 
 ## Upgrading to 15.10
 

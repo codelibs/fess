@@ -28,6 +28,7 @@ import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.app.web.base.login.PasskeyCredential;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.user.exentity.Passkey;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.login.credential.LoginCredential;
@@ -188,13 +189,13 @@ public class PasskeyLoginHandler {
         // Only what verifyLogin returns may become a credential. Whatever goes wrong before that, a
         // rejected assertion as well as a broken index or an unreadable stored passkey, is one failure
         // to the client: anything else would tell a caller which credential ids exist.
-        final String userName;
+        final Passkey passkey;
         try {
             final HttpSession session = req.getSession(false);
             if (session == null) {
                 throw new PasskeyException("reason=no_session");
             }
-            userName = passkeyService.verifyLogin(session, MAPPER.writeValueAsString(body.get("credential")));
+            passkey = passkeyService.verifyLogin(session, MAPPER.writeValueAsString(body.get("credential")));
         } catch (final PasskeyException e) {
             if (logger.isInfoEnabled()) {
                 logger.info("[v2/passkey] login failed: clientIp={}, {}", clientIp, e.getMessage());
@@ -208,6 +209,7 @@ public class PasskeyLoginHandler {
             return;
         }
 
+        final String userName = passkey.getUserName();
         final PasskeyCredential credential = PasskeyCredential.verified(userName);
         try {
             assist.login(credential, op -> {});
@@ -219,6 +221,24 @@ public class PasskeyLoginHandler {
             rejectLogin(res, OptionalThing.of((LoginCredential) credential));
             return;
         } catch (final RuntimeException e) {
+            giveBackIpSlotIfUnavailable(limiter, clientIp, e);
+            ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/auth/passkey/login/verify");
+            return;
+        }
+
+        // The passkey was verified before the session was opened. When it was removed in between, the session may have
+        // read the change time the removal recorded, and the session check would then not end it.
+        try {
+            if (!passkeyService.exists(userName, passkey.getId())) {
+                if (logger.isInfoEnabled()) {
+                    logger.info("[v2/passkey] login failed: clientIp={}, reason=credential_removed", clientIp);
+                }
+                LoginHandler.abandonLogin(req, assist);
+                rejectLogin(res, OptionalThing.of((LoginCredential) credential));
+                return;
+            }
+        } catch (final RuntimeException e) {
+            LoginHandler.abandonLogin(req, assist);
             giveBackIpSlotIfUnavailable(limiter, clientIp, e);
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/auth/passkey/login/verify");
             return;

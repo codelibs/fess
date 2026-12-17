@@ -35,6 +35,7 @@ import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
 import org.codelibs.fesen.opensearch.action.search.SearchResponse;
 import org.codelibs.fesen.opensearch.action.search.ShardSearchFailure;
 import org.codelibs.fesen.opensearch.common.document.DocumentField;
+import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 import org.codelibs.fesen.opensearch.search.SearchHit;
 import org.codelibs.fesen.opensearch.search.SearchHits;
 import org.codelibs.fesen.opensearch.search.aggregations.Aggregations;
@@ -172,6 +173,30 @@ public class AbstractDocumentSearcherTest extends UnitFessTestCase {
         assertEquals(2, warnings.size(), warnings.toString());
         assertTrue(warnings.stream().anyMatch(w -> w.startsWith("[SEARCH TIMEOUT] ")), warnings.toString());
         assertTrue(warnings.stream().anyMatch(w -> w.startsWith("[SEARCH SHARD FAILURE] ")), warnings.toString());
+    }
+
+    @Test
+    public void test_sendRequest_logsTheRequestOnOneLine() {
+        // JSON leaves these three as they are, and the query is part of the logged request
+        final SearchResponse response = response(true, 5, 5);
+        ComponentUtil.register(new SearchEngineClient() {
+            @Override
+            public <T> T search(final String index, final SearchCondition<SearchRequestBuilder> condition,
+                    final SearchEngineClient.SearchResult<T, SearchRequestBuilder, SearchResponse> searchResult) {
+                final SearchRequestBuilder builder = new SearchRequestBuilder(this, SearchAction.INSTANCE);
+                builder.setQuery(QueryBuilders.queryStringQuery("first\u0085second\u2028third\u2029fourth"));
+                return searchResult.build(builder, 52L, OptionalEntity.of(response));
+            }
+        }, "searchEngineClient");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(AbstractDocumentSearcher.class);
+        try {
+            new DefaultSearcher().sendRequest(null, requestBuilder -> true);
+            final List<String> warnings = appender.warnings();
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).contains("first\\u0085second\\u2028third\\u2029fourth"), warnings.get(0));
+        } finally {
+            appender.detach();
+        }
     }
 
     @Test
