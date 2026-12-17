@@ -1249,6 +1249,13 @@ public class SearchEngineClient implements Client {
                     continue;
                 }
                 addMapping(configIndex, configType, backupIndex, false);
+                if (!hasMapping(backupIndex)) {
+                    // the original must not be deleted while the new mapping cannot be applied
+                    logger.warn("[Rebuild] Failed to apply the mapping to {}. Skipping the rebuild of {}.", backupIndex, indexName);
+                    deleteIndex(backupIndex);
+                    success = false;
+                    continue;
+                }
 
                 // 2. Reindex current -> backup and verify document count
                 if (!reindex(indexName, backupIndex, true)) {
@@ -1268,7 +1275,14 @@ public class SearchEngineClient implements Client {
 
                 // 3. Delete old index and recreate with the same name (Bhv layer caches concrete index names)
                 deleteIndex(indexName);
-                if (!createIndex(configIndex, indexName)) {
+                boolean recreated = false;
+                try {
+                    recreated = createIndex(configIndex, indexName);
+                } catch (final Exception e) {
+                    // thrown while ConfigSync is unavailable, for example
+                    logger.warn("[Rebuild] Failed to create index: {}", indexName, e);
+                }
+                if (!recreated) {
                     logger.error("[Rebuild] Failed to recreate index: {}. Keeping backup: {}", indexName, backupIndex);
                     success = false;
                     continue;
@@ -1279,7 +1293,10 @@ public class SearchEngineClient implements Client {
                 long rebuiltCount = -1;
                 try {
                     addMapping(configIndex, configType, indexName, false);
-                    if (reindex(backupIndex, indexName, true)) {
+                    if (!hasMapping(indexName)) {
+                        // the search engine would guess the field types, which the document count does not show
+                        logger.warn("[Rebuild] Failed to apply the mapping to {}", indexName);
+                    } else if (reindex(backupIndex, indexName, true)) {
                         rebuiltCount = getDocumentCount(indexName);
                     }
                 } catch (final Exception e) {
@@ -1338,6 +1355,20 @@ public class SearchEngineClient implements Client {
             }
         }
         return success;
+    }
+
+    /**
+     * Tells whether the fields of an index are mapped. {@link #addMapping(String, String, String, boolean)}
+     * only logs a failure to apply a mapping, so a caller that depends on it has to look.
+     *
+     * @param indexName the index name
+     * @return true if the index has mapped fields
+     */
+    protected boolean hasMapping(final String indexName) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final Map<String, MappingMetadata> mappings =
+                client.admin().indices().prepareGetMappings(indexName).execute().actionGet(fessConfig.getIndexIndicesTimeout()).mappings();
+        return mappings != null && mappings.containsKey("properties");
     }
 
     /**

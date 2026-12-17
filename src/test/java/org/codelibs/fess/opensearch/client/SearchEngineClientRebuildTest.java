@@ -452,6 +452,54 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_reindexConfigIndices_recreateExceptionKeepsBackupWithError() {
+        testClient.documentCount = 10;
+        // createIndex throws, for example while ConfigSync is unavailable
+        testClient.createIndexThrowOnNth = 2;
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchEngineClient.class);
+        try {
+            final boolean result = testClient.reindexConfigIndices(false, allTargetPrefixes());
+
+            assertFalse(result);
+            for (final String deleted : testClient.deletedIndices) {
+                assertFalse(deleted.contains(".backup."), "Backup must be kept: " + deleted);
+            }
+            final List<String> errors =
+                    appender.eventsOnThisThreadAt(Level.ERROR).stream().map(event -> event.getMessage().getFormattedMessage()).toList();
+            assertEquals(4, errors.size());
+            assertTrue(errors.stream().allMatch(message -> message.contains("Keeping backup: ")), errors.toString());
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_reindexConfigIndices_missingMappingOfRecreatedIndexKeepsBackup() {
+        testClient.documentCount = 10;
+        // Restoring into an unmapped index gives the right counts with guessed field types
+        testClient.recreatedMappingMissing = true;
+
+        assertRestoreFailureKeepsBackups();
+        // Only the four copies to the backups: nothing is restored into an unmapped index
+        assertEquals(4, testClient.reindexPairs.size());
+    }
+
+    @Test
+    public void test_reindexConfigIndices_missingMappingOfBackupKeepsOriginal() {
+        testClient.documentCount = 10;
+        testClient.backupMappingMissing = true;
+
+        final boolean result = testClient.reindexConfigIndices(false, allTargetPrefixes());
+
+        assertFalse(result);
+        assertEquals(0, testClient.reindexPairs.size());
+        for (final String deleted : testClient.deletedIndices) {
+            assertTrue(deleted.contains(".backup."), "Original must be kept: " + deleted);
+        }
+    }
+
+    @Test
     public void test_reindexConfigIndices_unknownSourceCountKeepsIndex() {
         // Without the source count neither the backup nor the restore can be verified
         testClient.documentCountError = true;
@@ -644,6 +692,11 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         int createIndexFailOnNth = -1;
         int reindexFailOnNth = -1;
         int reindexThrowOnNth = -1;
+        int createIndexThrowOnNth = -1;
+
+        // For simulating a mapping that addMapping failed to apply
+        boolean backupMappingMissing = false;
+        boolean recreatedMappingMissing = false;
         private int createIndexCallCount = 0;
         private int reindexCallCount = 0;
 
@@ -680,6 +733,9 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
             calledMethods.add("createIndex");
             createdIndices.add(indexName);
             createIndexCallCount++;
+            if (createIndexThrowOnNth > 0 && (createIndexCallCount % createIndexThrowOnNth) == 0) {
+                throw new IllegalStateException("simulated ConfigSync failure");
+            }
             if (createIndexFailOnNth > 0 && (createIndexCallCount % createIndexFailOnNth) == 0) {
                 return false;
             }
@@ -692,6 +748,9 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
             calledMethods.add("createIndex5");
             createdIndices.add(indexName);
             createIndexCallCount++;
+            if (createIndexThrowOnNth > 0 && (createIndexCallCount % createIndexThrowOnNth) == 0) {
+                throw new IllegalStateException("simulated ConfigSync failure");
+            }
             if (createIndexFailOnNth > 0 && (createIndexCallCount % createIndexFailOnNth) == 0) {
                 return false;
             }
@@ -777,6 +836,12 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
             if (loadBulkData) {
                 loadBulkDataTriggered = true;
             }
+        }
+
+        @Override
+        protected boolean hasMapping(final String indexName) {
+            calledMethods.add("hasMapping");
+            return indexName.contains(".backup.") ? !backupMappingMissing : !recreatedMappingMissing;
         }
 
         @Override
