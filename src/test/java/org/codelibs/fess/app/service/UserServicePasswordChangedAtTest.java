@@ -627,6 +627,59 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         assertTrue(accepted.isEmpty());
     }
 
+    /** Stores the user read as alice under the given name, and returns what was written. */
+    private User storeReadUserAs(final String name, final String newPassword) {
+        userService.userBhv = new UserBhv() {
+            @Override
+            public OptionalEntity<User> selectByPK(final String id) {
+                return OptionalEntity.of(versioned("alice", "{bcrypt}old"));
+            }
+
+            @Override
+            public OptionalEntity<User> selectEntity(final CBCall<UserCB> cbLambda) {
+                return OptionalEntity.empty(); // nobody holds the new name
+            }
+
+            @Override
+            public void update(final User entity, final RequestOptionCall<IndexRequestBuilder> opLambda) {
+                written.add(entity);
+            }
+        };
+        final User edited = versioned(name, "{bcrypt}old");
+        edited.setId("YWxpY2U");
+        edited.setPasswordChangedAt(5L);
+        edited.setOriginalPassword(newPassword);
+
+        userService.store(edited);
+
+        assertEquals(1, written.size());
+        return written.get(0);
+    }
+
+    @Test
+    public void test_store_ofARenamedUser_movesTheTime() {
+        final long before = System.currentTimeMillis();
+
+        final User renamed = storeReadUserAs("alicia", null);
+
+        assertTrue(renamed.getPasswordChangedAt() >= before);
+        assertTrue(accepted.isEmpty()); // no login session is kept by a rename
+    }
+
+    @Test
+    public void test_store_ofARenamedUserWithANewPassword_recordsALaterTime() {
+        final User renamed = storeReadUserAs("alicia", "typed");
+
+        assertEquals(List.of("alicia@" + renamed.getPasswordChangedAt()), accepted);
+        assertEquals(List.of(5L), previousTimes);
+        assertTrue(renamed.getPasswordChangedAt() > 5L);
+    }
+
+    @Test
+    public void test_store_ofAReadUserThatKeepsItsName_keepsTheTime() {
+        assertEquals(Long.valueOf(5L), storeReadUserAs("alice", null).getPasswordChangedAt());
+    }
+
     @Test
     public void test_store_withoutNewPassword_onUserWithoutTime_stillHasNone() {
         final User user = new User();

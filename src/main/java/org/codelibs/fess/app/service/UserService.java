@@ -276,6 +276,10 @@ public class UserService {
      * Removes the passkeys a user would otherwise inherit: those of its name when no row is stored under
      * its ID yet, and those of the previous and the new name when the stored row has another name.
      *
+     * <p>Login sessions are looked up by name, so a rename also moves the password change time of the user:
+     * a session opened under the new name, by whoever held it before, then ends instead of passing to
+     * this user.</p>
+     *
      * @param user the user about to be stored
      * @throws UserConflictException if the stored row is renamed to the name of another user
      */
@@ -297,6 +301,7 @@ public class UserService {
             refuseMappedNameConflict(user);
             passkeyService.deleteByUserName(previousName);
             passkeyService.deleteByUserName(username);
+            user.setPasswordChangedAt(nextPasswordChangedAt(user));
             if (logger.isInfoEnabled()) {
                 logger.info("Removed the passkeys of a renamed user: previousName={}, username={}, id={}", previousName, username,
                         user.getId());
