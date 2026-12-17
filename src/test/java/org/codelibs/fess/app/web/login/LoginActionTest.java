@@ -765,6 +765,7 @@ public class LoginActionTest extends UnitFessTestCase {
             this.stored = java.util.Set.of(stored);
         }
 
+        /** The password typed at the login is checked as a login is, which asks the directory first. */
         @Override
         public org.dbflute.optional.OptionalEntity<FessUser> findLoginUser(
                 final org.lastaflute.web.login.credential.LoginCredential credential) {
@@ -772,6 +773,13 @@ public class LoginActionTest extends UnitFessTestCase {
             asked.add(password);
             return stored.contains(password) ? org.dbflute.optional.OptionalEntity.of(localUser().getFessUser())
                     : org.dbflute.optional.OptionalEntity.empty();
+        }
+
+        /** The listed passwords are compared with the stored one, and the directory is not asked. */
+        @Override
+        public boolean isStoredPassword(final String username, final String plainPassword) {
+            asked.add(plainPassword);
+            return stored.contains(plainPassword);
         }
     }
 
@@ -1035,9 +1043,9 @@ public class LoginActionTest extends UnitFessTestCase {
         assertTrue(redirected.isEmpty());
     }
 
-    /** An authentication chain that leaves the stored password as it is (LDAP without sync) does not lift the mark. */
+    /** An authentication chain that leaves the stored password as it is (LDAP without sync) does not lift the mark, and the session ends. */
     @Test
-    public void test_changePassword_keepsTheMarkWhenTheStoredPasswordIsNotChanged() throws Exception {
+    public void test_changePassword_endsTheSessionWhenTheStoredPasswordIsNotChanged() throws Exception {
         final MarkAssist assist = new MarkAssist();
         final FessUserBean bean = markedUser();
         bean.setPasswordChangedAt(0L);
@@ -1054,6 +1062,9 @@ public class LoginActionTest extends UnitFessTestCase {
         markedAction.changePassword(passwordForm("Abcdefg1234", "Abcdefg1234"));
 
         assertEquals(0, assist.accepted);
+        // the session stays marked, and a marked session that is asked again would send a password the list still
+        // accepts, so it ends here: the user signs in with the new password, which the directory checks
+        assertEquals(1, assist.logouts);
     }
 
     /**

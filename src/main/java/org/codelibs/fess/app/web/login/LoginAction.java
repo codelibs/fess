@@ -324,7 +324,7 @@ public class LoginAction extends FessLoginAction {
      *
      * <p>When the authentication chain changes the password only in LDAP ({@code ldap.admin.enabled} without
      * {@code ldap.admin.sync-password}), the stored hash and the {@code passwordChangedAt} of the session stay
-     * as they were, so a session that must change its password keeps the mark and the next page ends it. The
+     * as they were, so a session that must change its password keeps the mark and ends here. The
      * user signs in again with the new password, which LDAP checks, and that session is not marked.</p>
      *
      * <p>The password of the session is checked first, with the one typed at the login when this node holds it. A
@@ -360,6 +360,11 @@ public class LoginAction extends FessLoginAction {
             // that was behind another change is not moved either, and ends at its next look.
             if (!Objects.equals(changedAt, getUserBean().map(FessUserBean::getPasswordChangedAt).orElse(null))) {
                 fessLoginAssist.acceptRequiredPasswordChange();
+            } else if (getUserBean().map(FessUserBean::isPasswordChangeRequired).orElse(false)) {
+                // The stored password is as it was (the directory holds the new one, or the session was behind another
+                // change). A marked session that stayed would be asked again and would send a password the list still
+                // accepts, so it ends here; the user signs in again with the new password.
+                fessLoginAssist.logout();
             }
             activityHelper.passwordChanged(getUserBean(), username);
             saveInfo(messages -> messages.addSuccessChangedPassword(GLOBAL));
@@ -416,8 +421,8 @@ public class LoginAction extends FessLoginAction {
     /**
      * Finds the password the user is changing: the one the session was opened with when this node holds it, and for
      * a session that must change its password, the first password of {@code password.invalid.admin.passwords} that
-     * the stored password still is. A directory user's session has neither and is refused, as is one the list no
-     * longer fits.
+     * the stored password still is (the stored hash is compared, the directory is not asked). A directory user's
+     * session has neither and is refused, as is one the list no longer fits.
      *
      * @param user the user of the session
      * @return the password that logs the user in, or null when there is none
@@ -435,7 +440,7 @@ public class LoginAction extends FessLoginAction {
         return ComponentUtil.getFessConfig()
                 .getPasswordInvalidAdminPasswordList()
                 .stream()
-                .filter(listed -> fessLoginAssist.findLoginUser(new LocalUserCredential(userId, listed)).isPresent())
+                .filter(listed -> fessLoginAssist.isStoredPassword(userId, listed))
                 .findFirst()
                 .orElse(null);
     }
