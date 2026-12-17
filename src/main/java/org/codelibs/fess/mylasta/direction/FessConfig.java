@@ -2284,6 +2284,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. false */
     String RAG_SUMMARY_ENABLED = "rag.summary.enabled";
 
+    /** The key of the configuration. e.g. true */
+    String RAG_SUMMARY_LOG_ENABLED = "rag.summary.log.enabled";
+
     /** The key of the configuration. e.g. 5 */
     String RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS = "rag.summary.context.max.documents";
 
@@ -2304,6 +2307,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /** The key of the configuration. e.g. 30 */
     String API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE = "api.summary.rate.limit.per.user.per.minute";
+
+    /** The key of the configuration. e.g. 15000 */
+    String API_SUMMARY_STREAM_KEEPALIVE_INTERVAL_MS = "api.summary.stream.keepalive.interval.ms";
 
     /** The key of the configuration. e.g. /var/lib/fess/export */
     String INDEX_EXPORT_PATH = "index.export.path";
@@ -11307,7 +11313,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * The value is, e.g. false <br>
      * comment: <br>
      * [Experimental] Whether the AI summary above the search results (POST /api/v2/search/summary) is enabled.<br>
-     * It needs rag.chat.enabled=true and a configured LLM, as the RAG chat does.
+     * It needs a configured LLM (rag.llm.name) but not rag.chat.enabled, so the chat is not exposed by it.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getRagSummaryEnabled();
@@ -11317,10 +11323,30 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * The value is, e.g. false <br>
      * comment: <br>
      * [Experimental] Whether the AI summary above the search results (POST /api/v2/search/summary) is enabled.<br>
-     * It needs rag.chat.enabled=true and a configured LLM, as the RAG chat does.
+     * It needs a configured LLM (rag.llm.name) but not rag.chat.enabled, so the chat is not exposed by it.
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isRagSummaryEnabled();
+
+    /**
+     * Get the value for the key 'rag.summary.log.enabled'. <br>
+     * The value is, e.g. true <br>
+     * comment: <br>
+     * Whether to record the usage of each AI summary request (user, time, LLM calls and tokens) in the chat log.<br>
+     * The question and the answer are never recorded.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryLogEnabled();
+
+    /**
+     * Is the property for the key 'rag.summary.log.enabled' true? <br>
+     * The value is, e.g. true <br>
+     * comment: <br>
+     * Whether to record the usage of each AI summary request (user, time, LLM calls and tokens) in the chat log.<br>
+     * The question and the answer are never recorded.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isRagSummaryLogEnabled();
 
     /**
      * Get the value for the key 'rag.summary.context.max.documents'. <br>
@@ -11410,7 +11436,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rag.summary.max.tokens'. <br>
      * The value is, e.g. 2048 <br>
-     * comment: Upper bound of the tokens the LLM may generate for one AI summary (0 or less keeps what the LLM plugin sets for the summary prompt type).
+     * comment: Upper bound of the tokens the LLM may generate for one AI summary (0 or less keeps what the LLM plugin sets for the searchsummary prompt type).
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getRagSummaryMaxTokens();
@@ -11418,7 +11444,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'rag.summary.max.tokens' as {@link Integer}. <br>
      * The value is, e.g. 2048 <br>
-     * comment: Upper bound of the tokens the LLM may generate for one AI summary (0 or less keeps what the LLM plugin sets for the summary prompt type).
+     * comment: Upper bound of the tokens the LLM may generate for one AI summary (0 or less keeps what the LLM plugin sets for the searchsummary prompt type).
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
@@ -11440,6 +11466,27 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getApiSummaryRateLimitPerUserPerMinuteAsInteger();
+
+    /**
+     * Get the value for the key 'api.summary.stream.keepalive.interval.ms'. <br>
+     * The value is, e.g. 15000 <br>
+     * comment: <br>
+     * Interval between SSE keep-alive pings of POST /api/v2/search/summary, like api.chat.stream.keepalive.interval.ms<br>
+     * of the chat. Set &lt;=0 to disable. Unit: milliseconds.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getApiSummaryStreamKeepaliveIntervalMs();
+
+    /**
+     * Get the value for the key 'api.summary.stream.keepalive.interval.ms' as {@link Integer}. <br>
+     * The value is, e.g. 15000 <br>
+     * comment: <br>
+     * Interval between SSE keep-alive pings of POST /api/v2/search/summary, like api.chat.stream.keepalive.interval.ms<br>
+     * of the chat. Set &lt;=0 to disable. Unit: milliseconds.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getApiSummaryStreamKeepaliveIntervalMsAsInteger();
 
     /**
      * Get the value for the key 'index.export.path'. <br>
@@ -16104,6 +16151,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return is(FessConfig.RAG_SUMMARY_ENABLED);
         }
 
+        public String getRagSummaryLogEnabled() {
+            return get(FessConfig.RAG_SUMMARY_LOG_ENABLED);
+        }
+
+        public boolean isRagSummaryLogEnabled() {
+            return is(FessConfig.RAG_SUMMARY_LOG_ENABLED);
+        }
+
         public String getRagSummaryContextMaxDocuments() {
             return get(FessConfig.RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS);
         }
@@ -16158,6 +16213,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
         public Integer getApiSummaryRateLimitPerUserPerMinuteAsInteger() {
             return getAsInteger(FessConfig.API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE);
+        }
+
+        public String getApiSummaryStreamKeepaliveIntervalMs() {
+            return get(FessConfig.API_SUMMARY_STREAM_KEEPALIVE_INTERVAL_MS);
+        }
+
+        public Integer getApiSummaryStreamKeepaliveIntervalMsAsInteger() {
+            return getAsInteger(FessConfig.API_SUMMARY_STREAM_KEEPALIVE_INTERVAL_MS);
         }
 
         public String getIndexExportPath() {
@@ -17089,6 +17152,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.RAG_CHAT_DOCUMENT_MAX_PARTS, "10");
             defaultMap.put(FessConfig.RAG_CHAT_RESPONSE_LANGUAGE, "browser");
             defaultMap.put(FessConfig.RAG_SUMMARY_ENABLED, "false");
+            defaultMap.put(FessConfig.RAG_SUMMARY_LOG_ENABLED, "true");
             defaultMap.put(FessConfig.RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS, "5");
             defaultMap.put(FessConfig.RAG_SUMMARY_CONTEXT_MAX_CHARS, "1500");
             defaultMap.put(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS, "60");
@@ -17096,6 +17160,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_TTL_SECONDS, "3600");
             defaultMap.put(FessConfig.RAG_SUMMARY_MAX_TOKENS, "2048");
             defaultMap.put(FessConfig.API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE, "30");
+            defaultMap.put(FessConfig.API_SUMMARY_STREAM_KEEPALIVE_INTERVAL_MS, "15000");
             defaultMap.put(FessConfig.INDEX_EXPORT_PATH, "/var/lib/fess/export");
             defaultMap.put(FessConfig.INDEX_EXPORT_EXCLUDE_FIELDS, "cache,tag");
             defaultMap.put(FessConfig.INDEX_EXPORT_SCROLL_SIZE, "100");

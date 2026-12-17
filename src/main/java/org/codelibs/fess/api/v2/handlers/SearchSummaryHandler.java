@@ -104,8 +104,8 @@ public class SearchSummaryHandler {
     /** Max raw body bytes the handler will read. */
     private static final int MAX_BODY_BYTES = 32 * 1024;
 
-    /** The prompt type whose parameters the LLM request of the summary gets (the same one the RAG chat summary mode uses). */
-    private static final String PROMPT_TYPE = "summary";
+    /** The prompt type of the AI summary. It is not the chat's {@code summary}, so the two are tuned apart. */
+    private static final String PROMPT_TYPE = "searchsummary";
 
     /** Number of characters of the plain-text snippet of a source. */
     private static final int SNIPPET_MAX_CHARS = 200;
@@ -674,7 +674,7 @@ public class SearchSummaryHandler {
 
     /**
      * Asks the LLM, through the concurrency limit and the usage recording of the RAG calls, with the
-     * parameters of the {@code summary} prompt type of the LLM plugin (low temperature, no thinking where the
+     * parameters of the {@code searchsummary} prompt type of the LLM plugin (low temperature, no thinking where the
      * provider supports it) bounded by {@code rag.summary.max.tokens}. A seam so tests can fail the call without a manager.
      *
      * @param request the chat request
@@ -738,10 +738,27 @@ public class SearchSummaryHandler {
     protected ScheduledFuture<?> startKeepalivePinger(final PrintWriter writer, final Object writeLock) {
         try {
             final ChatStreamHandler chat = ComponentUtil.getComponent(ChatStreamHandler.class);
-            return chat.startKeepalivePinger(writer, writeLock, chat.resolveKeepaliveIntervalMs(ComponentUtil.getFessConfig()));
+            return chat.startKeepalivePinger(writer, writeLock, resolveKeepaliveIntervalMs(ComponentUtil.getFessConfig()));
         } catch (final RuntimeException e) {
             logger.debug("keep-alive pinger unavailable; streaming without it", e);
             return null;
+        }
+    }
+
+    /**
+     * Resolves the keep-alive interval of the summary stream ({@code api.summary.stream.keepalive.interval.ms}).
+     * The summary has its own setting, apart from the chat's.
+     *
+     * @param fessConfig the active configuration
+     * @return the interval in milliseconds; {@code 0} disables the pinger
+     */
+    protected long resolveKeepaliveIntervalMs(final FessConfig fessConfig) {
+        try {
+            final Integer v = fessConfig.getApiSummaryStreamKeepaliveIntervalMsAsInteger();
+            return v == null ? 15000L : Math.max(0L, v.longValue());
+        } catch (final RuntimeException e) {
+            // A malformed value: fall back to the default.
+            return 15000L;
         }
     }
 

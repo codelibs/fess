@@ -55,11 +55,11 @@ ${fe:html(true)}
                     <input type="date" id="searchlog-to" name="to" value="${f:h(cond.to)}"
                            class="form-control form-control-sm">
                 </div>
-                <c:if test="${tab == 'chat'}">
+                <c:if test="${tab == 'chat' or tab == 'summary'}">
                     <%-- the access type filter does not apply to chat logs; keep it for the other tabs --%>
                     <c:if test="${not empty cond.accessType}"><input type="hidden" name="accessType" value="${f:h(cond.accessType)}"></c:if>
                 </c:if>
-                <c:if test="${tab != 'chat'}">
+                <c:if test="${tab != 'chat' and tab != 'summary'}">
                     <label for="searchlog-accesstype" class="sr-only"><la:message key="labels.searchlog_accesstype"/></label>
                     <select id="searchlog-accesstype" name="accessType" class="form-control form-control-sm mr-2">
                         <option value=""><la:message key="labels.searchlog_accesstype_all"/></option>
@@ -105,7 +105,7 @@ ${fe:html(true)}
                    value="${fe:url('/admin/searchlog/search')}?logType=search&amp;requestedTimeRange=${f:u(cond.from += ' 00:00 - ' += cond.to += ' 23:59')}${empty cond.accessType ? '' : '&amp;accessType='}${f:u(cond.accessType)}"/>
             <c:set var="searchWordLink" scope="request" value="${searchLogLink}&amp;searchWord="/>
             <c:set var="zeroHitWordLink" scope="request" value="${searchLogLink}&amp;hitCount=zero&amp;searchWord="/>
-            <%-- KPI cards (overview, clicks and chat) --%>
+            <%-- KPI cards (overview, clicks, chat and summary) --%>
             <c:if test="${not empty report.kpis}">
                 <div class="row">
                     <c:forEach var="k" items="${report.kpis}">
@@ -137,7 +137,7 @@ ${fe:html(true)}
                                                               minFractionDigits="1"/>${k.pointChange ? ' pt' : '%'}
                                         </div>
                                     </c:if>
-                                    <c:if test="${(tab == 'overview' or tab == 'chat') and not empty report.charts['trend'].x and not report.charts['trend']['empty']}">
+                                    <c:if test="${(tab == 'overview' or tab == 'chat' or tab == 'summary') and not empty report.charts['trend'].x and not report.charts['trend']['empty']}">
                                         <div class="searchlog-sparkline" data-chart="trend" data-series="${f:h(k.key)}"></div>
                                     </c:if>
                                 </div>
@@ -159,7 +159,7 @@ ${fe:html(true)}
                 <c:when test="${tab == 'audience'}">
                     <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_audience.jsp"/>
                 </c:when>
-                <c:when test="${tab == 'chat'}">
+                <c:when test="${tab == 'chat' or tab == 'summary'}">
                     <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_chat.jsp"/>
                 </c:when>
                 <c:otherwise>

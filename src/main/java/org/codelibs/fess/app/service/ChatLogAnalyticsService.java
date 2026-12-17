@@ -76,6 +76,9 @@ public class ChatLogAnalyticsService {
     /** AI chat tab. */
     public static final String TAB_CHAT = "chat";
 
+    /** AI summary tab. */
+    public static final String TAB_SUMMARY = "summary";
+
     /** The export item that downloads the KPI cards. */
     public static final String ITEM_KPIS = SearchLogAnalyticsService.ITEM_KPIS;
 
@@ -166,15 +169,17 @@ public class ChatLogAnalyticsService {
     }
 
     /**
-     * Builds the report of the AI chat tab. Never throws: on failure the report is empty, marked as
-     * failed and carries a "danger" notice.
+     * Builds the report of the AI chat tab or the AI summary tab. Both are read from the chat log, each from
+     * the requests of its own feature. Never throws: on failure the report is empty, marked as failed and
+     * carries a "danger" notice.
      *
+     * @param tab {@link #TAB_CHAT} or {@link #TAB_SUMMARY}
      * @param cond the analytics condition; its access type filter is not applied to chat logs
      * @return the report
      */
-    public AnalyticsReport getReport(final AnalyticsCondition cond) {
+    public AnalyticsReport getReport(final String tab, final AnalyticsCondition cond) {
         try {
-            return buildChat(cond);
+            return buildChat(tab, cond);
         } catch (final Exception e) {
             logger.warn("Failed to build the chat log analytics report.", e);
             final AnalyticsReport report = new AnalyticsReport();
@@ -225,19 +230,20 @@ public class ChatLogAnalyticsService {
     }
 
     /**
-     * Builds the AI chat tab: KPIs, the trend chart, the top users and the breakdowns by intent and by model.
+     * Builds the AI chat tab or the AI summary tab: KPIs, the trend chart, the top users and the breakdowns by intent and by model.
      *
+     * @param tab {@link #TAB_CHAT} or {@link #TAB_SUMMARY}
      * @param cond the analytics condition
      * @return the report
      */
-    protected AnalyticsReport buildChat(final AnalyticsCondition cond) {
-        final AnalyticsReport report = newReport();
+    protected AnalyticsReport buildChat(final String tab, final AnalyticsCondition cond) {
+        final AnalyticsReport report = newReport(tab);
         final List<ZonedDateTime> slots = SearchLogAnalyticsService.bucketSlots(cond.getStart(), cond.getEnd(), cond.getInterval());
-        final Aggregations aggs = chatAggs(cond, cond.getStart(), cond.getEnd(), true);
+        final Aggregations aggs = chatAggs(tab, cond, cond.getStart(), cond.getEnd(), true);
         final ChatPeriod current = readPeriod(aggs, slots);
         ChatPeriod previous = null;
         if (cond.isCompare()) {
-            previous = readPeriod(chatAggs(cond, cond.getPrevStart(), cond.getPrevEnd(), false),
+            previous = readPeriod(chatAggs(tab, cond, cond.getPrevStart(), cond.getPrevEnd(), false),
                     SearchLogAnalyticsService.bucketSlots(cond.getPrevStart(), cond.getPrevEnd(), cond.getInterval()));
         }
         addKpis(report, current, previous);
@@ -290,11 +296,16 @@ public class ChatLogAnalyticsService {
     /**
      * Creates the report with the notices of the tab.
      *
+     * @param tab {@link #TAB_CHAT} or {@link #TAB_SUMMARY}
      * @return the report
      */
-    protected AnalyticsReport newReport() {
+    protected AnalyticsReport newReport(final String tab) {
         final AnalyticsReport report = new AnalyticsReport();
-        if (!fessConfig.isRagChatLogEnabled()) {
+        if (TAB_SUMMARY.equals(tab)) {
+            if (!fessConfig.isRagSummaryLogEnabled()) {
+                report.addNotice(new Notice(WARNING, "labels.searchlog_notice_summary_log_disabled"));
+            }
+        } else if (!fessConfig.isRagChatLogEnabled()) {
             report.addNotice(new Notice(WARNING, "labels.searchlog_notice_chat_log_disabled"));
         }
         if (!fessConfig.isUserInfo()) {
@@ -304,9 +315,14 @@ public class ChatLogAnalyticsService {
         return report;
     }
 
-    private Aggregations chatAggs(final AnalyticsCondition cond, final ZonedDateTime start, final ZonedDateTime end,
+    private Aggregations chatAggs(final String tab, final AnalyticsCondition cond, final ZonedDateTime start, final ZonedDateTime end,
             final boolean withTables) {
         return chatLogAggs(start, end, cb -> {
+            if (TAB_SUMMARY.equals(tab)) {
+                cb.query().setChatType_Equal(ChatLog.CHAT_TYPE_SUMMARY);
+            } else {
+                cb.query().not(q -> q.setChatType_Equal(ChatLog.CHAT_TYPE_SUMMARY));
+            }
             cb.aggregation().setRequestedAt_DateHistogram(TREND, op -> {
                 SearchLogAnalyticsService.applyInterval(op, cond.getInterval(), cond.getZoneId());
                 op.subAggregation(AggregationBuilders.cardinality(USERS).field(USER_SESSION_ID));

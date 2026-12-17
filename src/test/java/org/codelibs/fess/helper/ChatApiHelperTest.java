@@ -582,8 +582,29 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         assertEquals("abc123", chatApiHelper.extractSearchQueryId(List.of(noQueryId, source)));
     }
 
+    @Test
+    public void test_storeChatLog_summaryHasItsOwnSwitch() {
+        // the chat log is off and the summary log on, then the other way round
+        for (final boolean summaryEnabled : new boolean[] { true, false }) {
+            final List<ChatLog> added = registerCapturingSearchLogHelper(!summaryEnabled, summaryEnabled);
+            final ChatLog summary = new ChatLog();
+            summary.setChatType(ChatLog.CHAT_TYPE_SUMMARY);
+            chatApiHelper.storeChatLog(summary, ChatLog.STATUS_SUCCESS, null, 1L, null, null);
+            final ChatLog chat = new ChatLog();
+            chat.setChatType(ChatLog.CHAT_TYPE_CHAT);
+            chatApiHelper.storeChatLog(chat, ChatLog.STATUS_SUCCESS, null, 1L, null, null);
+
+            assertEquals(List.of(summaryEnabled ? ChatLog.CHAT_TYPE_SUMMARY : ChatLog.CHAT_TYPE_CHAT),
+                    added.stream().map(ChatLog::getChatType).toList());
+        }
+    }
+
     private static List<ChatLog> registerCapturingSearchLogHelper(final boolean enabled) {
-        ComponentUtil.setFessConfig(chatLogConfig(enabled));
+        return registerCapturingSearchLogHelper(enabled, enabled);
+    }
+
+    private static List<ChatLog> registerCapturingSearchLogHelper(final boolean chatEnabled, final boolean summaryEnabled) {
+        ComponentUtil.setFessConfig(chatLogConfig(chatEnabled, summaryEnabled));
         final List<ChatLog> added = new ArrayList<>();
         ComponentUtil.register(new SearchLogHelper() {
             @Override
@@ -595,12 +616,21 @@ public class ChatApiHelperTest extends UnitFessTestCase {
     }
 
     private static FessConfig chatLogConfig(final boolean enabled) {
+        return chatLogConfig(enabled, enabled);
+    }
+
+    private static FessConfig chatLogConfig(final boolean chatEnabled, final boolean summaryEnabled) {
         return new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
 
             @Override
             public boolean isRagChatLogEnabled() {
-                return enabled;
+                return chatEnabled;
+            }
+
+            @Override
+            public boolean isRagSummaryLogEnabled() {
+                return summaryEnabled;
             }
         };
     }
