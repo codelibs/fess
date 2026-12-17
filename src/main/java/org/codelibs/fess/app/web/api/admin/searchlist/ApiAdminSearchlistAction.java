@@ -42,6 +42,7 @@ import org.codelibs.fess.exception.ResultOffsetExceededException;
 import org.codelibs.fess.helper.SearchHelper;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.JsonResponse;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
@@ -176,7 +177,8 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
                 searchEngineClient.store(index, entity);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
             } catch (final Exception e) {
-                logger.warn("Failed to add {}", entity, e);
+                logger.warn("Failed to add a document: docId={}",
+                        LogUtil.sanitize(String.valueOf(entity.get(fessConfig.getIndexFieldDocId()))), e);
                 throwValidationErrorApi(messages -> messages.addErrorsCrudFailedToCreateCrudTable(GLOBAL, buildThrowableMessage(e)));
             }
             return entity;
@@ -228,7 +230,8 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
                 searchEngineClient.store(index, entity);
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));
             } catch (final Exception e) {
-                logger.warn("Failed to update {}", entity, e);
+                logger.warn("Failed to update a document: docId={}",
+                        LogUtil.sanitize(String.valueOf(entity.get(fessConfig.getIndexFieldDocId()))), e);
                 throwValidationErrorApi(messages -> messages.addErrorsCrudFailedToUpdateCrudTable(GLOBAL, buildThrowableMessage(e)));
             }
             return entity;

@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.apache.logging.log4j.Level;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
@@ -209,6 +211,24 @@ public class SearchHelperTest extends UnitFessTestCase {
         final RequestParameter[] result = searchHelper.getSearchParameters();
         assertEquals(1, result.length);
         assertEquals("q", result[0].getName());
+    }
+
+    @Test
+    public void test_getSearchParameters_logsASkippedNameOnOneLine() {
+        final String encoded =
+                searchHelper.serializeParameters(new RequestParameter[] { new RequestParameter("first\nsecond", new String[] { "1" }) });
+        getMockRequest().addCookie(new Cookie("FESS_SEARCH_PARAM", encoded));
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchHelper.class);
+        try {
+            assertEquals(0, searchHelper.getSearchParameters().length);
+            final List<String> messages =
+                    appender.messagesAt(Level.DEBUG).stream().filter(m -> m.startsWith("Skipping a stored search parameter")).toList();
+            assertEquals(1, messages.size());
+            assertTrue(messages.get(0).endsWith(": first?second"), messages.get(0));
+        } finally {
+            appender.detach();
+        }
     }
 
     @Test

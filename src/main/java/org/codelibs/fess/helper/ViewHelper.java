@@ -62,6 +62,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.DocumentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.LocaleUtil;
 import org.codelibs.fess.util.ResourceUtil;
 import org.dbflute.optional.OptionalThing;
@@ -372,9 +373,9 @@ public class ViewHelper {
     public HighlightInfo createHighlightInfo() {
         return LaRequestUtil.getOptionalRequest().map(req -> {
             final HighlightInfo highlightInfo = new HighlightInfo();
-            final String widthStr = req.getParameter(SCREEN_WIDTH);
-            if (StringUtil.isNotBlank(widthStr)) {
-                final int width = Integer.parseInt(widthStr);
+            final Integer requestedWidth = parseScreenWidth(req.getParameter(SCREEN_WIDTH));
+            if (requestedWidth != null) {
+                final int width = requestedWidth;
                 updateHighlightInfo(highlightInfo, width);
                 final HttpSession session = req.getSession(false);
                 if (session != null) {
@@ -391,6 +392,26 @@ public class ViewHelper {
             }
             return highlightInfo;
         }).orElse(new HighlightInfo());
+    }
+
+    /**
+     * Parses the screen width request parameter. A value that is not a number is ignored rather than
+     * failing the search.
+     *
+     * @param value the parameter value (may be null)
+     * @return the screen width, or null if there is no usable value
+     */
+    private Integer parseScreenWidth(final String value) {
+        if (StringUtil.isBlank(value)) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(value);
+        } catch (final NumberFormatException e) {
+            // the exception message quotes the value as it was sent
+            logger.debug("Ignoring a screen width that is not a number: {}", LogUtil.sanitize(value));
+            return null;
+        }
     }
 
     /**
