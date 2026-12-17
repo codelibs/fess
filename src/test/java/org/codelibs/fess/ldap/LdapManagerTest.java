@@ -32,6 +32,7 @@ import java.util.function.Supplier;
 
 import javax.naming.CommunicationException;
 import javax.naming.Context;
+import javax.naming.Name;
 import javax.naming.NameNotFoundException;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
@@ -2065,6 +2066,12 @@ public class LdapManagerTest extends UnitFessTestCase {
                 throw searchException;
             }
             return results != null ? results : new EmptySearchResults();
+        }
+
+        @Override
+        public NamingEnumeration<SearchResult> search(final Name name, final String filter, final SearchControls cons)
+                throws NamingException {
+            return search(name.toString(), filter, cons);
         }
 
         @Override

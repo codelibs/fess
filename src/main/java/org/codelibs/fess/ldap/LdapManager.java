@@ -34,7 +34,10 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import javax.naming.CommunicationException;
+import javax.naming.CompositeName;
 import javax.naming.Context;
+import javax.naming.InvalidNameException;
+import javax.naming.Name;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
 import javax.naming.PartialResultException;
@@ -635,7 +638,7 @@ public class LdapManager {
                 logger.debug("Searching for sAMAccountName of group: {} on {}", groupName, bindDn);
             }
             final NamingEnumeration<SearchResult> results =
-                    context.search(bindDn, "(name=" + escapeLDAPSearchFilter(groupName) + ")", searchControls);
+                    context.search(toJndiName(bindDn), "(name=" + escapeLDAPSearchFilter(groupName) + ")", searchControls);
             if (results.hasMore()) {
                 final SearchResult searchResult = results.next();
                 final Attribute attribute = searchResult.getAttributes().get("sAMAccountName");
@@ -1878,7 +1881,7 @@ public class LdapManager {
     protected void insert(final String entryDN, final Attributes entry, final Supplier<Hashtable<String, String>> envSupplier) {
         try (DirContextHolder holder = getDirContext(envSupplier)) {
             logger.debug("Inserting LDAP entry: dn={}", entryDN);
-            holder.get().createSubcontext(entryDN, entry);
+            holder.get().createSubcontext(toJndiName(entryDN), entry);
         } catch (final NamingException e) {
             throw new LdapOperationException("Failed to add " + entryDN, e);
         }
@@ -1954,10 +1957,26 @@ public class LdapManager {
     protected void delete(final String entryDN, final Supplier<Hashtable<String, String>> envSupplier) {
         try (DirContextHolder holder = getDirContext(envSupplier)) {
             logger.debug("Deleting LDAP entry: dn={}", entryDN);
-            holder.get().destroySubcontext(entryDN);
+            holder.get().destroySubcontext(toJndiName(entryDN));
         } catch (final NamingException e) {
             throw new LdapOperationException("Failed to delete " + entryDN, e);
         }
+    }
+
+    /**
+     * Makes the name that a JNDI operation takes for a DN.
+     *
+     * <p>JNDI reads a name given as a String as a composite name, in which {@code /} leads into another naming
+     * system and a backslash in front of a quote or another backslash is taken away. A DN that holds these would
+     * not reach the directory as it is. As the only component of a composite name it does.</p>
+     *
+     * @param dn the DN
+     * @return the name to pass to JNDI
+     * @throws InvalidNameException if the name cannot be made
+     */
+    private static Name toJndiName(final String dn) throws InvalidNameException {
+        // an empty DN is the empty name, not a name with an empty component
+        return dn.isEmpty() ? new CompositeName() : new CompositeName().add(dn);
     }
 
     /**
@@ -1976,7 +1995,7 @@ public class LdapManager {
 
             final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
             final long startTime = systemHelper.getCurrentTimeAsLong();
-            final List<SearchResult> list = readAll(holder.get().search(baseDn, filter, controls));
+            final List<SearchResult> list = readAll(holder.get().search(toJndiName(baseDn), filter, controls));
             if (logger.isDebugEnabled()) {
                 logger.debug("LDAP search completed: time={}ms, baseDn={}, filter={}", systemHelper.getCurrentTimeAsLong() - startTime,
                         baseDn, filter);
@@ -2107,7 +2126,7 @@ public class LdapManager {
             return;
         }
         try (DirContextHolder holder = getDirContext(envSupplier)) {
-            holder.get().modifyAttributes(dn, modifyList.toArray(new ModificationItem[modifyList.size()]));
+            holder.get().modifyAttributes(toJndiName(dn), modifyList.toArray(new ModificationItem[modifyList.size()]));
         } catch (final NamingException e) {
             throw new LdapOperationException("Failed to search " + dn, e);
         }
