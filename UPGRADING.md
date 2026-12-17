@@ -179,7 +179,8 @@ configuration, was appended to the query string of each search. Now it is parsed
 match it as a whole, so a value that contains `OR` can return fewer results. A value that starts with `AND` or `OR` is
 not a query on its own and makes every search fail; remove the leading operator. A subclass of `QueryHelper` that
 overrides `appendAdditionalQuery` now changes only the highlight query; override `applyAdditionalQuery` to change the
-condition of the search.
+condition of the search. A user query that could be parsed only together with the appended value is now handled like
+any other query that cannot be parsed, and `QueryContext#getQueryString()` no longer contains the additional query.
 
 ## Upgrading to 15.10
 

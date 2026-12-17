@@ -982,6 +982,13 @@ public class QueryHelperTest extends UnitFessTestCase {
         assertNull(e.getCause());
     }
 
+    @Test
+    public void test_build_additionalQuery_isNotAppliedToABlankQuery() {
+        for (final String query : new String[] { null, "", " " }) {
+            assertEquals(String.valueOf(query), matchingQuery(null, query), matchingQuery("label:x", query));
+        }
+    }
+
     /** The query that selects documents, without the score functions wrapped around it. */
     private QueryBuilder matchingQuery(final String additionalQuery, final String query) {
         queryHelper.setAdditionalQuery(additionalQuery);
