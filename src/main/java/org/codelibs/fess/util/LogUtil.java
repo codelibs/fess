@@ -42,6 +42,9 @@ public final class LogUtil {
     /** The line separators that JSON leaves as they are, unlike CR and LF, which it writes as {@code \\r} and {@code \\n}. */
     private static final Pattern JSON_LINE_SEPARATOR_PATTERN = Pattern.compile("[\\u0085\\u2028\\u2029]");
 
+    /** How many layers of backslash escapes {@link #queryText(Object)} takes out while it looks for a user name. */
+    private static final int MAX_QUERY_UNESCAPES = 3;
+
     /** A backslash with the character it escapes in the query syntax. */
     private static final Pattern QUERY_ESCAPE_PATTERN = Pattern.compile("\\\\(.)", Pattern.DOTALL);
 
@@ -92,22 +95,29 @@ public final class LogUtil {
      * a password ({@code http://user:password@host/}); a log is read by more people than the one who searched.
      *
      * <p>The query syntax escapes the colons and the slashes of a URL ({@code http\://u\:p@host}), which hides it from
-     * a scan for {@code ://}. A query with a backslash is therefore scanned once more with the escapes taken out, and
-     * is written that way when a user name is found, so only a query that carried one is changed in that respect.
-     * See {@link CredentialUrlUtil#removeUserInfoInText(String)} for what is removed.</p>
+     * a scan for {@code ://}, and a query that is escaped again for a retry carries the backslashes twice. A query
+     * with a backslash is therefore scanned again with one more layer of escapes taken out, up to
+     * {@value #MAX_QUERY_UNESCAPES} times, and is written that way when a user name is found, so only a query that
+     * carried one is changed in that respect. See {@link CredentialUrlUtil#removeUserInfoInText(String)} for what is
+     * removed.</p>
      *
      * @param query the query, or an object whose string form is the query (may be null)
      * @return the text to log; the query itself when it holds no user information
      */
     public static String queryText(final Object query) {
         final String text = String.valueOf(query);
-        final String cleaned = CredentialUrlUtil.removeUserInfoInText(text);
-        if (text.indexOf('\\') < 0) {
-            return cleaned;
+        String current = text;
+        for (int i = 0; i <= MAX_QUERY_UNESCAPES; i++) {
+            final String cleaned = CredentialUrlUtil.removeUserInfoInText(current);
+            if (cleaned != current) {
+                return cleaned;
+            }
+            if (current.indexOf('\\') < 0) {
+                break;
+            }
+            current = QUERY_ESCAPE_PATTERN.matcher(current).replaceAll("$1");
         }
-        final String unescaped = QUERY_ESCAPE_PATTERN.matcher(text).replaceAll("$1");
-        final String unescapedCleaned = CredentialUrlUtil.removeUserInfoInText(unescaped);
-        return unescapedCleaned == unescaped ? cleaned : unescapedCleaned;
+        return text;
     }
 
     /**
