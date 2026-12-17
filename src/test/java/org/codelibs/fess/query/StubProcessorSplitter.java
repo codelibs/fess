@@ -52,6 +52,9 @@ public class StubProcessorSplitter extends StructuredQuerySplitter {
     /** When true the stub throws, as the processor does for a clause it rejects outright. */
     public boolean convertThrows;
 
+    /** When set the stub throws it, in place of the exception of {@link #convertThrows}. */
+    public RuntimeException convertFailure;
+
     private final QueryParser queryParser = new QueryParser();
 
     /** The fields core's commands know: a clause on any other field is words of the default field. */
@@ -62,6 +65,9 @@ public class StubProcessorSplitter extends StructuredQuerySplitter {
         public QueryBuilder execute(final QueryContext context, final Query query, final float boost) {
             converted.add(query.toString());
             convertedTypes.add(context.getSearchRequestType());
+            if (convertFailure != null) {
+                throw convertFailure;
+            }
             if (convertThrows) {
                 throw new IllegalStateException("stubbed conversion failure");
             }

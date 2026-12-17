@@ -574,4 +574,43 @@ public class StructuredQuerySplitterTest extends UnitFessTestCase {
         assertNotNull(split.conditionFilter);
         return ((BoolQueryBuilder) split.conditionFilter).filter();
     }
+
+    // ---- The DEBUG line of a clause that cannot be converted: the query is written without the user information of a URL ----
+
+    private static final String URL_QUERY = "mountain url:\"http://crawluser:s3cr3tpw@host.example.test/a\"";
+
+    private List<org.apache.logging.log4j.core.LogEvent> debugEventsOfAFailedConversion(final RuntimeException failure) {
+        final org.codelibs.fess.unit.LogCapturingAppender appender =
+                org.codelibs.fess.unit.LogCapturingAppender.attach(StructuredQuerySplitter.class);
+        try {
+            final StubProcessorSplitter splitter = new StubProcessorSplitter();
+            splitter.convertFailure = failure;
+            splitter.split(URL_QUERY);
+            return appender.eventsOnThisThreadAt(org.apache.logging.log4j.Level.DEBUG);
+        } finally {
+            appender.detach();
+        }
+    }
+
+    /** A failure of the component itself keeps its stack trace, which is what the line is there to show. */
+    @Test
+    public void test_failedConversion_ofAComponentFailureLogsTheStackTraceWithoutTheUserInfo() {
+        final List<org.apache.logging.log4j.core.LogEvent> events = debugEventsOfAFailedConversion(new IllegalStateException("broken"));
+        assertEquals(1, events.size());
+        assertNotNull(events.get(0).getThrown());
+        assertTrue(events.get(0).getMessage().getFormattedMessage().contains("host.example.test"));
+        assertFalse(events.get(0).getMessage().getFormattedMessage().contains("s3cr3tpw"));
+    }
+
+    /** An exception that quotes the query back is written as text, so that its message goes through the same removal. */
+    @Test
+    public void test_failedConversion_ofAnInvalidQueryIsLoggedAsTextWithoutTheUserInfo() {
+        final List<org.apache.logging.log4j.core.LogEvent> events =
+                debugEventsOfAFailedConversion(new org.codelibs.fess.exception.InvalidQueryException(messages -> {},
+                        "Invalid query: http://crawluser:s3cr3tpw@host.example.test/a"));
+        assertEquals(1, events.size());
+        assertNull(events.get(0).getThrown());
+        assertTrue(events.get(0).getMessage().getFormattedMessage().contains("host.example.test"));
+        assertFalse(events.get(0).getMessage().getFormattedMessage().contains("s3cr3tpw"));
+    }
 }
