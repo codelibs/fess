@@ -174,18 +174,10 @@ a web site links to, create a file crawl configuration for them. Adding a protoc
 lets a web crawl configuration use it in its start URLs. If you removed `file` from `crawler.file.protocols`, local paths, which are crawled as
 `file:` URLs, are now skipped.
 
-**Path mappings rewrite the cached page one quoted value at a time.** This concerns path mappings of the
-"Displaying" and "Crawling/Displaying" types on the cache view, which now works more like the rewriting of a result
-URL:
-
-- every match in a quoted value is replaced, not only the last one;
-- `^` and `$` match the start and the end of a quoted value, so a mapping such as `^file:` now applies there;
-- `$1` in the replacement is the first group of your regular expression;
-- a regular expression no longer matches across a quotation mark.
-
-A mapping that cannot be applied to a cached page, because its replacement names a group that its regular expression
-does not have or because matching takes too long on that page, is skipped for the page with a warning in `fess.log`,
-written once until Fess is restarted.
+**Path mappings rewrite the cached page one quoted value at a time.** If a "Displaying" or "Crawling/Displaying"
+mapping no longer rewrites a link on the cache view as you expect, check that its regular expression does not span a
+quotation mark and that `$1` in its replacement means the first group of that expression. A mapping that takes too
+long on a page is skipped there with a warning in `fess.log`.
 
 ## Upgrading to 15.10
 
