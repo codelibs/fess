@@ -218,11 +218,9 @@ mapping no longer rewrites a link on the cache view as you expect, check that it
 quotation mark and that `$1` in its replacement means the first group of that expression. A mapping that takes too
 long on a page is skipped there with a warning in `fess.log`.
 
-**Very large images and other image formats no longer make a thumbnail of an HTML page.** An image of more than
-`thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped without being decoded.
-The image must also be a PNG, GIF, JPEG or BMP file by its content, whatever its `Content-Type` says, and a BMP file
-that wraps a JPEG or PNG image is skipped. So is a JPEG image with more than 100 scans (a progressive JPEG usually has
-about ten).
+**A very large image no longer makes a thumbnail of an HTML page.** An image of more than
+`thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped. Raise the setting in
+`fess_config.properties` to use larger images.
 
 ## Upgrading to 15.10
 
