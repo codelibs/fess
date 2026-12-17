@@ -62,6 +62,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.DocumentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.LocaleUtil;
 import org.codelibs.fess.util.ResourceUtil;
 import org.dbflute.optional.OptionalThing;
@@ -407,7 +408,8 @@ public class ViewHelper {
         try {
             return Integer.valueOf(value);
         } catch (final NumberFormatException e) {
-            logger.debug("Ignoring a screen width that is not a number.", e);
+            // the exception message quotes the value as it was sent
+            logger.debug("Ignoring a screen width that is not a number: {}", LogUtil.sanitize(value));
             return null;
         }
     }
