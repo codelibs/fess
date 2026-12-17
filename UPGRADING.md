@@ -185,6 +185,12 @@ sudo chmod 640 /etc/fess/fess_config.properties
 The file stays owned by `fess:fess`. If you set another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`,
 give that user read access to it.
 
+**The init script of the RPM and DEB packages no longer creates the PID file as root.** `bin/fess` writes it as the
+Fess user, so a `PID_DIR` that you set in `/etc/sysconfig/fess` or `/etc/default/fess` must be a directory that this
+user can write to. With a directory such as `/var/run`, `/etc/init.d/fess start` reports a failure while Fess keeps
+running, and `stop` and `status` do not find it. The default (`/var/run/fess`) and the systemd service need no change.
+On a DEB system where you edited `/etc/init.d/fess`, `dpkg` asks whether to keep your version.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
