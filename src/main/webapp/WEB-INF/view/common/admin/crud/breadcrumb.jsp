@@ -1,18 +1,18 @@
 <%@page pageEncoding="UTF-8" contentType="text/html; charset=UTF-8"%>
 <ol class="breadcrumb float-sm-right">
-	<c:if test="${param.menuCategoryType == 'system'}">
+	<c:if test="${requestScope.menuCategoryType == 'system'}">
 		<li class="breadcrumb-item"><la:message key="labels.menu_system" /></li>
 	</c:if>
-	<c:if test="${param.menuCategoryType == 'crawl'}">
+	<c:if test="${requestScope.menuCategoryType == 'crawl'}">
 		<li class="breadcrumb-item"><la:message key="labels.menu_crawl" /></li>
 	</c:if>
-	<c:if test="${param.menuCategoryType == 'user'}">
+	<c:if test="${requestScope.menuCategoryType == 'user'}">
 		<li class="breadcrumb-item"><la:message key="labels.menu_user" /></li>
 	</c:if>
-	<c:if test="${param.menuCategoryType == 'suggest'}">
+	<c:if test="${requestScope.menuCategoryType == 'suggest'}">
 		<li class="breadcrumb-item"><la:message key="labels.menu_suggest" /></li>
 	</c:if>
-	<c:if test="${param.menuCategoryType == 'log'}">
+	<c:if test="${requestScope.menuCategoryType == 'log'}">
 		<li class="breadcrumb-item"><la:message key="labels.menu_system_log" /></li>
 	</c:if>
 	<c:if test="${crudMode == null}">

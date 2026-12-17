@@ -174,15 +174,6 @@ a web site links to, create a file crawl configuration for them. Adding a protoc
 lets a web crawl configuration use it in its start URLs. If you removed `file` from `crawler.file.protocols`, local paths, which are crawled as
 `file:` URLs, are now skipped.
 
-**The logo of the admin sidebar is set with request attributes.** `common/admin/sidebar.jsp` now reads `brandName` and
-`logoPath` from the request scope. If you changed an admin page to pass them with `<jsp:param>`, set them before the
-`<jsp:include>` of the sidebar instead. `logoPath` starts with `/` and is relative to the context path.
-
-```jsp
-<c:set var="brandName" value="Your brand" scope="request"/>
-<c:set var="logoPath" value="/images/your-logo.png" scope="request"/>
-```
-
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

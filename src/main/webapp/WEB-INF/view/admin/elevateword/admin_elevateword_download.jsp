@@ -9,10 +9,9 @@ ${fe:html(true)}
 <body class="hold-transition sidebar-mini">
 <div class="wrapper">
     <jsp:include page="/WEB-INF/view/common/admin/header.jsp"></jsp:include>
-    <jsp:include page="/WEB-INF/view/common/admin/sidebar.jsp">
-        <jsp:param name="menuCategoryType" value="suggest"/>
-        <jsp:param name="menuType" value="elevateWord"/>
-    </jsp:include>
+    <c:set var="menuCategoryType" value="suggest" scope="request"/>
+    <c:set var="menuType" value="elevateWord" scope="request"/>
+    <jsp:include page="/WEB-INF/view/common/admin/sidebar.jsp"/>
     <main id="mainContent" class="content-wrapper">
         <div class="content-header">
             <div class="container-fluid">
