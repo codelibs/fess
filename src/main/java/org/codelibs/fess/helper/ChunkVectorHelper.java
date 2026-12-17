@@ -1997,13 +1997,9 @@ public class ChunkVectorHelper {
      * itself -- that check is safe there, since it inspects the exception's
      * Java class, not attacker/crawl-controlled data. The message check,
      * however, is deliberately skipped on {@code t} itself and only
-     * applied starting from {@code t.getCause()}: {@link SearchEngineClient#store}
-     * builds its own (outermost) {@link SearchEngineClientException} message
-     * as {@code "Failed to store: " + doc}, which embeds the full document
-     * map -- including arbitrary crawled {@code content} text. Checking the
-     * message on that outer frame would let a document whose crawled content
-     * happens to contain the conflict token get a genuine, unrelated write
-     * failure misclassified as a benign conflict. OpenSearch's own
+     * applied starting from {@code t.getCause()}: the outermost frame is the
+     * {@link SearchEngineClientException} that {@link SearchEngineClient#store}
+     * builds, and its message is written by Fess. OpenSearch's own
      * server-controlled reason string only ever appears on the wrapped cause,
      * never on this outer wrapper. The check also matches the structured
      * {@code type=version_conflict_engine_exception} token rather than the bare
