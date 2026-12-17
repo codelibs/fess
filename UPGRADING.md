@@ -212,7 +212,8 @@ long on a page is skipped there with a warning in `fess.log`.
 **Very large images and other image formats no longer make a thumbnail of an HTML page.** An image of more than
 `thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped without being decoded.
 The image must also be a PNG, GIF, JPEG or BMP file by its content, whatever its `Content-Type` says, and a BMP file
-that wraps a JPEG or PNG image is skipped.
+that wraps a JPEG or PNG image is skipped. So is a JPEG image with more than 100 scans (a progressive JPEG usually has
+about ten).
 
 ## Upgrading to 15.10
 

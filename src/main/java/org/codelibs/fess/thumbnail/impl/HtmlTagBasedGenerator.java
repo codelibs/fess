@@ -58,6 +58,9 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
 
     private static final Logger logger = LogManager.getLogger(HtmlTagBasedGenerator.class);
 
+    /** Maximum number of scans of a JPEG image to be decoded. A progressive JPEG usually has about ten. */
+    protected static final int MAX_JPEG_SCANS = 100;
+
     /**
      * Default constructor for HtmlTagBasedGenerator.
      */
@@ -215,6 +218,9 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
                 if (!isSupportedFormat(reader, input)) {
                     return Result.FAILED;
                 }
+                if ("jpeg".equalsIgnoreCase(reader.getFormatName()) && hasTooManyScans(input)) {
+                    return Result.FAILED;
+                }
                 // the metadata is not used, and its compressed text is not to be inflated
                 reader.setInput(input, true, true);
                 final ImageReadParam param = reader.getDefaultReadParam();
@@ -290,6 +296,38 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
         } finally {
             input.reset();
             input.setByteOrder(byteOrder);
+        }
+    }
+
+    /**
+     * Checks if a JPEG file has more scans than are decoded. Each scan is processed over the whole image,
+     * so the number of scans is limited as well as the number of pixels.
+     *
+     * <p>Every scan starts with the start of scan marker, which the compressed data cannot contain.
+     * A marker in embedded data, such as the thumbnail of an Exif segment, is counted too.</p>
+     *
+     * @param input the image input stream positioned at the start of a JPEG file
+     * @return true if the file has more than {@link #MAX_JPEG_SCANS} scans
+     * @throws IOException if an error occurs while reading the file
+     */
+    private boolean hasTooManyScans(final ImageInputStream input) throws IOException {
+        input.mark();
+        try {
+            final byte[] buffer = new byte[8192];
+            byte previous = 0;
+            int scans = 0;
+            int length;
+            while ((length = input.read(buffer)) != -1) {
+                for (int i = 0; i < length; i++) {
+                    if (previous == (byte) 0xff && buffer[i] == (byte) 0xda && ++scans > MAX_JPEG_SCANS) {
+                        return true;
+                    }
+                    previous = buffer[i];
+                }
+            }
+            return false;
+        } finally {
+            input.reset();
         }
     }
 

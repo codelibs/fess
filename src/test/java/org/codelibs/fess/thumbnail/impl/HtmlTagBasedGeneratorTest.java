@@ -27,8 +27,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.zip.CRC32;
 
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -161,6 +166,62 @@ public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
         for (final String format : new String[] { "png", "gif", "jpg", "bmp" }) {
             assertSaveImage(HtmlTagBasedGenerator.Result.OK, createImage(format));
         }
+    }
+
+    @Test
+    public void test_saveImage_jpegWithManyScans() throws Exception {
+        assertSaveImage(HtmlTagBasedGenerator.Result.OK, createJpegWithScans(100));
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createJpegWithScans(101));
+    }
+
+    @Test
+    public void test_saveImage_jpegScansCountedAcrossReads() throws Exception {
+        final File outputFile = File.createTempFile("generator_", ".png");
+        // one byte for each read, so that every marker is split
+        try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(createJpegWithScans(101))) {
+            @Override
+            public int read(final byte[] b, final int off, final int len) throws IOException {
+                return super.read(b, off, Math.min(len, 1));
+            }
+        }) {
+            assertEquals(HtmlTagBasedGenerator.Result.FAILED, new HtmlTagBasedGenerator().saveImage(input, outputFile));
+        } finally {
+            Files.deleteIfExists(outputFile.toPath());
+        }
+    }
+
+    /** Returns a progressive JPEG whose last scan is repeated until it has the number of scans. */
+    private byte[] createJpegWithScans(final int count) throws IOException {
+        final ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+        final ImageWriter writer = ImageIO.getImageWritersByFormatName("jpg").next();
+        try (ImageOutputStream out = ImageIO.createImageOutputStream(jpeg)) {
+            final ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setProgressiveMode(ImageWriteParam.MODE_DEFAULT);
+            writer.setOutput(out);
+            writer.write(null, new IIOImage(new BufferedImage(200, 200, BufferedImage.TYPE_3BYTE_BGR), null, null), param);
+        } finally {
+            writer.dispose();
+        }
+        final byte[] source = jpeg.toByteArray();
+
+        int scans = 0;
+        int lastScan = 0;
+        for (int i = 0; i < source.length - 1; i++) {
+            if (source[i] == (byte) 0xff && source[i + 1] == (byte) 0xda) {
+                scans++;
+                lastScan = i;
+            }
+        }
+        final int end = source.length - 2; // the end of image marker
+        assertTrue(scans > 1 && scans <= count);
+
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(source, 0, end);
+        for (int i = scans; i < count; i++) {
+            out.write(source, lastScan, end - lastScan);
+        }
+        out.write(source, end, 2);
+        return out.toByteArray();
     }
 
     @Test
