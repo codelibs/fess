@@ -568,7 +568,7 @@ public class LoginRateLimiter {
             return false;
         }
         final boolean[] entered = { false };
-        running.compute(scope.name() + ":" + key, (k, count) -> {
+        running.compute(toMapKey(scope, key), (k, count) -> {
             final int current = count == null ? 0 : count;
             if (current >= max) {
                 return count;
@@ -590,7 +590,7 @@ public class LoginRateLimiter {
         if (key == null || key.isEmpty()) {
             return;
         }
-        running.computeIfPresent(scope.name() + ":" + key, (k, count) -> count > 1 ? count - 1 : null);
+        running.computeIfPresent(toMapKey(scope, key), (k, count) -> count > 1 ? count - 1 : null);
     }
 
     /** @return the number of (scope, key) pairs with a running request */

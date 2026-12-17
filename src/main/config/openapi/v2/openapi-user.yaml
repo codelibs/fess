@@ -1211,7 +1211,8 @@ paths:
         `session_id`; if omitted, the server creates one and returns it.
 
         Rate-limited at `api.chat.rate.limit.per.user.per.minute` (default
-        30/min), per signed-in user or, for an anonymous caller, per client IP.
+        30/min), per signed-in user or, for an anonymous caller, per client address
+        (an IPv4 address or, by default, an IPv6 /64 network).
         The chat requests running at the same time, `/chat` and `/chat/stream`
         together, are also limited per the same caller by
         `api.chat.max.concurrent.requests.per.user` (default 3, `0` disables);
