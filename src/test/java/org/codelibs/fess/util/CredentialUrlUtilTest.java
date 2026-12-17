@@ -251,6 +251,24 @@ public class CredentialUrlUtilTest extends UnitFessTestCase {
         assertEquals("\\Qhttp://host/a\\E", CredentialUrlUtil.removeUserInfoInText("\\Qhttp://user:secret@host/a\\E"));
     }
 
+    /** The URL a user types in a search: the form the query is logged in is the one typed, or the one the parser prints. */
+    @Test
+    public void test_removeUserInfoInText_stripsTheUrlOfASearchQuery() throws Exception {
+        // quoted, bare, without a field, a phrase, a prefix and a wildcard
+        assertEquals("url:\"http://host/dir/page.html\"",
+                CredentialUrlUtil.removeUserInfoInText("url:\"http://u:s3cr3t@host/dir/page.html\""));
+        assertEquals("url:http://host/dir/page.html", CredentialUrlUtil.removeUserInfoInText("url:http://u:s3cr3t@host/dir/page.html"));
+        assertEquals("http://host/p", CredentialUrlUtil.removeUserInfoInText("http://u:s3cr3t@host/p"));
+        assertEquals("url:http://host/dir*", CredentialUrlUtil.removeUserInfoInText("url:http://u:s3cr3t@host/dir*"));
+        assertEquals("url:http://host*", CredentialUrlUtil.removeUserInfoInText("url:http://u:s3cr3t@host*"));
+        assertEquals("url:\"http://host\" title:a", CredentialUrlUtil.removeUserInfoInText("url:\"http://u:s3cr3t@host\" title:a"));
+        // an at sign or a percent-encoded one in the password
+        assertEquals("url:http://host/p", CredentialUrlUtil.removeUserInfoInText("url:http://u:s3@cr3t@host/p"));
+        assertEquals("url:http://host/p", CredentialUrlUtil.removeUserInfoInText("url:http://u:s3%40cr3t@host/p"));
+        // the colon between the user name and the password escaped
+        assertEquals("url:http://host/p", CredentialUrlUtil.removeUserInfoInText("url:http://u\\:s3cr3t@host/p"));
+    }
+
     @Test
     public void test_removeUserInfoInText_leavesWhatHasNoUserInfo() throws Exception {
         final String text = "mail me@example.com at http://host/a@b?c=d@e#f@g, then file:///srv/a@b and ://x@y and 1://x@y\nsmb://host";

@@ -20,6 +20,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.lucene.search.MatchAllDocsQuery;
 import org.apache.lucene.search.Query;
 import org.codelibs.fess.entity.QueryContext;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 
@@ -44,7 +45,7 @@ public class MatchAllQueryCommand extends QueryCommand {
     @Override
     public QueryBuilder execute(final QueryContext context, final Query query, final float boost) {
         if (logger.isDebugEnabled()) {
-            logger.debug("MatchAllQuery: query={}, boost={}", query, boost);
+            logger.debug("MatchAllQuery: query={}, boost={}", LogUtil.queryText(query), boost);
         }
         return QueryBuilders.matchAllQuery().boost(boost);
     }

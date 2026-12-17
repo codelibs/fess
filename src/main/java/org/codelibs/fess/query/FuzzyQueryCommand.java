@@ -25,6 +25,7 @@ import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.core.message.UserMessages;
 import org.codelibs.fesen.opensearch.common.unit.Fuzziness;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
@@ -63,7 +64,7 @@ public class FuzzyQueryCommand extends QueryCommand {
     public QueryBuilder execute(final QueryContext context, final Query query, final float boost) {
         if (query instanceof final FuzzyQuery fuzzyQuery) {
             if (logger.isDebugEnabled()) {
-                logger.debug("FuzzyQuery: query={}, boost={}", query, boost);
+                logger.debug("FuzzyQuery: query={}, boost={}", LogUtil.queryText(query), boost);
             }
             return convertFuzzyQuery(context, fuzzyQuery, boost);
         }

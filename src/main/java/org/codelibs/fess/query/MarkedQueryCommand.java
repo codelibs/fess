@@ -20,6 +20,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.lucene.search.Query;
 import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.exception.InvalidQueryException;
+import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.core.message.UserMessages;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 
@@ -44,8 +45,8 @@ public class MarkedQueryCommand extends QueryCommand {
     public QueryBuilder execute(final QueryContext context, final Query query, final float boost) {
         if (query instanceof final MarkedQuery markedQuery) {
             if (logger.isDebugEnabled()) {
-                logger.debug("MarkedQuery: query={}, marker={}, boost={}", query, markedQuery.getMarker().getClass().getSimpleName(),
-                        boost);
+                logger.debug("MarkedQuery: query={}, marker={}, boost={}", LogUtil.queryText(query),
+                        markedQuery.getMarker().getClass().getSimpleName(), boost);
             }
             return markedQuery.getMarker().execute(context, markedQuery, boost);
         }

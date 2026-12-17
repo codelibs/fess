@@ -27,6 +27,7 @@ import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.core.message.UserMessages;
 import org.codelibs.fesen.opensearch.index.query.MatchPhraseQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
@@ -54,7 +55,7 @@ public class PhraseQueryCommand extends QueryCommand {
     public QueryBuilder execute(final QueryContext context, final Query query, final float boost) {
         if (query instanceof final PhraseQuery phraseQuery) {
             if (logger.isDebugEnabled()) {
-                logger.debug("PhraseQuery: query={}, boost={}", query, boost);
+                logger.debug("PhraseQuery: query={}, boost={}", LogUtil.queryText(query), boost);
             }
             return convertPhraseQuery(context, phraseQuery, boost);
         }

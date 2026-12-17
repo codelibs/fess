@@ -22,6 +22,7 @@ import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.Query;
 import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.exception.InvalidQueryException;
+import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.core.message.UserMessages;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
@@ -49,7 +50,7 @@ public class BooleanQueryCommand extends QueryCommand {
     public QueryBuilder execute(final QueryContext context, final Query query, final float boost) {
         if (query instanceof final BooleanQuery booleanQuery) {
             if (logger.isDebugEnabled()) {
-                logger.debug("BooleanQuery: query={}, boost={}", query, boost);
+                logger.debug("BooleanQuery: query={}, boost={}", LogUtil.queryText(query), boost);
             }
             return convertBooleanQuery(context, booleanQuery, boost);
         }

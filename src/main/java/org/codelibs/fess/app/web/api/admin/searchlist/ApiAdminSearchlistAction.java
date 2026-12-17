@@ -114,7 +114,7 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
             return asJson(new ApiDocsResponse().renderData(renderData).status(Status.OK).result());
         } catch (final InvalidQueryException e) {
             if (logger.isDebugEnabled()) {
-                logger.debug("Invalid query: {}", body.q, e);
+                logger.debug("Invalid query: {}", LogUtil.queryText(body.q), e);
             }
             throwValidationErrorApi(e.getMessageCode());
         } catch (final ResultOffsetExceededException e) {
