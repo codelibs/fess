@@ -388,4 +388,31 @@ public class LogUtilTest {
         final String plain = "fess AND mail:me@example.com url:http://host/a@b";
         assertSame(plain, LogUtil.queryText(plain));
     }
+
+    /** An exception that quotes the query back, as the parser and the invalid-query exception do, is written without a trace. */
+    @Test
+    public void test_errorText_dropsTheUserInfoOfTheQuotedQuery() {
+        final Exception cause = new IllegalArgumentException("Cannot parse 'url:http\\://u\\:s3cr3t@host/p*': Lexical error");
+        final Exception e = new RuntimeException("Invalid query: url:http\\://u\\:s3cr3t@host/p*", cause);
+        final String text = LogUtil.errorText(e);
+        assertFalse(text.contains("s3cr3t"), text);
+        assertEquals("java.lang.RuntimeException: Invalid query: url:http://host/p*"
+                + " <- java.lang.IllegalArgumentException: Cannot parse 'url:http://host/p*': Lexical error", text);
+    }
+
+    @Test
+    public void test_errorText_handlesNoMessageNoCauseAndACycle() {
+        assertEquals("java.lang.IllegalStateException: null", LogUtil.errorText(new IllegalStateException()));
+        assertEquals("null", LogUtil.errorText(null));
+        final RuntimeException a = new RuntimeException("a");
+        final RuntimeException b = new RuntimeException("b", a);
+        a.initCause(b);
+        assertEquals("java.lang.RuntimeException: a <- java.lang.RuntimeException: b", LogUtil.errorText(a));
+    }
+
+    @Test
+    public void test_errorText_keepsALineBreakOfTheMessageOffTheLog() {
+        final String text = LogUtil.errorText(new RuntimeException("first\nSECOND LINE"));
+        assertFalse(text.contains("\n"), text);
+    }
 }

@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.util;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -106,6 +108,34 @@ public final class LogUtil {
         final String unescaped = QUERY_ESCAPE_PATTERN.matcher(text).replaceAll("$1");
         final String unescapedCleaned = CredentialUrlUtil.removeUserInfoInText(unescaped);
         return unescapedCleaned == unescaped ? cleaned : unescapedCleaned;
+    }
+
+    /**
+     * Writes an exception that quotes a search query back to the log, as the parser and the invalid-query exception do
+     * ({@code Cannot parse 'url:http://user:password@host/'}), without the user information of the URLs in it and without a
+     * stack trace. What is written is the class and the message of the exception and of each cause, in one line.
+     *
+     * <p>A stack trace is of no use for a query that a user got wrong, and the text of a cause cannot be changed
+     * where the trace is written, so the chain is written as text. Each message goes through
+     * {@link #queryText(Object)} and then {@link #sanitize(String)}, so a line break in the query does not start a line
+     * of its own.</p>
+     *
+     * @param e the exception (may be null)
+     * @return the text to log
+     */
+    public static String errorText(final Throwable e) {
+        if (e == null) {
+            return "null";
+        }
+        final Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        final StringBuilder sb = new StringBuilder();
+        for (Throwable t = e; t != null && seen.add(t); t = t.getCause()) {
+            if (sb.length() > 0) {
+                sb.append(" <- ");
+            }
+            sb.append(t.getClass().getName()).append(": ").append(sanitize(queryText(t.getMessage())));
+        }
+        return sb.toString();
     }
 
     /**

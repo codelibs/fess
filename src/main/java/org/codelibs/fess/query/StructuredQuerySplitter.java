@@ -210,7 +210,7 @@ public class StructuredQuerySplitter {
             // same silent "not splittable", and a vector branch that stops firing is otherwise
             // undiagnosable.
             if (logger.isDebugEnabled()) {
-                logger.debug("Not splittable, failed to parse: {}", LogUtil.queryText(query), e);
+                logger.debug("Not splittable, failed to parse: {} ({})", LogUtil.queryText(query), LogUtil.errorText(e));
             }
             return null;
         }
@@ -464,7 +464,7 @@ public class StructuredQuerySplitter {
             // which the keyword branch turns into an error page, so the vector branch has
             // nothing to add. Logged for the same reason as the parse failure above.
             if (logger.isDebugEnabled()) {
-                logger.debug("Not splittable, failed to convert: {}", LogUtil.queryText(query), e);
+                logger.debug("Not splittable, failed to convert: {} ({})", LogUtil.queryText(query), LogUtil.errorText(e));
             }
             return false;
         }
