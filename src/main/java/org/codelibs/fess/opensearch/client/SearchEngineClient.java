@@ -84,7 +84,6 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.query.QueryFieldConfig;
 import org.codelibs.fess.util.BooleanFunction;
 import org.codelibs.fess.util.ComponentUtil;
-import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocMap;
 import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.SearchEngineUtil;
@@ -4622,9 +4621,10 @@ public class SearchEngineClient implements Client {
 
     /**
      * A query dump as it is written to the log: JSON line separators are escaped, and the user
-     * information of the URLs in it is removed, since a query on the url field carries the crawl URL.
+     * information of the URLs in it is removed (see {@link LogUtil#queryText}), since a query on the url field carries the crawl
+     * URL and a query typed by a user can carry any URL.
      */
     private static String toQueryLogText(final Object query) {
-        return CredentialUrlUtil.removeUserInfoInText(LogUtil.escapeJsonLineSeparators(query));
+        return LogUtil.queryText(LogUtil.escapeJsonLineSeparators(query));
     }
 }
