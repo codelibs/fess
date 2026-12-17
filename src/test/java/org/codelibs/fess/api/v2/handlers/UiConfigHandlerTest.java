@@ -584,6 +584,16 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
         assertTrue(body.contains("\"default_sort\":\"\""), body);
     }
 
+    /** A session that must change its password first is answered as a guest: the defaults bound to its roles stay unsent. */
+    @Test
+    public void test_defaultLabelAndSort_aSessionThatMustChangeItsPasswordIsAGuest() throws Exception {
+        final FessUserBean held = new FessUserBean(new StubFessUser("carol", "staff"));
+        held.setPasswordChangeRequired(true);
+        final String body = handleWithDefaults(OptionalThing.of(held));
+        assertTrue(body.contains("\"default_label_values\":[]"), body);
+        assertTrue(body.contains("\"default_sort\":\"\""), body);
+    }
+
     @Test
     public void test_defaultLabelValues_emptyWhenNoLabelIsOffered() throws Exception {
         final String body = handleWithDefaults(OptionalThing.of(new FessUserBean(new StubFessUser("carol", "staff"))), java.util.List.of());
@@ -1795,6 +1805,16 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     public void test_themeSettings_loggedInCallerGetsSettingsWhenLoginIsRequired() throws Exception {
         final String body = handleWithRoots(ROOTS_VALUE, true, loggedInUser());
         assertTrue(body.contains(THEME_SETTINGS_ROOTS), body);
+    }
+
+    /** The settings are for a signed-in caller; a session that must change its password first is not one yet. */
+    @Test
+    public void test_themeSettings_aSessionThatMustChangeItsPasswordGetsNoSettingsWhenLoginIsRequired() throws Exception {
+        final FessUserBean held = new FessUserBean(new StubFessUser("carol", "staff"));
+        held.setPasswordChangeRequired(true);
+        final String body = handleWithRoots(ROOTS_VALUE, true, OptionalThing.of(held));
+        assertTrue(body.contains(THEME_SETTINGS_EMPTY), body);
+        assertFalse(body.contains("two"), body);
     }
 
     @Test

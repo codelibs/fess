@@ -627,7 +627,9 @@ public class UiConfigHandler {
             payload.put("login_required", cfg.isLoginRequired());
             payload.put("locales", langs == null ? java.util.List.of() : Arrays.asList(langs));
             payload.put("ui_locale", uiLocale);
-            final OptionalThing<FessUserBean> userBean = getSavedUserBean();
+            // A session that must change its password first is answered as a guest: this endpoint is open to it, and
+            // what it may not do must not show in the defaults and settings kept for the user's roles.
+            final OptionalThing<FessUserBean> userBean = getSavedUserBean().filter(user -> !user.isPasswordChangeRequired());
             // The label and sort the search UI pre-selects for this user (label.value /
             // sort.value). /api/v2/search does not apply them, so API clients see no change.
             // Only the default labels that label_options offers are sent, so a default for a label
