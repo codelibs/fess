@@ -711,4 +711,71 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
         }
         assertFalse(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", max));
     }
+
+    // ── per-address buckets of one IPv6 network are one bucket ──────────────────
+
+    @Test
+    public void test_ipScope_addressesOfOneIpv6NetworkShareABucket() {
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> 1_000_000L);
+        assertTrue(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::1", 2, 60));
+        assertTrue(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::2", 2, 60));
+        assertFalse(rl.peek(LoginRateLimiter.Scope.IP, "2001:db8:1:2::3", 2, 60));
+        assertFalse(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::3", 2, 60));
+        assertTrue(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:3::1", 2, 60));
+
+        assertTrue(rl.lockOut(LoginRateLimiter.Scope.IP, "2001:db8:1:2::4", 900));
+        assertFalse(rl.lockOut(LoginRateLimiter.Scope.IP, "2001:db8:1:2::5", 900));
+        assertFalse(rl.peek(LoginRateLimiter.Scope.IP, "2001:db8:1:2::6", 100, 60));
+        assertTrue(rl.peek(LoginRateLimiter.Scope.IP, "2001:db8:1:3::1", 100, 60));
+    }
+
+    @Test
+    public void test_ipScope_releaseAndClearFromAnotherAddressOfTheNetwork() {
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> 1_000_000L);
+        assertTrue(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::1", 1, 60));
+        rl.release(LoginRateLimiter.Scope.IP, "2001:db8:1:2::2");
+        assertTrue(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::3", 1, 60));
+        assertFalse(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::1", 1, 60));
+        rl.clear(LoginRateLimiter.Scope.IP, "2001:db8:1:2::4");
+        assertTrue(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::1", 1, 60));
+    }
+
+    @Test
+    public void test_otherScopes_keepTheirKeysAsGiven() {
+        // The login handlers key a user by the full address followed by the user name.
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> 1_000_000L);
+        for (final LoginRateLimiter.Scope scope : LoginRateLimiter.Scope.values()) {
+            if (scope == LoginRateLimiter.Scope.IP) {
+                continue;
+            }
+            assertTrue(rl.allow(scope, "2001:db8:1:2::1|alice", 1, 60), scope.name());
+            assertTrue(rl.allow(scope, "2001:db8:1:2::2|alice", 1, 60), scope.name());
+            assertTrue(rl.allow(scope, "2001:db8:1:2::1", 1, 60), scope.name());
+            assertTrue(rl.allow(scope, "2001:db8:1:2::2", 1, 60), scope.name());
+            rl.clear(scope, "2001:db8:1:2::3");
+            assertFalse(rl.allow(scope, "2001:db8:1:2::1", 1, 60), scope.name());
+        }
+    }
+
+    @Test
+    public void test_init_appliesTheConfiguredIpv6PrefixLength() {
+        final FessConfig original = ComponentUtil.getFessConfig();
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Integer getRateLimitIpv6PrefixLengthAsInteger() {
+                return 128;
+            }
+        });
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> 1_000_000L);
+        try {
+            rl.init();
+            rl.destroy();
+        } finally {
+            ComponentUtil.setFessConfig(original);
+        }
+        assertTrue(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::1", 1, 60));
+        assertTrue(rl.allow(LoginRateLimiter.Scope.IP, "2001:db8:1:2::2", 1, 60));
+    }
 }

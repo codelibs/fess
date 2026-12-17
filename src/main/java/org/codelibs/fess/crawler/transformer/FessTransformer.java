@@ -97,6 +97,36 @@ public interface FessTransformer {
     }
 
     /**
+     * Extracts the host of a URL of any protocol, including file URLs: the host of a shared folder
+     * for {@code file:////}, and {@code localhost} for a local file.
+     *
+     * @param url the URL to extract the host from
+     * @return the host name, or empty string if the URL is blank
+     */
+    default String getHostOnFile(final String url) {
+        if (StringUtil.isBlank(url)) {
+            return StringUtil.EMPTY; // empty
+        }
+
+        if (url.startsWith("file:////")) {
+            final String value = decodeUrlAsName(url.substring(9), true);
+            final int pos = value.indexOf('/');
+            if (pos > 0) {
+                return value.substring(0, pos);
+            }
+            if (pos == -1) {
+                return value;
+            }
+            return "localhost";
+        }
+        if (url.startsWith("file:")) {
+            return "localhost";
+        }
+
+        return getHost(url);
+    }
+
+    /**
      * Extracts and processes the site path from a URL with proper encoding handling.
      * Removes protocol, query parameters, and applies URL decoding based on encoding settings.
      *

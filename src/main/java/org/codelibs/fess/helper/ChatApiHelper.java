@@ -48,6 +48,7 @@ import org.codelibs.fess.llm.LlmUsageCollector;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.log.exentity.ChatLog;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.IpAddressUtil;
 import org.dbflute.optional.OptionalThing;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
@@ -429,11 +430,13 @@ public class ChatApiHelper {
     /**
      * Resolves the effective user identifier for a chat request.
      *
-     * <p>Mirrors the logic in v1 {@code ChatApiManager#getUserId}: prefer the
-     * authenticated username, fall back to the cookie-bound userCode for guests.
-     * This keeps chat usable for anonymous SPA visitors when login is not required.</p>
+     * <p>Prefers the authenticated username and falls back to the userCode for guests, which keeps
+     * chat usable for anonymous SPA visitors when login is not required. The identifier owns the chat
+     * session and a userCode is supplied by the client, so the two kinds are prefixed ({@code "u:"} for
+     * usernames, {@code "c:"} for userCodes): neither can be read as the other, whatever a directory or
+     * identity provider puts into a username.</p>
      *
-     * @return the user identifier (never null)
+     * @return the user identifier, or null if the caller is a guest without a userCode
      */
     public String getUserId() {
         final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
@@ -448,13 +451,14 @@ public class ChatApiHelper {
      *
      * @param username the authenticated username (may be {@link Constants#GUEST_USER})
      * @param guestUserCodeSupplier supplies the fallback user-code for guest visitors
-     * @return the effective user identifier (never null)
+     * @return the prefixed username or guest user-code; null if a guest has no user-code
      */
     String resolveUserId(final String username, final java.util.function.Supplier<String> guestUserCodeSupplier) {
         if (!Constants.GUEST_USER.equals(username)) {
-            return username;
+            return "u:" + username;
         }
-        return guestUserCodeSupplier.get();
+        final String userCode = guestUserCodeSupplier.get();
+        return userCode == null ? null : "c:" + userCode;
     }
 
     /**
@@ -469,6 +473,9 @@ public class ChatApiHelper {
      * userCode) are keyed by the proxy-aware client IP ({@code "ip:"+clientIp}), which an anonymous
      * attacker cannot freely rotate. The client-IP supplier is evaluated lazily so the IP is only
      * resolved for guest visitors.</p>
+     *
+     * <p>The IPv6 addresses of one {@code rate.limit.ipv6.prefix.length} prefix share a key (see
+     * {@link IpAddressUtil#toBucketKey}).</p>
      *
      * <p>The returned key is namespaced ({@code "u:"} for usernames, {@code "ip:"} for client IPs)
      * so the two key spaces never collide, and is always non-blank so the chat throttle always
@@ -490,7 +497,8 @@ public class ChatApiHelper {
         if (!Constants.GUEST_USER.equals(username)) {
             return "u:" + username;
         }
-        return "ip:" + clientIpSupplier.get();
+        return "ip:"
+                + IpAddressUtil.toBucketKey(clientIpSupplier.get(), ComponentUtil.getFessConfig().getRateLimitIpv6PrefixLengthAsInteger());
     }
 
     /**

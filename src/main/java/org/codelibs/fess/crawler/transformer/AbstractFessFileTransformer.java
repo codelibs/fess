@@ -752,34 +752,6 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
     }
 
     /**
-     * Get the host on file.
-     * @param url The URL.
-     * @return The host on file.
-     */
-    protected String getHostOnFile(final String url) {
-        if (StringUtil.isBlank(url)) {
-            return StringUtil.EMPTY; // empty
-        }
-
-        if (url.startsWith("file:////")) {
-            final String value = decodeUrlAsName(url.substring(9), true);
-            final int pos = value.indexOf('/');
-            if (pos > 0) {
-                return value.substring(0, pos);
-            }
-            if (pos == -1) {
-                return value;
-            }
-            return "localhost";
-        }
-        if (url.startsWith("file:")) {
-            return "localhost";
-        }
-
-        return getHost(url);
-    }
-
-    /**
      * Get the role types.
      * @param responseData The response data.
      * @return The role types.

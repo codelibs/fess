@@ -157,6 +157,21 @@ public class IndexUpdateCallbackImplTest extends UnitFessTestCase {
             public boolean getIndexerFavoriteCountEnabledAsBoolean() {
                 return true;
             }
+
+            @Override
+            public String getIndexFieldHost() {
+                return "host";
+            }
+
+            @Override
+            public String getCrawlerDocumentUnknownHostname() {
+                return "unknown";
+            }
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return "";
+            }
         };
 
         // Register components
@@ -288,6 +303,62 @@ public class IndexUpdateCallbackImplTest extends UnitFessTestCase {
 
         // Verify indexing was triggered
         assertEquals(1, indexingHelper.sendDocumentsCalled);
+    }
+
+    /** The results can be collapsed by host, so a document without one falls into a group shared with all the others. */
+    @Test
+    public void test_store_setsHostFromUrl() {
+        final Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("http://example.com/dir/page.html", "example.com");
+        expected.put("https://example.com:8443/page?q=a/b", "example.com:8443");
+        expected.put("smb://fileserver/share/doc.txt", "fileserver");
+        expected.put("file:///var/data/doc.txt", "localhost");
+        expected.put("file:////fileserver/share/doc.txt", "fileserver");
+        expected.put("record-123", "unknown");
+        // no host to read: a blank value would be a group that collapse_group cannot name
+        expected.put("/data/doc.txt", "unknown");
+
+        expected.forEach((url, host) -> {
+            final Map<String, Object> dataMap = new HashMap<>();
+            dataMap.put("url", url);
+
+            realStoreCallback().store(new DataStoreParams(), dataMap);
+
+            assertEquals(url, host, dataMap.get("host"));
+        });
+    }
+
+    @Test
+    public void test_store_keepsHostOfDataStore() {
+        final Map<String, Object> dataMap = new HashMap<>();
+        dataMap.put("url", "http://example.com/test");
+        dataMap.put("host", "wiki");
+
+        realStoreCallback().store(new DataStoreParams(), dataMap);
+
+        assertEquals("wiki", dataMap.get("host"));
+    }
+
+    @Test
+    public void test_store_setsHost_whenDataStoreGivesNull() {
+        final Map<String, Object> dataMap = new HashMap<>();
+        dataMap.put("url", "http://example.com/test");
+        dataMap.put("host", null);
+
+        realStoreCallback().store(new DataStoreParams(), dataMap);
+
+        assertEquals("example.com", dataMap.get("host"));
+    }
+
+    @Test
+    public void test_store_setsHost_whenDataStoreGivesBlank() {
+        final Map<String, Object> dataMap = new HashMap<>();
+        dataMap.put("url", "http://example.com/test");
+        dataMap.put("host", "");
+
+        realStoreCallback().store(new DataStoreParams(), dataMap);
+
+        assertEquals("example.com", dataMap.get("host"));
     }
 
     private IndexUpdateCallbackImpl realStoreCallback() {
