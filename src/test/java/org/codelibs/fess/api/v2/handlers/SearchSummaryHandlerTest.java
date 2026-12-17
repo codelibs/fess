@@ -278,6 +278,8 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
     }
 
     /** A real manager over a fake client: availability and routing are the manager's, only the model is fake. */
+    private final List<String> promptTypes = new ArrayList<>();
+
     private final LlmClientManager manager = newManager();
 
     private LlmClientManager newManager() {
@@ -290,6 +292,13 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
             @Override
             protected boolean isRagChatEnabled() {
                 return ragChatEnabled;
+            }
+
+            @Override
+            public void streamChatWithUsage(final LlmChatRequest request, final String promptType, final int maxTokensCap,
+                    final LlmStreamCallback callback) {
+                promptTypes.add(promptType);
+                super.streamChatWithUsage(request, promptType, maxTokensCap, callback);
             }
         };
         m.register(newFakeClient());
@@ -474,6 +483,24 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
     // --- the stream ---
 
     @Test
+    public void test_resolveKeepaliveIntervalMs_readsTheSummarysOwnKey() {
+        final FessConfig config = new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Integer getApiSummaryStreamKeepaliveIntervalMsAsInteger() {
+                return 2000;
+            }
+
+            @Override
+            public Integer getApiChatStreamKeepaliveIntervalMsAsInteger() {
+                return 9000;
+            }
+        };
+        assertTrue(new SearchSummaryHandler().resolveKeepaliveIntervalMs(config) == 2000L);
+    }
+
+    @Test
     public void test_stream_sendsSourcesThenChunksThenDone() throws Exception {
         hits(7);
         final Resp res = post("{\"q\":\"When is burnable waste collected?\"}");
@@ -498,6 +525,8 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
         assertEquals("Burnable waste is collected on Monday [1].", events.get(1).data.get("content").asString());
         assertEquals(Map.of("cached", false), toMap(events.get(2).data));
         assertEquals(1, llmCalls.size(), "one LLM call");
+        // not the chat's "summary": the two features are tuned apart
+        assertEquals(List.of("searchsummary"), promptTypes);
     }
 
     @Test

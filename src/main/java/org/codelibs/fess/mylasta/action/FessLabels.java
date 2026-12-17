@@ -2712,6 +2712,9 @@ public class FessLabels extends UserMessages {
     /** The key of the message: Credentials Path */
     public static final String LABELS_storage_credentials_path = "{labels.storage_credentials_path}";
 
+    /** The key of the message: LLM */
+    public static final String LABELS_general_llm = "{labels.general_llm}";
+
     /** The key of the message: AI Search */
     public static final String LABELS_general_rag = "{labels.general_rag}";
 
@@ -3342,6 +3345,9 @@ public class FessLabels extends UserMessages {
     /** The key of the message: AI Chat */
     public static final String LABELS_searchlog_tab_chat = "{labels.searchlog_tab_chat}";
 
+    /** The key of the message: AI Summary */
+    public static final String LABELS_searchlog_tab_summary = "{labels.searchlog_tab_summary}";
+
     /** The key of the message: Requests */
     public static final String LABELS_searchlog_metric_requests = "{labels.searchlog_metric_requests}";
 
@@ -3386,6 +3392,9 @@ public class FessLabels extends UserMessages {
 
     /** The key of the message: Chat usage logging is disabled (rag.chat.log.enabled), so new chat requests are not recorded. */
     public static final String LABELS_searchlog_notice_chat_log_disabled = "{labels.searchlog_notice_chat_log_disabled}";
+
+    /** The key of the message: AI summary usage logging is disabled (rag.summary.log.enabled), so new AI summary requests are not recorded. */
+    public static final String LABELS_searchlog_notice_summary_log_disabled = "{labels.searchlog_notice_summary_log_disabled}";
 
     /** The key of the message: Document Report */
     public static final String LABELS_docreport_title = "{labels.docreport_title}";

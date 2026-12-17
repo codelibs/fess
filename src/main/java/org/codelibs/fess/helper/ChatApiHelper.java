@@ -544,7 +544,8 @@ public class ChatApiHelper {
 
     /**
      * Completes a chat log with the outcome of the request and the LLM usage, and queues it for
-     * storing. Does nothing when {@code rag.chat.log.enabled} is false. Never throws: a failure is
+     * storing. Does nothing when the log of the feature is off: {@code rag.summary.log.enabled} for the AI
+     * summary, {@code rag.chat.log.enabled} for the chat. Never throws: a failure is
      * only logged, so recording the usage cannot break a chat response. Must be called on the
      * request thread, which resolves the user.
      *
@@ -558,7 +559,10 @@ public class ChatApiHelper {
     public void storeChatLog(final ChatLog chatLog, final String status, final Throwable error, final long responseTime,
             final LlmUsageCollector usage, final ChatResult result) {
         try {
-            if (!ComponentUtil.getFessConfig().isRagChatLogEnabled()) {
+            final FessConfig fessConfig = ComponentUtil.getFessConfig();
+            final boolean enabled = ChatLog.CHAT_TYPE_SUMMARY.equals(chatLog.getChatType()) ? fessConfig.isRagSummaryLogEnabled()
+                    : fessConfig.isRagChatLogEnabled();
+            if (!enabled) {
                 return;
             }
             chatLog.setStatus(status);

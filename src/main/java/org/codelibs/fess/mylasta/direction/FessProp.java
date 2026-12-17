@@ -274,6 +274,11 @@ public interface FessProp {
      * @param value the normalized value, or the value as it is
      */
     private void setCommaSeparatedSystemProperty(final String key, final String value) {
+        // An empty value over an empty one changes nothing, and once stored it would keep -Dfess.system.<key> and
+        // FESS_SYSTEM_<KEY> from applying later. The admin screen and API send the empty value on every save.
+        if (value != null && StringUtil.isBlank(value) && StringUtil.isBlank(getSystemProperty(key, StringUtil.EMPTY))) {
+            return;
+        }
         if (value == null || !isOverrideValue(key, v -> normalizeCommaSeparatedValue(v).equals(value))) {
             setSystemProperty(key, value);
         }

@@ -43,8 +43,10 @@ import org.lastaflute.core.mail.Postbox;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.ruts.process.ActionRuntime;
+import org.lastaflute.web.util.LaRequestUtil;
 
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Admin action for General settings.
@@ -90,9 +92,10 @@ public class AdminGeneralAction extends FessAdminAction {
         super.setupHtmlData(runtime);
         runtime.registerData("helpLink", systemHelper.getHelpLink(fessConfig.getOnlineHelpNameGeneral()));
         runtime.registerData("dayItems", getDayItems());
-        final boolean ragEnabled = isRagSectionVisible();
-        runtime.registerData("ragEnabled", ragEnabled);
-        if (ragEnabled) {
+        final boolean llmEnabled = isLlmSectionVisible();
+        runtime.registerData("llmEnabled", llmEnabled);
+        runtime.registerData("ragEnabled", llmEnabled && fessConfig.isRagChatEnabled());
+        if (llmEnabled) {
             runtime.registerData("ragLlmNameItems", getRagLlmNameItems());
         }
     }
@@ -194,9 +197,24 @@ public class AdminGeneralAction extends FessAdminAction {
         }, () -> asHtml(path_AdminGeneral_AdminGeneralJsp));
         verifyToken(() -> asHtml(path_AdminGeneral_AdminGeneralJsp));
 
+        final HttpServletRequest request = LaRequestUtil.getRequest();
+        form.ragChatPermissions = submittedValue(form.ragChatPermissions, request.getParameter("ragChatPermissions"));
+        form.ragChatLabels = submittedValue(form.ragChatLabels, request.getParameter("ragChatLabels"));
         updateConfig(fessConfig, form);
         saveInfo(messages -> messages.addSuccessUpdateCrawlerParams(GLOBAL));
         return redirect(getClass());
+    }
+
+    /**
+     * Tells a field that was submitted empty from one that the screen did not have. The form binds both as
+     * {@code null}, and {@link #updateConfig(FessConfig, EditForm)} keeps the stored value of a {@code null}.
+     *
+     * @param value the value the form bound
+     * @param parameter the request parameter of the field, or {@code null} when the request has none
+     * @return the empty string for a field that was submitted empty, otherwise the bound value
+     */
+    static String submittedValue(final String value, final String parameter) {
+        return value == null && parameter != null ? StringUtil.EMPTY : value;
     }
 
     /**
@@ -584,8 +602,19 @@ public class AdminGeneralAction extends FessAdminAction {
         return FessProp.normalizeCommaSeparatedValue(value);
     }
 
-    private boolean isRagSectionVisible() {
-        if (!fessConfig.isRagChatEnabled() || !ComponentUtil.hasComponent("llmClientManager")) {
+    /**
+     * Tells whether a feature that asks the LLM is switched on. The chat and the AI summary are switched apart and
+     * share only the LLM.
+     *
+     * @param fessConfig the Fess configuration
+     * @return true if the chat or the AI summary is enabled
+     */
+    static boolean isLlmUsed(final FessConfig fessConfig) {
+        return fessConfig.isRagChatEnabled() || fessConfig.isRagSummaryEnabled();
+    }
+
+    private boolean isLlmSectionVisible() {
+        if (!isLlmUsed(fessConfig) || !ComponentUtil.hasComponent("llmClientManager")) {
             return false;
         }
         final LlmClientManager llmClientManager = ComponentUtil.getComponent("llmClientManager");
@@ -605,7 +634,7 @@ public class AdminGeneralAction extends FessAdminAction {
     }
 
     private static boolean isValidRagLlmName(final String name) {
-        if (!ComponentUtil.getFessConfig().isRagChatEnabled() || !ComponentUtil.hasComponent("llmClientManager")) {
+        if (!isLlmUsed(ComponentUtil.getFessConfig()) || !ComponentUtil.hasComponent("llmClientManager")) {
             return false;
         }
         final LlmClientManager llmClientManager = ComponentUtil.getComponent("llmClientManager");

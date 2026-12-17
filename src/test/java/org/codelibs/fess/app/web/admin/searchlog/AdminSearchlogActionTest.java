@@ -36,11 +36,12 @@ public class AdminSearchlogActionTest extends UnitFessTestCase {
     @Test
     public void test_chatTab() {
         assertTrue(AdminSearchlogAction.isValidTab("chat"));
-        assertTrue(AdminSearchlogAction.isChatTab("chat"));
-        assertFalse(AdminSearchlogAction.isChatTab("overview"));
-        assertFalse(AdminSearchlogAction.isChatTab(null));
+        assertTrue(AdminSearchlogAction.isChatLogTab("chat"));
+        assertTrue(AdminSearchlogAction.isChatLogTab("summary"));
+        assertFalse(AdminSearchlogAction.isChatLogTab("overview"));
+        assertFalse(AdminSearchlogAction.isChatLogTab(null));
         // the AI chat tab comes after the search log tabs
-        assertEquals(List.of("overview", "queries", "clicks", "performance", "audience", "chat"), AdminSearchlogAction.TABS);
+        assertEquals(List.of("overview", "queries", "clicks", "performance", "audience", "chat", "summary"), AdminSearchlogAction.TABS);
     }
 
     @Test

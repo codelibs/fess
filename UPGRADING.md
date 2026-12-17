@@ -132,9 +132,12 @@ of [fess-themes](https://github.com/codelibs/fess-themes), shows it above the re
 `rag.summary.enabled=true` and needs an LLM plugin (`rag.llm.name`), but not `rag.chat.enabled`. While it is off, the
 endpoint answers `400 invalid_request`, `GET /api/v2/ui/config` reports `features.ai_summary_enabled` as `false`, and
 nothing changes. At start, the web application writes a WARN while it is enabled, as for the other experimental
-features. The LLM call uses the parameters of the `summary` prompt type of the LLM plugin
-(`rag.llm.<name>.summary.temperature`, `.max.tokens`, `.thinking.budget`, ...), which the chat summary mode shares, and
-generates no more than `rag.summary.max.tokens` (default 2048) tokens.
+features. It is separate from the AI search mode (the chat): the LLM call uses the parameters of the `searchsummary`
+prompt type of the LLM plugin (`rag.llm.<name>.searchsummary.temperature`, `.max.tokens`, `.thinking.budget`, ...), not
+the chat's `summary` prompt type, and generates no more than `rag.summary.max.tokens` (default 2048) tokens.
+`rag.chat.permissions` and `rag.chat.labels` do not apply to it. Its usage is recorded unless
+`rag.summary.log.enabled=false`, and is shown on the AI Summary tab of the search log screen. Use the LLM plugins of
+15.11: they give the `searchsummary` prompt type its defaults.
 
 **`POST /api/v2/chat` answers a failure of the LLM with its own status.** Until 15.10 every failure was
 `500 internal_error`. Now an LLM that is rate limited, unreachable, slow, unauthorized or without the configured
@@ -149,7 +152,7 @@ monitor or client that expects `400`. An over-long request header is still answe
 
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
-`theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
+`api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
 `rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
 `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
@@ -170,6 +173,12 @@ client address (an IPv4 address or, by default, an IPv6 /64 network, as above), 
 proxy or NAT, or in the same /64, share them. A request over the limit is answered `429` with `Retry-After` and
 `details.reason` = `concurrent_limit`. To change the limit, set the system property
 `api.chat.max.concurrent.requests.per.user`; `0` turns it off. The limit is counted on each node.
+
+**An empty chat restriction in `system.properties` keeps the variable from applying.** In 15.10, saving the general
+settings through the admin API could write `rag.chat.permissions=` and `rag.chat.labels=` with no value, and a stored
+value wins over `-Dfess.system.rag.chat.permissions` and `FESS_SYSTEM_RAG_CHAT_PERMISSIONS`, and the same for the
+labels. If you set one of these options and `system.properties` has the empty line, remove the line while Fess is
+stopped. 15.11 no longer writes it.
 
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
