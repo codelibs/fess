@@ -19,6 +19,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -738,6 +739,22 @@ public class ViewHelperTest extends UnitFessTestCase {
         assertEquals("<strong>\u00C9</strong> <strong>\u00E9</strong>",
                 viewHelper.replaceHighlightQueries("\u00C9 \u00E9", new String[] { "\u00C9", "\u00E9" }));
         assertEquals("<strong>\u00E9</strong> \u00C9", viewHelper.replaceHighlightQueries("\u00E9 \u00C9", new String[] { "\u00E9" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_textAfterLastTagIsHighlighted() {
+        assertEquals("<b><strong>abc</strong></b> 1 < <strong>abc</strong>",
+                viewHelper.replaceHighlightQueries("<b>abc</b> 1 < abc", new String[] { "abc" }));
+        assertEquals("<strong>abc</strong> < <strong>abc</strong>",
+                viewHelper.replaceHighlightQueries("abc < abc", new String[] { "abc" }));
+    }
+
+    @Test
+    public void test_replaceHighlightQueries_longTextWithoutClosingBracket() {
+        final String tail = "<".repeat(500_000);
+        final String result = Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> viewHelper.replaceHighlightQueries("<p>abc</p>" + tail, new String[] { "abc" }));
+        assertEquals("<p><strong>abc</strong></p>" + tail, result);
     }
 
     private void registerRateLimitHelper() {
