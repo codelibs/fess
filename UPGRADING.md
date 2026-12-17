@@ -204,6 +204,11 @@ overrides `appendAdditionalQuery` now changes only the highlight query; override
 condition of the search. A user query that could be parsed only together with the appended value is now handled like
 any other query that cannot be parsed, and `QueryContext#getQueryString()` no longer contains the additional query.
 
+**Path mappings rewrite the cached page one quoted value at a time.** If a "Displaying" or "Crawling/Displaying"
+mapping no longer rewrites a link on the cache view as you expect, check that its regular expression does not span a
+quotation mark and that `$1` in its replacement means the first group of that expression. A mapping that takes too
+long on a page is skipped there with a warning in `fess.log`.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
