@@ -20,6 +20,7 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -148,6 +149,9 @@ public class LoginRateLimiter {
      * mutations and removals are guarded by synchronized(entries).
      */
     private final Map<String, Entry> entries;
+
+    /** Number of running requests per (scope, key), see {@link #tryEnter}. Holds no key without a running request. */
+    private final Map<String, Integer> running = new ConcurrentHashMap<>();
 
     private org.codelibs.core.timer.TimeoutTask sweepTask;
 
@@ -542,6 +546,56 @@ public class LoginRateLimiter {
         synchronized (e) {
             e.hits.pollLast();
         }
+    }
+
+    /**
+     * Takes one of the {@code max} slots for requests of (scope, key) that are running at the same time.
+     * This is independent of the sliding window of {@link #allow}. A caller that got {@code true} with a
+     * positive {@code max} must call {@link #leave} once when its request ends; a refused call takes
+     * nothing.
+     *
+     * @param scope rate-limit scope (e.g. CHAT)
+     * @param key bucket key; an empty or null key is denied, as in {@link #allow}
+     * @param max upper bound of requests running at the same time; a value {@code <= 0} disables the gate,
+     *            returns {@code true} and takes no slot, so {@link #leave} must not be called for it
+     * @return {@code true} if the request may run
+     */
+    public boolean tryEnter(final Scope scope, final String key, final int max) {
+        if (max <= 0) {
+            return true;
+        }
+        if (key == null || key.isEmpty()) {
+            return false;
+        }
+        final boolean[] entered = { false };
+        running.compute(toMapKey(scope, key), (k, count) -> {
+            final int current = count == null ? 0 : count;
+            if (current >= max) {
+                return count;
+            }
+            entered[0] = true;
+            return current + 1;
+        });
+        return entered[0];
+    }
+
+    /**
+     * Gives back a slot taken by {@link #tryEnter}. The entry of (scope, key) is removed when no request
+     * of it is running. A call for a key without a running request does nothing.
+     *
+     * @param scope rate-limit scope
+     * @param key bucket key; ignored when {@code null} or empty
+     */
+    public void leave(final Scope scope, final String key) {
+        if (key == null || key.isEmpty()) {
+            return;
+        }
+        running.computeIfPresent(toMapKey(scope, key), (k, count) -> count > 1 ? count - 1 : null);
+    }
+
+    /** @return the number of (scope, key) pairs with a running request */
+    int runningKeyCount() {
+        return running.size();
     }
 
     /**

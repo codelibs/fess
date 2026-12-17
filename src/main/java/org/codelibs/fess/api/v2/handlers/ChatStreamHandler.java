@@ -299,6 +299,30 @@ public class ChatStreamHandler {
             }
         }
 
+        // The per-minute limit above counts arrivals only, and one chat request can make many LLM calls in a row,
+        // so the requests a caller has running at the same time are capped too. Refused before any SSE header.
+        final int maxConcurrent = fessConfig.getChatMaxConcurrentRequestsPerUser();
+        final boolean counted = limiter != null && maxConcurrent > 0 && StringUtil.isNotBlank(rateLimitKey);
+        if (counted && !limiter.tryEnter(LoginRateLimiter.Scope.CHAT, rateLimitKey, maxConcurrent)) {
+            res.setHeader("Retry-After", "5");
+            ComponentUtil.getV2EnvelopeWriter()
+                    .writeErrorWithDetails(res, V2ErrorCode.RATE_LIMITED, "too many concurrent chat requests",
+                            Map.of("reason", "concurrent_limit"));
+            return;
+        }
+        try {
+            stream(req, res, fessConfig, body, userId);
+        } finally {
+            if (counted) {
+                limiter.leave(LoginRateLimiter.Scope.CHAT, rateLimitKey);
+            }
+        }
+    }
+
+    /** Streams the answer of a chat request that passed every gate. */
+    private void stream(final HttpServletRequest req, final HttpServletResponse res, final FessConfig fessConfig,
+            final ChatRequestBody body, final String userId) throws IOException {
+        final String docId = body.docId();
         // --- All gates passed: now commit to SSE framing. ---
         // Acquire the writer exactly once. The servlet container manages its lifecycle for
         // the duration of the request; using try-with-resources here would prematurely close
@@ -326,8 +350,7 @@ public class ChatStreamHandler {
 
         // Usage of this request (LLM calls and tokens) for the chat log; never the question or the answer.
         final long startTime = System.currentTimeMillis();
-        final ChatLog chatLog = ComponentUtil.getChatApiHelper()
-                .createChatLog(ChatLog.ACCESS_TYPE_STREAM, docId != null, body.sessionId(), llmName, startTime);
+        final ChatLog chatLog = createChatLog(ChatLog.ACCESS_TYPE_STREAM, docId != null, body.sessionId(), llmName, startTime);
         final LlmUsageCollector usage = LlmUsageCollector.start();
         ChatResult result = null;
         Exception failure = null;
@@ -397,6 +420,22 @@ public class ChatStreamHandler {
             usage.close();
             recordChatLog(chatLog, status, failure, System.currentTimeMillis() - startTime, usage, result);
         }
+    }
+
+    /**
+     * Creates the chat log of a request before the chat client is called. Exposed as a seam so unit tests can
+     * make the preparation of a chat request fail.
+     *
+     * @param accessType the access type of the endpoint
+     * @param documentChat true for a chat about one document
+     * @param sessionId the chat session id of the request
+     * @param llmName the name of the LLM
+     * @param requestedTime the time the chat client is called, in epoch milliseconds
+     * @return the chat log
+     */
+    protected ChatLog createChatLog(final String accessType, final boolean documentChat, final String sessionId, final String llmName,
+            final long requestedTime) {
+        return ComponentUtil.getChatApiHelper().createChatLog(accessType, documentChat, sessionId, llmName, requestedTime);
     }
 
     /**

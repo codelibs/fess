@@ -201,6 +201,25 @@ public class ChatStreamHandlerTest extends UnitFessTestCase {
         });
     }
 
+    /** Enables RAG chat and sets how many chat requests one caller may have running at a time. */
+    private static void enableRagChat(final int maxConcurrent) {
+        ComponentUtil.setFessConfig(new org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean isRagChatEnabled() {
+                return true;
+            }
+
+            @Override
+            public int getChatMaxConcurrentRequestsPerUser() {
+                return maxConcurrent;
+            }
+        });
+        ComponentUtil.register(new LoginRateLimiter(), "loginRateLimiter");
+        ComponentUtil.register(new LoginRateLimiter(), LoginRateLimiter.class.getCanonicalName());
+    }
+
     @Test
     public void test_sseHeadersNotSetOnPreStreamError() throws Exception {
         // When a gate check rejects the request (chat disabled here) the handler
@@ -562,6 +581,117 @@ public class ChatStreamHandlerTest extends UnitFessTestCase {
         assertEquals(1, handler.recorded.size());
         assertEquals(ChatLog.STATUS_CANCELLED, handler.recorded.get(0)[1]);
         assertNull(handler.recorded.get(0)[2]);
+    }
+
+    // ── concurrent chat requests per caller ─────────────────────────────────────
+
+    private static ChatResult plainResult() {
+        return new ChatResult("sess-1", new ChatMessage("assistant", "normal"), java.util.Collections.emptyList());
+    }
+
+    private static CapturingResponse postStream(final ChatStreamHandler handler) throws IOException {
+        final CapturingResponse res = new CapturingResponse();
+        handler.handle(new StubRequest("POST", "/api/v2/chat/stream").withJsonBody("{\"message\":\"hi\"}"), res);
+        return res;
+    }
+
+    @Test
+    public void test_concurrentLimit_refusesARequestBeforeAnySseHeader() throws Exception {
+        enableRagChat(1);
+        final ChatStreamHandler[] handler = new ChatStreamHandler[1];
+        final CapturingResponse[] nested = new CapturingResponse[1];
+        final ChatClient client = new ChatClient() {
+            private int calls;
+
+            @Override
+            public ChatResult streamChatEnhanced(final String sessionId, final String userMessage, final String userId,
+                    final ChatPhaseCallback callback) {
+                if (++calls == 1) {
+                    try {
+                        nested[0] = postStream(handler[0]);
+                    } catch (final IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }
+                return plainResult();
+            }
+        };
+        final List<HttpServletResponse> sseResponses = new ArrayList<>();
+        handler[0] = new RecordingStreamHandler(client) {
+            @Override
+            protected void setSseHeaders(final HttpServletResponse res) {
+                sseResponses.add(res);
+                super.setSseHeaders(res);
+            }
+        };
+        final CapturingResponse first = postStream(handler[0]);
+
+        assertTrue(first.body().contains("event: done"), first.body());
+        assertEquals(429, nested[0].status);
+        assertEquals("5", nested[0].getHeader("Retry-After"));
+        assertEquals("application/json", contentTypeMimeOnly(nested[0]));
+        assertTrue(nested[0].body().contains("\"code\":\"rate_limited\""), nested[0].body());
+        assertTrue(nested[0].body().contains("\"reason\":\"concurrent_limit\""), nested[0].body());
+        assertEquals(List.of(first), sseResponses);
+    }
+
+    @Test
+    public void test_concurrentLimit_slotIsFreeAfterSuccessLlmErrorAndClientDisconnect() throws Exception {
+        enableRagChat(1);
+        final ChatClient client = new ChatClient() {
+            private int calls;
+
+            @Override
+            public ChatResult streamChatEnhanced(final String sessionId, final String userMessage, final String userId,
+                    final ChatPhaseCallback callback) {
+                calls++;
+                if (calls == 2) {
+                    throw new LlmException("failed", LlmException.ERROR_TIMEOUT);
+                }
+                if (calls == 4) {
+                    throw new ChatStreamHandler.ClientDisconnectedException();
+                }
+                return plainResult();
+            }
+        };
+        final RecordingStreamHandler handler = new RecordingStreamHandler(client);
+        for (int i = 0; i < 5; i++) {
+            assertEquals("text/event-stream", contentTypeMimeOnly(postStream(handler)));
+        }
+        assertEquals(5, handler.recorded.size());
+        assertEquals(ChatLog.STATUS_CANCELLED, handler.recorded.get(3)[1]);
+        assertEquals(ChatLog.STATUS_SUCCESS, handler.recorded.get(4)[1]);
+    }
+
+    @Test
+    public void test_concurrentLimit_slotIsFreeAfterTheChatLogCannotBeCreated() throws Exception {
+        enableRagChat(1);
+        final ChatClient client = new ChatClient() {
+            @Override
+            public ChatResult streamChatEnhanced(final String sessionId, final String userMessage, final String userId,
+                    final ChatPhaseCallback callback) {
+                return plainResult();
+            }
+        };
+        final RecordingStreamHandler handler = new RecordingStreamHandler(client) {
+            private int calls;
+
+            @Override
+            protected ChatLog createChatLog(final String accessType, final boolean documentChat, final String sessionId,
+                    final String llmName, final long requestedTime) {
+                if (++calls == 1) {
+                    throw new IllegalStateException("no chat log");
+                }
+                return super.createChatLog(accessType, documentChat, sessionId, llmName, requestedTime);
+            }
+        };
+        try {
+            postStream(handler);
+            fail("the failure must not be swallowed");
+        } catch (final IllegalStateException e) {
+            assertEquals("no chat log", e.getMessage());
+        }
+        assertTrue(postStream(handler).body().contains("event: done"));
     }
 
     /** A stream handler that captures what it records in the chat log instead of storing it. */

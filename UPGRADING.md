@@ -159,6 +159,13 @@ summary). The login limit per address and user name still counts each address. S
 affected. If IPv4 clients reach Fess over IPv6 through an address translator (NAT64 or SIIT, for example `64:ff9b::/96`),
 they all fall into one /64; set the length to `128` there.
 
+**The chat requests a caller has running at the same time are limited.** `POST /api/v2/chat` and
+`/api/v2/chat/stream` together run at most 3 requests at once for a signed-in user or, for an anonymous caller, for a
+client address (an IPv4 address or, by default, an IPv6 /64 network, as above), so anonymous callers behind the same
+proxy or NAT, or in the same /64, share them. A request over the limit is answered `429` with `Retry-After` and
+`details.reason` = `concurrent_limit`. To change the limit, set the system property
+`api.chat.max.concurrent.requests.per.user`; `0` turns it off. The limit is counted on each node.
+
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
 only, so a web crawl also followed a link or redirect to `file:`, `smb:`, `smb1:` or `ftp:`. Now a web crawl follows

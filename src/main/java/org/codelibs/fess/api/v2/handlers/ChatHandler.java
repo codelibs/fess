@@ -188,14 +188,37 @@ public class ChatHandler {
             }
         }
 
+        // The per-minute limit above counts arrivals only, and one chat request can make many LLM calls in a row,
+        // so the requests a caller has running at the same time are capped too.
+        final int maxConcurrent = fessConfig.getChatMaxConcurrentRequestsPerUser();
+        final boolean counted = limiter != null && maxConcurrent > 0 && StringUtil.isNotBlank(rateLimitKey);
+        if (counted && !limiter.tryEnter(LoginRateLimiter.Scope.CHAT, rateLimitKey, maxConcurrent)) {
+            res.setHeader("Retry-After", "5");
+            ComponentUtil.getV2EnvelopeWriter()
+                    .writeErrorWithDetails(res, V2ErrorCode.RATE_LIMITED, "too many concurrent chat requests",
+                            Map.of("reason", "concurrent_limit"));
+            return;
+        }
+        try {
+            answer(req, res, fessConfig, body, userId);
+        } finally {
+            if (counted) {
+                limiter.leave(LoginRateLimiter.Scope.CHAT, rateLimitKey);
+            }
+        }
+    }
+
+    /** Runs a chat request that passed every gate and writes its response. */
+    private void answer(final HttpServletRequest req, final HttpServletResponse res, final FessConfig fessConfig,
+            final ChatRequestBody body, final String userId) throws IOException {
+        final String docId = body.docId();
         // Tag the request for the search-log access-type column, same as v1.
         final String llmName = fessConfig.getSystemProperty("rag.llm.name", "ollama");
         req.setAttribute(Constants.SEARCH_LOG_ACCESS_TYPE, llmName);
 
         // Usage of this request (LLM calls and tokens) for the chat log; never the question or the answer.
         final long startTime = System.currentTimeMillis();
-        final ChatLog chatLog = ComponentUtil.getChatApiHelper()
-                .createChatLog(ChatLog.ACCESS_TYPE_SYNC, docId != null, body.sessionId(), llmName, startTime);
+        final ChatLog chatLog = createChatLog(ChatLog.ACCESS_TYPE_SYNC, docId != null, body.sessionId(), llmName, startTime);
         final LlmUsageCollector usage = LlmUsageCollector.start();
         ChatResult result = null;
         Exception failure = null;
@@ -255,6 +278,22 @@ public class ChatHandler {
         ComponentUtil.getV2EnvelopeWriter()
                 .writeErrorWithDetails(res, unavailable ? V2ErrorCode.SERVICE_UNAVAILABLE : V2ErrorCode.INTERNAL_ERROR,
                         unavailable ? "the LLM is not available" : "chat failed", Map.of("error_code", errorCode));
+    }
+
+    /**
+     * Creates the chat log of a request before the chat client is called. Exposed as a seam so unit tests can
+     * make the preparation of a chat request fail.
+     *
+     * @param accessType the access type of the endpoint
+     * @param documentChat true for a chat about one document
+     * @param sessionId the chat session id of the request
+     * @param llmName the name of the LLM
+     * @param requestedTime the time the chat client is called, in epoch milliseconds
+     * @return the chat log
+     */
+    protected ChatLog createChatLog(final String accessType, final boolean documentChat, final String sessionId, final String llmName,
+            final long requestedTime) {
+        return ComponentUtil.getChatApiHelper().createChatLog(accessType, documentChat, sessionId, llmName, requestedTime);
     }
 
     /**

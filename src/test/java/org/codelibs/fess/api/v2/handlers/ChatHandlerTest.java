@@ -621,6 +621,136 @@ public class ChatHandlerTest extends UnitFessTestCase {
         assertTrue(handler.recorded.isEmpty());
     }
 
+    // ── concurrent chat requests per caller ─────────────────────────────────────
+
+    private static ChatResult plainResult() {
+        return new ChatResult("sess-1", new ChatMessage("assistant", "normal"), Collections.emptyList());
+    }
+
+    private static CapturingResponse postChat(final ChatHandler handler) throws IOException {
+        final CapturingResponse res = new CapturingResponse();
+        handler.handle(new StubRequest("POST", "/api/v2/chat").withJsonBody("{\"message\":\"hi\"}"), res);
+        return res;
+    }
+
+    /** Sends a second request while the first one is inside the chat client and returns both responses. */
+    private static CapturingResponse[] postWhileRunning() throws IOException {
+        final ChatHandler[] handler = new ChatHandler[1];
+        final CapturingResponse[] nested = new CapturingResponse[1];
+        final ChatClient client = new ChatClient() {
+            private int calls;
+
+            @Override
+            public ChatResult chat(final String sessionId, final String userMessage, final String userId) {
+                if (++calls == 1) {
+                    try {
+                        nested[0] = postChat(handler[0]);
+                    } catch (final IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }
+                return plainResult();
+            }
+        };
+        handler[0] = new RecordingChatHandler(client, true);
+        final CapturingResponse first = postChat(handler[0]);
+        return new CapturingResponse[] { first, nested[0] };
+    }
+
+    @Test
+    public void test_concurrentLimit_refusesARequestWhileAnotherIsRunning() throws Exception {
+        enableRagChat(1);
+        final CapturingResponse[] responses = postWhileRunning();
+        assertEquals(200, responses[0].status);
+        assertEquals(429, responses[1].status);
+        assertEquals("5", responses[1].getHeader("Retry-After"));
+        assertTrue(responses[1].body().contains("\"code\":\"rate_limited\""), responses[1].body());
+        assertTrue(responses[1].body().contains("\"reason\":\"concurrent_limit\""), responses[1].body());
+    }
+
+    @Test
+    public void test_concurrentLimit_zeroDisablesTheCap() throws Exception {
+        enableRagChat(0);
+        final CapturingResponse[] responses = postWhileRunning();
+        assertEquals(200, responses[0].status);
+        assertEquals(200, responses[1].status);
+    }
+
+    @Test
+    public void test_concurrentLimit_slotIsFreeAfterSuccessAndLlmError() throws Exception {
+        enableRagChat(1);
+        final ChatClient client = new ChatClient() {
+            private int calls;
+
+            @Override
+            public ChatResult chat(final String sessionId, final String userMessage, final String userId) {
+                if (++calls == 2) {
+                    throw new LlmException("failed", LlmException.ERROR_TIMEOUT);
+                }
+                return plainResult();
+            }
+        };
+        final ChatHandler handler = new RecordingChatHandler(client, true);
+        assertEquals(200, postChat(handler).status);
+        assertEquals(503, postChat(handler).status);
+        assertEquals(200, postChat(handler).status);
+    }
+
+    @Test
+    public void test_concurrentLimit_slotIsFreeAfterTheClientIsGone() throws Exception {
+        enableRagChat(1);
+        final ChatClient client = new ChatClient() {
+            @Override
+            public ChatResult chat(final String sessionId, final String userMessage, final String userId) {
+                return plainResult();
+            }
+        };
+        final ChatHandler handler = new RecordingChatHandler(client, true);
+        final CapturingResponse gone = new CapturingResponse() {
+            @Override
+            public PrintWriter getWriter() throws IOException {
+                throw new IOException("connection closed");
+            }
+        };
+        try {
+            handler.handle(new StubRequest("POST", "/api/v2/chat").withJsonBody("{\"message\":\"hi\"}"), gone);
+            fail("the response cannot be written");
+        } catch (final IOException e) {
+            assertEquals("connection closed", e.getMessage());
+        }
+        assertEquals(200, postChat(handler).status);
+    }
+
+    @Test
+    public void test_concurrentLimit_slotIsFreeAfterTheChatLogCannotBeCreated() throws Exception {
+        enableRagChat(1);
+        final ChatClient client = new ChatClient() {
+            @Override
+            public ChatResult chat(final String sessionId, final String userMessage, final String userId) {
+                return plainResult();
+            }
+        };
+        final ChatHandler handler = new RecordingChatHandler(client, true) {
+            private int calls;
+
+            @Override
+            protected ChatLog createChatLog(final String accessType, final boolean documentChat, final String sessionId,
+                    final String llmName, final long requestedTime) {
+                if (++calls == 1) {
+                    throw new IllegalStateException("no chat log");
+                }
+                return super.createChatLog(accessType, documentChat, sessionId, llmName, requestedTime);
+            }
+        };
+        try {
+            postChat(handler);
+            fail("the failure must not be swallowed");
+        } catch (final IllegalStateException e) {
+            assertEquals("no chat log", e.getMessage());
+        }
+        assertEquals(200, postChat(handler).status);
+    }
+
     /** A handler that captures what it records in the chat log instead of storing it. */
     private static class RecordingChatHandler extends ChatHandler {
         final List<Object[]> recorded = new java.util.ArrayList<>();
@@ -756,6 +886,25 @@ public class ChatHandlerTest extends UnitFessTestCase {
                 return true;
             }
         });
+    }
+
+    /** Enables RAG chat and sets how many chat requests one caller may have running at a time. */
+    private static void enableRagChat(final int maxConcurrent) {
+        ComponentUtil.setFessConfig(new org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean isRagChatEnabled() {
+                return true;
+            }
+
+            @Override
+            public int getChatMaxConcurrentRequestsPerUser() {
+                return maxConcurrent;
+            }
+        });
+        ComponentUtil.register(new LoginRateLimiter(), "loginRateLimiter");
+        ComponentUtil.register(new LoginRateLimiter(), LoginRateLimiter.class.getCanonicalName());
     }
 
     /** Minimal HttpServletResponse stub — captures status, content type, headers and body. */

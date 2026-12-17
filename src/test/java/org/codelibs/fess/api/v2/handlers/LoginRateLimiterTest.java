@@ -611,6 +611,107 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
         assertEquals("expected exactly " + limit + " admissions under contention, got " + admitted.get(), limit, admitted.get());
     }
 
+    // ── tryEnter() / leave(): requests running at the same time ─────────────────
+
+    @Test
+    public void test_tryEnter_refusesAtMaxUntilASlotIsLeft() {
+        final LoginRateLimiter rl = new LoginRateLimiter();
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 2));
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 2));
+        assertFalse(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 2), "the third request must be refused");
+        rl.leave(LoginRateLimiter.Scope.CHAT, "u:alice");
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 2), "a left slot must be free again");
+        assertFalse(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 2), "a refused request must not take a slot");
+    }
+
+    @Test
+    public void test_tryEnter_disabledWhenMaxIsNotPositive() {
+        final LoginRateLimiter rl = new LoginRateLimiter();
+        for (int i = 0; i < 10; i++) {
+            assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 0));
+            assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", -1));
+        }
+        assertEquals(0, rl.runningKeyCount());
+    }
+
+    @Test
+    public void test_tryEnter_deniesEmptyKey() {
+        final LoginRateLimiter rl = new LoginRateLimiter();
+        assertFalse(rl.tryEnter(LoginRateLimiter.Scope.CHAT, null, 1));
+        assertFalse(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "", 1));
+        rl.leave(LoginRateLimiter.Scope.CHAT, null);
+        rl.leave(LoginRateLimiter.Scope.CHAT, "");
+        assertEquals(0, rl.runningKeyCount());
+    }
+
+    @Test
+    public void test_tryEnter_countsEachScopeAndKeySeparately() {
+        final LoginRateLimiter rl = new LoginRateLimiter();
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 1));
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:bob", 1));
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.SUMMARY, "u:alice", 1));
+        assertFalse(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 1));
+    }
+
+    @Test
+    public void test_leave_removesTheEntryAtZeroAndNeverGoesNegative() {
+        final LoginRateLimiter rl = new LoginRateLimiter();
+        rl.leave(LoginRateLimiter.Scope.CHAT, "u:alice");
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 2));
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 2));
+        assertEquals(1, rl.runningKeyCount());
+        rl.leave(LoginRateLimiter.Scope.CHAT, "u:alice");
+        assertEquals(1, rl.runningKeyCount());
+        rl.leave(LoginRateLimiter.Scope.CHAT, "u:alice");
+        assertEquals(0, rl.runningKeyCount());
+        rl.leave(LoginRateLimiter.Scope.CHAT, "u:alice");
+        assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 1));
+        assertFalse(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", 1), "an extra leave must not add a slot");
+    }
+
+    @Test
+    public void test_tryEnter_concurrentThreadsNeverExceedMax() throws Exception {
+        final LoginRateLimiter rl = new LoginRateLimiter();
+        final int max = 3;
+        final int threads = 16;
+        final AtomicInteger running = new AtomicInteger();
+        final AtomicInteger peak = new AtomicInteger();
+        final AtomicInteger admitted = new AtomicInteger();
+        final CountDownLatch start = new CountDownLatch(1);
+        final ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            final List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(executor.submit(() -> {
+                    start.await();
+                    for (int j = 0; j < 500; j++) {
+                        if (rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", max)) {
+                            admitted.incrementAndGet();
+                            peak.accumulateAndGet(running.incrementAndGet(), Math::max);
+                            Thread.yield();
+                            running.decrementAndGet();
+                            rl.leave(LoginRateLimiter.Scope.CHAT, "u:alice");
+                        }
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (final Future<?> future : futures) {
+                future.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+        assertTrue(admitted.get() > 0);
+        assertTrue(peak.get() <= max, "peak=" + peak.get());
+        assertEquals(0, rl.runningKeyCount(), "every slot must have been left");
+        for (int i = 0; i < max; i++) {
+            assertTrue(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", max));
+        }
+        assertFalse(rl.tryEnter(LoginRateLimiter.Scope.CHAT, "u:alice", max));
+    }
+
     // ── per-address buckets of one IPv6 network are one bucket ──────────────────
 
     @Test
