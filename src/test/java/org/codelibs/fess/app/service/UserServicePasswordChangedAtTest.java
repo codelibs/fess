@@ -52,6 +52,8 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
 
     private final List<String> accepted = new ArrayList<>();
 
+    private final List<Long> previousTimes = new ArrayList<>();
+
     private final List<String> ldapChanged = new ArrayList<>();
 
     private User stored;
@@ -110,7 +112,8 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         }, "authenticationManager");
         ComponentUtil.setFessLoginAssist(new FessLoginAssist() {
             @Override
-            public void acceptPasswordChange(final String username, final long changedAt) {
+            public void acceptPasswordChange(final String username, final Long previousChangedAt, final long changedAt) {
+                previousTimes.add(previousChangedAt);
                 accepted.add(username + "@" + changedAt);
             }
         });
@@ -133,6 +136,24 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         final long changedAt = written.get(0).getPasswordChangedAt();
         assertTrue(changedAt >= before && changedAt <= after);
         assertEquals(List.of("alice@" + changedAt), accepted);
+    }
+
+    @Test
+    public void test_changePassword_tellsTheTimeThatWasStoredBefore() {
+        stored.setPasswordChangedAt(5L);
+
+        userService.changePassword("alice", "new-password");
+
+        assertEquals(List.of(5L), previousTimes);
+    }
+
+    @Test
+    public void test_endOtherSessions_tellsTheTimeThatWasStoredBefore() {
+        stored.setPasswordChangedAt(5L);
+
+        userService.endOtherSessions("alice");
+
+        assertEquals(List.of(5L), previousTimes);
     }
 
     @Test
@@ -634,7 +655,7 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         final AtomicReference<RuntimeException> thrown = new AtomicReference<>();
         ComponentUtil.setFessLoginAssist(new FessLoginAssist() {
             @Override
-            public void acceptPasswordChange(final String username, final long changedAt) {
+            public void acceptPasswordChange(final String username, final Long previousChangedAt, final long changedAt) {
                 final RuntimeException e = new IllegalStateException("no request");
                 thrown.set(e);
                 throw e;

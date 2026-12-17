@@ -583,12 +583,21 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
      * opened before it ends at its next look at the user index, within
      * {@code password.changed.check.interval} seconds, on any node.</p>
      *
+     * <p>A session that was opened before the change stored previously, and has not looked at the user index
+     * since, is not up to date: making this change does not keep it, and it ends at its next look like the
+     * others.</p>
+     *
      * @param username the name of the user whose password was changed
+     * @param previousChangedAt the time the user document held before this change, or null if it held none
      * @param changedAt the time stored in the user document, in epoch milliseconds
      */
-    public void acceptPasswordChange(final String username, final long changedAt) {
+    public void acceptPasswordChange(final String username, final Long previousChangedAt, final long changedAt) {
         getSessionUserBeanUnchecked().ifPresent(userBean -> {
-            if (username.equals(userBean.getUserId()) && (userBean.getPasswordChangedAt() != null || userBean.getLoginTime() == null)) {
+            final Long remembered = userBean.getPasswordChangedAt();
+            if (username.equals(userBean.getUserId()) && (remembered != null || userBean.getLoginTime() == null)) {
+                if (remembered != null && previousChangedAt != null && remembered.longValue() < previousChangedAt.longValue()) {
+                    return;
+                }
                 userBean.setPasswordChangedAt(changedAt);
                 userBean.setLoginTime(System.currentTimeMillis());
                 saveSessionUserBean(userBean);
