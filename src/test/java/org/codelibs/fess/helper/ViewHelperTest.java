@@ -427,6 +427,22 @@ public class ViewHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_createHighlightInfo_ignoresAScreenWidthThatIsNotANumber() {
+        final ViewHelper viewHelper = new ViewHelper();
+        viewHelper.init();
+        final int defaultSize = new HighlightInfo().getFragmentSize();
+
+        for (final String value : new String[] { "abc", "1.5", "99999999999", "1\n2" }) {
+            getMockRequest().setParameter("screen_width", value);
+            assertEquals(defaultSize, viewHelper.createHighlightInfo().getFragmentSize(), value);
+        }
+
+        // control: a number is still applied
+        getMockRequest().setParameter("screen_width", "300");
+        assertTrue(viewHelper.createHighlightInfo().getFragmentSize() < defaultSize);
+    }
+
+    @Test
     public void test_updateHighlightInfo() {
         ViewHelper viewHelper = new ViewHelper();
         viewHelper.init();

@@ -55,6 +55,7 @@ import org.codelibs.fess.opensearch.log.exentity.SearchLog;
 import org.codelibs.fess.opensearch.log.exentity.UserInfo;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.DocumentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.QueryResponseList;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
@@ -177,7 +178,7 @@ public class SearchLogHelper {
             final int pageStart, final int pageSize, final QueryResponseList queryResponseList) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         if (searchLogQueue.size() > fessConfig.getLoggingSearchMaxQueueSizeAsInteger()) {
-            logger.warn("[{}] The search log queue size is too large. Skipped the search log: {}", queryId, query);
+            logger.warn("[{}] The search log queue size is too large. Skipped the search log: {}", queryId, LogUtil.sanitize(query));
             return;
         }
 
@@ -367,7 +368,7 @@ public class SearchLogHelper {
         try {
             return objectMapper.writeValueAsString(conditions);
         } catch (final JacksonException e) {
-            logger.warn("Failed to build the search conditions: query={}", params.getQuery(), e);
+            logger.warn("Failed to build the search conditions: query={}", LogUtil.sanitize(params.getQuery()), e);
             return null;
         }
     }
@@ -746,7 +747,8 @@ public class SearchLogHelper {
                         clickCountMap.put(docId, countObj);
                     }
                 } catch (final Exception e) {
-                    logger.warn("Failed to process: {}", clickLog, e);
+                    logger.warn("Failed to process: queryId={}, docId={}", LogUtil.sanitize(clickLog.getQueryId()),
+                            LogUtil.sanitize(clickLog.getDocId()), e);
                 }
             }
             if (clickLogList.size() >= batchSize) {
@@ -775,7 +777,8 @@ public class SearchLogHelper {
             enrichClickLog(clickLog, searchLog.get());
             return true;
         }
-        logger.warn("Not Found for SearchLog: {}", clickLog);
+        logger.warn("Not Found for SearchLog: queryId={}, docId={}", LogUtil.sanitize(clickLog.getQueryId()),
+                LogUtil.sanitize(clickLog.getDocId()));
         return false;
     }
 
@@ -865,7 +868,7 @@ public class SearchLogHelper {
             try {
                 ComponentUtil.getComponent(ClickLogBhv.class).batchInsert(clickLogList);
             } catch (final Exception e) {
-                logger.warn("Failed to insert: {}", clickLogList, e);
+                logger.warn("Failed to insert click logs: size={}", clickLogList.size(), e);
             }
         }
     }

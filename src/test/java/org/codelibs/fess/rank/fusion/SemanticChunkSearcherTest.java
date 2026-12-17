@@ -282,6 +282,42 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_search_logsAnEmbeddingFailureOnOneLine() {
+        final GuardedSearcher guarded = new GuardedSearcher();
+        guarded.embedFailure = new IllegalStateException("embedding failed");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SemanticChunkSearcher.class);
+        try {
+            guarded.search("first\nsecond", new StubSearchRequestParams(0, 10), OptionalThing.empty());
+            assertEquals(
+                    List.of("Semantic chunk search could not embed the query; falling back to keyword-only results. query=first?second"),
+                    appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_search_logsAnEngineFailureOnOneLine() {
+        final GuardedSearcher guarded = new GuardedSearcher() {
+            @Override
+            protected OptionalEntity<SearchResponse> sendRequest(final SearchRequestParams params,
+                    final SearchCondition<SearchRequestBuilder> condition) {
+                throw new RuntimeException("engine failed");
+            }
+        };
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SemanticChunkSearcher.class);
+        try {
+            guarded.search("first\nsecond", new StubSearchRequestParams(0, 10), OptionalThing.empty());
+            final List<String> warnings =
+                    appender.messagesAt(Level.WARN).stream().filter(m -> m.startsWith("Semantic chunk search failed")).toList();
+            assertEquals(1, warnings.size(), appender.messagesAt(Level.WARN).toString());
+            assertTrue(warnings.get(0).endsWith("query=first?second"), warnings.get(0));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
     public void test_resolveEngineMinScore_warnsOncePerSpaceType() {
         registerSpaceType("l2");
         final LogCapturingAppender appender = LogCapturingAppender.attach(SemanticChunkSearcher.class);

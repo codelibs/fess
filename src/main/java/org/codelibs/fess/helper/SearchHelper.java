@@ -1061,7 +1061,7 @@ public class SearchHelper {
                                     if (!allowedKeys.contains(name)) {
                                         if (logger.isDebugEnabled()) {
                                             logger.debug("Skipping a stored search parameter outside {}: {}",
-                                                    fessConfig.getCookieSearchParameterKeys(), name);
+                                                    fessConfig.getCookieSearchParameterKeys(), LogUtil.sanitize(name));
                                         }
                                         continue;
                                     }

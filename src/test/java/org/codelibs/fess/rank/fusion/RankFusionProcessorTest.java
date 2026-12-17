@@ -842,6 +842,38 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_mainSearcherFailure_logsTheQueryOnOneLine() throws Exception {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(RankFusionProcessor.class);
+        try (RankFusionProcessor processor = new RankFusionProcessor()) {
+            processor.setSearcher(new FailingMainSearcher(searchEngineDown()));
+            processor.init();
+            processor.search("first\nsecond", new TestSearchRequestParams(0, 10, 0), OptionalThing.empty());
+            assertEquals(java.util.List.of("Main searcher failed to execute search for query: first?second"),
+                    appender.messagesAt(org.apache.logging.log4j.Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_mainSearcherFailure_logsTheQueryOnOneLineWhenTheFusedSearchFails() throws Exception {
+        givenEngineFusion("");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(RankFusionProcessor.class);
+        try (RankFusionProcessor processor =
+                newEngineFusionProcessor(new FailingFusingMainSearcher(searchEngineDown()), new EmptyBranchSearcher())) {
+            processor.search("first\nsecond", fusionParams(0), OptionalThing.empty());
+            final java.util.List<String> warnings = appender.messagesAt(org.apache.logging.log4j.Level.WARN);
+            assertTrue(
+                    warnings.stream()
+                            .anyMatch(m -> m.equals("A fused search failed; falling back to rank fusion in Fess. query=first?second")),
+                    warnings.toString());
+            assertTrue(warnings.stream().noneMatch(m -> m.contains("\n")), warnings.toString());
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
     public void test_mainSearcherRefusal_isStillRethrownWithAnotherSearcher() throws Exception {
         // These say the request was refused, not that the searcher broke, and are not degraded.
         final RuntimeException[] refusals = { engineError("bad request"), new ResultOffsetExceededException("too deep"),
