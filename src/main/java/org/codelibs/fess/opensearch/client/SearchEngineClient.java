@@ -1290,19 +1290,25 @@ public class SearchEngineClient implements Client {
 
                 // 4. Reindex backup -> recreated index and verify document count.
                 // The old index is gone, so the backup stays unless every document is confirmed to be back.
-                long rebuiltCount = -1;
+                boolean mapped = false;
                 try {
                     addMapping(configIndex, configType, indexName, false);
-                    if (!hasMapping(indexName)) {
-                        // the search engine would guess the field types, which the document count does not show
-                        logger.warn("[Rebuild] Failed to apply the mapping to {}", indexName);
-                    } else if (reindex(backupIndex, indexName, true)) {
+                    mapped = hasMapping(indexName);
+                } catch (final Exception e) {
+                    logger.warn("[Rebuild] Failed to set up the mapping of {}", indexName, e);
+                }
+                // Restored even without the mapping: a job process would fill an empty, unmapped index with
+                // the default data alone, including the admin user with the initial password.
+                long rebuiltCount = -1;
+                try {
+                    if (reindex(backupIndex, indexName, true)) {
                         rebuiltCount = getDocumentCount(indexName);
                     }
                 } catch (final Exception e) {
                     logger.warn("[Rebuild] Failed to reindex from {} to {}", backupIndex, indexName, e);
                 }
-                final boolean restored = rebuiltCount == sourceCount;
+                // without the mapping the field types are guessed, which the count does not show
+                final boolean restored = mapped && rebuiltCount == sourceCount;
 
                 // 5. Optionally load bulk data with CREATE mode. Not after a failed restore: it would add the
                 // missing defaults, including the admin user with the initial password.
@@ -1325,7 +1331,11 @@ public class SearchEngineClient implements Client {
                 createAlias(configIndex, indexName);
 
                 if (!restored) {
-                    if (rebuiltCount > sourceCount) {
+                    if (!mapped) {
+                        logger.error(
+                                "[Rebuild] Failed to apply the mapping to {}: expected={}, actual={}. Keeping backup: {}. Recover the documents from it before rebuilding again.",
+                                indexName, sourceCount, rebuiltCount, backupIndex);
+                    } else if (rebuiltCount > sourceCount) {
                         // documents such as search logs were written while restoring, so none is known to be missing
                         logger.warn("[Rebuild] Document count mismatch after rebuild: expected={}, actual={} for {}. Keeping backup: {}",
                                 sourceCount, rebuiltCount, indexName, backupIndex);

@@ -475,14 +475,23 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_reindexConfigIndices_missingMappingOfRecreatedIndexKeepsBackup() {
+    public void test_reindexConfigIndices_missingMappingOfRecreatedIndexRestoresAndKeepsBackup() {
         testClient.documentCount = 10;
         // Restoring into an unmapped index gives the right counts with guessed field types
         testClient.recreatedMappingMissing = true;
 
         assertRestoreFailureKeepsBackups();
-        // Only the four copies to the backups: nothing is restored into an unmapped index
-        assertEquals(4, testClient.reindexPairs.size());
+        // Restored anyway: an empty index would be filled with the default data, and nothing else, by the next job
+        assertEquals(8, testClient.reindexPairs.size());
+    }
+
+    @Test
+    public void test_reindexConfigIndices_mappingLookupFailureRestoresAndKeepsBackup() {
+        testClient.documentCount = 10;
+        testClient.recreatedMappingLookupFails = true;
+
+        assertRestoreFailureKeepsBackups();
+        assertEquals(8, testClient.reindexPairs.size());
     }
 
     @Test
@@ -494,6 +503,8 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
 
         assertFalse(result);
         assertEquals(0, testClient.reindexPairs.size());
+        // the four unusable backups are removed, the originals are not touched
+        assertEquals(4, testClient.deletedIndices.size());
         for (final String deleted : testClient.deletedIndices) {
             assertTrue(deleted.contains(".backup."), "Original must be kept: " + deleted);
         }
@@ -697,6 +708,7 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         // For simulating a mapping that addMapping failed to apply
         boolean backupMappingMissing = false;
         boolean recreatedMappingMissing = false;
+        boolean recreatedMappingLookupFails = false;
         private int createIndexCallCount = 0;
         private int reindexCallCount = 0;
 
@@ -841,6 +853,9 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         @Override
         protected boolean hasMapping(final String indexName) {
             calledMethods.add("hasMapping");
+            if (recreatedMappingLookupFails && !indexName.contains(".backup.")) {
+                throw new IllegalStateException("simulated mapping lookup failure");
+            }
             return indexName.contains(".backup.") ? !backupMappingMissing : !recreatedMappingMissing;
         }
 
