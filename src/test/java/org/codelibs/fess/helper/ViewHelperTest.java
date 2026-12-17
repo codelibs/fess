@@ -27,6 +27,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.logging.log4j.Level;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.core.io.FileUtil;
 import org.codelibs.core.misc.DynamicProperties;
 import org.codelibs.fesen.opensearch.core.common.text.Text;
@@ -423,6 +425,39 @@ public class ViewHelperTest extends UnitFessTestCase {
             assertNotNull(viewHelper.createHighlightInfo());
         } catch (Exception e) {
             assertTrue(true);
+        }
+    }
+
+    @Test
+    public void test_createHighlightInfo_ignoresAScreenWidthThatIsNotANumber() {
+        final ViewHelper viewHelper = new ViewHelper();
+        viewHelper.init();
+        final int defaultSize = new HighlightInfo().getFragmentSize();
+
+        for (final String value : new String[] { "abc", "1.5", "99999999999", "1\n2" }) {
+            getMockRequest().setParameter("screen_width", value);
+            assertEquals(defaultSize, viewHelper.createHighlightInfo().getFragmentSize(), value);
+        }
+
+        // control: a number is still applied
+        getMockRequest().setParameter("screen_width", "300");
+        assertTrue(viewHelper.createHighlightInfo().getFragmentSize() < defaultSize);
+    }
+
+    @Test
+    public void test_createHighlightInfo_logsAnIgnoredScreenWidthOnOneLine() {
+        final ViewHelper viewHelper = new ViewHelper();
+        viewHelper.init();
+        getMockRequest().setParameter("screen_width", "first\nsecond");
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ViewHelper.class);
+        try {
+            viewHelper.createHighlightInfo();
+            assertEquals(List.of("Ignoring a screen width that is not a number: first?second"), appender.messagesAt(Level.DEBUG));
+            // a NumberFormatException quotes the value, so it must not be attached
+            assertNull(appender.eventsAt(Level.DEBUG).get(0).getThrown());
+        } finally {
+            appender.detach();
         }
     }
 
