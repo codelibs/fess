@@ -9,10 +9,9 @@ ${fe:html(true)}
 <body class="hold-transition sidebar-mini">
 <div class="wrapper">
     <jsp:include page="/WEB-INF/view/common/admin/header.jsp"></jsp:include>
-    <jsp:include page="/WEB-INF/view/common/admin/sidebar.jsp">
-        <jsp:param name="menuCategoryType" value="log"/>
-        <jsp:param name="menuType" value="searchLog"/>
-    </jsp:include>
+    <c:set var="menuCategoryType" value="log" scope="request"/>
+    <c:set var="menuType" value="searchLog" scope="request"/>
+    <jsp:include page="/WEB-INF/view/common/admin/sidebar.jsp"/>
     <main id="mainContent" class="content-wrapper">
         <div class="content-header">
             <div class="container-fluid">
@@ -33,9 +32,7 @@ ${fe:html(true)}
             </div>
         </div>
         <section class="content">
-            <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_tabs.jsp">
-                <jsp:param name="tab" value="${tab}"/>
-            </jsp:include>
+            <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_tabs.jsp"/>
             <%-- Filter --%>
             <form method="get" action="${fe:url('/admin/searchlog/report/')}${f:u(tab)}/"
                   class="form-inline searchlog-filter mb-3">
@@ -90,7 +87,7 @@ ${fe:html(true)}
                     <la:message key="labels.searchlog_apply"/>
                 </button>
                 <c:if test="${not empty report.kpis}">
-                    <span class="ml-2"><jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"><jsp:param name="item" value="kpis"/></jsp:include></span>
+                    <span class="ml-2"><c:set var="item" value="kpis" scope="request"/><jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"/></span>
                 </c:if>
                 <span class="ml-auto text-muted small"><i class="far fa-calendar-alt" aria-hidden="true"></i>
                     ${f:h(cond.from)} - ${f:h(cond.to)}</span>

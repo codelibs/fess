@@ -3,7 +3,8 @@
     <div class="card-header">
         <h2 class="card-title"><la:message key="labels.searchlog_table_queries"/></h2>
         <div class="card-tools">
-            <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"><jsp:param name="item" value="queries"/></jsp:include>
+            <c:set var="item" value="queries" scope="request"/>
+            <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"/>
         </div>
     </div>
     <div class="card-body p-0 table-responsive">
@@ -53,7 +54,8 @@
             <div class="card-header">
                 <h2 class="card-title"><la:message key="labels.searchlog_table_zeroHitQueries"/></h2>
                 <div class="card-tools">
-                    <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"><jsp:param name="item" value="zeroHitQueries"/></jsp:include>
+                    <c:set var="item" value="zeroHitQueries" scope="request"/>
+                    <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"/>
                 </div>
             </div>
             <div class="card-body p-0">
@@ -93,7 +95,8 @@
             <div class="card-header">
                 <h2 class="card-title"><la:message key="labels.searchlog_table_zeroClickQueries"/></h2>
                 <div class="card-tools">
-                    <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"><jsp:param name="item" value="zeroClickQueries"/></jsp:include>
+                    <c:set var="item" value="zeroClickQueries" scope="request"/>
+                    <jsp:include page="/WEB-INF/view/admin/searchlog/admin_searchlog_csvlink.jsp"/>
                 </div>
             </div>
             <div class="card-body p-0">
