@@ -17,6 +17,7 @@ package org.codelibs.fess.helper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
@@ -32,6 +33,7 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.Timeout;
 
 public class PathMappingHelperTest extends UnitFessTestCase {
 
@@ -621,5 +623,97 @@ public class PathMappingHelperTest extends UnitFessTestCase {
         broken.setUserAgent("(");
         assertNull(broken.getUAMatcher("Mozilla/5.0"));
         assertNull(broken.getUAMatcher("Mozilla/5.0"));
+    }
+
+    @Test
+    public void test_replaceUrls_rewritesEveryMatchInAQuotedValue() {
+        setCachedPathMapping("file:/a/", "http://h/");
+
+        assertEquals("\"http://h/x http://h/y\"", pathMappingHelper.replaceUrls("\"file:/a/x file:/a/y\""));
+    }
+
+    @Test
+    public void test_replaceUrls_leavesTextAfterARewrittenValue() {
+        setCachedPathMapping("file:/a/", "http://h/");
+
+        assertEquals("<a href=\"http://h/x\">file:/a/x</a> <b id=\"http://h/y\">",
+                pathMappingHelper.replaceUrls("<a href=\"file:/a/x\">file:/a/x</a> <b id=\"file:/a/y\">"));
+    }
+
+    @Test
+    public void test_replaceUrls_groupReference() {
+        setCachedPathMapping("file:/home/([a-z]+)/", "http://h/$1/");
+
+        assertEquals("<a href=\"http://h/taro/a.txt\">", pathMappingHelper.replaceUrls("<a href=\"file:/home/taro/a.txt\">"));
+    }
+
+    @Test
+    public void test_replaceUrls_anchoredRegex() {
+        setCachedPathMapping("^file:/a/", "http://h/");
+
+        assertEquals("<a href=\"http://h/x\">", pathMappingHelper.replaceUrls("<a href=\"file:/a/x\">"));
+    }
+
+    @Test
+    public void test_replaceUrls_skipsAMappingThatCannotBeApplied() {
+        pathMappingHelper.cachedPathMappingList = new ArrayList<>(
+                List.of(newPathMapping("((", "x"), newPathMapping("file:/nogroup/", "$3/"), newPathMapping("file:/a/", "http://h/")));
+        final String text = "<a href=\"file:/nogroup/x\"><a href=\"file:/a/y\">";
+        final String expected = "<a href=\"file:/nogroup/x\"><a href=\"http://h/y\">";
+
+        final LogCapturingAppender log = LogCapturingAppender.attach(PathMappingHelper.class);
+        try {
+            assertEquals(expected, pathMappingHelper.replaceUrls(text));
+            assertEquals(expected, pathMappingHelper.replaceUrls(text));
+            assertEquals(2, log.warnings().size(), log.warnings().toString());
+        } finally {
+            log.detach();
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    public void test_replaceUrls_largeTextIsHandledQuickly() {
+        setCachedPathMapping("file:/a/", "http://h/");
+        final String text = "<a href=\"" + "file:/a/ ".repeat(200_000);
+
+        assertEquals(text, pathMappingHelper.replaceUrls(text));
+    }
+
+    @Test
+    public void test_replaceUrls_largeTextIsRewrittenToTheEnd() {
+        setCachedPathMapping("file:/a/", "http://h/");
+
+        assertEquals("<a href=\"http://h/x\">t</a>\n".repeat(100_000),
+                pathMappingHelper.replaceUrls("<a href=\"file:/a/x\">t</a>\n".repeat(100_000)));
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    public void test_replaceUrls_givesUpOnAMappingThatNeedsTooMuchMatching() {
+        pathMappingHelper.cachedPathMappingList =
+                new ArrayList<>(List.of(newPathMapping("(.*)\\.zzz", "x"), newPathMapping("file:/a/", "http://h/")));
+        final String longValue = "a".repeat(200_000);
+
+        final LogCapturingAppender log = LogCapturingAppender.attach(PathMappingHelper.class);
+        try {
+            // the mapping given up on changes nothing, and the next one is still applied
+            assertEquals("\"b.zzz\" \"" + longValue + "\" \"http://h/x\"",
+                    pathMappingHelper.replaceUrls("\"b.zzz\" \"" + longValue + "\" \"file:/a/x\""));
+            assertEquals(1, log.warnings().size(), log.warnings().toString());
+        } finally {
+            log.detach();
+        }
+    }
+
+    private void setCachedPathMapping(final String regex, final String replacement) {
+        pathMappingHelper.cachedPathMappingList = new ArrayList<>(List.of(newPathMapping(regex, replacement)));
+    }
+
+    private PathMapping newPathMapping(final String regex, final String replacement) {
+        final PathMapping pathMapping = new PathMapping();
+        pathMapping.setRegex(regex);
+        pathMapping.setReplacement(replacement);
+        return pathMapping;
     }
 }

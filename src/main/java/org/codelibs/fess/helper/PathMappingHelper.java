@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -36,6 +37,7 @@ import org.codelibs.fess.script.ScriptEngineFactory;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocumentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.di.core.exception.ComponentNotFoundException;
 import org.lastaflute.di.core.factory.SingletonLaContainerFactory;
 import org.lastaflute.web.util.LaRequestUtil;
@@ -68,6 +70,9 @@ public class PathMappingHelper extends AbstractConfigHelper {
      * <code>smb:</code> and the rest - is an ordinary replacement and stays silent.</p>
      */
     protected static final Set<String> SCRIPT_ENGINE_NAMES = Set.of(Constants.DEFAULT_SCRIPT, Constants.LEGACY_SCRIPT);
+
+    /** The most characters that one path mapping may read while it rewrites a text. */
+    protected static final long MAX_CHARS_READ_BY_MAPPING = 100_000_000L;
 
     /** Map of path mappings by process type. */
     protected final Map<String, List<PathMapping>> pathMappingMap = new HashMap<>();
@@ -185,7 +190,7 @@ public class PathMappingHelper extends AbstractConfigHelper {
     }
 
     /**
-     * Replaces URLs in text.
+     * Replaces URLs in the quoted parts of a text, such as the attribute values of a cached HTML document.
      *
      * @param text the text containing URLs
      * @return the text with replaced URLs
@@ -205,10 +210,42 @@ public class PathMappingHelper extends AbstractConfigHelper {
                 if (replacement == null) {
                     replacement = StringUtil.EMPTY;
                 }
-                result = result.replaceAll("(\"[^\"]*)" + pathMapping.getRegex() + "([^\"]*\")", "$1" + replacement + "$2");
+                result = replaceQuotedParts(result, pathMapping.getRegex(), replacement);
             }
         }
         return result;
+    }
+
+    /**
+     * Applies a path mapping to each part of a text that has a quote on both sides. The part that
+     * follows a rewritten one, such as the text of a link, is left as it is.
+     *
+     * <p>The text is a crawled document of any size, and some regular expressions backtrack over a
+     * long part of it for minutes, so the number of characters one mapping may read is limited.</p>
+     *
+     * @param text the text to rewrite
+     * @param regex the regular expression of the path mapping
+     * @param replacement the replacement of the path mapping
+     * @return the rewritten text, or the given text if the path mapping cannot be applied to it
+     */
+    protected String replaceQuotedParts(final String text, final String regex, final String replacement) {
+        final String[] parts = text.split("\"", -1);
+        try {
+            final Matcher matcher = Pattern.compile(regex).matcher(StringUtil.EMPTY);
+            final long[] remaining = { MAX_CHARS_READ_BY_MAPPING };
+            for (int i = 1; i < parts.length - 1; i++) {
+                matcher.reset(new LimitedCharSequence(parts[i], remaining));
+                if (matcher.find()) {
+                    parts[i] = matcher.replaceAll(replacement);
+                    i++; // the next part is outside the quotes that were just rewritten
+                }
+            }
+        } catch (final Exception e) {
+            LogUtil.warnOnce(logger, "pathMapping:" + regex, "Failed to apply the path mapping \"{}\" to a text: {}", regex,
+                    e.getMessage());
+            return text;
+        }
+        return String.join("\"", parts);
     }
 
     /**
@@ -358,5 +395,41 @@ public class PathMappingHelper extends AbstractConfigHelper {
             }).orElse(false);
         }
         return false;
+    }
+
+    // counts what a regular expression reads, which is the only way to stop it while it backtracks
+    private static final class LimitedCharSequence implements CharSequence {
+
+        private final String value;
+
+        private final long[] remaining;
+
+        private LimitedCharSequence(final String value, final long[] remaining) {
+            this.value = value;
+            this.remaining = remaining;
+        }
+
+        @Override
+        public char charAt(final int index) {
+            if (--remaining[0] < 0) {
+                throw new IllegalStateException("The regular expression takes too long on this text.");
+            }
+            return value.charAt(index);
+        }
+
+        @Override
+        public int length() {
+            return value.length();
+        }
+
+        @Override
+        public CharSequence subSequence(final int start, final int end) {
+            return value.substring(start, end);
+        }
+
+        @Override
+        public String toString() {
+            return value;
+        }
     }
 }
