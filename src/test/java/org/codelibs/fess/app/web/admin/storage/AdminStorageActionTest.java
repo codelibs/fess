@@ -247,6 +247,7 @@ public class AdminStorageActionTest extends UnitFessTestCase {
                 ComponentUtil.getComponent(SessionManager.class).errors().get().get().silentAccessByIteratorOf("_global").next();
         assertEquals("errors.storage_access_error", message.getMessageKey());
         assertTrue(String.valueOf(message.getValues()[0]).contains("dir/report.txt"));
+        assertTrue(String.valueOf(message.getValues()[0]).contains("Tagging is denied."));
     }
 
     @Test

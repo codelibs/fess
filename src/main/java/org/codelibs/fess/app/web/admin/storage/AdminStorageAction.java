@@ -39,6 +39,7 @@ import org.codelibs.fess.storage.StorageClient;
 import org.codelibs.fess.storage.StorageClientFactory;
 import org.codelibs.fess.storage.StorageItem;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.Execute;
@@ -533,9 +534,11 @@ public class AdminStorageAction extends FessAdminAction {
         try {
             objectTags = getObjectTags(getObjectName(path, name));
         } catch (final StorageException e) {
-            // the edit form without the current tags would overwrite them, so the list is shown with the reason
-            logger.warn("Failed to get tags in {}", path, e);
-            saveError(messages -> messages.addErrorsStorageAccessError(GLOBAL, e.getMessage()));
+            // the edit form without the current tags would overwrite them, so the list is shown instead
+            logger.warn("Failed to get tags in {}", LogUtil.sanitize(path), e);
+            // the cause is what the storage answered, such as a denied permission
+            final String reason = e.getCause() == null ? e.getMessage() : e.getMessage() + ": " + e.getCause().getMessage();
+            saveError(messages -> messages.addErrorsStorageAccessError(GLOBAL, reason));
             return asListHtml(path);
         }
         saveToken();
