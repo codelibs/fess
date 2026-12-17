@@ -145,7 +145,7 @@ monitor or client that expects `400`. An over-long request header is still answe
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
-`rate.limit.ipv6.prefix.length`, the
+`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
 `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
@@ -173,6 +173,11 @@ only the web protocols, a file crawl follows only the file protocols, and other 
 a web site links to, create a file crawl configuration for them. Adding a protocol to `crawler.web.protocols` also
 lets a web crawl configuration use it in its start URLs. If you removed `file` from `crawler.file.protocols`, local paths, which are crawled as
 `file:` URLs, are now skipped.
+
+**Very large images and other image formats no longer make a thumbnail of an HTML page.** An image of more than
+`thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped without being decoded.
+The image must also be a PNG, GIF, JPEG or BMP file by its content, whatever its `Content-Type` says, and a BMP file
+that wraps a JPEG or PNG image is skipped.
 
 ## Upgrading to 15.10
 

@@ -1717,6 +1717,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 3.0 */
     String THUMBNAIL_HTML_IMAGE_MAX_ASPECT_RATIO = "thumbnail.html.image.max.aspect.ratio";
 
+    /** The key of the configuration. e.g. 100000000 */
+    String THUMBNAIL_HTML_IMAGE_MAX_PIXELS = "thumbnail.html.image.max.pixels";
+
     /** The key of the configuration. e.g. 100 */
     String THUMBNAIL_HTML_IMAGE_THUMBNAIL_WIDTH = "thumbnail.html.image.thumbnail.width";
 
@@ -9155,6 +9158,23 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     java.math.BigDecimal getThumbnailHtmlImageMaxAspectRatioAsDecimal();
 
     /**
+     * Get the value for the key 'thumbnail.html.image.max.pixels'. <br>
+     * The value is, e.g. 100000000 <br>
+     * comment: Maximum number of pixels of an HTML image to make a thumbnail from.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getThumbnailHtmlImageMaxPixels();
+
+    /**
+     * Get the value for the key 'thumbnail.html.image.max.pixels' as {@link Integer}. <br>
+     * The value is, e.g. 100000000 <br>
+     * comment: Maximum number of pixels of an HTML image to make a thumbnail from.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getThumbnailHtmlImageMaxPixelsAsInteger();
+
+    /**
      * Get the value for the key 'thumbnail.html.image.thumbnail.width'. <br>
      * The value is, e.g. 100 <br>
      * comment: Width of generated thumbnail images.
@@ -15064,6 +15084,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsDecimal(FessConfig.THUMBNAIL_HTML_IMAGE_MAX_ASPECT_RATIO);
         }
 
+        public String getThumbnailHtmlImageMaxPixels() {
+            return get(FessConfig.THUMBNAIL_HTML_IMAGE_MAX_PIXELS);
+        }
+
+        public Integer getThumbnailHtmlImageMaxPixelsAsInteger() {
+            return getAsInteger(FessConfig.THUMBNAIL_HTML_IMAGE_MAX_PIXELS);
+        }
+
         public String getThumbnailHtmlImageThumbnailWidth() {
             return get(FessConfig.THUMBNAIL_HTML_IMAGE_THUMBNAIL_WIDTH);
         }
@@ -16899,6 +16927,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.THUMBNAIL_HTML_IMAGE_MIN_WIDTH, "100");
             defaultMap.put(FessConfig.THUMBNAIL_HTML_IMAGE_MIN_HEIGHT, "100");
             defaultMap.put(FessConfig.THUMBNAIL_HTML_IMAGE_MAX_ASPECT_RATIO, "3.0");
+            defaultMap.put(FessConfig.THUMBNAIL_HTML_IMAGE_MAX_PIXELS, "100000000");
             defaultMap.put(FessConfig.THUMBNAIL_HTML_IMAGE_THUMBNAIL_WIDTH, "100");
             defaultMap.put(FessConfig.THUMBNAIL_HTML_IMAGE_THUMBNAIL_HEIGHT, "100");
             defaultMap.put(FessConfig.THUMBNAIL_HTML_IMAGE_FORMAT, "png");

@@ -16,17 +16,25 @@
 package org.codelibs.fess.thumbnail.impl;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.zip.CRC32;
 
 import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageInputStream;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 
 public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
@@ -101,6 +109,127 @@ public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
                 return;
             }
             throw e;
+        }
+    }
+
+    @Test
+    public void test_saveImage_tooManyPixels() throws Exception {
+        // only the header is valid: the dimensions are declared, and there is nothing to decode
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(new byte[] { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' });
+        // 65536 x 65536 is 0 when multiplied as int
+        writeChunk(out, "IHDR", ByteBuffer.allocate(13).putInt(65536).putInt(65536).put(new byte[] { 8, 2, 0, 0, 0 }).array());
+        writeChunk(out, "IDAT", new byte[0]);
+        writeChunk(out, "IEND", new byte[0]);
+
+        assertSaveImage(HtmlTagBasedGenerator.Result.INVALID_SIZE, out.toByteArray());
+    }
+
+    @Test
+    public void test_saveImage_maxPixelsSetting() throws Exception {
+        final byte[] png = createImage("png"); // 200 x 200
+        try {
+            setMaxPixels(40000);
+            assertSaveImage(HtmlTagBasedGenerator.Result.OK, png);
+            setMaxPixels(39999);
+            assertSaveImage(HtmlTagBasedGenerator.Result.INVALID_SIZE, png);
+        } finally {
+            ComponentUtil.setFessConfig(null);
+        }
+    }
+
+    @Test
+    public void test_saveImage_textChunkIsNotRead() throws Exception {
+        final byte[] png = createImage("png");
+        final int headerEnd = 8 + 25; // signature and IHDR
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(png, 0, headerEnd);
+        // fails to inflate if it is read
+        writeChunk(out, "zTXt", new byte[] { 'a', 0, 0, 1, 2, 3, 4 });
+        out.write(png, headerEnd, png.length - headerEnd);
+
+        assertSaveImage(HtmlTagBasedGenerator.Result.OK, out.toByteArray());
+    }
+
+    @Test
+    public void test_saveImage_unsupportedFormat() throws Exception {
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createImage("tiff"));
+    }
+
+    @Test
+    public void test_saveImage_supportedFormats() throws Exception {
+        for (final String format : new String[] { "png", "gif", "jpg", "bmp" }) {
+            assertSaveImage(HtmlTagBasedGenerator.Result.OK, createImage(format));
+        }
+    }
+
+    @Test
+    public void test_saveImage_bmpWithEmbeddedImage() throws Exception {
+        final byte[] png = createImage("png");
+        final ByteBuffer bmp = ByteBuffer.allocate(54 + png.length).order(ByteOrder.LITTLE_ENDIAN);
+        bmp.put((byte) 'B').put((byte) 'M').putInt(54 + png.length).putInt(0).putInt(54);
+        // BITMAPINFOHEADER with BI_PNG compression
+        bmp.putInt(40).putInt(200).putInt(200).putShort((short) 1).putShort((short) 24).putInt(5).putInt(png.length);
+        bmp.putInt(0).putInt(0).putInt(0).putInt(0);
+        bmp.put(png);
+
+        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, bmp.array());
+    }
+
+    private void setMaxPixels(final int maxPixels) {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            @Override
+            public Integer getThumbnailHtmlImageMaxPixelsAsInteger() {
+                return maxPixels;
+            }
+
+            @Override
+            public boolean validateThumbnailSize(final int width, final int height) {
+                return true;
+            }
+
+            @Override
+            public Integer getThumbnailHtmlImageThumbnailWidthAsInteger() {
+                return 100;
+            }
+
+            @Override
+            public Integer getThumbnailHtmlImageThumbnailHeightAsInteger() {
+                return 100;
+            }
+
+            @Override
+            public String getThumbnailHtmlImageFormat() {
+                return "png";
+            }
+        });
+    }
+
+    private byte[] createImage(final String format) throws IOException {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(new BufferedImage(200, 200, BufferedImage.TYPE_3BYTE_BGR), format, out));
+        return out.toByteArray();
+    }
+
+    private void writeChunk(final ByteArrayOutputStream out, final String type, final byte[] data) throws IOException {
+        final byte[] typeBytes = type.getBytes(StandardCharsets.US_ASCII);
+        final CRC32 crc = new CRC32();
+        crc.update(typeBytes);
+        crc.update(data);
+        out.write(ByteBuffer.allocate(4).putInt(data.length).array());
+        out.write(typeBytes);
+        out.write(data);
+        out.write(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+    }
+
+    private void assertSaveImage(final HtmlTagBasedGenerator.Result expected, final byte[] source) throws IOException {
+        final File outputFile = File.createTempFile("generator_", ".png");
+        Files.delete(outputFile.toPath());
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(source))) {
+            assertEquals(expected, new HtmlTagBasedGenerator().saveImage(input, outputFile));
+            assertEquals(expected == HtmlTagBasedGenerator.Result.OK, outputFile.exists());
+        } finally {
+            Files.deleteIfExists(outputFile.toPath());
         }
     }
 
