@@ -1295,7 +1295,7 @@ paths:
         the search and cited as `[n]`, to be shown above the search results. The endpoint is
         stateless (no chat session) and makes one LLM call. It needs `rag.summary.enabled` and
         an available LLM (see `features.ai_summary_enabled` of `/ui/config`). The call uses the
-        parameters of the `summary` prompt type of the LLM plugin (`rag.llm.<name>.summary.*`:
+        parameters of the `searchsummary` prompt type of the LLM plugin (`rag.llm.<name>.searchsummary.*`:
         a low temperature and no thinking where the provider supports it), and no more than
         `rag.summary.max.tokens` tokens are generated.
 

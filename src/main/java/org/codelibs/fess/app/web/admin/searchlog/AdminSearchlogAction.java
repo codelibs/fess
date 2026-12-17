@@ -74,10 +74,11 @@ public class AdminSearchlogAction extends FessAdminAction {
     private static final String[] CONDITION_FIELDS =
             { "logType", "queryId", "userSessionId", "accessType", "requestedTimeRange", "pageSize", "searchWord", "hitCount" };
 
-    /** All analytics tabs in display order: the search log tabs, then the AI chat tab. */
-    public static final List<String> TABS =
-            Stream.concat(SearchLogAnalyticsService.TABS.stream(), Stream.of(ChatLogAnalyticsService.TAB_CHAT))
-                    .collect(Collectors.toUnmodifiableList());
+    /** All analytics tabs in display order: the search log tabs, then the AI chat and AI summary tabs. */
+    public static final List<String> TABS = Stream
+            .concat(SearchLogAnalyticsService.TABS.stream(),
+                    Stream.of(ChatLogAnalyticsService.TAB_CHAT, ChatLogAnalyticsService.TAB_SUMMARY))
+            .collect(Collectors.toUnmodifiableList());
 
     // ===================================================================================
     //                                                                           Attribute
@@ -128,7 +129,7 @@ public class AdminSearchlogAction extends FessAdminAction {
     /**
      * Displays one analytics tab.
      *
-     * @param tab the tab name (overview, queries, clicks, performance, audience or chat)
+     * @param tab the tab name (overview, queries, clicks, performance, audience, chat or summary)
      * @param form the analytics filter form
      * @return HTML response for the tab, or a redirect to the overview when the tab is missing or unknown
      */
@@ -143,7 +144,7 @@ public class AdminSearchlogAction extends FessAdminAction {
      * Downloads one table, chart or KPI list of an analytics tab as CSV. The report is the one the tab
      * shows for the same filter.
      *
-     * @param tab the tab name (overview, queries, clicks, performance, audience or chat)
+     * @param tab the tab name (overview, queries, clicks, performance, audience, chat or summary)
      * @param item the item of the tab, see {@link SearchLogAnalyticsService#isExportable(String, String)} and
      *             {@link ChatLogAnalyticsService#isExportable(String)}
      * @param form the analytics filter form
@@ -162,7 +163,7 @@ public class AdminSearchlogAction extends FessAdminAction {
             return redirectWith(getClass(), moreUrl("report", tab).params(buildAnalyticsParams(cond, form).toArray()));
         }
         return asCsvStream("searchlog_" + tab + "_" + item + "_" + cond.getFrom() + "_" + cond.getTo() + ".csv", writer -> {
-            if (isChatTab(tab)) {
+            if (isChatLogTab(tab)) {
                 chatLogAnalyticsService.exportCsv(report, item, writer);
             } else {
                 searchLogAnalyticsService.exportCsv(report, tab, item, writer);
@@ -369,21 +370,21 @@ public class AdminSearchlogAction extends FessAdminAction {
     }
 
     /**
-     * Checks whether the tab is the AI chat tab, which is built from the chat log.
+     * Checks whether the tab is built from the chat log: the AI chat tab or the AI summary tab.
      *
      * @param tab the tab name
-     * @return true for the AI chat tab
+     * @return true for the AI chat tab and the AI summary tab
      */
-    static boolean isChatTab(final String tab) {
-        return ChatLogAnalyticsService.TAB_CHAT.equals(tab);
+    static boolean isChatLogTab(final String tab) {
+        return ChatLogAnalyticsService.TAB_CHAT.equals(tab) || ChatLogAnalyticsService.TAB_SUMMARY.equals(tab);
     }
 
     private boolean isExportable(final String tab, final String item) {
-        return isChatTab(tab) ? chatLogAnalyticsService.isExportable(item) : searchLogAnalyticsService.isExportable(tab, item);
+        return isChatLogTab(tab) ? chatLogAnalyticsService.isExportable(item) : searchLogAnalyticsService.isExportable(tab, item);
     }
 
     private AnalyticsReport getAnalyticsReport(final String tab, final AnalyticsCondition cond) {
-        return isChatTab(tab) ? chatLogAnalyticsService.getReport(cond) : searchLogAnalyticsService.getReport(tab, cond);
+        return isChatLogTab(tab) ? chatLogAnalyticsService.getReport(tab, cond) : searchLogAnalyticsService.getReport(tab, cond);
     }
 
     /**
@@ -428,7 +429,7 @@ public class AdminSearchlogAction extends FessAdminAction {
             RenderDataUtil.register(data, "report", report);
             // the access type filter does not apply to chat logs
             RenderDataUtil.register(data, "accessTypeItems",
-                    isChatTab(tab) ? new ArrayList<String>() : searchLogAnalyticsService.getAccessTypes(cond));
+                    isChatLogTab(tab) ? new ArrayList<String>() : searchLogAnalyticsService.getAccessTypes(cond));
             RenderDataUtil.register(data, "rangeItems", AnalyticsCondition.RANGES);
             RenderDataUtil.register(data, "sizeItems", AnalyticsCondition.SIZES);
             RenderDataUtil.register(data, "tabItems", TABS);

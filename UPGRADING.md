@@ -132,9 +132,12 @@ of [fess-themes](https://github.com/codelibs/fess-themes), shows it above the re
 `rag.summary.enabled=true` and needs an LLM plugin (`rag.llm.name`), but not `rag.chat.enabled`. While it is off, the
 endpoint answers `400 invalid_request`, `GET /api/v2/ui/config` reports `features.ai_summary_enabled` as `false`, and
 nothing changes. At start, the web application writes a WARN while it is enabled, as for the other experimental
-features. The LLM call uses the parameters of the `summary` prompt type of the LLM plugin
-(`rag.llm.<name>.summary.temperature`, `.max.tokens`, `.thinking.budget`, ...), which the chat summary mode shares, and
-generates no more than `rag.summary.max.tokens` (default 2048) tokens.
+features. It is separate from the AI search mode (the chat): the LLM call uses the parameters of the `searchsummary`
+prompt type of the LLM plugin (`rag.llm.<name>.searchsummary.temperature`, `.max.tokens`, `.thinking.budget`, ...), not
+the chat's `summary` prompt type, and generates no more than `rag.summary.max.tokens` (default 2048) tokens.
+`rag.chat.permissions` and `rag.chat.labels` do not apply to it. Its usage is recorded unless
+`rag.summary.log.enabled=false`, and is shown on the AI Summary tab of the search log screen. Use the LLM plugins of
+15.11: they give the `searchsummary` prompt type its defaults.
 
 **`POST /api/v2/chat` answers a failure of the LLM with its own status.** Until 15.10 every failure was
 `500 internal_error`. Now an LLM that is rate limited, unreachable, slow, unauthorized or without the configured
@@ -149,7 +152,7 @@ monitor or client that expects `400`. An over-long request header is still answe
 
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
-`theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
+`api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
 `rate.limit.ipv6.prefix.length`, the
 `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.

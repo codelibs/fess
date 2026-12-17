@@ -47,12 +47,18 @@ public class ChatLogAnalyticsServiceTest extends UnitFessTestCase {
     }
 
     private static ChatLogAnalyticsService service(final boolean chatLogEnabled, final boolean userInfo, final List<String> aggNames) {
+        return service(chatLogEnabled, true, userInfo, aggNames, new ArrayList<>());
+    }
+
+    private static ChatLogAnalyticsService service(final boolean chatLogEnabled, final boolean summaryLogEnabled, final boolean userInfo,
+            final List<String> aggNames, final List<String> queries) {
         final ChatLogAnalyticsService service = new ChatLogAnalyticsService() {
             @Override
             protected Aggregations chatLogAggs(final ZonedDateTime start, final ZonedDateTime end, final Consumer<ChatLogCB> setup) {
                 // build the aggregations against a real condition bean, but answer as an empty index would
                 final ChatLogCB cb = new ChatLogCB();
                 setup.accept(cb);
+                queries.add(String.valueOf(cb.query().getQuery()).replaceAll("\\s", ""));
                 for (final AbstractAggregationBuilder<?> builder : cb.aggregation().getAggregationBuilderList()) {
                     aggNames.add(builder.getName());
                 }
@@ -65,6 +71,11 @@ public class ChatLogAnalyticsServiceTest extends UnitFessTestCase {
             @Override
             public boolean isRagChatLogEnabled() {
                 return chatLogEnabled;
+            }
+
+            @Override
+            public boolean isRagSummaryLogEnabled() {
+                return summaryLogEnabled;
             }
 
             @Override
@@ -83,7 +94,7 @@ public class ChatLogAnalyticsServiceTest extends UnitFessTestCase {
     @Test
     public void test_getReport_emptyIndex() {
         final List<String> aggNames = new ArrayList<>();
-        final AnalyticsReport report = service(true, true, aggNames).getReport(condition(null));
+        final AnalyticsReport report = service(true, true, aggNames).getReport("chat", condition(null));
 
         assertFalse(report.isFailed());
         assertEquals(List.of("trend", "users", "totalTokens", "tokenReports", "avgResponseTime", "errors", "chatUsers", "guests",
@@ -113,7 +124,7 @@ public class ChatLogAnalyticsServiceTest extends UnitFessTestCase {
     @Test
     public void test_getReport_compareAndNotices() {
         final List<String> aggNames = new ArrayList<>();
-        final AnalyticsReport report = service(false, false, aggNames).getReport(condition("true"));
+        final AnalyticsReport report = service(false, false, aggNames).getReport("chat", condition("true"));
 
         // the previous period needs no tables
         assertEquals(16, aggNames.size());
@@ -125,14 +136,39 @@ public class ChatLogAnalyticsServiceTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_getReport_eachTabReadsItsOwnFeature() {
+        final List<String> chatQueries = new ArrayList<>();
+        service(true, true, true, new ArrayList<>(), chatQueries).getReport("chat", condition(null));
+        assertEquals(1, chatQueries.size());
+        assertTrue(chatQueries.get(0).contains("\"must_not\":[{\"term\":{\"chatType\":{\"value\":\"summary\""), chatQueries.get(0));
+
+        final List<String> summaryQueries = new ArrayList<>();
+        service(true, true, true, new ArrayList<>(), summaryQueries).getReport("summary", condition(null));
+        assertTrue(summaryQueries.get(0).contains("{\"term\":{\"chatType\":{\"value\":\"summary\""), summaryQueries.get(0));
+        assertFalse(summaryQueries.get(0).contains("must_not"), summaryQueries.get(0));
+    }
+
+    @Test
+    public void test_getReport_logNoticeOfEachFeature() {
+        final AnalyticsReport chat = service(true, false, true, new ArrayList<>(), new ArrayList<>()).getReport("chat", condition(null));
+        assertEquals(List.of("labels.searchlog_notice_chat_tokens"),
+                chat.getNotices().stream().map(AnalyticsReport.Notice::getKey).toList());
+
+        final AnalyticsReport summary =
+                service(false, false, true, new ArrayList<>(), new ArrayList<>()).getReport("summary", condition(null));
+        assertEquals(List.of("labels.searchlog_notice_summary_log_disabled", "labels.searchlog_notice_chat_tokens"),
+                summary.getNotices().stream().map(AnalyticsReport.Notice::getKey).toList());
+    }
+
+    @Test
     public void test_getReport_failure() {
         final ChatLogAnalyticsService service = new ChatLogAnalyticsService() {
             @Override
-            protected AnalyticsReport buildChat(final AnalyticsCondition cond) {
+            protected AnalyticsReport buildChat(final String tab, final AnalyticsCondition cond) {
                 throw new IllegalStateException("index_not_found");
             }
         };
-        final AnalyticsReport report = service.getReport(condition(null));
+        final AnalyticsReport report = service.getReport("chat", condition(null));
         assertTrue(report.isFailed());
         assertEquals("labels.searchlog_notice_failed", report.getNotices().get(0).getKey());
         assertEquals("danger", report.getNotices().get(0).getLevel());
