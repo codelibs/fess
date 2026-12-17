@@ -26,8 +26,10 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.stream.StreamUtil;
 import org.codelibs.fess.app.service.FailureUrlService;
+import org.codelibs.fess.crawler.transformer.FessTransformer;
 import org.codelibs.fess.entity.DataStoreParams;
 import org.codelibs.fess.exception.DataStoreException;
 import org.codelibs.fess.helper.CrawlingConfigHelper;
@@ -64,6 +66,19 @@ public class IndexUpdateCallbackImpl implements IndexUpdateCallback {
     public IndexUpdateCallbackImpl() {
         // Default constructor
     }
+
+    /** Extracts the host of a URL the way the crawlers do */
+    private final FessTransformer urlTransformer = new FessTransformer() {
+        @Override
+        public FessConfig getFessConfig() {
+            return ComponentUtil.getFessConfig();
+        }
+
+        @Override
+        public Logger getLogger() {
+            return logger;
+        }
+    };
 
     /** Atomic counter for the number of documents processed */
     protected AtomicLong documentSize = new AtomicLong(0);
@@ -139,6 +154,14 @@ public class IndexUpdateCallbackImpl implements IndexUpdateCallback {
         dataMap.put(fessConfig.getIndexFieldId(), crawlingInfoHelper.generateId(dataMap));
 
         final String url = dataMap.get(fessConfig.getIndexFieldUrl()).toString();
+
+        // collapsing by host folds the documents without a host into one group, which cannot be listed
+        final Object host = dataMap.get(fessConfig.getIndexFieldHost());
+        if (host == null || StringUtil.isBlank(host.toString())) {
+            final String urlHost = urlTransformer.getHostOnFile(url);
+            dataMap.put(fessConfig.getIndexFieldHost(),
+                    StringUtil.isBlank(urlHost) ? fessConfig.getCrawlerDocumentUnknownHostname() : urlHost);
+        }
 
         if (fessConfig.getIndexerClickCountEnabledAsBoolean()) {
             addClickCountField(dataMap, url, fessConfig.getIndexFieldClickCount());

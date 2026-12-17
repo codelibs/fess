@@ -91,6 +91,11 @@ set it to `collapsed_docs`; otherwise the theme shows no link to the rest of a g
 If you go back to 15.10 after choosing `minhash` or `host` in 15.11, 15.10 reads that value as off and does
 not collapse the results. Turn the setting on again on its General screen.
 
+**Run your data store crawls again before you collapse by host.** Web and file crawls set the `host` field of a
+document, and so do some data stores, but many do not, and all documents without the field are folded into one group.
+Fess now sets `host` from the URL of a data store document when the data store does not set it. Documents that are
+already in the index get the field only when their data store indexes them again.
+
 **A too long `collapse_group` or `track_total_hits` is an invalid request.** `GET /api/v2/search` answers
 `400 invalid_request` to a `collapse_group` longer than `api.param.max.length` and to a `track_total_hits` longer than
 100 characters.
