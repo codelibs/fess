@@ -38,6 +38,7 @@ import javax.naming.CompositeName;
 import javax.naming.Context;
 import javax.naming.InvalidNameException;
 import javax.naming.Name;
+import javax.naming.NameNotFoundException;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
 import javax.naming.PartialResultException;
@@ -470,13 +471,13 @@ public class LdapManager {
             logger.debug("Account filter: {}", filter);
         }
         final Set<String> subRoleSet = new HashSet<>();
-        final Set<String> sAMAccountGroupNameSet = new HashSet<>();
+        final Set<String> sAMAccountGroupDnSet = new HashSet<>();
         search(bindDn, filter, new String[] { fessConfig.getLdapMemberofAttribute() }, () -> ldapUser.getEnvironment(), result -> {
             processSearchRoles(result, entryDn -> {
                 final String roleName = getSearchRoleName(entryDn);
                 final String roleType = updateSearchRoles(roleSet, entryDn, roleName);
                 if (fessConfig.getRoleSearchGroupPrefix().equals(roleType) && fessConfig.isLdapSamaccountnameGroup()) {
-                    sAMAccountGroupNameSet.add(roleName);
+                    sAMAccountGroupDnSet.add(entryDn);
                 }
                 if (StringUtil.isNotBlank(groupFilter)) {
                     subRoleSet.add(entryDn);
@@ -490,14 +491,14 @@ public class LdapManager {
         final String[] roles = roleSet.toArray(new String[roleSet.size()]);
 
         // The sAMAccountName lookups do not depend on the group filter, which only adds the nested walk.
-        if (!subRoleSet.isEmpty() || !sAMAccountGroupNameSet.isEmpty()) {
+        if (!subRoleSet.isEmpty() || !sAMAccountGroupDnSet.isEmpty()) {
             // Set before scheduling, not inside the task: the task does not start until the timer
             // notices it a second later, and the user is already being handed their direct groups
             // right now. Only this branch schedules anything, so a deployment with the shipped
             // defaults -- a blank ldap.group.filter and ldap.samaccountname.group=false -- never
             // leaves RESOLVED.
             ldapUser.setPermissionState(PermissionState.PENDING);
-            scheduleSubRoleUpdate(ldapUser, bindDn, subRoleSet, groupFilter, roleSet, sAMAccountGroupNameSet, lazyLoading);
+            scheduleSubRoleUpdate(ldapUser, bindDn, subRoleSet, groupFilter, roleSet, sAMAccountGroupDnSet, lazyLoading);
         }
 
         return roles;
@@ -516,15 +517,15 @@ public class LdapManager {
      * @param subRoleSet the group DNs to expand
      * @param groupFilter the configured group filter
      * @param roleSet the role set to add to
-     * @param sAMAccountGroupNameSet the group names still needing a sAMAccountName lookup
+     * @param sAMAccountGroupDnSet the group DNs still needing a sAMAccountName lookup
      * @param lazyLoading the callback that publishes the resolved roles
      */
     protected void scheduleSubRoleUpdate(final LdapUser ldapUser, final String bindDn, final Set<String> subRoleSet,
-            final String groupFilter, final Set<String> roleSet, final Set<String> sAMAccountGroupNameSet,
+            final String groupFilter, final Set<String> roleSet, final Set<String> sAMAccountGroupDnSet,
             final Consumer<String[]> lazyLoading) {
         TimeoutManager.getInstance()
                 .addTimeoutTarget(
-                        () -> updateSubRoles(ldapUser, bindDn, subRoleSet, groupFilter, roleSet, sAMAccountGroupNameSet, lazyLoading), 0,
+                        () -> updateSubRoles(ldapUser, bindDn, subRoleSet, groupFilter, roleSet, sAMAccountGroupDnSet, lazyLoading), 0,
                         false);
     }
 
@@ -544,11 +545,11 @@ public class LdapManager {
      * @param subRoleSet the group DNs to expand
      * @param groupFilter the configured group filter
      * @param roleSet the role set to add to
-     * @param sAMAccountGroupNameSet the group names still needing a sAMAccountName lookup
+     * @param sAMAccountGroupDnSet the group DNs still needing a sAMAccountName lookup
      * @param lazyLoading the callback that publishes the resolved roles
      */
     protected void updateSubRoles(final LdapUser ldapUser, final String bindDn, final Set<String> subRoleSet, final String groupFilter,
-            final Set<String> roleSet, final Set<String> sAMAccountGroupNameSet, final Consumer<String[]> lazyLoading) {
+            final Set<String> roleSet, final Set<String> sAMAccountGroupDnSet, final Consumer<String[]> lazyLoading) {
         boolean resolved = false;
         try {
             // Inside the try, not above it: ComponentUtil.getComponent throws when the container is
@@ -556,8 +557,8 @@ public class LdapManager {
             // -- the notice stuck on screen for the whole session, which is exactly what this method
             // exists to avoid.
             final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
-            sAMAccountGroupNameSet.stream().forEach(groupName -> {
-                getSAMAccountGroupName(bindDn, groupName).ifPresent(sAMAccountGroupName -> {
+            sAMAccountGroupDnSet.stream().forEach(groupDn -> {
+                getSAMAccountGroupName(groupDn).ifPresent(sAMAccountGroupName -> {
                     roleSet.add(systemHelper.getSearchRoleByDirectoryGroup(normalizePermissionName(sAMAccountGroupName)));
                 });
             });
@@ -610,22 +611,24 @@ public class LdapManager {
     }
 
     /**
-     * Gets the sAMAccountName for a group from the LDAP directory.
+     * Gets the sAMAccountName of a group from its own entry in the LDAP directory.
      *
-     * <p>An answer that carries no sAMAccountName, as from a directory other than Active Directory, is empty.
+     * <p>The entry is read by its DN: groups in different organizational units may share a name.</p>
+     *
+     * <p>An answer that carries no sAMAccountName, as from a directory other than Active Directory, is empty,
+     * and so is a DN that the directory has no entry for or answers with a reference that is not followed.
      * A lookup the directory did not complete is not: the unread name may be one a document denies, so it
      * must not pass for a group without one.</p>
      *
-     * @param bindDn the bind DN to search within
-     * @param groupName the name of the group to search for
+     * @param groupDn the DN of the group
      * @return an optional containing the sAMAccountName if found, empty otherwise
      * @throws LdapOperationException if the directory could not be bound to or the search failed
      */
-    protected OptionalEntity<String> getSAMAccountGroupName(final String bindDn, final String groupName) {
+    protected OptionalEntity<String> getSAMAccountGroupName(final String groupDn) {
         // Add defensive null/blank checks
-        if (StringUtil.isBlank(bindDn) || StringUtil.isBlank(groupName)) {
+        if (StringUtil.isBlank(groupDn)) {
             if (logger.isDebugEnabled()) {
-                logger.debug("bindDn or groupName is blank: bindDn={}, groupName={}", bindDn, groupName);
+                logger.debug("groupDn is blank: groupDn={}", groupDn);
             }
             return OptionalEntity.empty();
         }
@@ -634,11 +637,12 @@ public class LdapManager {
         try (DirContextHolder holder = getDirContext(() -> env)) {
             final DirContext context = holder.get();
             final SearchControls searchControls = createSearchControls(null);
+            searchControls.setSearchScope(SearchControls.OBJECT_SCOPE);
             if (logger.isDebugEnabled()) {
-                logger.debug("Searching for sAMAccountName of group: {} on {}", groupName, bindDn);
+                logger.debug("Reading sAMAccountName of group: {}", groupDn);
             }
-            final NamingEnumeration<SearchResult> results =
-                    context.search(toJndiName(bindDn), "(name=" + escapeLDAPSearchFilter(groupName) + ")", searchControls);
+            // LdapName, as JNDI reads a String as a composite name that '/' and '"' have a meaning in
+            final NamingEnumeration<SearchResult> results = context.search(new LdapName(groupDn), "(objectClass=*)", searchControls);
             if (results.hasMore()) {
                 final SearchResult searchResult = results.next();
                 final Attribute attribute = searchResult.getAttributes().get("sAMAccountName");
@@ -649,13 +653,13 @@ public class LdapManager {
                     return OptionalEntity.of(sAMAccountName);
                 }
             }
-        } catch (final PartialResultException e) {
-            // As in readAll: continuation references that are not followed, here without any entry.
+        } catch (final PartialResultException | NameNotFoundException e) {
+            // As in readAll for references that are not followed. Neither answer carries an entry.
             if (logger.isDebugEnabled()) {
-                logger.debug("No sAMAccountName for group: {}. LDAP search returned references that are not followed.", groupName, e);
+                logger.debug("No sAMAccountName for group: {}. The directory returned no entry for it.", groupDn, e);
             }
         } catch (final NamingException e) {
-            throw new LdapOperationException("Failed to get the sAMAccountName of group: " + groupName, e);
+            throw new LdapOperationException("Failed to get the sAMAccountName of group: " + groupDn, e);
         }
         return OptionalEntity.empty();
     }
@@ -686,7 +690,7 @@ public class LdapManager {
             logger.debug("Group filter: {}", filter);
         }
         final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
-        final Set<String> sAMAccountGroupNameSet = new LinkedHashSet<>();
+        final Set<String> sAMAccountGroupDnSet = new LinkedHashSet<>();
         search(bindDn, filter, null, () -> ldapUser.getEnvironment(), result -> {
             for (final SearchResult srcrslt : result) {
                 final String groupDn = srcrslt.getNameInNamespace();
@@ -696,7 +700,7 @@ public class LdapManager {
                 final String groupName = getSearchRoleName(groupDn);
                 final String roleType = updateSearchRoles(roleSet, groupDn, groupName);
                 if (fessConfig.getRoleSearchGroupPrefix().equals(roleType) && fessConfig.isLdapSamaccountnameGroup()) {
-                    sAMAccountGroupNameSet.add(groupName);
+                    sAMAccountGroupDnSet.add(groupDn);
                 }
             }
         });
@@ -706,14 +710,14 @@ public class LdapManager {
         // search() opened with the end user's own credentials. Running the lookups after search()
         // has closed it makes this method bind as the same principal as the identical call in
         // updateSubRoles, instead of as whoever happened to be logging in.
-        if (!sAMAccountGroupNameSet.isEmpty()) {
+        if (!sAMAccountGroupDnSet.isEmpty()) {
             // One context for the whole batch. Without it each lookup would open, bind and close its
             // own connection, because search() has already closed the thread-local one -- and a
             // recursive AD group filter routinely yields tens of nested groups per user.
             final Hashtable<String, String> env = createSearchEnv();
             try (DirContextHolder holder = getDirContext(() -> env)) {
-                sAMAccountGroupNameSet.forEach(groupName -> {
-                    getSAMAccountGroupName(bindDn, groupName).ifPresent(sAMAccountGroupName -> {
+                sAMAccountGroupDnSet.forEach(groupDn -> {
+                    getSAMAccountGroupName(groupDn).ifPresent(sAMAccountGroupName -> {
                         roleSet.add(systemHelper.getSearchRoleByDirectoryGroup(normalizePermissionName(sAMAccountGroupName)));
                     });
                 });
