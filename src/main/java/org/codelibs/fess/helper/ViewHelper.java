@@ -739,6 +739,9 @@ public class ViewHelper {
         final StringBuffer segBuf = new StringBuffer(1000);
         final Pattern p = Pattern.compile("<[^>]+>");
         final Matcher m = p.matcher(cache);
+        // no tag ends after the last '>': searching only up to it keeps each unclosed '<' from being
+        // scanned to the end of the content. appendTail() still appends the rest.
+        m.region(0, cache.lastIndexOf('>') + 1);
         while (m.find()) {
             segBuf.setLength(0);
             m.appendReplacement(segBuf, StringUtil.EMPTY);

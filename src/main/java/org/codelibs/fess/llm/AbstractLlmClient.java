@@ -1654,7 +1654,10 @@ public abstract class AbstractLlmClient implements LlmClient {
         if (StringUtil.isBlank(text)) {
             return text;
         }
-        return HTML_TAG_PATTERN.matcher(text).replaceAll("");
+        // no tag ends after the last '>': matching only up to it keeps each unclosed '<' from being
+        // scanned to the end of the text
+        final int end = text.lastIndexOf('>') + 1;
+        return HTML_TAG_PATTERN.matcher(text.substring(0, end)).replaceAll("") + text.substring(end);
     }
 
     /**

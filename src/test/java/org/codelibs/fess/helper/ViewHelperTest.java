@@ -775,6 +775,14 @@ public class ViewHelperTest extends UnitFessTestCase {
         assertEquals("<strong>\u00E9</strong> \u00C9", viewHelper.replaceHighlightQueries("\u00E9 \u00C9", new String[] { "\u00E9" }));
     }
 
+    @Test
+    public void test_replaceHighlightQueries_textAfterLastTagIsHighlighted() {
+        assertEquals("<b><strong>abc</strong></b> 1 < <strong>abc</strong>",
+                viewHelper.replaceHighlightQueries("<b>abc</b> 1 < abc", new String[] { "abc" }));
+        assertEquals("<strong>abc</strong> < <strong>abc</strong>",
+                viewHelper.replaceHighlightQueries("abc < abc", new String[] { "abc" }));
+    }
+
     private void registerRateLimitHelper() {
         final RateLimitHelper rateLimitHelper = new RateLimitHelper();
         rateLimitHelper.init();
