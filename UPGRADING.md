@@ -151,7 +151,8 @@ clients in one IPv6 /64 now share the per-address login limit and its lockout, t
 summary). The login limit per address and user name still counts each address. Set
 `rate.limit.ipv6.prefix.length=128` to count each address on its own, as before. `rate.limit.whitelist.ips`,
 `rate.limit.blocked.ips` and `rate.limit.trusted.proxies` still match single addresses, and IPv4 clients are not
-affected.
+affected. If IPv4 clients reach Fess over IPv6 through an address translator (NAT64 or SIIT, for example `64:ff9b::/96`),
+they all fall into one /64; set the length to `128` there.
 
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
