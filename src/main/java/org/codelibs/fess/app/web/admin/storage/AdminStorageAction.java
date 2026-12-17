@@ -529,6 +529,15 @@ public class AdminStorageAction extends FessAdminAction {
     }
 
     private HtmlResponse asEditTagsHtml(final String path, final String name) {
+        final Map<String, String> objectTags;
+        try {
+            objectTags = getObjectTags(getObjectName(path, name));
+        } catch (final StorageException e) {
+            // the edit form without the current tags would overwrite them, so the list is shown with the reason
+            logger.warn("Failed to get tags in {}", path, e);
+            saveError(messages -> messages.addErrorsStorageAccessError(GLOBAL, e.getMessage()));
+            return asListHtml(path);
+        }
         saveToken();
         return asHtml(path_AdminStorage_AdminStorageTagEditJsp).renderWith(data -> {
             RenderDataUtil.register(data, "endpoint", fessConfig.getStorageEndpoint());
@@ -538,7 +547,7 @@ public class AdminStorageAction extends FessAdminAction {
             RenderDataUtil.register(data, "path", path);
             RenderDataUtil.register(data, "name", name);
             final Map<String, String> tags = new HashMap<>();
-            getObjectTags(getObjectName(path, name)).entrySet().forEach(e -> {
+            objectTags.entrySet().forEach(e -> {
                 final int index = tags.size() / 2 + 1;
                 tags.put("name" + index, e.getKey());
                 tags.put("value" + index, e.getValue());
