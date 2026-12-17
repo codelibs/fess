@@ -1167,6 +1167,7 @@ public class SearchEngineClient implements Client {
      * Only indices matching the specified target prefixes are rebuilt.
      * For each index: creates a backup, reindexes data, creates a new index, reindexes from backup,
      * atomically switches aliases, then cleans up old and backup indices.
+     * A backup index is kept when its documents cannot be confirmed to be back in the recreated index.
      *
      * @param loadBulkData    whether to load default bulk data after rebuilding (using OpType.CREATE to skip existing documents)
      * @param targetPrefixes  the set of index prefixes to rebuild (e.g., "fess_config", "fess_user", "fess_log")
@@ -1234,6 +1235,12 @@ public class SearchEngineClient implements Client {
 
             try {
                 final long sourceCount = getDocumentCount(indexName);
+                if (sourceCount < 0) {
+                    // neither the backup nor the restore could be verified, so the index must not be deleted
+                    logger.warn("[Rebuild] Failed to count the documents of {}. Skipping the rebuild.", indexName);
+                    success = false;
+                    continue;
+                }
 
                 // 1. Create backup index with new mappings
                 if (!createIndex(configIndex, backupIndex)) {
@@ -1250,46 +1257,39 @@ public class SearchEngineClient implements Client {
                     success = false;
                     continue;
                 }
-                if (sourceCount >= 0) {
-                    final long backupCount = getDocumentCount(backupIndex);
-                    if (backupCount != sourceCount) {
-                        logger.warn("[Rebuild] Document count mismatch after reindex: source={}, backup={} for {}", sourceCount,
-                                backupCount, indexName);
-                        deleteIndex(backupIndex);
-                        success = false;
-                        continue;
-                    }
+                final long backupCount = getDocumentCount(backupIndex);
+                if (backupCount != sourceCount) {
+                    logger.warn("[Rebuild] Document count mismatch after reindex: source={}, backup={} for {}", sourceCount, backupCount,
+                            indexName);
+                    deleteIndex(backupIndex);
+                    success = false;
+                    continue;
                 }
 
                 // 3. Delete old index and recreate with the same name (Bhv layer caches concrete index names)
                 deleteIndex(indexName);
                 if (!createIndex(configIndex, indexName)) {
-                    logger.warn("[Rebuild] Failed to recreate index: {}. Keeping backup: {}", indexName, backupIndex);
+                    logger.error("[Rebuild] Failed to recreate index: {}. Keeping backup: {}", indexName, backupIndex);
                     success = false;
                     continue;
                 }
-                addMapping(configIndex, configType, indexName, false);
 
-                // 4. Reindex backup -> recreated index and verify document count
-                if (!reindex(backupIndex, indexName, true)) {
-                    logger.warn("[Rebuild] Failed to reindex from {} to {}. Cleaning up.", backupIndex, indexName);
-                    deleteIndex(backupIndex);
-                    success = false;
-                    continue;
-                }
-                if (sourceCount >= 0) {
-                    final long rebuiltCount = getDocumentCount(indexName);
-                    if (rebuiltCount != sourceCount) {
-                        logger.warn("[Rebuild] Document count mismatch after rebuild: expected={}, actual={} for {}", sourceCount,
-                                rebuiltCount, indexName);
-                        deleteIndex(backupIndex);
-                        success = false;
-                        continue;
+                // 4. Reindex backup -> recreated index and verify document count.
+                // The old index is gone, so the backup stays unless every document is confirmed to be back.
+                long rebuiltCount = -1;
+                try {
+                    addMapping(configIndex, configType, indexName, false);
+                    if (reindex(backupIndex, indexName, true)) {
+                        rebuiltCount = getDocumentCount(indexName);
                     }
+                } catch (final Exception e) {
+                    logger.warn("[Rebuild] Failed to reindex from {} to {}", backupIndex, indexName, e);
                 }
+                final boolean restored = rebuiltCount == sourceCount;
 
-                // 5. Optionally load bulk data with CREATE mode
-                if (loadBulkData) {
+                // 5. Optionally load bulk data with CREATE mode. Not after a failed restore: it would add the
+                // missing defaults, including the admin user with the initial password.
+                if (loadBulkData && restored) {
                     final String dataPath = getResourcePath(indexConfigPath, fessConfig.getFesenResourceType(),
                             "/" + configIndex + "/" + configType + ".bulk");
                     if (ResourceUtil.isExist(dataPath)) {
@@ -1306,6 +1306,20 @@ public class SearchEngineClient implements Client {
 
                 // 6. Recreate aliases on the rebuilt index
                 createAlias(configIndex, indexName);
+
+                if (!restored) {
+                    if (rebuiltCount > sourceCount) {
+                        // documents such as search logs were written while restoring, so none is known to be missing
+                        logger.warn("[Rebuild] Document count mismatch after rebuild: expected={}, actual={} for {}. Keeping backup: {}",
+                                sourceCount, rebuiltCount, indexName, backupIndex);
+                    } else {
+                        logger.error(
+                                "[Rebuild] Failed to restore {}: expected={}, actual={}. Keeping backup: {}. Recover the documents from it before rebuilding again.",
+                                indexName, sourceCount, rebuiltCount, backupIndex);
+                    }
+                    success = false;
+                    continue;
+                }
 
                 // 7. Delete backup
                 deleteIndex(backupIndex);
