@@ -20,10 +20,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.helper.LanguageHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalEntity;
@@ -190,9 +193,65 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
         assertEquals("a brand-new document's own content", client.lastStoredDoc.get("content"));
     }
 
+    @Test
+    public void test_post$doc_saveFailureLogsTheDocIdOnly() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.storeFailure = new IllegalStateException("rejected");
+        final ApiAdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+
+        final CreateBody body = new CreateBody();
+        body.doc = new HashMap<>();
+        body.doc.put("url", "https://example.com/new");
+        body.doc.put("title", "Title");
+        body.doc.put("role", "Rguest");
+        body.doc.put("boost", "1.0");
+        body.doc.put("content", "body text of the document");
+
+        final LogCapturingAppender capture = LogCapturingAppender.attach(ApiAdminSearchlistAction.class);
+        try {
+            action.post$doc(body);
+            fail("a failed save must be reported");
+        } catch (final ValidationErrorException e) {
+            assertWarningNamesDocIdOnly(capture, "Failed to add a document: docId=" + client.lastStoredDoc.get("doc_id"),
+                    client.storeFailure);
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_put$doc_saveFailureLogsTheDocIdOnly() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.storeFailure = new IllegalStateException("rejected");
+        final Map<String, Object> entity = chunkedEntity();
+        entity.remove(Constants.CONTENT_CHUNK_STATUS_FIELD);
+        entity.remove(Constants.CONTENT_CHUNK_VECTOR_FIELD);
+        entity.put("content", "body text of the document");
+        client.documentToReturn = entity;
+        final ApiAdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+
+        final LogCapturingAppender capture = LogCapturingAppender.attach(ApiAdminSearchlistAction.class);
+        try {
+            action.put$doc(newEditBody());
+            fail("a failed save must be reported");
+        } catch (final ValidationErrorException e) {
+            assertWarningNamesDocIdOnly(capture, "Failed to update a document: docId=chunked-doc-1", client.storeFailure);
+        } finally {
+            capture.detach();
+        }
+    }
+
     // ===================================================================================
     //                                                                            Helpers
     //                                                                           =========
+
+    private void assertWarningNamesDocIdOnly(final LogCapturingAppender capture, final String expectedMessage,
+            final Throwable expectedCause) {
+        final List<LogEvent> warnings = capture.eventsOnThisThreadAt(Level.WARN);
+        assertEquals(1, warnings.size());
+        assertEquals(expectedMessage, warnings.get(0).getMessage().getFormattedMessage());
+        assertEquals(expectedCause, warnings.get(0).getThrown());
+    }
 
     private static Map<String, Object> chunkedEntity() {
         final Map<String, Object> entity = new HashMap<>();
@@ -405,6 +464,7 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
     private static final class FakeSearchEngineClient extends SearchEngineClient {
         Map<String, Object> documentToReturn;
         Map<String, Object> lastStoredDoc;
+        RuntimeException storeFailure;
         long deletedCount;
 
         @Override
@@ -418,6 +478,9 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
             @SuppressWarnings("unchecked")
             final Map<String, Object> doc = (Map<String, Object>) obj;
             lastStoredDoc = new HashMap<>(doc);
+            if (storeFailure != null) {
+                throw storeFailure;
+            }
             return true;
         }
 

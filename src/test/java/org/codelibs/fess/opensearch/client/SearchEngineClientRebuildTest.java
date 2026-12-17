@@ -20,7 +20,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -388,20 +390,104 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_reindexConfigIndices_reindexFromBackupFailureCleansUp() {
-        testClient.existsIndexResult = true;
-        testClient.createIndexResult = true;
-        testClient.deleteIndexResult = true;
+    public void test_reindexConfigIndices_restoreFailureKeepsBackup() {
         testClient.documentCount = 10;
-        testClient.aliasCount = 2;
         // First reindex (to backup) succeeds, second (from backup) fails
         testClient.reindexFailOnNth = 2;
+
+        assertRestoreFailureKeepsBackups();
+    }
+
+    @Test
+    public void test_reindexConfigIndices_restoreExceptionKeepsBackup() {
+        testClient.documentCount = 10;
+        // The client reports a timeout by throwing instead of returning false
+        testClient.reindexThrowOnNth = 2;
+
+        assertRestoreFailureKeepsBackups();
+    }
+
+    @Test
+    public void test_reindexConfigIndices_restoreCountMismatchKeepsBackup() {
+        testClient.documentCount = 10;
+        testClient.restoredDocumentCount = 9L;
+
+        assertRestoreFailureKeepsBackups();
+    }
+
+    @Test
+    public void test_reindexConfigIndices_restoreCountUnknownKeepsBackup() {
+        testClient.documentCount = 10;
+        testClient.restoredDocumentCount = -1L;
+
+        assertRestoreFailureKeepsBackups();
+    }
+
+    @Test
+    public void test_reindexConfigIndices_restoreCountHigherKeepsBackupWithoutError() {
+        testClient.documentCount = 10;
+        // Documents written while restoring, such as search logs
+        testClient.restoredDocumentCount = 11L;
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchEngineClient.class);
+        try {
+            final boolean result = testClient.reindexConfigIndices(false, allTargetPrefixes());
+
+            assertFalse(result);
+            for (final String deleted : testClient.deletedIndices) {
+                assertFalse(deleted.contains(".backup."), "Backup must be kept: " + deleted);
+            }
+            assertEquals(4, testClient.createAliasCalls.size());
+            // Nothing is known to be missing, so no notification is sent, but the backup is still named
+            assertEquals(0, appender.eventsOnThisThreadAt(Level.ERROR).size());
+            assertEquals(4,
+                    appender.eventsOnThisThreadAt(Level.WARN)
+                            .stream()
+                            .map(event -> event.getMessage().getFormattedMessage())
+                            .filter(message -> message.contains(".backup."))
+                            .count());
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_reindexConfigIndices_unknownSourceCountKeepsIndex() {
+        // Without the source count neither the backup nor the restore can be verified
+        testClient.documentCountError = true;
 
         final boolean result = testClient.reindexConfigIndices(false, allTargetPrefixes());
 
         assertFalse(result);
-        // New index and backup should be cleaned up
-        assertTrue(testClient.deletedIndices.size() > 0);
+        assertEquals(0, testClient.createdIndices.size());
+        assertEquals(0, testClient.deletedIndices.size());
+    }
+
+    private void assertRestoreFailureKeepsBackups() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchEngineClient.class);
+        try {
+            final boolean result = testClient.reindexConfigIndices(true, allTargetPrefixes());
+
+            assertFalse(result);
+            for (final String deleted : testClient.deletedIndices) {
+                assertFalse(deleted.contains(".backup."), "Backup must be kept: " + deleted);
+            }
+            final List<String> rebuilt =
+                    List.of("fess_config.scheduled_job", "fess_config.access_token", "fess_user.user", "fess_log.search_log");
+            // Aliases are recreated so that the index stays reachable
+            assertEquals(rebuilt, testClient.createAliasCalls.stream().map(call -> call[1]).toList());
+            // Bulk data would recreate the admin user with the initial password
+            assertEquals(0, testClient.insertBulkDataCalls.size());
+            // The operator is told which index holds the documents
+            final List<String> errors =
+                    appender.eventsOnThisThreadAt(Level.ERROR).stream().map(event -> event.getMessage().getFormattedMessage()).toList();
+            assertEquals(rebuilt.size(), errors.size());
+            for (int i = 0; i < rebuilt.size(); i++) {
+                assertTrue(errors.get(i).contains(rebuilt.get(i) + ".backup."), errors.get(i));
+            }
+        } finally {
+            appender.detach();
+        }
     }
 
     // ==========================================================================
@@ -462,7 +548,15 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         // First createIndex (backup) succeeds, second (recreate) fails
         testClient.createIndexFailOnNth = 2;
 
-        final boolean result = testClient.reindexConfigIndices(false, allTargetPrefixes());
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchEngineClient.class);
+        final List<String> errors;
+        final boolean result;
+        try {
+            result = testClient.reindexConfigIndices(false, allTargetPrefixes());
+            errors = appender.eventsOnThisThreadAt(Level.ERROR).stream().map(event -> event.getMessage().getFormattedMessage()).toList();
+        } finally {
+            appender.detach();
+        }
 
         assertFalse(result);
         // Backup should NOT be deleted when recreate fails (kept for recovery)
@@ -474,29 +568,9 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
             }
         }
         assertFalse(backupDeleted, "Backup should be kept for recovery when recreate fails");
-    }
-
-    @Test
-    public void test_reindexConfigIndices_reindexFromBackupFailureDeletesBackup() {
-        testClient.existsIndexResult = true;
-        testClient.createIndexResult = true;
-        testClient.deleteIndexResult = true;
-        testClient.documentCount = 10;
-        // First reindex (to backup) succeeds, second (from backup) fails
-        testClient.reindexFailOnNth = 2;
-
-        final boolean result = testClient.reindexConfigIndices(false, allTargetPrefixes());
-
-        assertFalse(result);
-        // Backup should be cleaned up when reindex from backup fails
-        boolean backupDeleted = false;
-        for (final String deleted : testClient.deletedIndices) {
-            if (deleted.contains(".backup.")) {
-                backupDeleted = true;
-                break;
-            }
-        }
-        assertTrue(backupDeleted, "Backup should be deleted when reindex from backup fails");
+        // The backup holds the only copy, so the operator has to be told
+        assertEquals(4, errors.size());
+        assertTrue(errors.stream().allMatch(message -> message.contains(".backup.")), errors.toString());
     }
 
     @Test
@@ -555,6 +629,9 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         long backupDocumentCount = 10;
         boolean useBackupDocumentCount = false;
 
+        // The count of an index read after it was deleted and recreated, i.e. after the restore
+        Long restoredDocumentCount;
+
         // For simulating post-rebuild alias count difference
         int postRebuildAliasCount = 2;
         boolean usePostRebuildAliasCount = false;
@@ -566,6 +643,7 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         // For nth-call failure simulation
         int createIndexFailOnNth = -1;
         int reindexFailOnNth = -1;
+        int reindexThrowOnNth = -1;
         private int createIndexCallCount = 0;
         private int reindexCallCount = 0;
 
@@ -632,6 +710,9 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
             calledMethods.add("reindex");
             reindexPairs.add(new String[] { fromIndex, toIndex });
             reindexCallCount++;
+            if (reindexThrowOnNth > 0 && (reindexCallCount % reindexThrowOnNth) == 0) {
+                throw new IllegalStateException("simulated reindex timeout");
+            }
             if (reindexFailOnNth > 0 && (reindexCallCount % reindexFailOnNth) == 0) {
                 return false;
             }
@@ -656,6 +737,9 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
             getDocumentCountCallIndex++;
             if (useBackupDocumentCount && indexName.contains(".backup.")) {
                 return backupDocumentCount;
+            }
+            if (restoredDocumentCount != null && deletedIndices.contains(indexName)) {
+                return restoredDocumentCount;
             }
             return documentCount;
         }

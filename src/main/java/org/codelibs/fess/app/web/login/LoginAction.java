@@ -360,7 +360,8 @@ public class LoginAction extends FessLoginAction {
             // A directory (LDAP) session is refused when Fess cannot change the directory.
             userService.changeOwnPassword(getUserBean().get().getFessUser(), null, form.password);
             // An authentication chain may leave the stored password as it is (LDAP without
-            // ldap.admin.sync-password); only a stored one moves the change time of the session.
+            // ldap.admin.sync-password); only a stored one moves the change time of the session. A session
+            // that was behind another change is not moved either, and ends at its next look.
             if (!Objects.equals(changedAt, getUserBean().map(FessUserBean::getPasswordChangedAt).orElse(null))) {
                 fessLoginAssist.acceptRequiredPasswordChange();
             }
@@ -372,7 +373,8 @@ public class LoginAction extends FessLoginAction {
         }
         getSession().ifPresent(session -> session.removeAttribute(INVALID_OLD_PASSWORD));
         // The JSP profile page this used to land on is gone: go where a login lands instead.
-        return redirectByUser(getUserBean().get());
+        // The session may have ended at one of the looks above.
+        return getUserBean().map(this::redirectByUser).orElseGet(() -> redirect(LoginAction.class));
     }
 
     private void validatePasswordForm(final PasswordForm form, final VaErrorHook validationErrorLambda) {

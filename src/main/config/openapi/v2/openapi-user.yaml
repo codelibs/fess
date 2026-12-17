@@ -1320,8 +1320,9 @@ paths:
         After `rate_limit`, `service_unavailable`, `auth_error` or `model_not_found` from the LLM,
         or `connection_error` or `timeout` before any text arrived, the LLM is skipped for
         `rag.summary.circuit.breaker.seconds` and `error` is sent at once. A completed summary
-        and `no_answer` are cached (`rag.summary.cache.*`) per query, filters, roles and hits; a
-        cached summary is replayed as `sources`, one `chunk` and `done` with `cached: true`.
+        and `no_answer` are cached (`rag.summary.cache.*`) per query, extra queries, languages,
+        virtual host, roles and hits; a cached summary is replayed as `sources`, one `chunk` and
+        `done` with `cached: true`.
 
         Failures before the stream starts produce a JSON envelope: `invalid_request` (400, also
         when the summary is not enabled or `q` is missing), `service_unavailable` (503, no LLM),

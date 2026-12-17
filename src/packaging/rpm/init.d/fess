@@ -32,7 +32,6 @@ if [ -f /etc/rc.d/init.d/functions ]; then
 fi
 
 # Sets the default values for fess variables used in this script
-PROC_NAME=org.codelibs.fess.FessBoot
 FESS_USER="${packaging.fess.user}"
 FESS_GROUP="${packaging.fess.group}"
 FESS_HOME="${packaging.fess.home.dir}"
@@ -86,18 +85,12 @@ start() {
     if [ -n "$PID_DIR" ] && [ ! -e "$PID_DIR" ]; then
         mkdir -p "$PID_DIR" && chown "$FESS_USER":"$FESS_GROUP" "$PID_DIR"
     fi
-    if [ -n "$pidfile" ] && [ ! -e "$pidfile" ]; then
-        touch "$pidfile" && chown "$FESS_USER":"$FESS_GROUP" "$pidfile"
-    fi
 
     echo -n $"Starting $prog: "
     # if not running, start it up here, usually something like "daemon $exec"
-    daemon --user $FESS_USER --pidfile="$pidfile" $exec -d
+    # $exec writes the PID file itself (-p), running as $FESS_USER
+    daemon --user $FESS_USER --pidfile="$pidfile" $exec -d -p "$pidfile"
     retval=$?
-    pid=`ps aux | grep "^${FESS_USER}" | grep "${PROC_NAME}" | sed 's/[\t ]\+/\t/g' | cut -f2`
-    if [ -n "$pid" ]; then
-        echo $pid > "$pidfile"
-    fi
     echo
     [ $retval -eq 0 ] && touch $lockfile
     return $retval

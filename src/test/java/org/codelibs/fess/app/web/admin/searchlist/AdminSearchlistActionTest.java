@@ -20,12 +20,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.helper.LanguageHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalEntity;
@@ -33,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.lastaflute.web.response.render.RenderData;
 import org.lastaflute.web.validation.VaMessenger;
+import org.lastaflute.web.validation.exception.ValidationErrorException;
 
 public class AdminSearchlistActionTest extends UnitFessTestCase {
 
@@ -1391,6 +1395,78 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
         assertFalse(stored.containsKey(Constants.CONTENT_CHUNK_VECTOR_FIELD));
     }
 
+    @Test
+    public void test_create_saveFailureLogsTheDocIdOnly() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.storeFailure = new IllegalStateException("rejected");
+        final AdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+        mockTokenRequested(action.getClass());
+
+        final CreateForm form = new CreateForm();
+        form.crudMode = CrudMode.CREATE;
+        form.doc = new HashMap<>();
+        form.doc.put("url", "https://example.com/new");
+        form.doc.put("title", "Title");
+        form.doc.put("role", "Rguest");
+        form.doc.put("boost", "1.0");
+        form.doc.put("content", "body text of the document");
+
+        final LogCapturingAppender capture = LogCapturingAppender.attach(AdminSearchlistAction.class);
+        try {
+            action.create(form);
+            fail("a failed save must be reported");
+        } catch (final ValidationErrorException e) {
+            assertWarningNamesDocIdOnly(capture, "Failed to add a document: docId=" + client.lastStoredDoc.get("doc_id"),
+                    client.storeFailure);
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_update_saveFailureLogsTheDocIdOnly() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.storeFailure = new IllegalStateException("rejected");
+        final Map<String, Object> fetched = new HashMap<>();
+        fetched.put("doc_id", "d1");
+        fetched.put("_id", "d1-id");
+        fetched.put("url", "https://example.com/a");
+        fetched.put("content", "body text of the document");
+        fetched.put("_seq_no", 5L);
+        fetched.put("_primary_term", 1L);
+        client.documentToReturn = fetched;
+        final AdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+        mockTokenRequested(action.getClass());
+
+        final EditForm form = new EditForm();
+        form.crudMode = CrudMode.EDIT;
+        form.doc = new HashMap<>();
+        form.doc.put("doc_id", "d1");
+        form.doc.put("url", "https://example.com/a");
+        form.doc.put("title", "Title");
+        form.doc.put("role", "Rguest");
+        form.doc.put("boost", "1.0");
+        form.q = "test-query";
+
+        final LogCapturingAppender capture = LogCapturingAppender.attach(AdminSearchlistAction.class);
+        try {
+            action.update(form);
+            fail("a failed save must be reported");
+        } catch (final ValidationErrorException e) {
+            assertWarningNamesDocIdOnly(capture, "Failed to update a document: docId=d1", client.storeFailure);
+        } finally {
+            capture.detach();
+        }
+    }
+
+    private static void assertWarningNamesDocIdOnly(final LogCapturingAppender capture, final String expectedMessage,
+            final Throwable expectedCause) {
+        final List<LogEvent> warnings = capture.eventsOnThisThreadAt(Level.WARN);
+        org.junit.jupiter.api.Assertions.assertEquals(1, warnings.size());
+        org.junit.jupiter.api.Assertions.assertEquals(expectedMessage, warnings.get(0).getMessage().getFormattedMessage());
+        org.junit.jupiter.api.Assertions.assertEquals(expectedCause, warnings.get(0).getThrown());
+    }
+
     /**
      * Wires an {@link AdminSearchlistAction} through UTFlute's {@code inject()} (framework fields:
      * sessionManager/requestManager/etc., needed by {@code validate()}/{@code verifyToken()}/
@@ -1552,6 +1628,7 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
     private static final class FakeSearchEngineClient extends SearchEngineClient {
         Map<String, Object> documentToReturn;
         Map<String, Object> lastStoredDoc;
+        RuntimeException storeFailure;
         int deleteCallCount = 0;
 
         @Override
@@ -1565,6 +1642,9 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
             @SuppressWarnings("unchecked")
             final Map<String, Object> map = (Map<String, Object>) obj;
             lastStoredDoc = map;
+            if (storeFailure != null) {
+                throw storeFailure;
+            }
             return true;
         }
 

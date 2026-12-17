@@ -24,6 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.codelibs.fess.opensearch.log.exbhv.ClickLogBhv;
+import org.apache.logging.log4j.Level;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.core.misc.Pair;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.entity.FacetInfo;
@@ -251,6 +254,91 @@ public class SearchLogHelperTest extends UnitFessTestCase {
         assertFalse(searchLogHelper.acceptClickLog(clickLog, OptionalEntity.empty()));
         assertNull(clickLog.getSearchWord());
         assertNull(clickLog.getRank());
+    }
+
+    private static ClickLog createMultiLineClickLog() {
+        final ClickLog clickLog = new ClickLog();
+        clickLog.setQueryId("first\nsecond");
+        clickLog.setDocId("third\rfourth");
+        return clickLog;
+    }
+
+    @Test
+    public void test_acceptClickLog_logsAMissingSearchLogOnOneLine() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchLogHelper.class);
+        try {
+            assertFalse(searchLogHelper.acceptClickLog(createMultiLineClickLog(), OptionalEntity.empty()));
+            assertEquals(List.of("Not Found for SearchLog: queryId=first?second, docId=third?fourth"), appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_processClickLogQueue_logsAFailureOnOneLine() {
+        ComponentUtil.register(new SearchLogBhv() {
+            @Override
+            public OptionalEntity<SearchLog> selectEntity(final CBCall<SearchLogCB> cbLambda) {
+                throw new IllegalStateException("lookup failed");
+            }
+        }, SearchLogBhv.class.getCanonicalName());
+        final java.util.Queue<ClickLog> queue = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        queue.add(createMultiLineClickLog());
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchLogHelper.class);
+        try {
+            searchLogHelper.processClickLogQueue(queue);
+            assertEquals(List.of("Failed to process: queryId=first?second, docId=third?fourth"), appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_processClickLog_logsAnInsertFailureWithoutTheClickLogs() {
+        ComponentUtil.setFessConfig(new MockFessConfig() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean isLoggingSearchUseLogfile() {
+                return false;
+            }
+        });
+        ComponentUtil.register(new ClickLogBhv() {
+            @Override
+            public int[] batchInsert(final List<ClickLog> clickLogList) {
+                throw new IllegalStateException("insert failed");
+            }
+        }, ClickLogBhv.class.getCanonicalName());
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchLogHelper.class);
+        try {
+            searchLogHelper.processClickLog(new ArrayList<>(List.of(createMultiLineClickLog())));
+            assertEquals(List.of("Failed to insert click logs: size=1"), appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_addSearchLog_logsASkippedSearchLogOnOneLine() {
+        ComponentUtil.setFessConfig(new MockFessConfig() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Integer getLoggingSearchMaxQueueSizeAsInteger() {
+                return -1;
+            }
+        });
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchLogHelper.class);
+        try {
+            searchLogHelper.addSearchLog(null, null, "id1", "first\nsecond", 0, 10, null);
+            assertEquals(List.of("[id1] The search log queue size is too large. Skipped the search log: first?second"),
+                    appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
+        }
     }
 
     @Test

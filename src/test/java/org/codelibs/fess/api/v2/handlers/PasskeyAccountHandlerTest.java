@@ -546,6 +546,33 @@ public class PasskeyAccountHandlerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_registerVerify_sessionEndedWhileTheCredentialWasVerified_removesThePasskey() throws Exception {
+        final StubLoginAssist assist = register(new StubLoginAssist(localUser("alice")));
+        assist.sessionPasswordChangedAt = 150L;
+        final StubPasskeyService service = new StubPasskeyService(true) {
+            @Override
+            public Passkey verifyRegistration(final HttpSession session, final User user, final String label, final String responseJson) {
+                // the next look at the session ends it, so it has no user bean any more
+                assist.ended = true;
+                return super.verifyRegistration(session, user, label, responseJson);
+            }
+        };
+        final PasskeyAccountHandler handler = new PasskeyAccountHandler(new LoginRateLimiter(), service) {
+            @Override
+            protected OptionalEntity<User> findLocalUser(final String userName) {
+                final User u = localUser(userName);
+                u.setPasswordChangedAt(100L);
+                return OptionalEntity.of(u);
+            }
+        };
+        final Response res = new Response();
+        handler.registerVerify(new Request("POST").withSession().withBody(VERIFY_BODY).proxy(), res.proxy());
+        assertAuthRequired(res);
+        assertEquals(1, service.verifyCalls);
+        assertEquals(1, service.deleteCalls);
+    }
+
+    @Test
     public void test_registerVerify_localUserGone_rejected() throws Exception {
         final StubPasskeyService service = new StubPasskeyService(true);
         register(new StubLoginAssist(localUser("alice")));
@@ -925,6 +952,7 @@ public class PasskeyAccountHandlerTest extends UnitFessTestCase {
         FessUser verifiedUser;
         LoginCredential lastCredential;
         int findLoginUserCalls;
+        boolean ended;
 
         StubLoginAssist(final FessUser sessionUser) {
             this.sessionUser = sessionUser;
@@ -933,7 +961,7 @@ public class PasskeyAccountHandlerTest extends UnitFessTestCase {
 
         @Override
         public OptionalThing<FessUserBean> getSavedUserBean() {
-            if (sessionUser == null) {
+            if (sessionUser == null || ended) {
                 return OptionalThing.empty();
             }
             final FessUserBean bean = new FessUserBean(sessionUser);
