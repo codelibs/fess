@@ -28,6 +28,7 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessProp;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.IpAddressUtil;
 import org.codelibs.fess.util.LogUtil;
 
 import com.google.common.cache.Cache;
@@ -40,6 +41,9 @@ import jakarta.servlet.http.HttpServletRequest;
  * Helper class for rate limiting functionality.
  * Implements a sliding window algorithm for request counting
  * and manages IP-based blocking using Guava Cache for automatic expiration.
+ * Counters and dynamic blocks are keyed by {@link IpAddressUtil#toBucketKey}, so the IPv6 addresses of one
+ * {@code rate.limit.ipv6.prefix.length} prefix share them; the configured address lists are matched against
+ * the full address.
  */
 public class RateLimitHelper {
 
@@ -50,6 +54,9 @@ public class RateLimitHelper {
 
     /** An IPv4 address with a port, as {@code 192.0.2.7:443}. */
     private static final Pattern IPV4_WITH_PORT_PATTERN = Pattern.compile("(" + FessProp.IPV4_LITERAL_PATTERN.pattern() + "):\\d{1,5}");
+
+    /** Prefix length of the IPv6 addresses that share a counter and a dynamic block. */
+    private int ipv6PrefixLength = IpAddressUtil.DEFAULT_IPV6_PREFIX_LENGTH;
 
     /**
      * Request counters per IP address.
@@ -82,13 +89,15 @@ public class RateLimitHelper {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         final long windowMs = fessConfig.getRateLimitWindowMsAsInteger().longValue();
         final long blockDurationMs = fessConfig.getRateLimitBlockDurationMsAsInteger().longValue();
+        ipv6PrefixLength = fessConfig.getRateLimitIpv6PrefixLengthAsInteger().intValue();
 
         requestCounters = CacheBuilder.newBuilder().expireAfterWrite(windowMs, TimeUnit.MILLISECONDS).maximumSize(10000).build();
 
         blockedIps = CacheBuilder.newBuilder().expireAfterWrite(blockDurationMs, TimeUnit.MILLISECONDS).maximumSize(10000).build();
 
         if (logger.isInfoEnabled()) {
-            logger.info("RateLimitHelper initialized: windowMs={}, blockDurationMs={}", windowMs, blockDurationMs);
+            logger.info("RateLimitHelper initialized: windowMs={}, blockDurationMs={}, ipv6PrefixLength={}", windowMs, blockDurationMs,
+                    ipv6PrefixLength);
         }
     }
 
@@ -256,7 +265,7 @@ public class RateLimitHelper {
         }
 
         // Check dynamically blocked IPs (Cache handles expiration automatically)
-        final Boolean blocked = blockedIps.getIfPresent(ip);
+        final Boolean blocked = blockedIps.getIfPresent(toBucketKey(ip));
         if (blocked != null) {
             if (logger.isDebugEnabled()) {
                 logger.debug("IP dynamically blocked: ip={}", ip);
@@ -265,6 +274,10 @@ public class RateLimitHelper {
         }
 
         return false;
+    }
+
+    private String toBucketKey(final String ip) {
+        return IpAddressUtil.toBucketKey(ip, ipv6PrefixLength);
     }
 
     /**
@@ -280,10 +293,11 @@ public class RateLimitHelper {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         final int maxRequests = fessConfig.getRateLimitRequestsPerWindowAsInteger();
 
-        AtomicLong counter = requestCounters.getIfPresent(ip);
+        final String key = toBucketKey(ip);
+        AtomicLong counter = requestCounters.getIfPresent(key);
         if (counter == null) {
             counter = new AtomicLong(0);
-            requestCounters.put(ip, counter);
+            requestCounters.put(key, counter);
         }
 
         final long count = counter.incrementAndGet();
@@ -293,7 +307,7 @@ public class RateLimitHelper {
         }
 
         if (count > maxRequests) {
-            blockedIps.put(ip, Boolean.TRUE);
+            blockedIps.put(key, Boolean.TRUE);
             logger.info("Rate limit exceeded, IP blocked: ip={}, requestCount={}", ip, count);
             return false;
         }
@@ -316,7 +330,7 @@ public class RateLimitHelper {
      * @param durationMs the duration in milliseconds (ignored, uses configured value)
      */
     public void blockIp(final String ip, final long durationMs) {
-        blockedIps.put(ip, Boolean.TRUE);
+        blockedIps.put(toBucketKey(ip), Boolean.TRUE);
         logger.info("IP manually blocked: ip={}", ip);
     }
 
@@ -325,7 +339,7 @@ public class RateLimitHelper {
      * @param ip the IP address to unblock
      */
     public void unblockIp(final String ip) {
-        blockedIps.invalidate(ip);
+        blockedIps.invalidate(toBucketKey(ip));
         logger.info("IP unblocked: ip={}", ip);
     }
 

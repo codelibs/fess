@@ -374,6 +374,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 1000 */
     String RATE_LIMIT_CLEANUP_INTERVAL = "rate.limit.cleanup.interval";
 
+    /** The key of the configuration. e.g. 64 */
+    String RATE_LIMIT_IPV6_PREFIX_LENGTH = "rate.limit.ipv6.prefix.length";
+
     /** The key of the configuration. e.g. false */
     String BOT_CHALLENGE_ENABLED = "bot.challenge.enabled";
 
@@ -3519,6 +3522,23 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getRateLimitCleanupIntervalAsInteger();
+
+    /**
+     * Get the value for the key 'rate.limit.ipv6.prefix.length'. <br>
+     * The value is, e.g. 64 <br>
+     * comment: IPv6 addresses with this many leading bits in common count as one client in the rate limits (1-128, 128 counts each address).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRateLimitIpv6PrefixLength();
+
+    /**
+     * Get the value for the key 'rate.limit.ipv6.prefix.length' as {@link Integer}. <br>
+     * The value is, e.g. 64 <br>
+     * comment: IPv6 addresses with this many leading bits in common count as one client in the rate limits (1-128, 128 counts each address).
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getRateLimitIpv6PrefixLengthAsInteger();
 
     /**
      * Get the value for the key 'bot.challenge.enabled'. <br>
@@ -12416,6 +12436,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.RATE_LIMIT_CLEANUP_INTERVAL);
         }
 
+        public String getRateLimitIpv6PrefixLength() {
+            return get(FessConfig.RATE_LIMIT_IPV6_PREFIX_LENGTH);
+        }
+
+        public Integer getRateLimitIpv6PrefixLengthAsInteger() {
+            return getAsInteger(FessConfig.RATE_LIMIT_IPV6_PREFIX_LENGTH);
+        }
+
         public String getBotChallengeEnabled() {
             return get(FessConfig.BOT_CHALLENGE_ENABLED);
         }
@@ -16454,6 +16482,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.RATE_LIMIT_BLOCKED_IPS, "");
             defaultMap.put(FessConfig.RATE_LIMIT_TRUSTED_PROXIES, "127.0.0.1,::1");
             defaultMap.put(FessConfig.RATE_LIMIT_CLEANUP_INTERVAL, "1000");
+            defaultMap.put(FessConfig.RATE_LIMIT_IPV6_PREFIX_LENGTH, "64");
             defaultMap.put(FessConfig.BOT_CHALLENGE_ENABLED, "false");
             defaultMap.put(FessConfig.BOT_CHALLENGE_SECRET, "");
             defaultMap.put(FessConfig.BOT_CHALLENGE_TTL_SECONDS, "1800");

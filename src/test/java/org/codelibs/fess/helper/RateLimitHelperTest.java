@@ -383,4 +383,89 @@ public class RateLimitHelperTest extends UnitFessTestCase {
             FessProp.propMap.clear();
         }
     }
+
+    @Test
+    public void test_allowRequest_addressesOfOneIpv6NetworkShareCounterAndBlock() {
+        final int maxRequests = ComponentUtil.getFessConfig().getRateLimitRequestsPerWindowAsInteger();
+        for (int i = 0; i < maxRequests; i++) {
+            assertTrue(rateLimitHelper.allowRequest(i % 2 == 0 ? "2001:db8:1:2::1" : "2001:db8:1:2::2"));
+        }
+        assertEquals(1, rateLimitHelper.getTrackedIpCount());
+        assertFalse(rateLimitHelper.allowRequest("2001:db8:1:2::3"));
+        assertTrue(rateLimitHelper.isBlocked("2001:db8:1:2:ffff::4"));
+        assertEquals(1, rateLimitHelper.getBlockedIpCount());
+        assertFalse(rateLimitHelper.isBlocked("2001:db8:1:3::1"));
+        assertTrue(rateLimitHelper.allowRequest("2001:db8:1:3::1"));
+    }
+
+    @Test
+    public void test_blockIp_coversTheIpv6NetworkAndUnblockIpLiftsIt() {
+        rateLimitHelper.blockIp("2001:db8:1:2::1", 1000L);
+        assertTrue(rateLimitHelper.isBlocked("2001:db8:1:2::2"));
+        rateLimitHelper.unblockIp("2001:db8:1:2::3");
+        assertFalse(rateLimitHelper.isBlocked("2001:db8:1:2::1"));
+    }
+
+    @Test
+    public void test_whitelistedAddressInABlockedIpv6NetworkStillPasses() {
+        final FessConfig original = ComponentUtil.getFessConfig();
+        FessProp.propMap.clear();
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getRateLimitWhitelistIps() {
+                return "2001:db8:1:2::99";
+            }
+
+            @Override
+            public String getRateLimitBlockedIps() {
+                return "2001:db8:1:3::5";
+            }
+        });
+        try {
+            rateLimitHelper.blockIp("2001:db8:1:2::1", 1000L);
+            assertTrue(rateLimitHelper.isBlocked("2001:db8:1:2::2"));
+            assertFalse(rateLimitHelper.isBlocked("2001:db8:1:2::99"));
+            assertTrue(rateLimitHelper.allowRequest("2001:db8:1:2::99"));
+            // The configured block list names single addresses.
+            assertTrue(rateLimitHelper.isBlocked("2001:db8:1:3::5"));
+            assertFalse(rateLimitHelper.isBlocked("2001:db8:1:3::6"));
+        } finally {
+            ComponentUtil.setFessConfig(original);
+            FessProp.propMap.clear();
+        }
+    }
+
+    @Test
+    public void test_init_appliesTheConfiguredIpv6PrefixLength() {
+        final FessConfig original = ComponentUtil.getFessConfig();
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Integer getRateLimitWindowMsAsInteger() {
+                return 60000;
+            }
+
+            @Override
+            public Integer getRateLimitBlockDurationMsAsInteger() {
+                return 60000;
+            }
+
+            @Override
+            public Integer getRateLimitIpv6PrefixLengthAsInteger() {
+                return 128;
+            }
+        });
+        final RateLimitHelper helper = new RateLimitHelper();
+        try {
+            helper.init();
+        } finally {
+            ComponentUtil.setFessConfig(original);
+        }
+        helper.blockIp("2001:db8:1:2::1", 1000L);
+        assertTrue(helper.isBlocked("2001:db8:1:2::1"));
+        assertFalse(helper.isBlocked("2001:db8:1:2::2"));
+    }
 }
