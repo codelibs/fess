@@ -62,6 +62,11 @@ upgrade.
 (the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it
 from another admin account on the Users page; nothing else changes.
 
+**Parameter names are encrypted whatever their letter case.** A parameter such as `client.proxyPassword` or
+`client.secretKey` is now stored encrypted. Save a setting again to encrypt a value saved by 15.10. If you keep your own
+`fess_config.properties`, set
+`app.encrypt.property.pattern=(?i).*password|.*passphrase|.*key|.*token|.*secret`.
+
 **Result collapsing can fold the hits by host, and its names changed.** `result.collapsed`, the
 "Collapse Duplicate Results" setting of the General screen, was an on/off switch for folding documents of a
 similar content. It is now one of `none`, `minhash` (similar content, the former "on") and `host`. A stored

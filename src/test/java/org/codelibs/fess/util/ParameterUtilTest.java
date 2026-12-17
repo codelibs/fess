@@ -15,8 +15,13 @@
  */
 package org.codelibs.fess.util;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Properties;
 
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessProp;
@@ -247,6 +252,36 @@ public class ParameterUtilTest extends UnitFessTestCase {
         assertFalse(encrypted, encrypted.contains("plain-secret"));
         assertTrue(encrypted, encrypted.contains("client_id=abc"));
         assertEquals("plain-secret", ParameterUtil.parse(encrypted).get("passphrase"));
+        assertEquals(encrypted, ParameterUtil.encrypt(encrypted));
+    }
+
+    // The shipped pattern matches parameter names whatever their letter case, so the camel case names of the
+    // crawler clients are encrypted as the lower case names are.
+    @Test
+    public void test_encrypt_shippedPatternIgnoresCase() throws Exception {
+        final Properties props = new Properties();
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("fess_config.properties");
+                Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+            props.load(reader);
+        }
+        final String pattern = props.getProperty("app.encrypt.property.pattern");
+        FessProp.propMap.clear();
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            @Override
+            public String getAppEncryptPropertyPattern() {
+                return pattern;
+            }
+        });
+
+        final String value = "client.proxyPassword=plain-a\nclient.secretKey=plain-b\nclient.proxyHost=proxy.example.com";
+        final String encrypted = ParameterUtil.encrypt(value);
+        assertTrue(encrypted, encrypted.contains("client.proxyPassword={cipher}"));
+        assertTrue(encrypted, encrypted.contains("client.secretKey={cipher}"));
+        assertTrue(encrypted, encrypted.contains("client.proxyHost=proxy.example.com"));
+        assertFalse(encrypted, encrypted.contains("plain-"));
+        final Map<String, String> paramMap = ParameterUtil.parse(encrypted);
+        assertEquals("plain-a", paramMap.get("client.proxyPassword"));
+        assertEquals("plain-b", paramMap.get("client.secretKey"));
         assertEquals(encrypted, ParameterUtil.encrypt(encrypted));
     }
 
