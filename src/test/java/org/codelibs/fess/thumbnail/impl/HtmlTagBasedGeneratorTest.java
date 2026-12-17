@@ -156,7 +156,7 @@ public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
 
     @Test
     public void test_saveImage_unsupportedFormat() throws Exception {
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createImage("tiff"));
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, createImage("tiff"));
     }
 
     @Test
@@ -190,12 +190,12 @@ public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
 
     @Test
     public void test_saveImage_webpLossless() throws Exception {
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, readResource("200x200_lossless.webp"));
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, readResource("200x200_lossless.webp"));
     }
 
     @Test
     public void test_saveImage_webpTransparent() throws Exception {
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, readResource("600x400_alpha.webp"));
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, readResource("600x400_alpha.webp"));
     }
 
     @Test
@@ -205,26 +205,26 @@ public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
 
     @Test
     public void test_saveImage_webpFrameLargerThanCanvas() throws Exception {
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(200, 200, 0, readFrame()));
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, createExtendedWebp(200, 200, 0, readFrame()));
     }
 
     @Test
     public void test_saveImage_webpWithMoreThanOneFrame() throws Exception {
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(600, 400, 0, readFrame(), readFrame()));
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, createExtendedWebp(600, 400, 0, readFrame(), readFrame()));
     }
 
     @Test
     public void test_saveImage_webpWithAlphaChunk() throws Exception {
         // the chunk is not announced by the flags
         final byte[] alpha = createWebpChunk("ALPH", new byte[] { 0, 0 });
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(600, 400, 0, alpha, readFrame()));
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, createExtendedWebp(600, 400, 0, alpha, readFrame()));
     }
 
     @Test
     public void test_saveImage_webpWithLosslessChunk() throws Exception {
         final byte[] lossless = readResource("200x200_lossless.webp");
         final byte[] losslessChunk = Arrays.copyOfRange(lossless, 12, lossless.length);
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(600, 400, 0, readFrame(), losslessChunk));
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, createExtendedWebp(600, 400, 0, readFrame(), losslessChunk));
     }
 
     @Test
@@ -237,7 +237,7 @@ public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
         animationFrame.write(new byte[] { 100, 0, 0, 0 }); // duration and flags
         animationFrame.write(frame);
 
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, createExtendedWebp(600, 400, 0x02, createWebpChunk("ANIM", new byte[6]),
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, createExtendedWebp(600, 400, 0x02, createWebpChunk("ANIM", new byte[6]),
                 createWebpChunk("ANMF", animationFrame.toByteArray())));
     }
 
@@ -293,7 +293,7 @@ public class HtmlTagBasedGeneratorTest extends UnitFessTestCase {
         bmp.putInt(0).putInt(0).putInt(0).putInt(0);
         bmp.put(png);
 
-        assertSaveImage(HtmlTagBasedGenerator.Result.FAILED, bmp.array());
+        assertSaveImage(HtmlTagBasedGenerator.Result.NO_IMAGE, bmp.array());
     }
 
     private void setMaxPixels(final int maxPixels) {

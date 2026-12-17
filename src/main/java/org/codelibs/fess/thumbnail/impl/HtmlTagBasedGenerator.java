@@ -215,7 +215,7 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
             final ImageReader reader = readers.next();
             try {
                 if (!isSupportedFormat(reader, input)) {
-                    return Result.FAILED;
+                    return Result.NO_IMAGE; // not a failure: such an image is left without a thumbnail
                 }
                 // the metadata is not used, and its compressed text is not to be inflated
                 reader.setInput(input, true, true);
@@ -377,7 +377,7 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
         FAILED,
         /** Image dimensions do not meet validation requirements */
         INVALID_SIZE,
-        /** No valid image data was found in the input */
+        /** No image which can be used was found in the input */
         NO_IMAGE;
     }
 }
