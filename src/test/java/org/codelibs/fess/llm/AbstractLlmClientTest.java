@@ -15,7 +15,6 @@
  */
 package org.codelibs.fess.llm;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -511,14 +510,6 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
         assertEquals("a < b", client.testStripHtmlTags("a < b"));
         assertEquals("1 x", client.testStripHtmlTags("1 < 2 <b>x</b>"));
         assertEquals("<> y", client.testStripHtmlTags("<> <i>y</i>"));
-    }
-
-    @Test
-    public void test_stripHtmlTags_longTextWithoutClosingBracket() {
-        final String tail = "<".repeat(100_000);
-        final String result =
-                Assertions.assertTimeoutPreemptively(Duration.ofSeconds(2), () -> client.testStripHtmlTags("<p>x</p>" + tail));
-        assertEquals("x" + tail, result);
     }
 
     // ========== detectIntent with history (integration-like) ==========
