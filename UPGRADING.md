@@ -99,7 +99,9 @@ not collapse the results. Turn the setting on again on its General screen.
 **Run your data store crawls again before you collapse by host.** Web and file crawls set the `host` field of a
 document, and so do some data stores, but many do not, and all documents without the field are folded into one group.
 Fess now sets `host` from the URL of a data store document when the data store does not set it. Documents that are
-already in the index get the field only when their data store indexes them again.
+already in the index get the field only when their data store indexes them again. Fess also sets `host` from the URL
+of a document that is added without one on the search list screen or through the admin API; add the documents that you
+added that way before again.
 
 **A too long `collapse_group` or `track_total_hits` is an invalid request.** `GET /api/v2/search` answers
 `400 invalid_request` to a `collapse_group` longer than `api.param.max.length` and to a `track_total_hits` longer than

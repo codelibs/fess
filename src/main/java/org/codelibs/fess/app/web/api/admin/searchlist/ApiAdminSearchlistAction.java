@@ -167,6 +167,7 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
             try {
                 stripSystemManagedFields(entity, body.doc);
                 entity.putAll(fessConfig.convertToStorableDoc(body.doc));
+                ComponentUtil.getCrawlingInfoHelper().setHostIfBlank(entity);
 
                 final String newId = ComponentUtil.getCrawlingInfoHelper().generateId(entity);
                 entity.put(fessConfig.getIndexFieldId(), newId);

@@ -74,6 +74,21 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
         private static final long serialVersionUID = 1L;
 
         @Override
+        public String getIndexFieldHost() {
+            return "host";
+        }
+
+        @Override
+        public String getCrawlerDocumentUnknownHostname() {
+            return "unknown";
+        }
+
+        @Override
+        public String getCrawlerDocumentFileNameEncoding() {
+            return "";
+        }
+
+        @Override
         public String getIndexFieldLang() {
             return "lang";
         }
@@ -1393,6 +1408,28 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
         assertFalse(stored.containsKey(Constants.CONTENT_CHUNK_STATUS_FIELD),
                 "system-managed fields must never be smuggled into a brand-new document either");
         assertFalse(stored.containsKey(Constants.CONTENT_CHUNK_VECTOR_FIELD));
+    }
+
+    /** The create screen submits an empty host input as a blank value. */
+    @Test
+    public void test_create_setsHostFromUrl() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        final AdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+        mockTokenRequested(action.getClass());
+
+        final CreateForm form = new CreateForm();
+        form.crudMode = CrudMode.CREATE;
+        form.doc = new HashMap<>();
+        form.doc.put("url", "https://example.com/new");
+        form.doc.put("host", "");
+        form.doc.put("title", "Title");
+        form.doc.put("role", "Rguest");
+        form.doc.put("boost", "1.0");
+
+        action.create(form);
+
+        assertNotNull(client.lastStoredDoc, "create() must have reached store()");
+        assertEquals("example.com", client.lastStoredDoc.get("host"));
     }
 
     @Test

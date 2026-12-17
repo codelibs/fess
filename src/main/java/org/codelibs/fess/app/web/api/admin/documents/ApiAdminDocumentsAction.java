@@ -145,6 +145,7 @@ public class ApiAdminDocumentsAction extends FessApiAdminAction {
             // entity is fine here (bulk has no fetched entity, so no already-chunked content check).
             AdminSearchlistAction.stripSystemManagedFields(null, doc);
             final Map<String, Object> newDoc = fessConfig.convertToStorableDoc(doc);
+            crawlingInfoHelper.setHostIfBlank(newDoc);
             newDoc.put(indexFieldId, crawlingInfoHelper.generateId(newDoc));
             newDoc.put(indexFieldDocId, systemHelper.generateDocId(newDoc));
             if (newDoc.get(indexFieldLang) instanceof final List<?> langList) {
