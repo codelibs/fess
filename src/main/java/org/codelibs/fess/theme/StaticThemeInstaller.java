@@ -486,6 +486,10 @@ public class StaticThemeInstaller {
                     throw new InstallException(InstallException.Code.EXTRACT_FAILED, "ZipSlip blocked: " + name);
                 }
                 if (entry.isDirectory()) {
+                    // A directory entry carries no content; content here would not be counted against the limits below.
+                    if (zis.read(buffer) != -1) {
+                        throw new InstallException(InstallException.Code.EXTRACT_FAILED, "Directory entry with data: " + name);
+                    }
                     Files.createDirectories(resolved);
                     zis.closeEntry();
                     continue;

@@ -25,6 +25,10 @@ With a 15.10 theme left in place:
   reloaded, searches fail although the page still looks signed in;
 - with the bot challenge enabled, the first search from the home page ends in an error.
 
+**`theme.yml` takes one value per field.** A theme whose `theme.yml` gives a list or a mapping to a field such as
+`author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
+`Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
+
 **A plugin catalog cannot point to local files.** In a YAML plugin catalog (an entry of `plugin.repositories` that
 ends in `.yaml`), the `url` of each artifact must start with `http://` or `https://`. Until 15.10 any other value was
 read as the path of a file on the Fess server. 15.11 refuses such a URL, but the Plugin screen and
