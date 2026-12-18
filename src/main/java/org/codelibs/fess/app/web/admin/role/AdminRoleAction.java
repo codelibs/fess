@@ -27,6 +27,7 @@ import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.opensearch.user.exentity.Role;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
@@ -224,9 +225,9 @@ public class AdminRoleAction extends FessAdminAction {
             try {
                 roleService.store(entity);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
-                logger.info("Created role: {}", entity.getName());
+                logger.info("Created role: {}", LogUtil.sanitize(entity.getName()));
             } catch (final Exception e) {
-                logger.warn("Failed to create role: {}", form.name, e);
+                logger.warn("Failed to create role: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToCreateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -253,9 +254,9 @@ public class AdminRoleAction extends FessAdminAction {
             try {
                 roleService.delete(entity);
                 saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));
-                logger.info("Deleted role: {}", entity.getName());
+                logger.info("Deleted role: {}", LogUtil.sanitize(entity.getName()));
             } catch (final Exception e) {
-                logger.warn("Failed to delete role: {}", form.name, e);
+                logger.warn("Failed to delete role: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudCouldNotFindCrudTable(GLOBAL, id), this::asDetailsHtml);
             }
         }).orElse(() -> {

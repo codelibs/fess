@@ -331,9 +331,9 @@ public class LdapManager {
                 return OptionalEntity.of(ldapUser);
             }
         } catch (final LdapOperationException e) {
-            logger.debug("LDAP operation failed during login for user: {}", username, e);
+            logger.debug("LDAP operation failed during login for user: {}", LogUtil.sanitize(username), e);
         } catch (final Exception e) {
-            logger.debug("Login failed for user: {}", username, e);
+            logger.debug("Login failed for user: {}", LogUtil.sanitize(username), e);
         }
         return OptionalEntity.empty();
     }
@@ -395,9 +395,9 @@ public class LdapManager {
                 return OptionalEntity.of(ldapUser);
             }
         } catch (final LdapOperationException e) {
-            logger.debug("LDAP operation failed during login for user: {}", username, e);
+            logger.debug("LDAP operation failed during login for user: {}", LogUtil.sanitize(username), e);
         } catch (final Exception e) {
-            logger.debug("Login failed for user: {}", username, e);
+            logger.debug("Login failed for user: {}", LogUtil.sanitize(username), e);
         }
         return OptionalEntity.empty();
     }
@@ -1637,7 +1637,7 @@ public class LdapManager {
             if (!result.isEmpty()) {
                 delete(userDN, adminEnv);
             } else {
-                logger.info("User does not exist in LDAP server: name={}", user.getName());
+                logger.info("User does not exist in LDAP server: name={}", LogUtil.sanitize(user.getName()));
             }
         });
 
@@ -1656,7 +1656,7 @@ public class LdapManager {
         final Supplier<Hashtable<String, String>> adminEnv = this::createAdminEnv;
         search(fessConfig.getLdapAdminRoleBaseDn(), fessConfig.getLdapAdminRoleFilter(role.getName()), null, adminEnv, result -> {
             if (!result.isEmpty()) {
-                logger.info("Role already exists in LDAP server: name={}", role.getName());
+                logger.info("Role already exists in LDAP server: name={}", LogUtil.sanitize(role.getName()));
             } else {
                 final String entryDN = fessConfig.getLdapAdminRoleSecurityPrincipal(role.getName());
                 final BasicAttributes entry = new BasicAttributes();
@@ -1695,7 +1695,7 @@ public class LdapManager {
                 final String entryDN = fessConfig.getLdapAdminRoleSecurityPrincipal(role.getName());
                 delete(entryDN, adminEnv);
             } else {
-                logger.info("Role does not exist in LDAP server: name={}", role.getName());
+                logger.info("Role does not exist in LDAP server: name={}", LogUtil.sanitize(role.getName()));
             }
         });
 
@@ -1733,7 +1733,7 @@ public class LdapManager {
         final String entryDN = fessConfig.getLdapAdminGroupSecurityPrincipal(group.getName());
         search(fessConfig.getLdapAdminGroupBaseDn(), fessConfig.getLdapAdminGroupFilter(group.getName()), null, adminEnv, result -> {
             if (!result.isEmpty()) {
-                logger.info("Group already exists in LDAP server: name={}", group.getName());
+                logger.info("Group already exists in LDAP server: name={}", LogUtil.sanitize(group.getName()));
                 modifyGroupAttributes(group, adminEnv, entryDN, result);
             } else {
                 final BasicAttributes entry = new BasicAttributes();
@@ -1820,7 +1820,7 @@ public class LdapManager {
                 final String entryDN = fessConfig.getLdapAdminGroupSecurityPrincipal(group.getName());
                 delete(entryDN, adminEnv);
             } else {
-                logger.info("Group does not exist in LDAP server: name={}", group.getName());
+                logger.info("Group does not exist in LDAP server: name={}", LogUtil.sanitize(group.getName()));
             }
         });
     }

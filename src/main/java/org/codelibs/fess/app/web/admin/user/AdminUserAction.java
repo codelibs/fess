@@ -40,6 +40,7 @@ import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.opensearch.user.exentity.Passkey;
 import org.codelibs.fess.opensearch.user.exentity.User;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
@@ -298,10 +299,10 @@ public class AdminUserAction extends FessAdminAction {
         getUser(form).ifPresent(entity -> {
             try {
                 userService.store(entity);
-                logger.info("Created user: {}", entity.getName());
+                logger.info("Created user: {}", LogUtil.sanitize(entity.getName()));
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
             } catch (final Exception e) {
-                logger.warn("Failed to create user: {}", form.name, e);
+                logger.warn("Failed to create user: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToCreateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -336,13 +337,13 @@ public class AdminUserAction extends FessAdminAction {
                     activityHelper.passwordChanged(getUserBean(), entity.getName());
                     resetPasskeys.forEach(credentialId -> activityHelper.passkeyDeleted(getUserBean(), entity.getName(), credentialId));
                 }
-                logger.info("Updated user: {}", entity.getName());
+                logger.info("Updated user: {}", LogUtil.sanitize(entity.getName()));
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));
             } catch (final UserChangedConcurrentlyException e) {
-                logger.info("The user was changed by someone else: {}", form.name);
+                logger.info("The user was changed by someone else: {}", LogUtil.sanitize(form.name));
                 throwValidationError(messages -> messages.addErrorsUserChangedConcurrently(GLOBAL), this::asEditHtml);
             } catch (final Exception e) {
-                logger.warn("Failed to update user: {}", form.name, e);
+                logger.warn("Failed to update user: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToUpdateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -373,10 +374,10 @@ public class AdminUserAction extends FessAdminAction {
         userService.getUser(id).ifPresent(entity -> {
             try {
                 userService.delete(entity);
-                logger.info("Deleted user: {}", entity.getName());
+                logger.info("Deleted user: {}", LogUtil.sanitize(entity.getName()));
                 saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));
             } catch (final Exception e) {
-                logger.warn("Failed to delete user: {}", form.name, e);
+                logger.warn("Failed to delete user: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToDeleteCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asDetailsHtml);
             }
@@ -406,17 +407,20 @@ public class AdminUserAction extends FessAdminAction {
         final String credentialId = PasskeyService.abbreviate(form.credentialId);
         try {
             if (!passkeyService.delete(user.getName(), form.credentialId)) {
-                logger.warn("Passkey not found: admin={}, userName={}, credentialId={}", admin, user.getName(), credentialId);
+                logger.warn("Passkey not found: admin={}, userName={}, credentialId={}", LogUtil.sanitize(admin),
+                        LogUtil.sanitize(user.getName()), LogUtil.sanitize(credentialId));
                 saveError(messages -> messages.addErrorsCrudCouldNotFindCrudTable(GLOBAL, credentialId));
                 return redirectToDetails(id);
             }
-            logger.info("Deleted passkey: admin={}, userName={}, credentialId={}", admin, user.getName(), credentialId);
+            logger.info("Deleted passkey: admin={}, userName={}, credentialId={}", LogUtil.sanitize(admin),
+                    LogUtil.sanitize(user.getName()), LogUtil.sanitize(credentialId));
             activityHelper.passkeyDeleted(getUserBean(), user.getName(), credentialId);
             // a session opened with the removed passkey must not outlive it
             userService.endOtherSessions(user.getName());
             saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));
         } catch (final Exception e) {
-            logger.warn("Failed to delete passkey: admin={}, userName={}, credentialId={}", admin, user.getName(), credentialId, e);
+            logger.warn("Failed to delete passkey: admin={}, userName={}, credentialId={}", LogUtil.sanitize(admin),
+                    LogUtil.sanitize(user.getName()), LogUtil.sanitize(credentialId), e);
             saveError(messages -> messages.addErrorsCrudFailedToDeleteCrudTable(GLOBAL, buildThrowableMessage(e)));
         }
         return redirectToDetails(id);

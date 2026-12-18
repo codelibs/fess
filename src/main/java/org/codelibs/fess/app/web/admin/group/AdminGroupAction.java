@@ -31,6 +31,7 @@ import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.opensearch.user.exentity.Group;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
@@ -269,9 +270,9 @@ public class AdminGroupAction extends FessAdminAction {
             try {
                 groupService.store(entity);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
-                logger.info("Created group: {}", entity.getName());
+                logger.info("Created group: {}", LogUtil.sanitize(entity.getName()));
             } catch (final Exception e) {
-                logger.warn("Failed to create group: {}", form.name, e);
+                logger.warn("Failed to create group: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToCreateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -298,12 +299,12 @@ public class AdminGroupAction extends FessAdminAction {
             try {
                 groupService.store(entity);
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));
-                logger.info("Updated group: {}", entity.getName());
+                logger.info("Updated group: {}", LogUtil.sanitize(entity.getName()));
             } catch (final SettingChangedConcurrentlyException e) {
                 logger.info("The setting was changed by someone else: id={}, message={}", form.id, e.getMessage());
                 throwValidationError(messages -> messages.addErrorsSettingChangedConcurrently(GLOBAL), this::asEditHtml);
             } catch (final Exception e) {
-                logger.warn("Failed to update group: {}", form.name, e);
+                logger.warn("Failed to update group: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToUpdateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -330,9 +331,9 @@ public class AdminGroupAction extends FessAdminAction {
             try {
                 groupService.delete(entity);
                 saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));
-                logger.info("Deleted group: {}", entity.getName());
+                logger.info("Deleted group: {}", LogUtil.sanitize(entity.getName()));
             } catch (final Exception e) {
-                logger.warn("Failed to delete group: {}", form.name, e);
+                logger.warn("Failed to delete group: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToDeleteCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asDetailsHtml);
             }
