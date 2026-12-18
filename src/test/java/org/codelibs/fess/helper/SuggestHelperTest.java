@@ -44,6 +44,7 @@ import org.codelibs.fess.opensearch.config.cbean.ElevateWordCB;
 import org.codelibs.fess.opensearch.config.exbhv.ElevateWordBhv;
 import org.codelibs.fess.opensearch.config.exentity.BadWord;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
+import org.codelibs.fess.opensearch.config.exentity.LabelType;
 import org.codelibs.fess.opensearch.log.exbhv.SearchLogBhv;
 import org.codelibs.fess.opensearch.log.exentity.SearchLog;
 import org.codelibs.fess.suggest.exception.SuggestSettingsException;
@@ -621,8 +622,8 @@ public class SuggestHelperTest extends UnitFessTestCase {
                 for (int i = 0; i < MANY_WORDS; i++) {
                     final ElevateWord elevateWord = new ElevateWord() {
                         @Override
-                        public String[] getLabelTypeValues() {
-                            return new String[0];
+                        public List<LabelType> getLabelTypeList() {
+                            return List.of();
                         }
                     };
                     elevateWord.setSuggestWord("word" + i);
