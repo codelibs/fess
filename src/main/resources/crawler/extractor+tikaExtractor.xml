@@ -7,5 +7,6 @@
 		class="org.codelibs.fess.crawler.extractor.impl.TikaExtractor">
 		<property name="maxCompressionRatio">100</property>
 		<property name="maxUncompressionSize">10000000</property>
+		<property name="maxTextBytes">10000000</property>
 	</component>
 </components>

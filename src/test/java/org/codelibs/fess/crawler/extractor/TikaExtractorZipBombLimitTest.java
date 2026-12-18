@@ -37,8 +37,9 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 /**
- * Checks the zip bomb limits shipped in {@code crawler/extractor+tikaExtractor.xml}: an ordinary archive of text
- * is extracted even when it expands to more than {@code maxUncompressionSize}, and a real zip bomb is still rejected.
+ * Checks the limits shipped in {@code crawler/extractor+tikaExtractor.xml}: an ordinary archive of text is extracted
+ * even when it expands to more than {@code maxUncompressionSize}, its text is cut at {@code maxTextBytes}, and a real
+ * zip bomb is still rejected.
  */
 public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
 
@@ -50,6 +51,9 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
 
     private long maxUncompressionSize;
 
+    /** The default of TikaExtractor, which applies when the file does not set the property. */
+    private long maxTextBytes = 36_000_000L;
+
     private TikaExtractor createExtractor() throws Exception {
         readShippedLimits();
         final StandardCrawlerContainer container = new StandardCrawlerContainer();
@@ -57,6 +61,7 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
         final TikaExtractor extractor = container.getComponent("tikaExtractor");
         extractor.setMaxCompressionRatio(maxCompressionRatio);
         extractor.setMaxUncompressionSize(maxUncompressionSize);
+        extractor.setMaxTextBytes(maxTextBytes);
         return extractor;
     }
 
@@ -73,6 +78,7 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
                 switch (property.getAttribute("name")) {
                 case "maxCompressionRatio" -> maxCompressionRatio = Long.parseLong(value);
                 case "maxUncompressionSize" -> maxUncompressionSize = Long.parseLong(value);
+                case "maxTextBytes" -> maxTextBytes = Long.parseLong(value);
                 default -> {
                 }
                 }
@@ -137,6 +143,18 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
     @Test
     public void test_textZip_ratioAboutTen_isExtracted() throws Exception {
         assertTextZipIsExtracted(20, 6.0, 15.0);
+    }
+
+    @Test
+    public void test_textAboveLimit_isCut() throws Exception {
+        final TikaExtractor extractor = createExtractor();
+        final byte[] zip = zip(createText(4_000, 12_000_000));
+
+        final String content = extractor.getText(new ByteArrayInputStream(zip), null).getContent();
+
+        assertTrue(content.contains(MARKER));
+        final int size = content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        assertTrue(size > 9_900_000 && size <= 10_000_000, "unexpected size of the extracted text: " + size);
     }
 
     @Test
