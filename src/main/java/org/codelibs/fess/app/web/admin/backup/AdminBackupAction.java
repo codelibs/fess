@@ -650,8 +650,9 @@ public class AdminBackupAction extends FessAdminAction {
 
     /**
      * Tells whether an index is the HTTP session store, or a copy of it that a rebuild left behind.
-     * The store joins the {@code fess_config} alias like the other configuration indices, so the export
-     * of that alias would otherwise write the sessions into the backup file.
+     * The store is defined without an alias, but an index that Fess 15.10 created carries the
+     * {@code fess_config} alias, so the export of that alias would otherwise write its sessions into the
+     * backup file.
      *
      * @param index The index name of the document.
      * @return true for a session index.
@@ -659,6 +660,11 @@ public class AdminBackupAction extends FessAdminAction {
     public static boolean isSessionIndex(final String index) {
         if (index == null) {
             return false;
+        }
+        // index.config.index may contain dots, so the store is also looked up by its configured name
+        final String sessionIndex = ComponentUtil.getFessConfig().getIndexConfigIndex() + "." + SESSION_INDEX;
+        if (index.equals(sessionIndex) || index.startsWith(sessionIndex + ".")) {
+            return true;
         }
         final String[] parts = index.split("\\.");
         return parts.length > 1 && SESSION_INDEX.equals(parts[1]);

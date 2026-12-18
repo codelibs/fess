@@ -126,8 +126,8 @@ public class ApiAdminBackupAction extends FessApiAdminAction {
                 return asStream(filename).contentTypeOctetStream().stream(out -> {
                     try (final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out.stream(), Constants.CHARSET_UTF_8))) {
                         SearchEngineUtil.scroll(index, hit -> {
-                            // The HTTP session store joins the fess_config alias, and its documents are the login
-                            // state of the users, so no export carries them (the admin screen skips them too).
+                            // A session index that Fess 15.10 created carries the fess_config alias. Its documents are
+                            // the login state of the users, so no export carries them (the admin screen skips them too).
                             if (isSessionIndex(hit.getIndex())) {
                                 return true;
                             }
