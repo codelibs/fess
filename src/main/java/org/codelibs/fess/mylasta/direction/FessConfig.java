@@ -482,6 +482,18 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. true */
     String CRAWLER_IGNORE_CONTENT_EXCEPTION = "crawler.ignore.content.exception";
 
+    /** The key of the configuration. e.g. true */
+    String CRAWLER_IGNORE_ZIP_BOMB_EXCEPTION = "crawler.ignore.zip.bomb.exception";
+
+    /** The key of the configuration. e.g. 2 */
+    String CRAWLER_DOCUMENT_TIKA_MAX_COMPRESSION_RATIO = "crawler.document.tika.max.compression.ratio";
+
+    /** The key of the configuration. e.g. 10000000 */
+    String CRAWLER_DOCUMENT_TIKA_MAX_UNCOMPRESSION_SIZE = "crawler.document.tika.max.uncompression.size";
+
+    /** The key of the configuration. e.g.  */
+    String CRAWLER_DOCUMENT_TIKA_MAX_TEXT_BYTES = "crawler.document.tika.max.text.bytes";
+
     /** The key of the configuration. e.g. 404,403,410,401,5xx */
     String CRAWLER_FAILURE_URL_STATUS_CODES = "crawler.failure.url.status.codes";
 
@@ -4025,6 +4037,79 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isCrawlerIgnoreContentException();
+
+    /**
+     * Get the value for the key 'crawler.ignore.zip.bomb.exception'. <br>
+     * The value is, e.g. true <br>
+     * comment: Whether a document that is taken for a zip bomb is indexed without its content (true) <br>
+     * or recorded as a failure URL (false). It is not indexed without content when <br>
+     * crawler.ignore.content.exception is false. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerIgnoreZipBombException();
+
+    /**
+     * Is the property for the key 'crawler.ignore.zip.bomb.exception' true? <br>
+     * The value is, e.g. true <br>
+     * comment: Whether a document that is taken for a zip bomb is indexed without its content (true) <br>
+     * or recorded as a failure URL (false). It is not indexed without content when <br>
+     * crawler.ignore.content.exception is false. <br>
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isCrawlerIgnoreZipBombException();
+
+    /**
+     * Get the value for the key 'crawler.document.tika.max.compression.ratio'. <br>
+     * The value is, e.g. 2 <br>
+     * comment: The extractor of Office documents, archives and text takes a document for a zip bomb when its text is <br>
+     * longer than max.uncompression.size characters and than max.compression.ratio times its size in bytes. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerDocumentTikaMaxCompressionRatio();
+
+    /**
+     * Get the value for the key 'crawler.document.tika.max.compression.ratio' as {@link Integer}. <br>
+     * The value is, e.g. 2 <br>
+     * comment: The extractor of Office documents, archives and text takes a document for a zip bomb when its text is <br>
+     * longer than max.uncompression.size characters and than max.compression.ratio times its size in bytes. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getCrawlerDocumentTikaMaxCompressionRatioAsInteger();
+
+    /**
+     * Get the value for the key 'crawler.document.tika.max.uncompression.size'. <br>
+     * The value is, e.g. 10000000 <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerDocumentTikaMaxUncompressionSize();
+
+    /**
+     * Get the value for the key 'crawler.document.tika.max.uncompression.size' as {@link Integer}. <br>
+     * The value is, e.g. 10000000 <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getCrawlerDocumentTikaMaxUncompressionSizeAsInteger();
+
+    /**
+     * Get the value for the key 'crawler.document.tika.max.text.bytes'. <br>
+     * The value is, e.g.  <br>
+     * comment: Maximum size in bytes (UTF-8) of the text that the extractor keeps; the rest is cut. Blank means 36000000. <br>
+     * A crawl data over 37000000 bytes is not indexed, so a larger value, or 0 (no limit), can lose documents. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerDocumentTikaMaxTextBytes();
+
+    /**
+     * Get the value for the key 'crawler.document.tika.max.text.bytes' as {@link Integer}. <br>
+     * The value is, e.g.  <br>
+     * comment: Maximum size in bytes (UTF-8) of the text that the extractor keeps; the rest is cut. Blank means 36000000. <br>
+     * A crawl data over 37000000 bytes is not indexed, so a larger value, or 0 (no limit), can lose documents. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getCrawlerDocumentTikaMaxTextBytesAsInteger();
 
     /**
      * Get the value for the key 'crawler.failure.url.status.codes'. <br>
@@ -12762,6 +12847,38 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return is(FessConfig.CRAWLER_IGNORE_CONTENT_EXCEPTION);
         }
 
+        public String getCrawlerIgnoreZipBombException() {
+            return get(FessConfig.CRAWLER_IGNORE_ZIP_BOMB_EXCEPTION);
+        }
+
+        public boolean isCrawlerIgnoreZipBombException() {
+            return is(FessConfig.CRAWLER_IGNORE_ZIP_BOMB_EXCEPTION);
+        }
+
+        public String getCrawlerDocumentTikaMaxCompressionRatio() {
+            return get(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_COMPRESSION_RATIO);
+        }
+
+        public Integer getCrawlerDocumentTikaMaxCompressionRatioAsInteger() {
+            return getAsInteger(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_COMPRESSION_RATIO);
+        }
+
+        public String getCrawlerDocumentTikaMaxUncompressionSize() {
+            return get(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_UNCOMPRESSION_SIZE);
+        }
+
+        public Integer getCrawlerDocumentTikaMaxUncompressionSizeAsInteger() {
+            return getAsInteger(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_UNCOMPRESSION_SIZE);
+        }
+
+        public String getCrawlerDocumentTikaMaxTextBytes() {
+            return get(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_TEXT_BYTES);
+        }
+
+        public Integer getCrawlerDocumentTikaMaxTextBytesAsInteger() {
+            return getAsInteger(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_TEXT_BYTES);
+        }
+
         public String getCrawlerFailureUrlStatusCodes() {
             return get(FessConfig.CRAWLER_FAILURE_URL_STATUS_CODES);
         }
@@ -16642,6 +16759,10 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.CRAWLER_IGNORE_ROBOTS_TXT, "false");
             defaultMap.put(FessConfig.CRAWLER_IGNORE_ROBOTS_TAGS, "false");
             defaultMap.put(FessConfig.CRAWLER_IGNORE_CONTENT_EXCEPTION, "true");
+            defaultMap.put(FessConfig.CRAWLER_IGNORE_ZIP_BOMB_EXCEPTION, "true");
+            defaultMap.put(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_COMPRESSION_RATIO, "2");
+            defaultMap.put(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_UNCOMPRESSION_SIZE, "10000000");
+            defaultMap.put(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_TEXT_BYTES, "");
             defaultMap.put(FessConfig.CRAWLER_FAILURE_URL_STATUS_CODES, "404,403,410,401,5xx");
             defaultMap.put(FessConfig.CRAWLER_SYSTEM_MONITOR_INTERVAL, "60");
             defaultMap.put(FessConfig.CRAWLER_PROGRESS_INTERVAL, "10");
