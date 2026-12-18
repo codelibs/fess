@@ -23,6 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import org.codelibs.fess.opensearch.config.cbean.ElevateWordCB;
+import org.dbflute.bhv.readable.EntityRowHandler;
+import org.codelibs.fess.opensearch.config.exentity.LabelType;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fesen.opensearch.common.lucene.search.function.CombineFunction;
@@ -567,6 +570,56 @@ public class SuggestHelperTest extends UnitFessTestCase {
                 // no suggest index
             }
         };
+    }
+
+    @Test
+    public void test_storeAllElevateWords_writesTheVirtualHostsOfTheLabels() {
+        final ElevateWord stored = new ElevateWord() {
+            @Override
+            public List<LabelType> getLabelTypeList() {
+                final LabelType labelType = new LabelType();
+                labelType.setValue("label1");
+                labelType.setVirtualHost("vhost1");
+                return List.of(labelType);
+            }
+        };
+        stored.setSuggestWord("word");
+        stored.setBoost(1.0f);
+        ComponentUtil.register(new ElevateWordBhv() {
+            @Override
+            public ListResultBean<ElevateWord> selectList(final CBCall<ElevateWordCB> cbLambda) {
+                final ListResultBean<ElevateWord> list = new ListResultBean<>();
+                list.add(stored);
+                return list;
+            }
+
+            @Override
+            public void selectCursor(final CBCall<ElevateWordCB> cbLambda, final EntityRowHandler<ElevateWord> entityLambda) {
+                entityLambda.handle(stored);
+            }
+        }, ElevateWordBhv.class.getCanonicalName());
+        final List<String> written = new ArrayList<>();
+        final SuggestHelper helper = new SuggestHelper() {
+            @Override
+            public void deleteAllElevateWord(final boolean apply) {
+                // no suggest index
+            }
+
+            @Override
+            public void addElevateWord(final String word, final String reading, final String[] tags, final String[] permissions,
+                    final Float boost, final boolean apply) {
+                written.addAll(List.of(tags));
+            }
+
+            @Override
+            public synchronized void refresh() {
+                // no suggest index
+            }
+        };
+
+        helper.storeAllElevateWords(false);
+
+        assertEquals(List.of("label1", "vhost1"), written);
     }
 
     @Test
