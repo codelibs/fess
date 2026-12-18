@@ -170,6 +170,13 @@ public class PythonJobTest extends UnitFessTestCase {
     // Test execute method with successful execution
     @Test
     public void test_execute_success() {
+        // the child process is stubbed out: only what execute() does around it is under test
+        pythonJob = new PythonJob() {
+            @Override
+            protected void executePython() {
+                // succeeds
+            }
+        };
         pythonJob.filename("test.py");
         pythonJob.args("arg1", "arg2");
 
@@ -182,15 +189,18 @@ public class PythonJobTest extends UnitFessTestCase {
         assertTrue(result.contains("Session Id:"));
         assertNotNull(pythonJob.sessionId);
         assertTrue(pythonJob.sessionId.length() >= 10);
-
-        // The test doesn't actually call the real process since ServletContext.getRealPath returns null in test
-        // and causes an exception which is caught and added to result
-        assertTrue(result.contains("Session Id:"));
     }
 
     // Test execute with custom session ID
     @Test
     public void test_execute_withCustomSessionId() {
+        // the child process is stubbed out: only what execute() does around it is under test
+        pythonJob = new PythonJob() {
+            @Override
+            protected void executePython() {
+                // succeeds
+            }
+        };
         pythonJob.filename("test.py");
         pythonJob.sessionId = "custom-session-123";
 
@@ -222,11 +232,9 @@ public class PythonJobTest extends UnitFessTestCase {
         testProcessHelper.exitValue = 1;
         testProcessHelper.processOutput = "Error: Script failed";
 
-        String result = pythonJob.execute();
+        final JobProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, pythonJob::execute);
 
-        assertNotNull(result);
-        // Result should contain session ID info
-        assertTrue(result.contains("Python Process terminated."));
+        assertTrue(e.getMessage().contains("Python Process terminated."));
     }
 
     // Test execute with timeout
@@ -239,11 +247,9 @@ public class PythonJobTest extends UnitFessTestCase {
         testProcessHelper.exitValue = -1;
         testProcessHelper.processOutput = "Process terminated";
 
-        String result = pythonJob.execute();
+        final JobProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, pythonJob::execute);
 
-        assertNotNull(result);
-        assertTrue(result.contains("Session Id:"));
-        assertTrue(result.contains("Process is terminated due to 60 second exceeded") || result.contains("Process terminated"));
+        assertTrue(e.getMessage().contains("Python Process terminated."));
     }
 
     // Test executePython with blank filename
@@ -299,15 +305,21 @@ public class PythonJobTest extends UnitFessTestCase {
 
         testProcessHelper.throwException = new RuntimeException("Unexpected error");
 
-        String result = pythonJob.execute();
+        final JobProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, pythonJob::execute);
 
-        assertTrue(result.contains("Session Id:"));
-        assertTrue(result.contains("Python Process terminated."));
+        assertTrue(e.getMessage().contains("Python Process terminated."));
     }
 
     // Test execute with job executor
     @Test
     public void test_execute_withJobExecutor() {
+        // the child process is stubbed out: only what execute() does around it is under test
+        pythonJob = new PythonJob() {
+            @Override
+            protected void executePython() {
+                // succeeds
+            }
+        };
         pythonJob.filename("test.py");
 
         TestJobExecutor jobExecutor = new TestJobExecutor();

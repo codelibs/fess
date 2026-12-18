@@ -142,11 +142,11 @@ public class ChunkVectorJobTest extends UnitFessTestCase {
         mockProcessHelper.setExitValue(1);
         mockProcessHelper.setOutput("Chunk vector indexing failed");
 
-        String result = chunkVectorJob.execute();
+        final JobProcessingException e =
+                org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, chunkVectorJob::execute);
 
-        assertNotNull(result);
-        assertTrue(result.contains("Session Id:"));
-        // The actual execution catches exceptions so we can't guarantee Exit Code in output
+        assertTrue(e.getMessage().contains("Exit Code: 1"));
+        assertTrue(e.getMessage().contains("Chunk vector indexing failed"));
     }
 
     // Test execute method with existing session ID
