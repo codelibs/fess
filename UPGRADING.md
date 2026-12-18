@@ -213,6 +213,9 @@ long on a page is skipped there with a warning in `fess.log`.
 `thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped. Raise the setting in
 `fess_config.properties` to use larger images.
 
+**The storage screen and `/api/admin/storage` refuse object names with control characters.** Fess can no longer
+upload, download, tag or delete an object with, for example, a tab or a line break in its name.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
