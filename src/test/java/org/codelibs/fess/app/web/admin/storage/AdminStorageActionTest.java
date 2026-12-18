@@ -23,11 +23,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.exception.StorageException;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.storage.StorageClient;
 import org.codelibs.fess.storage.StorageItem;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -365,6 +367,29 @@ public class AdminStorageActionTest extends UnitFessTestCase {
         AdminStorageAction.getFileItems(null);
 
         assertEquals(List.of("uploadObject", "deleteObject", "getObjectTags", "setObjectTags", "listObjects"), calls);
+    }
+
+    /** The DEBUG line is for investigating, so it keeps the whole tags and only stays on one line. */
+    @Test
+    public void test_updateObjectTags_theDebugLineStaysOneLine() {
+        useAStorageTypeNoPluginServes();
+        useARecordingStorage();
+        final String rest = "x".repeat(200);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(AdminStorageAction.class);
+        try {
+            AdminStorageAction.updateObjectTags("dir/report.txt", Map.of("name1", "env", "value1", "a\nb" + (char) 0x2028 + rest));
+
+            final List<String> messages =
+                    appender.eventsOnThisThreadAt(Level.DEBUG).stream().map(e -> e.getMessage().getFormattedMessage()).toList();
+            assertEquals(1, messages.size());
+            final String message = messages.get(0);
+            assertTrue(message.contains("value1=a?b?" + rest), message);
+            assertTrue(message.contains("env=a?b?" + rest), message);
+            assertEquals(-1, message.indexOf('\n'));
+            assertEquals(-1, message.indexOf(0x2028));
+        } finally {
+            appender.detach();
+        }
     }
 
     @Test

@@ -69,7 +69,7 @@ public class AdminStorageAction extends FessAdminAction {
     private static final int MAX_BREADCRUMB_PATH_LENGTH = 1024;
 
     /** The characters {@link LogUtil#sanitize} replaces: ASCII control characters and the Unicode line breaks. */
-    private static final Pattern UNSAFE_NAME_PATTERN = Pattern.compile("[\\p{Cntrl}\\u0085\\u2028\\u2029]");
+    private static final Pattern UNSAFE_CHARACTER_PATTERN = Pattern.compile("[\\p{Cntrl}\\u0085\\u2028\\u2029]");
 
     private static final Logger logger = LogManager.getLogger(AdminStorageAction.class);
 
@@ -260,7 +260,7 @@ public class AdminStorageAction extends FessAdminAction {
             }
         });
         if (logger.isDebugEnabled()) {
-            logger.debug("Tags updated: from={}, to={}", tagItems, tags);
+            logger.debug("Tags updated: from={}, to={}", toOneLine(tagItems), toOneLine(tags));
         }
         try (StorageClient client = StorageClientFactory.createClient()) {
             client.setObjectTags(objectName, tags);
@@ -342,9 +342,20 @@ public class AdminStorageAction extends FessAdminAction {
      * @throws StorageException if the name holds such a character
      */
     private static void checkObjectName(final String objectName) {
-        if (objectName != null && UNSAFE_NAME_PATTERN.matcher(objectName).find()) {
+        if (objectName != null && UNSAFE_CHARACTER_PATTERN.matcher(objectName).find()) {
             throw new StorageException("The object name has a control character: " + LogUtil.sanitize(objectName));
         }
+    }
+
+    /**
+     * Writes a value on one line of the log. Only the characters of {@link #UNSAFE_CHARACTER_PATTERN} are replaced and nothing
+     * is cut, unlike {@link LogUtil#sanitize}, so that a DEBUG line keeps the whole value.
+     *
+     * @param value the value to log
+     * @return the value on one line
+     */
+    private static String toOneLine(final Object value) {
+        return UNSAFE_CHARACTER_PATTERN.matcher(String.valueOf(value)).replaceAll("?");
     }
 
     /**
