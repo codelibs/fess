@@ -298,6 +298,98 @@ public class AdminUserActionTest extends UnitFessTestCase {
         return reported.toString();
     }
 
+    /**
+     * Attributes are the profile fields of a user. One that is named like a property of the user itself is
+     * ignored, so that name, password, roles and groups are only ever taken from their own fields.
+     */
+    @Test
+    public void test_getUser_attributesDoNotReachTheOtherFields() {
+        final User entity = createUserWithAttributes(Map.of("id", "other-id", "versionNo", "99", "name", "other", "password",
+                "other-password", "originalPassword", "other-password", "password_changed_at", "1", "surname", "Smith"));
+
+        assertEquals("YWxpY2U=", entity.getId());
+        assertNull(entity.getVersionNo());
+        assertEquals("Str0ng-Passw0rd!", entity.getOriginalPassword());
+        final Map<String, Object> source = entity.toSource();
+        assertEquals("alice", source.get("name"));
+        assertEquals(entity.getPassword(), source.get("password"));
+        assertFalse(source.containsKey(User.PASSWORD_CHANGED_AT));
+        assertEquals("Smith", source.get("surname"));
+    }
+
+    @Test
+    public void test_getUser_rolesAndGroupsAreNotTakenFromAttributes() {
+        final Map<String, Object> source = createUserWithAttributes(Map.of("roles", "other-role", "groups", "other-group")).toSource();
+
+        assertFalse(source.containsKey("roles"));
+        assertFalse(source.containsKey("groups"));
+    }
+
+    /**
+     * A property is looked up without regard to case, so the reserved names are compared the same way.
+     */
+    @Test
+    public void test_getUser_reservedAttributeNamesIgnoreCase() {
+        final User entity = createUserWithAttributes(Map.of("ID", "other-id", "VersionNo", "99", "OriginalPassword", "other-password",
+                "PasswordChangedAt", "1", "Name", "other"));
+
+        assertEquals("YWxpY2U=", entity.getId());
+        assertNull(entity.getVersionNo());
+        assertEquals("Str0ng-Passw0rd!", entity.getOriginalPassword());
+        assertNull(entity.getPasswordChangedAt());
+        assertFalse(entity.toSource().containsKey("Name"));
+    }
+
+    @Test
+    public void test_getUser_anAttributeNamedAttributesIsIgnored() {
+        final User entity = createUserWithAttributes(Map.of("attributes", "other", "surname", "Smith"));
+
+        assertEquals("Smith", entity.toSource().get("surname"));
+        assertFalse(entity.toSource().containsKey("attributes"));
+    }
+
+    @Test
+    public void test_getUser_profileAttributesAreKept() {
+        final User entity = createUserWithAttributes(Map.of("surname", "Smith", "gidNumber", "1000", "displayName", "Alice"));
+
+        assertEquals("Smith", entity.getSurname());
+        assertEquals(Long.valueOf(1000L), entity.getGidNumber());
+        assertEquals("Alice", entity.toSource().get("displayName"));
+        assertEquals("1000", entity.toSource().get("gidNumber"));
+    }
+
+    @Test
+    public void test_getUser_anEditWithoutAPasswordKeepsTheStoredOne() {
+        ComponentUtil.register(new UserService() {
+            @Override
+            public OptionalEntity<User> getUser(final String id) {
+                final User stored = storedUserOfVersion(3);
+                stored.setPassword("stored-hash");
+                return OptionalEntity.of(stored);
+            }
+        }, UserService.class.getCanonicalName());
+        final EditForm form = editFormToSave(3);
+        form.attributes.put("password", "other-password");
+        form.attributes.put("originalPassword", "other-password");
+
+        final User entity = AdminUserAction.getUser(form).get();
+
+        assertEquals("stored-hash", entity.getPassword());
+        assertEquals("stored-hash", entity.toSource().get("password"));
+        assertNull(entity.getOriginalPassword());
+    }
+
+    private static User createUserWithAttributes(final Map<String, String> attributes) {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.register(new PasswordHashHelper(), "passwordHashHelper");
+        final CreateForm form = new CreateForm();
+        form.crudMode = CrudMode.CREATE;
+        form.name = "alice";
+        form.password = "Str0ng-Passw0rd!";
+        form.attributes.putAll(attributes);
+        return AdminUserAction.getUser(form).get();
+    }
+
     private static User storedUserOfVersion(final long version) {
         final User stored = new User();
         stored.setId("id-alice");

@@ -1192,7 +1192,8 @@ public class SystemHelper {
      */
     public File createTempFile(final String prefix, final String suffix) {
         try {
-            final File file = File.createTempFile(prefix, suffix);
+            // the file is owner-only from the start, whereas File.createTempFile leaves its initial mode to the umask
+            final File file = Files.createTempFile(prefix, suffix).toFile();
             file.setReadable(false, false);
             file.setReadable(true, true);
             file.setWritable(false, false);

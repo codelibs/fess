@@ -253,7 +253,7 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
                         }
                         crawlerStatsHelper.record(keyObj, StatsAction.PREPARED);
                         currentUrl = processRequest(paramMap, localDataMap, currentUrl, client);
-                        if (currentUrl == null) {
+                        if (currentUrl == null || !isUrlCrawlable(paramMap, currentUrl)) {
                             break;
                         }
                         localDataMap.put(fessConfig.getIndexFieldUrl(), currentUrl);

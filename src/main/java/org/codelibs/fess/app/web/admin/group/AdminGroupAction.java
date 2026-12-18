@@ -16,7 +16,9 @@
 package org.codelibs.fess.app.web.admin.group;
 
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import org.apache.logging.log4j.LogManager;
@@ -31,6 +33,7 @@ import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.opensearch.user.exentity.Group;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
@@ -59,6 +62,12 @@ public class AdminGroupAction extends FessAdminAction {
 
     /** Logger for this class. */
     private static final Logger logger = LogManager.getLogger(AdminGroupAction.class);
+
+    /**
+     * Names that are not accepted as group attributes, in lower case. Each one is a property of the group
+     * that is not an attribute.
+     */
+    private static final Set<String> RESERVED_ATTRIBUTE_NAMES = Set.of("id", "versionno", "name", "attributes");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -269,9 +278,9 @@ public class AdminGroupAction extends FessAdminAction {
             try {
                 groupService.store(entity);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
-                logger.info("Created group: {}", entity.getName());
+                logger.info("Created group: {}", LogUtil.sanitize(entity.getName()));
             } catch (final Exception e) {
-                logger.warn("Failed to create group: {}", form.name, e);
+                logger.warn("Failed to create group: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToCreateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -298,12 +307,12 @@ public class AdminGroupAction extends FessAdminAction {
             try {
                 groupService.store(entity);
                 saveInfo(messages -> messages.addSuccessCrudUpdateCrudTable(GLOBAL));
-                logger.info("Updated group: {}", entity.getName());
+                logger.info("Updated group: {}", LogUtil.sanitize(entity.getName()));
             } catch (final SettingChangedConcurrentlyException e) {
                 logger.info("The setting was changed by someone else: id={}, message={}", form.id, e.getMessage());
                 throwValidationError(messages -> messages.addErrorsSettingChangedConcurrently(GLOBAL), this::asEditHtml);
             } catch (final Exception e) {
-                logger.warn("Failed to update group: {}", form.name, e);
+                logger.warn("Failed to update group: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToUpdateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -330,9 +339,9 @@ public class AdminGroupAction extends FessAdminAction {
             try {
                 groupService.delete(entity);
                 saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));
-                logger.info("Deleted group: {}", entity.getName());
+                logger.info("Deleted group: {}", LogUtil.sanitize(entity.getName()));
             } catch (final Exception e) {
-                logger.warn("Failed to delete group: {}", form.name, e);
+                logger.warn("Failed to delete group: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToDeleteCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asDetailsHtml);
             }
@@ -377,6 +386,8 @@ public class AdminGroupAction extends FessAdminAction {
      */
     public static OptionalEntity<Group> getGroup(final CreateForm form) {
         return getEntity(form).map(entity -> {
+            // copyMapToBean looks up a property without regard to case
+            form.attributes.keySet().removeIf(key -> RESERVED_ATTRIBUTE_NAMES.contains(key.toLowerCase(Locale.ROOT)));
             copyMapToBean(form.attributes, entity, op -> op.exclude(Constants.COMMON_CONVERSION_RULE));
             copyBeanToBean(form, entity, op -> op.exclude(Constants.COMMON_CONVERSION_RULE));
             return entity;

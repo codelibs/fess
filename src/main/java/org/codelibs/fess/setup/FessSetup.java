@@ -28,7 +28,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Installs the artifacts Fess needs but does not bundle.
@@ -48,9 +47,6 @@ public final class FessSetup {
 
     /** The definition holding where themes come from and go, rather than a download. */
     private static final String THEME_COMPONENT = "theme";
-
-    /** What an artifact name and version may be made of, which is a Maven coordinate. */
-    private static final Pattern COORDINATE = Pattern.compile("[A-Za-z0-9._-]+");
 
     private static final int EXIT_OK = 0;
 
@@ -532,17 +528,17 @@ public final class FessSetup {
             throws SetupException {
         final int colon = argument.indexOf(':');
         if (colon < 0) {
-            if (defaultVersion != null && !COORDINATE.matcher(defaultVersion).matches()) {
+            if (defaultVersion != null && !PluginRepository.COORDINATE.matcher(defaultVersion).matches()) {
                 throw new SetupException("--version " + defaultVersion + " is not a version.");
             }
-            if (!COORDINATE.matcher(argument).matches()) {
+            if (!PluginRepository.COORDINATE.matcher(argument).matches()) {
                 throw new SetupException("'" + argument + "' is not a " + kind + " name.");
             }
             return new PluginSpec(argument, defaultVersion);
         }
         final String artifactId = argument.substring(0, colon);
         final String version = argument.substring(colon + 1);
-        if (!COORDINATE.matcher(artifactId).matches() || !COORDINATE.matcher(version).matches()) {
+        if (!PluginRepository.COORDINATE.matcher(artifactId).matches() || !PluginRepository.COORDINATE.matcher(version).matches()) {
             throw new SetupException("'" + argument + "' is not a " + kind + ", which is written as <name> or <name>:<version>, "
                     + "for example " + example + " or " + example + ":15.9.0.");
         }

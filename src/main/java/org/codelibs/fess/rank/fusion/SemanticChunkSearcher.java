@@ -182,7 +182,7 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
             return failedResult();
         } catch (final Exception e) {
             logger.warn("Semantic chunk search could not embed the query; falling back to keyword-only results. query={}",
-                    LogUtil.sanitize(query), e);
+                    LogUtil.sanitize(LogUtil.queryText(query)), e);
             return failedResult();
         }
         if (!contextOpt.isPresent()) {
@@ -202,7 +202,7 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
                 knnReadyCheckedAt = 0;
             }
             logger.warn("Semantic chunk search failed (mode={}); falling back to keyword-only results. query={}",
-                    context.isAnnMode() ? "ann" : "exact", LogUtil.sanitize(query), e);
+                    context.isAnnMode() ? "ann" : "exact", LogUtil.sanitize(LogUtil.queryText(query)), e);
             return failedResult();
         }
     }

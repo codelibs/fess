@@ -361,4 +361,40 @@ public class LogUtilTest {
             capture.detach();
         }
     }
+
+    @Test
+    public void test_queryText_dropsTheUserInfoOfAUrlInTheQuery() {
+        assertEquals("null", LogUtil.queryText(null));
+        assertEquals("", LogUtil.queryText(""));
+        assertEquals("url:\"http://host/p\" title:a", LogUtil.queryText("url:\"http://u:s3cr3t@host/p\" title:a"));
+        assertEquals("url:http://host/p", LogUtil.queryText("url:http://u:s3@cr3t@host/p"));
+        // an object is written as its text, as the log would write it
+        assertEquals("url:http://host/p", LogUtil.queryText(new StringBuilder("url:http://u:s3cr3t@host/p")));
+    }
+
+    /** The syntax of the query escapes the colons and the slashes of a URL, which hides it from a scan for "://". */
+    @Test
+    public void test_queryText_dropsTheUserInfoOfAnEscapedUrl() {
+        assertEquals("url:http://host/p", LogUtil.queryText("url:http\\://u\\:s3cr3t@host/p"));
+        assertEquals("url:http://host/p", LogUtil.queryText("url:http\\:\\/\\/u\\:s3cr3t@host\\/p"));
+        assertEquals("(url:http://host/p OR a)", LogUtil.queryText("(url:http\\://u\\:s3cr3t@host/p OR a)"));
+    }
+
+    /** The retry of a query that cannot be parsed escapes the text a second time ({@code \\\:}), so one pass of unescaping is not enough. */
+    @Test
+    public void test_queryText_dropsTheUserInfoOfAnEscapedTwice() {
+        final String twice = "url\\:http\\\\\\:\\/\\/u\\\\\\:s3cr3t@host\\/dir\\*";
+        final String text = LogUtil.queryText(twice);
+        assertFalse(text.contains("s3cr3t"), text);
+        assertTrue(text.contains("host"), text);
+    }
+
+    /** A query that carries no user information is written as it was typed, escapes included. */
+    @Test
+    public void test_queryText_keepsAQueryWithoutUserInfoAsItIs() {
+        final String escaped = "title:a\\:b AND url:http\\://host/p OR path:c\\\\d";
+        assertSame(escaped, LogUtil.queryText(escaped));
+        final String plain = "fess AND mail:me@example.com url:http://host/a@b";
+        assertSame(plain, LogUtil.queryText(plain));
+    }
 }
