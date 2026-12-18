@@ -15,12 +15,16 @@
  */
 package org.codelibs.fess.ds.callback;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Level;
+import org.codelibs.fess.crawler.client.CrawlerClient;
 import org.codelibs.fess.crawler.client.CrawlerClientFactory;
+import org.codelibs.fess.crawler.client.fs.FileSystemClient;
 import org.codelibs.fess.entity.DataStoreParams;
 import org.codelibs.fess.helper.CrawlerStatsHelper;
 import org.codelibs.fess.unit.LogCapturingAppender;
@@ -640,5 +644,38 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
         } finally {
             appender.detach();
         }
+    }
+
+    /** Runs addDocument with a processRequest that only follows the given redirects, and returns the fetched URLs. */
+    private List<String> fetchedUrls(final Map<String, String> redirects) {
+        final CrawlerClientFactory factory = new CrawlerClientFactory();
+        factory.addClient("http:.*", new FileSystemClient()); // not used, processRequest is overridden
+        final List<String> fetched = new ArrayList<>();
+        final FileListIndexUpdateCallbackImpl callback = new FileListIndexUpdateCallbackImpl(noopCallback(), factory, 1) {
+            @Override
+            protected String processRequest(final DataStoreParams paramMap, final Map<String, Object> dataMap, final String url,
+                    final CrawlerClient client) {
+                fetched.add(url);
+                return redirects.get(url);
+            }
+        };
+        final DataStoreParams paramMap = new DataStoreParams();
+        paramMap.put("url_exclude_pattern", ".*/private/.*");
+        final Map<String, Object> dataMap = new HashMap<>();
+        dataMap.put("url", "http://example.com/start");
+        callback.addDocument(paramMap, dataMap);
+        return fetched;
+    }
+
+    @Test
+    public void test_addDocument_redirectToAllowedUrlIsFollowed() {
+        assertEquals(List.of("http://example.com/start", "http://example.com/public/a"),
+                fetchedUrls(Map.of("http://example.com/start", "http://example.com/public/a")));
+    }
+
+    @Test
+    public void test_addDocument_redirectToExcludedUrlIsNotFollowed() {
+        assertEquals(List.of("http://example.com/start", "http://example.com/public/a"), fetchedUrls(Map.of("http://example.com/start",
+                "http://example.com/public/a", "http://example.com/public/a", "http://example.com/private/b")));
     }
 }
