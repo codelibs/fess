@@ -247,4 +247,62 @@ public class LogNotificationAppenderTest extends UnitFessTestCase {
         assertEquals(1, events.size());
         assertEquals(now, events.get(0).getTimestamp());
     }
+
+    @Test
+    public void test_append_masksHeaderLine() {
+        final LogNotificationAppender debugAppender = LogNotificationAppender.createAppender("testDebug", "DEBUG", null, null);
+        debugAppender.append(
+                createLogEvent(Level.DEBUG, "org.apache.hc.client5.http.headers", "http-outgoing-0 >> Authorization: Basic dXNlcjpwdw=="));
+
+        final List<LogNotificationEvent> events = ComponentUtil.getLogNotificationHelper().drainAll();
+        assertEquals(1, events.size());
+        assertEquals("http-outgoing-0 >> Authorization: Basic ****", events.get(0).getMessage());
+    }
+
+    @Test
+    public void test_append_masksRejectedCookieAtWarn() {
+        final LogNotificationAppender warnAppender = LogNotificationAppender.createAppender("testWarn", "WARN", null, null);
+        warnAppender.append(createLogEvent(Level.WARN, "org.apache.hc.client5.http.protocol.ResponseProcessCookies",
+                "ex-0000000002 Cookie rejected [sessid=\"secret\", Illegal 'domain' attribute]"));
+
+        final List<LogNotificationEvent> events = ComponentUtil.getLogNotificationHelper().drainAll();
+        assertEquals(1, events.size());
+        assertEquals("ex-0000000002 Cookie rejected [sessid=\"****\", Illegal 'domain' attribute]", events.get(0).getMessage());
+    }
+
+    @Test
+    public void test_append_masksUrlUserInfoInMessageAndThrowable() {
+        final LogEvent event = Log4jLogEvent.newBuilder() //
+                .setLoggerName("org.codelibs.fess.test") //
+                .setLevel(Level.ERROR) //
+                .setMessage(new SimpleMessage("Failed to access http://user:pw@host/a")) //
+                .setThrown(new RuntimeException("Not found: http://user:secret@host/b")) //
+                .setTimeMillis(System.currentTimeMillis()) //
+                .build();
+        appender.append(event);
+
+        final List<LogNotificationEvent> events = ComponentUtil.getLogNotificationHelper().drainAll();
+        assertEquals(1, events.size());
+        assertEquals("Failed to access http://host/a", events.get(0).getMessage());
+        assertTrue(events.get(0).getThrowable().startsWith("java.lang.RuntimeException: Not found: http://host/b"));
+        assertTrue(events.get(0).getThrowable().contains("\tat "));
+    }
+
+    @Test
+    public void test_append_masksThrowableBeforeCutting() {
+        // the at sign of the URL is past the 500th character, the start of the password is not
+        final LogEvent event = Log4jLogEvent.newBuilder() //
+                .setLoggerName("org.codelibs.fess.test") //
+                .setLevel(Level.ERROR) //
+                .setMessage(new SimpleMessage("test error")) //
+                .setThrown(new RuntimeException("x".repeat(450) + "http://user:secretpassword@host/")) //
+                .setTimeMillis(System.currentTimeMillis()) //
+                .build();
+        appender.append(event);
+
+        final List<LogNotificationEvent> events = ComponentUtil.getLogNotificationHelper().drainAll();
+        assertEquals(1, events.size());
+        assertFalse(events.get(0).getThrowable().contains("secret"));
+        assertEquals(500, events.get(0).getThrowable().length());
+    }
 }
