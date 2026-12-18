@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -369,6 +370,9 @@ public class ThumbnailManager {
         for (final ThumbnailGenerator generator : generatorList) {
             if (generator.isTarget(docMap)) {
                 final String path = getImageFilename(docMap);
+                if (StringUtil.isEmpty(path)) {
+                    return false;
+                }
                 final Tuple3<String, String, String> task = generator.createTask(path, docMap);
                 if (task != null) {
                     if (logger.isDebugEnabled()) {
@@ -405,9 +409,16 @@ public class ThumbnailManager {
      * Gets the image filename for a document based on its document ID.
      *
      * @param docid the document ID
-     * @return the generated image filename
+     * @return the generated image filename, or an empty string if the ID has a parent directory segment
      */
     protected String getImageFilename(final String docid) {
+        // the ID is a part of the path, so it must not lead out of the thumbnail directory
+        if (Arrays.asList(docid.split("[/\\\\]")).contains("..")) {
+            if (logger.isDebugEnabled()) {
+                logger.debug("No thumbnail for docId={}", docid);
+            }
+            return StringUtil.EMPTY;
+        }
         final StringBuilder buf = new StringBuilder(50);
         for (int i = 0; i < docid.length(); i += splitSize) {
             int hash = docid.substring(i).hashCode() % splitHashSize;
