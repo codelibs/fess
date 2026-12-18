@@ -1,6 +1,6 @@
 #!/bin/bash
 
-cd `dirname $0`
+cd "$(dirname "$0")" || exit 1
 . ./_project.sh
 
 FIRST_ARG=$1
