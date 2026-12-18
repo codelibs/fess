@@ -112,6 +112,26 @@ public class ProtocolHelperTest extends UnitFessTestCase {
         assertEquals(1, protocolHelper.getFileProtocols().length);
     }
 
+    /** A handler without PROTOCOL_TYPE is a DEBUG line, and it keeps the exception it was caught with. */
+    @Test
+    public void test_loadProtocols_logsTheExceptionOfAHandlerWithoutProtocolType() {
+        final org.codelibs.fess.unit.LogCapturingAppender appender =
+                org.codelibs.fess.unit.LogCapturingAppender.attach(ProtocolHelper.class);
+        try {
+            new ProtocolHelper().loadProtocols("org.codelibs.fess.test.net.protocol");
+
+            final org.apache.logging.log4j.core.LogEvent event = appender.events()
+                    .stream()
+                    .filter(e -> e.getMessage().getFormattedMessage().contains("does not contain PROTOCOL_TYPE"))
+                    .findFirst()
+                    .orElse(null);
+            assertNotNull(event);
+            assertTrue(event.getThrown() instanceof org.codelibs.core.exception.NoSuchFieldRuntimeException);
+        } finally {
+            appender.detach();
+        }
+    }
+
     @Test
     public void test_init_emptyProtocols() {
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
