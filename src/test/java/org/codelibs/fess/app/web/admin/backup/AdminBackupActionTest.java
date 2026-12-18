@@ -212,6 +212,24 @@ public class AdminBackupActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_isSessionIndex_configIndexNameWithDots() throws Exception {
+        for (final String prefix : new String[] { "my.fess_config", ".fess_config" }) {
+            ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                public String getIndexConfigIndex() {
+                    return prefix;
+                }
+            });
+            assertTrue(AdminBackupAction.isSessionIndex(prefix + ".session"), prefix);
+            assertTrue(AdminBackupAction.isSessionIndex(prefix + ".session.backup.20261110000000"), prefix);
+            assertFalse(AdminBackupAction.isSessionIndex(prefix + ".web_config"), prefix);
+            assertFalse(AdminBackupAction.isSessionIndex(prefix + ".sessions"), prefix);
+        }
+    }
+
+    @Test
     public void test_encryptPassword_encryptsLegacyPlainText() throws Exception {
         for (final String index : new String[] { "fess_config.web_authentication", "fess_config.file_authentication",
                 "myprefix.web_authentication" }) {

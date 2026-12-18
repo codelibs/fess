@@ -646,6 +646,11 @@ public class AdminBackupAction extends FessAdminAction {
         if (index == null) {
             return false;
         }
+        // index.config.index may contain dots, so the store is also looked up by its configured name
+        final String sessionIndex = ComponentUtil.getFessConfig().getIndexConfigIndex() + "." + SESSION_INDEX;
+        if (index.equals(sessionIndex) || index.startsWith(sessionIndex + ".")) {
+            return true;
+        }
         final String[] parts = index.split("\\.");
         return parts.length > 1 && SESSION_INDEX.equals(parts[1]);
     }
