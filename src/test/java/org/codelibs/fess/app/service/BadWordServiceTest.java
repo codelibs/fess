@@ -20,11 +20,13 @@ import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.cbean.BadWordCB;
 import org.codelibs.fess.opensearch.config.exbhv.BadWordBhv;
 import org.codelibs.fess.opensearch.config.exentity.BadWord;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.bhv.readable.CBCall;
@@ -119,6 +121,19 @@ public class BadWordServiceTest extends UnitFessTestCase {
                 + "zsgbcsvafter\n"));
 
         assertEquals(List.of("zsgbcsvbefore", "zsgbcsvafter"), words());
+    }
+
+    @Test
+    public void test_importCsv_logsASkippedWordOnOneLine() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(BadWordService.class);
+        try {
+            badWordService.importCsv(new StringReader("BadWord\n" //
+                    + "\"zsgbcsv\nsecondline\"\n"));
+        } finally {
+            appender.detach();
+        }
+
+        assertEquals(List.of("Skipped a suggest bad word with a space: zsgbcsv?secondline"), appender.messagesOnThisThreadAt(Level.WARN));
     }
 
     private List<String> words() {
