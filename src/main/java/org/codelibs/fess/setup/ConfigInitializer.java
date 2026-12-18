@@ -16,13 +16,14 @@
 package org.codelibs.fess.setup;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
+import java.util.Properties;
 import java.util.regex.Pattern;
 
 /**
@@ -125,7 +126,9 @@ public final class ConfigInitializer {
 
     /**
      * Writes the initial password and the cipher key to {@code fess_config.properties}, replacing
-     * the line of each key or appending one when the file has none.
+     * the line of each key or appending one when the file has none. The file is left as it is when
+     * Fess, which reads it as Java properties, would not get both values from the result, for
+     * example because a key is defined twice.
      *
      * @param config the {@code fess_config.properties} to change
      * @param adminPassword the initial password of the {@code admin} user
@@ -143,12 +146,13 @@ public final class ConfigInitializer {
         }
         try {
             final List<String> lines = new ArrayList<>(Files.readAllLines(config, StandardCharsets.UTF_8));
-            final String algorithm = valueOf(lines, ALGORITHM_KEY);
+            final Properties properties = load(lines);
+            final String algorithm = valueOf(properties, ALGORITHM_KEY);
             if (algorithm != null && !"aes".equalsIgnoreCase(algorithm)) {
                 throw new SetupException(ALGORITHM_KEY + " is " + algorithm + ". init sets a key for aes only.");
             }
-            checkPasswordBytes(adminPassword, valueOf(lines, PASSWORD_ALGORITHM_KEY));
-            final String current = valueOf(lines, CIPHER_KEY);
+            checkPasswordBytes(adminPassword, valueOf(properties, PASSWORD_ALGORITHM_KEY));
+            final String current = valueOf(properties, CIPHER_KEY);
             final boolean changed = current != null && !current.isEmpty() && !DEFAULT_CIPHER_KEY.equals(current);
             if (!force && changed) {
                 throw new SetupException(CIPHER_KEY + " in " + config + " has already been changed. Values Fess saved with it could not"
@@ -156,10 +160,16 @@ public final class ConfigInitializer {
             }
             set(lines, PASSWORD_KEY, adminPassword, "Initial password of the admin user, read when Fess first starts.");
             set(lines, CIPHER_KEY, cipherKey, "Secret key for encryption.");
+            final Properties updated = load(lines);
+            checkWritten(config, updated, PASSWORD_KEY, adminPassword);
+            checkWritten(config, updated, CIPHER_KEY, cipherKey);
             Files.write(config, lines, StandardCharsets.UTF_8);
             return changed && !current.equals(cipherKey);
         } catch (final IOException e) {
             throw new SetupException("Failed to update " + config, e);
+        } catch (final IllegalArgumentException e) {
+            // a malformed \\uxxxx escape, which Fess could not read either
+            throw new SetupException(config + " cannot be read as Java properties: " + e.getMessage(), e);
         }
     }
 
@@ -229,19 +239,27 @@ public final class ConfigInitializer {
     }
 
     private static Pattern linePattern(final String key) {
-        return Pattern.compile("^\\s*" + Pattern.quote(key) + "\\s*[=:]\\s*(.*?)\\s*$");
+        return Pattern.compile("^\\s*" + Pattern.quote(key) + "\\s*[=:].*$");
     }
 
-    /** The value of the first active line of a key, or null when the file has none. */
-    private static String valueOf(final List<String> lines, final String key) {
-        final Pattern pattern = linePattern(key);
-        for (final String line : lines) {
-            final Matcher matcher = pattern.matcher(line);
-            if (matcher.matches()) {
-                return matcher.group(1);
-            }
+    private static Properties load(final List<String> lines) throws IOException {
+        final Properties properties = new Properties();
+        properties.load(new StringReader(String.join("\n", lines)));
+        return properties;
+    }
+
+    /** The value Fess reads for a key, which it trims, or null when the file has none. */
+    private static String valueOf(final Properties properties, final String key) {
+        final String value = properties.getProperty(key);
+        return value == null ? null : value.trim();
+    }
+
+    private static void checkWritten(final Path config, final Properties updated, final String key, final String value)
+            throws SetupException {
+        if (!value.equals(valueOf(updated, key))) {
+            throw new SetupException(config + " defines " + key + " in a way init cannot replace, such as twice or in a continued"
+                    + " line. Nothing was changed; edit the file by hand.");
         }
-        return null;
     }
 
     private static void set(final List<String> lines, final String key, final String value, final String comment) {
