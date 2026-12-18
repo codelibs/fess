@@ -29,9 +29,9 @@ With a 15.10 theme left in place:
 `author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
 `Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
 
-**Check the mapping dictionaries if you have saved an entry in them.** Until 15.10, saving rewrote every rule: the
-bundled `＃=>#` became `＃=>`, and a rule with a `#` before `=>`, such as `c#=>csharp`, was commented out. Restore
-those lines. An entry registered with several inputs was saved as `a,b=>c`, which the search engine reads as the single
+**Check the mapping and stemmer override dictionaries if you have saved an entry in them.** Until 15.10, saving
+rewrote every rule and dropped everything from a `#`: the bundled `＃=>#` of the mapping dictionaries became `＃=>`,
+and a rule with a `#` before `=>`, such as `c#=>csharp`, was commented out. Restore those lines. An entry registered with several inputs was saved as `a,b=>c`, which the search engine reads as the single
 input `a,b`: register it again.
 
 **A plugin catalog cannot point to local files.** In a YAML plugin catalog (an entry of `plugin.repositories` that
