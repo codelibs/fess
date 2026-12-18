@@ -19,6 +19,7 @@ import org.codelibs.fess.app.web.CrudMode;
 import org.lastaflute.web.validation.Required;
 import org.lastaflute.web.validation.theme.conversion.ValidateTypeFailure;
 
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -46,11 +47,13 @@ public class CreateForm {
     /** The input word that should be stemmed differently */
     @Required
     @Size(max = 1000)
+    @Pattern(regexp = "[^\\r\\n]*")
     public String input;
 
     /** The desired stem output for the input word */
     @Required
     @Size(max = 1000)
+    @Pattern(regexp = "[^\\r\\n]*")
     public String output;
 
     /**

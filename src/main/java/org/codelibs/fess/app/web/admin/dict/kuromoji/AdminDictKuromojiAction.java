@@ -516,10 +516,10 @@ public class AdminDictKuromojiAction extends FessAdminAction {
     /**
      * Checks an entry against the rules the user dictionary itself enforces: a token may not
      * contain a space, the segmentation and the reading must be split into the same number of
-     * tokens, and no two entries may declare the same token. Shared with the REST API, because an
-     * entry that breaks any of them is only rejected when the search engine next loads the
-     * dictionary -- and it refuses to open the index at all at that point, which is a long way
-     * from where the entry was added.
+     * tokens, the segments together have to spell the token, and no two entries may declare the
+     * same token. Shared with the REST API, because an entry that breaks any of them is only
+     * rejected when the search engine next loads the dictionary -- and it refuses to open the
+     * index at all at that point, which is a long way from where the entry was added.
      *
      * @param kuromojiService the service used to read the entries the dictionary already holds
      * @param form the entry to check
@@ -533,9 +533,19 @@ public class AdminDictKuromojiAction extends FessAdminAction {
         if (form.segmentation != null && form.reading != null && form.segmentation.split(" ").length != form.reading.split(" ").length) {
             throwError.accept(messages -> messages.addErrorsInvalidKuromojiSegmentation("segmentation", form.segmentation, form.reading));
         }
+        if (form.token != null && form.segmentation != null
+                && !removeWhitespaces(form.segmentation).equals(removeWhitespaces(form.token))) {
+            throwError
+                    .accept(messages -> messages.addErrorsInvalidKuromojiSegmentationToken("segmentation", form.segmentation, form.token));
+        }
         if (form.token != null && kuromojiService.containsToken(form.dictId, form.token, editedId(form))) {
             throwError.accept(messages -> messages.addErrorsDuplicateKuromojiToken("token", form.token));
         }
+    }
+
+    private static String removeWhitespaces(final String value) {
+        // the ASCII whitespace that the user dictionary ignores, not the ideographic space
+        return value.replaceAll("\\s", StringUtil.EMPTY);
     }
 
     /**

@@ -29,8 +29,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -198,7 +196,6 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
      * @param in the input stream to read the mapping data from
      */
     protected void reload(final MappingUpdater updater, final InputStream in) {
-        final Pattern parsePattern = Pattern.compile("(.*?)\\s*+=>\\s*+(.*?)\\s*+$");
         final List<CharMappingItem> itemList = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, Constants.UTF_8))) {
             long id = 0;
@@ -218,9 +215,8 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
                 String[] inputs;
                 String output;
 
-                final Matcher m = parsePattern.matcher(replacedLine);
-
-                if (!m.find()) {
+                final int arrow = replacedLine.indexOf("=>");
+                if (arrow < 0) {
                     logger.warn("Failed to parse mapping: line={}, path={}", line, path);
                     if (updater != null) {
                         updater.write("# " + line);
@@ -228,8 +224,8 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
                     continue;
                 }
 
-                inputs = m.group(1).trim().split(",");
-                output = m.group(2).trim();
+                inputs = replacedLine.substring(0, arrow).trim().split(",");
+                output = replacedLine.substring(arrow + 2).trim();
 
                 if (inputs == null || output == null || inputs.length == 0) {
                     logger.warn("Failed to parse mapping: line={}, path={}", line, path);
