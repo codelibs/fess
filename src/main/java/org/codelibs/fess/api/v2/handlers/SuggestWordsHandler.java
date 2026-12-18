@@ -98,14 +98,8 @@ public class SuggestWordsHandler {
             for (final String lang : langs) {
                 builder.addLang(lang);
             }
-            for (final String tag : tags) {
-                builder.addTag(tag);
-            }
             final VirtualHostHelper virtualHostHelper = ComponentUtil.getVirtualHostHelper();
-            final String virtualHostKey = virtualHostHelper.getVirtualHostKey();
-            if (StringUtil.isNotBlank(virtualHostKey)) {
-                builder.addTag(virtualHostKey);
-            }
+            addTagFilters(builder, tags, virtualHostHelper.getVirtualHostKey());
             builder.addKind(SuggestItem.Kind.USER.toString());
             if (fessConfig.isSuggestSearchLog()) {
                 builder.addKind(SuggestItem.Kind.QUERY.toString());
@@ -137,6 +131,23 @@ public class SuggestWordsHandler {
         } catch (final Exception e) {
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(response, e, logger, "/api/v2/suggest-words");
         }
+    }
+
+    /**
+     * Restricts the suggest words to the requested labels and to the virtual host of the request.
+     * A word needs any one of the labels. The virtual host narrows that further: given as one more label, a request
+     * for a label would be offered the words of every host that has it.
+     *
+     * @param builder the request being built
+     * @param labels the requested labels
+     * @param virtualHostKey the key of the virtual host, or blank for none
+     */
+    protected void addTagFilters(final SuggestRequestBuilder builder, final String[] labels, final String virtualHostKey) {
+        for (final String label : labels) {
+            builder.addTag(label);
+        }
+        // a blank value is ignored
+        builder.addRequiredTag(virtualHostKey);
     }
 
     /**

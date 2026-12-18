@@ -533,7 +533,7 @@ public class SuggestHelper {
         });
 
         for (final ElevateWord elevateWord : list) {
-            addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getLabelTypeValues(),
+            addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getSuggestTags(),
                     elevateWord.getPermissions(), elevateWord.getBoost(), apply);
         }
         refresh();

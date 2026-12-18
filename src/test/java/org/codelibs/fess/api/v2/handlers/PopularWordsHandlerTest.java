@@ -131,12 +131,25 @@ public class PopularWordsHandlerTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_popularWords_virtualHostWithoutLabel_usesTheVirtualHostTag() throws Exception {
+    public void test_popularWords_virtualHostWithoutLabel_requiresTheVirtualHostTag() throws Exception {
         final List<Object[]> calls = registerRecordingHelpers("vhost1");
         new PopularWordsHandler().handle(new StubRequest("/api/v2/popular-words"), new CapturingResponse());
         assertEquals(1, calls.size());
-        Assertions.assertArrayEquals(new String[] { "vhost1" }, (String[]) calls.get(0)[0]);
+        // no tag to choose from, and suggest.popular.word.tags stays out of a virtual host as before
+        Assertions.assertArrayEquals(new String[0], (String[]) calls.get(0)[0]);
         assertNull(calls.get(0)[1]);
+        assertEquals("vhost1", calls.get(0)[2]);
+    }
+
+    @Test
+    public void test_popularWords_virtualHostWithLabel_requiresTheVirtualHostTagBesideTheLabel() throws Exception {
+        final List<Object[]> calls = registerRecordingHelpers("vhost1");
+        final Map<String, String[]> params = new HashMap<>();
+        params.put("label", new String[] { "sgblbl" });
+        new PopularWordsHandler().handle(new StubRequest("/api/v2/popular-words", params), new CapturingResponse());
+        assertEquals(1, calls.size());
+        Assertions.assertArrayEquals(new String[] { "sgblbl" }, (String[]) calls.get(0)[0]);
+        assertEquals("vhost1", calls.get(0)[2]);
     }
 
     @Test
@@ -214,8 +227,8 @@ public class PopularWordsHandlerTest extends UnitFessTestCase {
         ComponentUtil.register(new PopularWordHelper() {
             @Override
             public List<String> getWordList(final SearchRequestType searchRequestType, final String seed, final String[] tags,
-                    final String[] roles, final String[] fields, final String[] excludes) {
-                calls.add(new Object[] { tags, excludes });
+                    final String[] roles, final String[] fields, final String[] excludes, final String requiredTag) {
+                calls.add(new Object[] { tags, excludes, requiredTag });
                 return List.of("zsgbpop1");
             }
         }, "popularWordHelper");

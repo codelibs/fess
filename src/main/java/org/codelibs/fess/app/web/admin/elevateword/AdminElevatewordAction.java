@@ -350,8 +350,8 @@ public class AdminElevatewordAction extends FessAdminAction {
         getElevateWord(form).ifPresent(entity -> {
             try {
                 elevateWordService.store(entity);
-                suggestHelper.addElevateWord(entity.getSuggestWord(), entity.getReading(), entity.getLabelTypeValues(),
-                        entity.getPermissions(), entity.getBoost(), false);
+                suggestHelper.addElevateWord(entity.getSuggestWord(), entity.getReading(), entity.getSuggestTags(), entity.getPermissions(),
+                        entity.getBoost(), false);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
             } catch (final Exception e) {
                 logger.warn("Failed to process a request.", e);

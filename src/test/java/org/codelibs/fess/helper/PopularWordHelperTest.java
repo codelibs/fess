@@ -368,4 +368,16 @@ public class PopularWordHelperTest extends UnitFessTestCase {
         assertTrue(result.contains("タグ２"));
     }
 
+    @Test
+    public void test_getCacheKey_requiredTagSeparatesVirtualHosts() {
+        final String[] none = new String[0];
+        final String plain = popularWordHelper.getCacheKey("seed", none, none, none, none);
+        final String host1 = popularWordHelper.getCacheKey("seed", none, none, none, none, "vhost1");
+        final String host2 = popularWordHelper.getCacheKey("seed", none, none, none, none, "vhost2");
+
+        assertFalse(host1.equals(host2), host1);
+        assertFalse(host1.equals(plain), host1);
+        assertEquals(plain, popularWordHelper.getCacheKey("seed", none, none, none, none, ""));
+    }
+
 }

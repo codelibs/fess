@@ -96,6 +96,23 @@ public class PopularWordHelper {
      */
     public List<String> getWordList(final SearchRequestType searchRequestType, final String seed, final String[] tags, final String[] roles,
             final String[] fields, final String[] excludes) {
+        return getWordList(searchRequestType, seed, tags, roles, fields, excludes, null);
+    }
+
+    /**
+     * Retrieves a list of popular words that also have a required tag.
+     *
+     * @param searchRequestType the type of search request
+     * @param seed the seed value for popular word generation
+     * @param tags array of tags to filter results, any of which a word needs
+     * @param roles array of roles to filter results
+     * @param fields array of fields to search in
+     * @param excludes array of words to exclude from results
+     * @param requiredTag a tag every word needs besides, or blank for none
+     * @return list of popular words matching the criteria
+     */
+    public List<String> getWordList(final SearchRequestType searchRequestType, final String seed, final String[] tags, final String[] roles,
+            final String[] fields, final String[] excludes, final String requiredTag) {
         final String baseSeed = seed != null ? seed : fessConfig.getSuggestPopularWordSeed();
         final String[] baseTags = tags != null ? tags : fessConfig.getSuggestPopularWordTagsAsArray();
         final String[] baseRoles = roles != null ? roles
@@ -107,7 +124,7 @@ public class PopularWordHelper {
         final String[] baseFields = fields != null ? fields : fessConfig.getSuggestPopularWordFieldsAsArray();
         final String[] baseExcludes = excludes != null ? excludes : fessConfig.getSuggestPopularWordExcludesAsArray();
         try {
-            return cache.get(getCacheKey(baseSeed, baseTags, baseRoles, baseFields, baseExcludes), () -> {
+            return cache.get(getCacheKey(baseSeed, baseTags, baseRoles, baseFields, baseExcludes, requiredTag), () -> {
                 final List<String> wordList = new ArrayList<>();
                 final SuggestHelper suggestHelper = ComponentUtil.getSuggestHelper();
                 final PopularWordsRequestBuilder popularWordsRequestBuilder = suggestHelper.suggester()
@@ -117,6 +134,8 @@ public class PopularWordHelper {
                         .setQueryFreqThreshold(fessConfig.getSuggestPopularWordQueryFreqAsInteger());
                 popularWordsRequestBuilder.setSeed(baseSeed);
                 stream(baseTags).of(stream -> stream.forEach(tag -> popularWordsRequestBuilder.addTag(tag)));
+                // a blank value is ignored
+                popularWordsRequestBuilder.addRequiredTag(requiredTag);
                 stream(baseRoles).of(stream -> stream.forEach(role -> popularWordsRequestBuilder.addRole(role)));
                 stream(baseFields).of(stream -> stream.forEach(field -> popularWordsRequestBuilder.addField(field)));
                 stream(baseExcludes).of(stream -> stream.forEach(exclude -> popularWordsRequestBuilder.addExcludeWord(exclude)));
@@ -163,6 +182,24 @@ public class PopularWordHelper {
         buf.append(CACHE_KEY_SPLITTER);
         buf.append(joinSorted(excludes));
         return buf.toString();
+    }
+
+    /**
+     * Generates a cache key that also tells required tags apart, so that the words of one virtual host are not
+     * answered to another.
+     *
+     * @param seed the seed value
+     * @param tags array of tags
+     * @param roles array of roles
+     * @param fields array of fields
+     * @param excludes array of excluded words
+     * @param requiredTag the required tag, or blank for none
+     * @return cache key string
+     */
+    protected String getCacheKey(final String seed, final String[] tags, final String[] roles, final String[] fields,
+            final String[] excludes, final String requiredTag) {
+        final String key = getCacheKey(seed, tags, roles, fields, excludes);
+        return StringUtil.isBlank(requiredTag) ? key : key + CACHE_KEY_SPLITTER + requiredTag;
     }
 
     private String joinSorted(final String[] values) {

@@ -113,6 +113,13 @@ suggest-words, popular-words, related-content and related-queries APIs are limit
 1000) characters and `api.param.max.array.size` values, `track_total_hits` to 100 characters, and a suggest-words `q`
 to `api.suggest.max.terms` (default 20) terms. A request over a limit is answered `400 invalid_request`.
 
+**A virtual host restricts suggest and popular words.** Until 15.10 `/api/v2/suggest-words` and
+`/api/v2/popular-words` treated the key of a virtual host as one more `label`, so a request with a `label` was also
+answered with the words of other virtual hosts that had that label, and with every word of its own host whatever the
+label. 15.11 requires the key in addition to the labels. A virtual host is offered an additional word only if one of
+the labels of the word belongs to that host, and then without a `label` too. Run the Suggest Indexer after the
+upgrade so that the additional words get the key of their host.
+
 **The classic API plugin honors `login.required`.** While it is on, `/json` and `/suggest` of
 `fess-webapp-classic-api` answer `401` to an anonymous caller, as `/api/v1` and `/api/v2` do; the ping is still served.
 A valid access token still works for search, scroll, labels, popular words and suggest, and the favorites need a
