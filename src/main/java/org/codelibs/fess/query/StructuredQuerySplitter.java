@@ -37,11 +37,8 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
-import org.codelibs.fess.exception.InvalidQueryException;
-import org.codelibs.fess.exception.QueryParseException;
 import org.codelibs.fess.query.parser.QueryParser;
 import org.codelibs.fess.util.ComponentUtil;
-import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
@@ -212,7 +209,7 @@ public class StructuredQuerySplitter {
             // same silent "not splittable", and a vector branch that stops firing is otherwise
             // undiagnosable.
             if (logger.isDebugEnabled()) {
-                logNotSplittable("failed to parse", query, e);
+                logger.debug("Not splittable, failed to parse: {}", query, e);
             }
             return null;
         }
@@ -448,23 +445,6 @@ public class StructuredQuerySplitter {
     }
 
     /**
-     * Writes why a query is not split, at DEBUG. An exception that quotes the query back (the parser's and the
-     * invalid-query exception) is written as text through {@link LogUtil#errorText}, so that the user information of a
-     * URL in the query is not in the line; any other exception is the failure of a component, and keeps its stack trace.
-     *
-     * @param what what failed
-     * @param query the query, as text or as a parsed clause
-     * @param e the exception
-     */
-    private void logNotSplittable(final String what, final Object query, final RuntimeException e) {
-        if (e instanceof QueryParseException || e instanceof InvalidQueryException) {
-            logger.debug("Not splittable, {}: {} ({})", what, LogUtil.queryText(query), LogUtil.errorText(e));
-        } else {
-            logger.debug("Not splittable, {}: {}", what, LogUtil.queryText(query), e);
-        }
-    }
-
-    /**
      * Converts a node already classified as {@link Kind#CONDITION} and adds it to the filter.
      *
      * @param query the node
@@ -483,7 +463,7 @@ public class StructuredQuerySplitter {
             // which the keyword branch turns into an error page, so the vector branch has
             // nothing to add. Logged for the same reason as the parse failure above.
             if (logger.isDebugEnabled()) {
-                logNotSplittable("failed to convert", query, e);
+                logger.debug("Not splittable, failed to convert: {}", query, e);
             }
             return false;
         }

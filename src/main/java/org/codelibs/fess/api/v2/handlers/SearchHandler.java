@@ -48,7 +48,6 @@ import org.codelibs.fess.query.QueryFieldConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.FacetResponse;
 import org.codelibs.fess.util.FacetResponse.Field;
-import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.core.message.UserMessages;
 
@@ -154,7 +153,7 @@ public class SearchHandler {
             ComponentUtil.getV2EnvelopeWriter().writeInvalidRequest(response, e, V2EnvelopeWriter.messageLocale(request));
         } catch (final InvalidQueryException e) {
             if (logger.isDebugEnabled()) {
-                logger.debug("invalid /api/v2/search request: {}", LogUtil.errorText(e));
+                logger.debug("invalid /api/v2/search request", e);
             }
             ComponentUtil.getV2EnvelopeWriter()
                     .writeUserMessageError(response, V2ErrorCode.INVALID_REQUEST, V2EnvelopeWriter.messageLocale(request),

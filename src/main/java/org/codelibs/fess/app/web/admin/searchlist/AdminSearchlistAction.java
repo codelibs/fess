@@ -233,7 +233,7 @@ public class AdminSearchlistAction extends FessAdminAction {
             });
         } catch (final InvalidQueryException e) {
             if (logger.isDebugEnabled()) {
-                logger.debug("Invalid query: {} ({})", LogUtil.queryText(form.q), LogUtil.errorText(e));
+                logger.debug("Invalid query: {}", form.q, e);
             }
             throwValidationError(e.getMessageCode(), this::asListHtml);
         } catch (final ResultOffsetExceededException e) {
@@ -362,7 +362,7 @@ public class AdminSearchlistAction extends FessAdminAction {
             saveInfo(messages -> messages.addSuccessDeleteDocFromIndex(GLOBAL));
         } catch (final InvalidQueryException e) {
             if (logger.isDebugEnabled()) {
-                logger.debug("Invalid query: {} ({})", LogUtil.queryText(form.q), LogUtil.errorText(e));
+                logger.debug("Invalid query: {}", form.q, e);
             }
             throwValidationError(e.getMessageCode(), this::asListHtml);
         }

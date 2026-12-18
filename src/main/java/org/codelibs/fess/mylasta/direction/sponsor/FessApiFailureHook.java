@@ -31,7 +31,6 @@ import org.codelibs.fess.app.web.api.ApiResult.ApiErrorResponse;
 import org.codelibs.fess.app.web.api.ApiResult.Status;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.util.ComponentUtil;
-import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.api.ApiFailureHook;
 import org.lastaflute.web.api.ApiFailureResource;
@@ -83,7 +82,7 @@ public class FessApiFailureHook implements ApiFailureHook { // #change_it for ha
         if (cause instanceof final InvalidQueryException e && e.getMessageCode() != null) {
             // a filter or query that the search engine cannot run is an invalid request, not a failure of the server
             if (logger.isDebugEnabled()) {
-                logger.debug("Invalid query: {}", LogUtil.errorText(e));
+                logger.debug("Invalid query: {}", e.getMessage(), e);
             }
             return OptionalThing.of(asJson(new ApiErrorResponse().message(e.getMessageCode()).status(Status.BAD_REQUEST).result())
                     .httpStatus(HTTP_BAD_REQUEST));

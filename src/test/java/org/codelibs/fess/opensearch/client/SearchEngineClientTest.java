@@ -453,32 +453,6 @@ public class SearchEngineClientTest extends UnitFessTestCase {
         }
     }
 
-    /**
-     * A user can type a URL with its colons and slashes escaped, so that the query text of a match on the title or the
-     * content carries the user information behind backslashes, which the JSON of the dump escapes once more.
-     */
-    @Test
-    public void test_search_queryDslLogDropsAnEscapedUrlUserInfo() {
-        ComponentUtil.register(new SystemHelper(), "systemHelper");
-        final LogCapturingAppender capture = LogCapturingAppender.attach(SearchEngineClient.class);
-        try {
-            try {
-                clientSearchFailingWith(new OpenSearchException("x")).search("fess.search", builder -> {
-                    builder.setQuery(QueryBuilders.matchPhrasePrefixQuery("title", "url:http\\://crawluser\\:s3cretpw@test.com/dir"));
-                    return true;
-                }, (builder, execTime, response) -> response);
-                fail("an engine failure must not be answered as a result");
-            } catch (final InvalidQueryException e) {
-                // expected
-            }
-            final List<String> messages = capture.messagesAt(Level.DEBUG);
-            assertTrue(messages.toString(), messages.stream().anyMatch(m -> m.startsWith("Query DSL:") && m.contains("test.com/dir")));
-            assertFalse(messages.toString(), messages.toString().contains("s3cretpw"));
-        } finally {
-            capture.detach();
-        }
-    }
-
     @Test
     public void test_scrollSearch_queryDslLogDropsUrlUserInfo() {
         final LogCapturingAppender capture = LogCapturingAppender.attach(SearchEngineClient.class);

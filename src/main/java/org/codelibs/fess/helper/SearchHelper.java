@@ -182,7 +182,7 @@ public class SearchHelper {
             // A SearchEngineUnavailableException is not caught here on purpose: a search engine that
             // has just refused the search for lack of capacity is not helped by a second one.
             if (logger.isDebugEnabled()) {
-                logger.debug("Invalid query: {} ({})", LogUtil.queryText(query), LogUtil.errorText(e));
+                logger.debug("Invalid query: {}", query, e);
             }
             query = ComponentUtil.getQueryStringBuilder().params(params).sortField(params.getSort()).escape(true).build();
             documentItems = searchInternal(query, params, userBean);

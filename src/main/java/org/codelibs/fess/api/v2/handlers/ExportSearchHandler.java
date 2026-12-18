@@ -38,7 +38,6 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.query.QueryFieldConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CsvUtil;
-import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.core.message.UserMessages;
 
@@ -180,7 +179,7 @@ public class ExportSearchHandler {
                 return;
             }
             if (logger.isDebugEnabled()) {
-                logger.debug("invalid /api/v2/documents/export request: {}", LogUtil.errorText(e));
+                logger.debug("invalid /api/v2/documents/export request", e);
             }
             ComponentUtil.getV2EnvelopeWriter()
                     .writeUserMessageError(response, V2ErrorCode.INVALID_REQUEST, V2EnvelopeWriter.messageLocale(request),

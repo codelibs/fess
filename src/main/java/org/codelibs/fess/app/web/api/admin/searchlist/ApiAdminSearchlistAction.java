@@ -114,7 +114,7 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
             return asJson(new ApiDocsResponse().renderData(renderData).status(Status.OK).result());
         } catch (final InvalidQueryException e) {
             if (logger.isDebugEnabled()) {
-                logger.debug("Invalid query: {} ({})", LogUtil.queryText(body.q), LogUtil.errorText(e));
+                logger.debug("Invalid query: {}", body.q, e);
             }
             throwValidationErrorApi(e.getMessageCode());
         } catch (final ResultOffsetExceededException e) {
@@ -325,7 +325,7 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
             return asJson(new ApiDeleteResponse().count(count).status(Status.OK).result());
         } catch (final InvalidQueryException e) {
             if (logger.isDebugEnabled()) {
-                logger.debug("Invalid query: {}", LogUtil.errorText(e));
+                logger.debug(e.getMessage(), e);
             }
             throwValidationErrorApi(e.getMessageCode());
         } catch (final ResultOffsetExceededException e) {
