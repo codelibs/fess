@@ -31,6 +31,7 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.crawler.client.FesenClient;
 import org.codelibs.fess.exception.ContainerNotAvailableException;
 import org.codelibs.fess.helper.SuggestHelper;
+import org.codelibs.fess.suggest.Suggester;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.timer.LogNotificationTarget;
 import org.codelibs.fess.timer.SystemMonitorTarget;
@@ -243,7 +244,12 @@ public class SuggestCreator {
         return ret;
     }
 
-    private int create() {
+    /**
+     * Creates the next suggest index, fills it and switches the search alias to it.
+     *
+     * @return 0 on success, or 1 if the words could not all be read
+     */
+    protected int create() {
         if (!ComponentUtil.getFessConfig().isSuggestDocuments() && !ComponentUtil.getFessConfig().isSuggestSearchLog()) {
             logger.info("Skipped creating suggest index: both document and search log suggestions are disabled.");
             return 0;
@@ -252,58 +258,78 @@ public class SuggestCreator {
         final SuggestHelper suggestHelper = ComponentUtil.getSuggestHelper();
 
         logger.info("Creating new suggest index.");
-        suggestHelper.suggester().createNextIndex();
-
-        logger.info("Storing all bad words.");
-        suggestHelper.storeAllBadWords(true);
-
-        logger.info("Storing all elevate words.");
-        suggestHelper.storeAllElevateWords(true);
+        final Suggester suggester = suggestHelper.suggester();
+        suggester.createNextIndex();
 
         final AtomicInteger exitCode = new AtomicInteger(0);
+        boolean switched = false;
+        try {
+            logger.info("Storing all bad words.");
+            suggestHelper.storeAllBadWords(true);
 
-        if (ComponentUtil.getFessConfig().isSuggestDocuments()) {
-            final CountDownLatch latch = new CountDownLatch(1);
+            logger.info("Storing all elevate words.");
+            suggestHelper.storeAllElevateWords(true);
 
-            logger.info("Parsing words from indexed documents.");
-            suggestHelper.indexFromDocuments(ret -> {
-                logger.info("Success indexing from documents.");
-                latch.countDown();
-            }, t -> {
-                logger.error("Failed to update suggest index.", t);
-                exitCode.set(1);
-                latch.countDown();
-            });
+            if (ComponentUtil.getFessConfig().isSuggestDocuments()) {
+                final CountDownLatch latch = new CountDownLatch(1);
 
-            try {
-                latch.await();
-            } catch (final InterruptedException ignore) {
-                if (logger.isDebugEnabled()) {
-                    logger.debug("Interrupted.", ignore);
+                logger.info("Parsing words from indexed documents.");
+                suggestHelper.indexFromDocuments(ret -> {
+                    logger.info("Success indexing from documents.");
+                    latch.countDown();
+                }, t -> {
+                    logger.error("Failed to update suggest index.", t);
+                    exitCode.set(1);
+                    latch.countDown();
+                });
+
+                try {
+                    latch.await();
+                } catch (final InterruptedException ignore) {
+                    if (logger.isDebugEnabled()) {
+                        logger.debug("Interrupted.", ignore);
+                    }
+                    exitCode.set(1);
                 }
-                exitCode.set(1);
+            }
+
+            if (ComponentUtil.getFessConfig().isSuggestSearchLog()) {
+                logger.info("Parsing words from search logs.");
+                try {
+                    suggestHelper.storeSearchLog();
+                } catch (final Exception e) {
+                    logger.warn("Failed to store search words in the suggest index.", e);
+                    exitCode.set(1);
+                }
+            }
+
+            // an index that could not be filled must not replace the one that is searched
+            if (exitCode.get() == 0) {
+                logger.info("Replacing new suggest index.");
+                suggester.switchIndex();
+                switched = true;
+
+                logger.info("Removing old indices.");
+                suggester.removeDisableIndices();
+            }
+        } finally {
+            if (!switched) {
+                discardNextIndex(suggester);
             }
         }
-
-        if (ComponentUtil.getFessConfig().isSuggestSearchLog()) {
-            logger.info("Parsing words from search logs.");
-            try {
-                suggestHelper.storeSearchLog();
-            } catch (final Exception e) {
-                if (logger.isDebugEnabled()) {
-                    logger.debug("Failed to update suggest index.", e);
-                }
-                exitCode.set(1);
-            }
-        }
-
-        logger.info("Replacing new suggest index.");
-        suggestHelper.suggester().switchIndex();
-
-        logger.info("Removing old indices.");
-        suggestHelper.suggester().removeDisableIndices();
 
         return exitCode.get();
+    }
+
+    private void discardNextIndex(final Suggester suggester) {
+        try {
+            logger.warn("Discarding the new suggest index. The previous index stays in use.");
+            suggester.discardNextIndex();
+            suggester.removeDisableIndices();
+        } catch (final Exception e) {
+            // whatever stopped the run is what has to reach the caller
+            logger.warn("Failed to discard the new suggest index.", e);
+        }
     }
 
     private int purge(final LocalDateTime time) {
