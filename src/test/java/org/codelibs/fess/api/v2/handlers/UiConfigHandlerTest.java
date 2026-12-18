@@ -877,6 +877,11 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     /** Runs the handler with a fixed summary switch, summary LLM availability and chat availability. */
     private String aiSummaryConfigBody(final boolean summaryEnabled, final boolean summaryLlmAvailable, final boolean chatAvailable)
             throws Exception {
+        return aiSummaryConfigBody(summaryEnabled, summaryLlmAvailable, chatAvailable, null);
+    }
+
+    private String aiSummaryConfigBody(final boolean summaryEnabled, final boolean summaryLlmAvailable, final boolean chatAvailable,
+            final Boolean noticeEnabled) throws Exception {
         final CapturingResponse res = new CapturingResponse();
         new UiConfigHandler() {
             @Override
@@ -887,6 +892,11 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
             @Override
             protected boolean isAiSummaryLlmAvailable() {
                 return summaryLlmAvailable;
+            }
+
+            @Override
+            protected boolean isRagSummaryRateLimitNoticeEnabled() {
+                return noticeEnabled == null ? super.isRagSummaryRateLimitNoticeEnabled() : noticeEnabled;
             }
 
             @Override
@@ -930,6 +940,18 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     @Test
     public void test_features_aiSummaryEnabled_falseWhenNoLlm() throws Exception {
         assertTrue(aiSummaryConfigBody(true, false, true).contains("\"ai_summary_enabled\":false"));
+    }
+
+    @Test
+    public void test_features_aiSummaryRateLimitNotice_onByDefault() throws Exception {
+        final String body = aiSummaryConfigBody(true, true, false);
+        assertTrue(body.contains("\"ai_summary_rate_limit_notice\":true"), body);
+    }
+
+    @Test
+    public void test_features_aiSummaryRateLimitNotice_canBeSwitchedOff() throws Exception {
+        final String body = aiSummaryConfigBody(true, true, false, false);
+        assertTrue(body.contains("\"ai_summary_rate_limit_notice\":false"), body);
     }
 
     @Test

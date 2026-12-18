@@ -260,6 +260,16 @@ public class UiConfigHandler {
     }
 
     /**
+     * Tells whether a theme shows a notice for a rate limited AI summary ({@code rag.summary.rate.limit.notice.enabled}).
+     * A seam so tests decide it without changing the configuration.
+     *
+     * @return true if the notice is shown
+     */
+    protected boolean isRagSummaryRateLimitNoticeEnabled() {
+        return ComponentUtil.getFessConfig().isRagSummaryRateLimitNoticeEnabled();
+    }
+
+    /**
      * Tells whether passkey login is available, as {@link PasskeyService#isEnabled()} decides. A seam
      * so tests decide it without wiring the service; a failed lookup counts as disabled.
      *
@@ -544,6 +554,9 @@ public class UiConfigHandler {
             // ai_summary_enabled: whether POST /api/v2/search/summary can answer, so the theme shows the AI summary
             // above the search results only when rag.summary.enabled is on and an LLM is available (rag.chat.enabled is not needed).
             features.put("ai_summary_enabled", isRagSummaryEnabled() && isAiSummaryLlmAvailable());
+            // ai_summary_rate_limit_notice: whether the theme says that the AI summary is unavailable when it is rate
+            // limited (rag.summary.rate.limit.notice.enabled), instead of only hiding it.
+            features.put("ai_summary_rate_limit_notice", isRagSummaryRateLimitNoticeEnabled());
 
             // Server-wide supported language list, surfaced as plain JSON array of codes.
             final String[] langs = cfg.getSupportedLanguagesAsArray();

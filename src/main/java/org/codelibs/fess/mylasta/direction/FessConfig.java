@@ -2299,6 +2299,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 60 */
     String RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS = "rag.summary.circuit.breaker.seconds";
 
+    /** The key of the configuration. e.g. true */
+    String RAG_SUMMARY_RATE_LIMIT_NOTICE_ENABLED = "rag.summary.rate.limit.notice.enabled";
+
     /** The key of the configuration. e.g. 1000 */
     String RAG_SUMMARY_CACHE_MAX_ENTRIES = "rag.summary.cache.max.entries";
 
@@ -11420,6 +11423,26 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     Integer getRagSummaryCircuitBreakerSecondsAsInteger();
 
     /**
+     * Get the value for the key 'rag.summary.rate.limit.notice.enabled'. <br>
+     * The value is, e.g. true <br>
+     * comment: <br>
+     * Whether a theme tells the user that the AI summary is unavailable when it was rate limited (by the LLM or by<br>
+     * api.summary.rate.limit.per.user.per.minute), instead of only hiding it.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryRateLimitNoticeEnabled();
+
+    /**
+     * Is the property for the key 'rag.summary.rate.limit.notice.enabled' true? <br>
+     * The value is, e.g. true <br>
+     * comment: <br>
+     * Whether a theme tells the user that the AI summary is unavailable when it was rate limited (by the LLM or by<br>
+     * api.summary.rate.limit.per.user.per.minute), instead of only hiding it.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isRagSummaryRateLimitNoticeEnabled();
+
+    /**
      * Get the value for the key 'rag.summary.cache.max.entries'. <br>
      * The value is, e.g. 1000 <br>
      * comment: Maximum cached AI summaries; least recently used are evicted above it (0 or less disables the cache).
@@ -16211,6 +16234,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS);
         }
 
+        public String getRagSummaryRateLimitNoticeEnabled() {
+            return get(FessConfig.RAG_SUMMARY_RATE_LIMIT_NOTICE_ENABLED);
+        }
+
+        public boolean isRagSummaryRateLimitNoticeEnabled() {
+            return is(FessConfig.RAG_SUMMARY_RATE_LIMIT_NOTICE_ENABLED);
+        }
+
         public String getRagSummaryCacheMaxEntries() {
             return get(FessConfig.RAG_SUMMARY_CACHE_MAX_ENTRIES);
         }
@@ -17185,6 +17216,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS, "5");
             defaultMap.put(FessConfig.RAG_SUMMARY_CONTEXT_MAX_CHARS, "1500");
             defaultMap.put(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS, "60");
+            defaultMap.put(FessConfig.RAG_SUMMARY_RATE_LIMIT_NOTICE_ENABLED, "true");
             defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_MAX_ENTRIES, "1000");
             defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_TTL_SECONDS, "3600");
             defaultMap.put(FessConfig.RAG_SUMMARY_MAX_TOKENS, "2048");
