@@ -15,7 +15,10 @@
  */
 package org.codelibs.fess.ldap;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
 import java.util.Hashtable;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -929,5 +932,80 @@ public class LdapUserTest extends UnitFessTestCase {
         assertTrue(copy.takeResolutionOf(walking));
         assertEquals(FessUser.PermissionState.RESOLVED, copy.getPermissionState());
         assertEquals(java.util.List.of(full), java.util.List.of(copy.getResolvedPermissions()));
+    }
+
+    @Test
+    public void test_getPermissions_directWriteAndNestedGroupPublicationTakeTheUserLock() throws Exception {
+        // The nested-group walk publishes from a TimeoutManager thread. Without a lock shared with the write of the
+        // direct groups, it can publish between the check and that write, which then replaces the fuller set.
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            @Override
+            public String getLdapBaseDn() {
+                return "dc=example,dc=com";
+            }
+
+            @Override
+            public String getLdapAccountFilter() {
+                return "(uid=%s)";
+            }
+
+            @Override
+            public String getLdapGroupFilter() {
+                return "(member=%s)";
+            }
+
+            @Override
+            public boolean isLdapRoleSearchUserEnabled() {
+                return false;
+            }
+        });
+        final AtomicReference<Consumer<String[]>> walk = new AtomicReference<>();
+        ComponentUtil.register(new LdapManager() {
+            @Override
+            public String[] getRoles(final LdapUser user, final String baseDn, final String accountFilter, final String groupFilter,
+                    final Consumer<String[]> callback) {
+                walk.set(callback);
+                return new String[] { "2group1" };
+            }
+        }, "ldapManager");
+        ComponentUtil.register(new ActivityHelper() {
+            @Override
+            public void permissionChanged(final OptionalThing<FessUserBean> user) {
+                // no-op
+            }
+        }, "activityHelper");
+
+        final String[] full = { "2group1", "2parent1" };
+
+        // the walk finishes while the first read is waiting to write the direct groups: the fuller set stays
+        final Thread reader = new Thread(ldapUser::getPermissions);
+        synchronized (ldapUser) {
+            reader.start();
+            assertWaitsForLockOf(reader, ldapUser);
+            walk.get().accept(full);
+        }
+        reader.join(TimeUnit.SECONDS.toMillis(10));
+        assertEquals(java.util.List.of(full), java.util.List.of(ldapUser.getResolvedPermissions()));
+
+        // the walk publishes under the same lock
+        final Thread walker = new Thread(() -> walk.get().accept(full));
+        synchronized (ldapUser) {
+            walker.start();
+            assertWaitsForLockOf(walker, ldapUser);
+        }
+        walker.join(TimeUnit.SECONDS.toMillis(10));
+    }
+
+    private void assertWaitsForLockOf(final Thread thread, final Object lock) throws InterruptedException {
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread.isAlive() && System.nanoTime() < deadline) {
+            final ThreadInfo info = ManagementFactory.getThreadMXBean().getThreadInfo(thread.threadId());
+            if (info != null && info.getThreadState() == Thread.State.BLOCKED && info.getLockInfo() != null
+                    && info.getLockInfo().getIdentityHashCode() == System.identityHashCode(lock)) {
+                return;
+            }
+            Thread.sleep(1L);
+        }
+        fail("the thread went on without the lock of the user");
     }
 }
