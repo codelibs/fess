@@ -128,6 +128,9 @@ public class IndexUpdater extends Thread {
     /** Total number of processed documents */
     protected long documentSize;
 
+    /** The error that ended this indexer, or null while it has not ended on one. */
+    private Throwable failure;
+
     /** Maximum number of indexer errors allowed */
     protected int maxIndexerErrorCount = 0;
 
@@ -246,6 +249,7 @@ public class IndexUpdater extends Thread {
 
         executeTime = 0;
         documentSize = 0;
+        failure = null;
 
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         final long updateInterval = fessConfig.getIndexerWebfsUpdateIntervalAsInteger().longValue();
@@ -378,6 +382,8 @@ public class IndexUpdater extends Thread {
             }
             forceStop();
         } catch (final Throwable t) {
+            // kept before the log calls, which can fail themselves when the heap is full
+            failure = t;
             if (ComponentUtil.available()) {
                 logger.error("IndexUpdater is terminated.", t);
             } else if (logger.isDebugEnabled()) {
@@ -748,6 +754,15 @@ public class IndexUpdater extends Thread {
                 crawler.stop();
             }
         }
+    }
+
+    /**
+     * Gets the error that ended the indexer.
+     *
+     * @return the error, or null if the indexer has not ended on an error
+     */
+    public Throwable getFailure() {
+        return failure;
     }
 
     /**

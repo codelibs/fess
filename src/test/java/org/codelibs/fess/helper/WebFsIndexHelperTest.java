@@ -21,6 +21,8 @@ import java.util.Collections;
 import java.util.List;
 
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.exception.FessSystemException;
+import org.codelibs.fess.indexer.IndexUpdater;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.BoostDocumentRule;
 import org.codelibs.fess.opensearch.config.exentity.FileConfig;
@@ -38,6 +40,53 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
         webFsIndexHelper = new WebFsIndexHelper();
+    }
+
+    @Test
+    public void test_doCrawl_indexUpdaterFailure_failsTheCrawl() {
+        final OutOfMemoryError error = new OutOfMemoryError("test");
+        registerIndexUpdater(error);
+        try {
+            createHelperWithoutBoostRules().doCrawl("sessionId", Collections.emptyList(), Collections.emptyList());
+            fail();
+        } catch (final FessSystemException e) {
+            assertSame(error, e.getCause());
+        }
+    }
+
+    @Test
+    public void test_doCrawl_indexUpdaterWithoutFailure_returns() {
+        registerIndexUpdater(null);
+        createHelperWithoutBoostRules().doCrawl("sessionId", Collections.emptyList(), Collections.emptyList());
+    }
+
+    private void registerIndexUpdater(final Throwable failure) {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.register(new ProtocolHelper(), "protocolHelper");
+        ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
+        ComponentUtil.register(new IndexUpdater() {
+            @Override
+            public void run() {
+                // nothing to index. As the real indexer does, an error stops the crawl
+                if (failure != null) {
+                    ComponentUtil.getSystemHelper().setForceStop(true);
+                }
+            }
+
+            @Override
+            public Throwable getFailure() {
+                return failure;
+            }
+        }, "indexUpdater");
+    }
+
+    private WebFsIndexHelper createHelperWithoutBoostRules() {
+        return new WebFsIndexHelper() {
+            @Override
+            protected List<BoostDocumentRule> getAvailableBoostDocumentRuleList() {
+                return Collections.emptyList();
+            }
+        };
     }
 
     @Test

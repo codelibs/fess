@@ -39,6 +39,7 @@ import org.codelibs.fess.crawler.interval.FessIntervalController;
 import org.codelibs.fess.crawler.service.impl.OpenSearchDataService;
 import org.codelibs.fess.crawler.service.impl.OpenSearchUrlFilterService;
 import org.codelibs.fess.crawler.service.impl.OpenSearchUrlQueueService;
+import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.indexer.IndexUpdater;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exbhv.BoostDocumentRuleBhv;
@@ -147,6 +148,7 @@ public class WebFsIndexHelper {
      * @param sessionId The session ID for this crawling operation
      * @param webConfigList List of web configurations to crawl
      * @param fileConfigList List of file configurations to crawl
+     * @throws FessSystemException if the indexer ended on an error
      */
     protected void doCrawl(final String sessionId, final List<WebConfig> webConfigList, final List<FileConfig> fileConfigList) {
         final int multiprocessCrawlingCount = ComponentUtil.getFessConfig().getCrawlingThreadCount();
@@ -521,6 +523,12 @@ public class WebFsIndexHelper {
 
         crawlingInfoHelper.putToInfoMap(Constants.WEB_FS_INDEX_EXEC_TIME, Long.toString(indexUpdater.getExecuteTime()));
         crawlingInfoHelper.putToInfoMap(Constants.WEB_FS_INDEX_SIZE, Long.toString(indexUpdater.getDocumentSize()));
+
+        // an indexer that ended on an error has left documents out of the index: the crawl is not a success
+        final Throwable indexFailure = indexUpdater.getFailure();
+        if (indexFailure != null) {
+            throw new FessSystemException("IndexUpdater was terminated by an error.", indexFailure);
+        }
 
         if (systemHelper.isForceStop()) {
             return;

@@ -175,6 +175,12 @@ value wins over `-Dfess.system.rag.chat.permissions` and `FESS_SYSTEM_RAG_CHAT_P
 labels. If you set one of these options and `system.properties` has the empty line, remove the line while Fess is
 stopped. 15.11 no longer writes it.
 
+**A crawl whose indexer stops on an error now fails.** When `IndexUpdater`, which adds the documents of a web or file
+crawl to the index, ended on an error such as `OutOfMemoryError`, or after repeated errors of the search engine, the
+crawler still ended normally: the job was recorded as successful although documents had not been indexed. Now the
+crawler exits with status 1, so the job is recorded as failed, and the crawling session has a failed status. Stopping a
+job and the `QueueTimeout` of the indexer are reported as before.
+
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
 only, so a web crawl also followed a link or redirect to `file:`, `smb:`, `smb1:` or `ftp:`. Now a web crawl follows
