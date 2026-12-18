@@ -19,10 +19,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.codelibs.fesen.opensearch.action.delete.DeleteRequestBuilder;
+import org.codelibs.fess.ldap.LdapManager;
+import org.codelibs.fess.opensearch.user.allcommon.EsAbstractEntity.RequestOptionCall;
 import org.codelibs.fess.opensearch.user.cbean.RoleCB;
 import org.codelibs.fess.opensearch.user.exbhv.RoleBhv;
 import org.codelibs.fess.opensearch.user.exentity.Role;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.bhv.readable.CBCall;
 import org.dbflute.bhv.readable.EntityRowHandler;
 import org.junit.jupiter.api.Test;
@@ -72,5 +76,86 @@ public class RoleServiceTest extends UnitFessTestCase {
         service.roleBhv = new StubBhv();
 
         assertTrue(service.getAvailableRoleList().isEmpty());
+    }
+
+    /** Deletes the role "gone" with the given users. */
+    private void deleteGone(final StubUserIndex index) {
+        ComponentUtil.register(new LdapManager() {
+            @Override
+            public void delete(final Role role) {
+                // no LDAP
+            }
+        }, "ldapManager");
+        final RoleService service = new RoleService();
+        service.roleBhv = new RoleBhv() {
+            @Override
+            public void delete(final Role entity, final RequestOptionCall<DeleteRequestBuilder> opLambda) {
+                // nothing stored
+            }
+        };
+        service.userBhv = index;
+        final Role role = new Role();
+        role.setId("gone");
+        service.delete(role);
+    }
+
+    @Test
+    public void test_delete_takesTheRoleAwayFromItsUsers() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "password1", new String[] { "gone", "kept" }, new String[0]);
+
+        deleteGone(index);
+
+        assertEquals(List.of("kept"), List.of(index.stored("user1").getRoles()));
+    }
+
+    @Test
+    public void test_delete_keepsAPasswordChangedAfterTheUserWasRead() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "old", new String[] { "gone", "kept" }, new String[0]);
+        index.afterRead = () -> index.change("user1", "new");
+
+        deleteGone(index);
+
+        assertEquals("new", index.stored("user1").getPassword());
+        assertEquals(List.of("kept"), List.of(index.stored("user1").getRoles()));
+    }
+
+    @Test
+    public void test_delete_doesNotBringBackAUserDeletedAfterItWasRead() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "password1", new String[] { "gone" }, new String[0]);
+        index.afterRead = () -> index.remove("user1");
+
+        deleteGone(index);
+
+        assertNull(index.stored("user1"));
+    }
+
+    @Test
+    public void test_delete_goesOnAfterAUserThatKeepsChanging() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "password1", new String[] { "gone" }, new String[0]);
+        index.put("user2", "password2", new String[] { "gone" }, new String[0]);
+        index.busyIds.add("user1");
+
+        deleteGone(index);
+
+        assertEquals(List.of("gone"), List.of(index.stored("user1").getRoles()));
+        assertEquals(List.of(), List.of(index.stored("user2").getRoles()));
+    }
+
+    @Test
+    public void test_delete_reportsAFailedWriteThatIsNotAConflict() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "password1", new String[] { "gone" }, new String[0]);
+        index.failure = new IllegalStateException("unavailable");
+
+        try {
+            deleteGone(index);
+            fail("a failed write must be reported");
+        } catch (final IllegalStateException e) {
+            assertEquals("unavailable", e.getMessage());
+        }
     }
 }

@@ -122,9 +122,8 @@ public class RoleService extends FessAppService {
         });
 
         userBhv.selectCursor(cb -> cb.query().setRoles_Equal(role.getId()), entity -> {
-            entity.setRoles(
-                    stream(entity.getRoles()).get(stream -> stream.filter(s -> !s.equals(role.getId())).toArray(n -> new String[n])));
-            userBhv.insertOrUpdate(entity);
+            updateMembershipIfUnchanged(userBhv, entity, user -> user.setRoles(
+                    stream(user.getRoles()).get(stream -> stream.filter(s -> !s.equals(role.getId())).toArray(n -> new String[n]))));
         });
     }
 

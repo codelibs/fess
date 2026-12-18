@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.codelibs.fesen.opensearch.action.delete.DeleteRequestBuilder;
 import org.codelibs.fesen.opensearch.action.index.IndexAction;
 import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
 import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
@@ -142,5 +143,86 @@ public class GroupServiceTest extends UnitFessTestCase {
         storingService(calls, false).store(group);
 
         assertEquals(List.of("ldap", "index:-2"), calls);
+    }
+
+    /** Deletes the group "gone" with the given users. */
+    private void deleteGone(final StubUserIndex index) {
+        ComponentUtil.register(new LdapManager() {
+            @Override
+            public void delete(final Group group) {
+                // no LDAP
+            }
+        }, "ldapManager");
+        final GroupService service = new GroupService();
+        service.groupBhv = new GroupBhv() {
+            @Override
+            public void delete(final Group entity, final RequestOptionCall<DeleteRequestBuilder> opLambda) {
+                // nothing stored
+            }
+        };
+        service.userBhv = index;
+        final Group group = new Group();
+        group.setId("gone");
+        service.delete(group);
+    }
+
+    @Test
+    public void test_delete_takesTheGroupAwayFromItsUsers() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "password1", new String[0], new String[] { "gone", "kept" });
+
+        deleteGone(index);
+
+        assertEquals(List.of("kept"), List.of(index.stored("user1").getGroups()));
+    }
+
+    @Test
+    public void test_delete_keepsAPasswordChangedAfterTheUserWasRead() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "old", new String[0], new String[] { "gone", "kept" });
+        index.afterRead = () -> index.change("user1", "new");
+
+        deleteGone(index);
+
+        assertEquals("new", index.stored("user1").getPassword());
+        assertEquals(List.of("kept"), List.of(index.stored("user1").getGroups()));
+    }
+
+    @Test
+    public void test_delete_doesNotBringBackAUserDeletedAfterItWasRead() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "password1", new String[0], new String[] { "gone" });
+        index.afterRead = () -> index.remove("user1");
+
+        deleteGone(index);
+
+        assertNull(index.stored("user1"));
+    }
+
+    @Test
+    public void test_delete_goesOnAfterAUserThatKeepsChanging() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "password1", new String[0], new String[] { "gone" });
+        index.put("user2", "password2", new String[0], new String[] { "gone" });
+        index.busyIds.add("user1");
+
+        deleteGone(index);
+
+        assertEquals(List.of("gone"), List.of(index.stored("user1").getGroups()));
+        assertEquals(List.of(), List.of(index.stored("user2").getGroups()));
+    }
+
+    @Test
+    public void test_delete_reportsAFailedWriteThatIsNotAConflict() {
+        final StubUserIndex index = new StubUserIndex();
+        index.put("user1", "password1", new String[0], new String[] { "gone" });
+        index.failure = new IllegalStateException("unavailable");
+
+        try {
+            deleteGone(index);
+            fail("a failed write must be reported");
+        } catch (final IllegalStateException e) {
+            assertEquals("unavailable", e.getMessage());
+        }
     }
 }
