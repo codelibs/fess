@@ -18,6 +18,8 @@ package org.codelibs.fess.app.service;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.WildcardQuery;
 import org.apache.lucene.util.automaton.Operations;
@@ -26,6 +28,9 @@ import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
+import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
+import org.codelibs.fess.opensearch.user.exentity.User;
+import org.dbflute.optional.OptionalEntity;
 import org.lastaflute.core.message.UserMessages;
 
 /**
@@ -34,6 +39,11 @@ import org.lastaflute.core.message.UserMessages;
  * throughout the Fess search application.
  */
 public abstract class FessAppService {
+
+    private static final Logger logger = LogManager.getLogger(FessAppService.class);
+
+    /** The number of times a change of a user is tried while others keep changing the same user. */
+    private static final int CONDITIONAL_WRITE_ATTEMPTS = 3;
 
     /**
      * Default constructor.
@@ -122,6 +132,52 @@ public abstract class FessAppService {
             final BiConsumer<E, org.codelibs.fess.opensearch.user.allcommon.EsAbstractEntity.RequestOptionCall<IndexRequestBuilder>> writer) {
         final org.codelibs.fess.opensearch.user.allcommon.EsAbstractEntity.DocMeta docMeta = entity.asDocMeta();
         writeIfUnchanged(docMeta.id(), docMeta.seqNo(), docMeta.primaryTerm(), option -> writer.accept(entity, option::accept));
+    }
+
+    /**
+     * Changes the roles or groups of a user that was read, and writes it on the condition that it is unchanged
+     * since that read. The whole document is written back, so without the condition a change made in between
+     * (a password change, for one) would be put back to what was read, and a user deleted in between would be
+     * created again. A user that was changed is read again and changed again, and a user that was deleted is left
+     * alone. A user that is changed on every attempt is logged and left as it is, so that the caller can go on
+     * to its other users.
+     *
+     * @param userBhv the behavior of the users
+     * @param user the user as read
+     * @param change the change of the roles or groups, applied to the user as last read
+     */
+    protected void updateMembershipIfUnchanged(final UserBhv userBhv, final User user, final Consumer<User> change) {
+        User target = user;
+        for (int attempt = 1;; attempt++) {
+            change.accept(target);
+            final Long seqNo = target.asDocMeta().seqNo();
+            final Long primaryTerm = target.asDocMeta().primaryTerm();
+            try {
+                userBhv.update(target, op -> {
+                    if (hasReadVersion(seqNo, primaryTerm)) {
+                        op.setIfSeqNo(seqNo);
+                        op.setIfPrimaryTerm(primaryTerm);
+                    }
+                });
+                return;
+            } catch (final RuntimeException e) {
+                if (!isVersionConflict(e)) {
+                    throw e;
+                }
+                if (attempt >= CONDITIONAL_WRITE_ATTEMPTS) {
+                    logger.warn("Failed to update the roles or groups of a user that kept changing: username={}, id={}", target.getName(),
+                            target.getId(), e);
+                    return;
+                }
+            }
+            // the change that got in the way may not be searchable yet
+            userBhv.refresh();
+            final OptionalEntity<User> found = userBhv.selectByPK(target.getId());
+            if (!found.isPresent()) {
+                return;
+            }
+            target = found.get();
+        }
     }
 
     /**
