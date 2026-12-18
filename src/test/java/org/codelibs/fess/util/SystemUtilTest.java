@@ -493,4 +493,11 @@ public class SystemUtilTest extends UnitFessTestCase {
         assertEquals("[java,-Dfess.config.app.cipher.key=******** -Xmx2g]",
                 SystemUtil.maskSensitiveJvmOptions("[java,-Dfess.config.app.cipher.key=abc -Xmx2g]"));
     }
+
+    @Test
+    public void test_maskSensitiveJvmOptions_splitsAtAsciiWhiteSpaceOnly() {
+        // the JVM and the shell do not split options at other white space, so it belongs to the value
+        assertEquals("-Dfess.config.app.cipher.key=******** -Xmx2g",
+                SystemUtil.maskSensitiveJvmOptions("-Dfess.config.app.cipher.key=ab\u3000cd\u2003ef -Xmx2g"));
+    }
 }

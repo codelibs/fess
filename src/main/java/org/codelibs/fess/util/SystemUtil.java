@@ -36,7 +36,8 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
     private static volatile Pattern sensitivePattern;
 
     /** The start of a {@code -D<name>=<value>} JVM option, with the quote that may open the whole option. */
-    private static final Pattern JVM_PROPERTY_OPTION = Pattern.compile("([\"']?)-D([^=\\s]+)=");
+    // the name is bounded so that a long line of "-D" without "=" costs linear time
+    private static final Pattern JVM_PROPERTY_OPTION = Pattern.compile("([\"']?)-D([^=\\s]{1,256})=");
 
     /**
      * Private constructor to prevent instantiation.
@@ -152,7 +153,7 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
 
     /**
      * Replaces the values of the sensitive {@code -D<name>=<value>} options in a text. A value ends at the next
-     * white space outside quotes, so a value quoted in whole or in part is replaced whole, and the quote that
+     * ASCII white space outside quotes, so a value quoted in whole or in part is replaced whole, and the quote that
      * closes a whole quoted option is kept. This is not a shell parser: an unterminated quote takes the rest of
      * the text.
      *
@@ -196,7 +197,8 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
                 if (c == quote) {
                     quote = 0;
                 }
-            } else if (Character.isWhitespace(c)) {
+            } else if (c == ' ' || c >= '\t' && c <= '\r') {
+                // the ASCII white space that the JVM and the shell split options at
                 break;
             } else if (c == '"' || c == '\'') {
                 quote = c;
