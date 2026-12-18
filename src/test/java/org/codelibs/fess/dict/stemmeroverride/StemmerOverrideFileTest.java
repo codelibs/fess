@@ -69,7 +69,7 @@ public class StemmerOverrideFileTest extends UnitFessTestCase {
         assertRule(list.get(1), "", "c");
         assertRule(list.get(2), "d", "");
         assertRule(list.get(3), "e", "f=>g");
-        assertRule(list.get(4), "h,i", "j");
+        assertRule(list.get(4), "h,i", "j # comment");
         assertRule(list.get(5), "k", "l");
     }
 

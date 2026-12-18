@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.dict.kuromoji;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -186,4 +188,15 @@ public class KuromojiFileTest extends UnitFessTestCase {
     }
     */
 
+    @Test
+    public void test_reload_readsHashAsAPartOfTheEntry() {
+        final String content = "# comment\n  # indented comment\nab#cd,ab#c d,AB CD,noun # note\nx,x,X,noun,extra\n";
+        kuromojiFile.reload(null, new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+
+        final PagingList<KuromojiItem> list = kuromojiFile.selectList(0, 20);
+        assertEquals(2, list.size());
+        assertEquals("ab#cd,ab#c d,AB CD,noun # note", list.get(0).toLineString());
+        // the columns after the fourth are not read
+        assertEquals("x,x,X,noun", list.get(1).toLineString());
+    }
 }
