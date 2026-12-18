@@ -16,16 +16,22 @@
 package org.codelibs.fess.dict;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.ListIterator;
+import java.util.function.Predicate;
 
 import org.codelibs.curl.CurlResponse;
+import org.codelibs.fess.Constants;
 import org.dbflute.optional.OptionalEntity;
 import org.lastaflute.web.servlet.request.stream.WrittenStreamOut;
 
@@ -98,6 +104,43 @@ public abstract class DictionaryFile<T extends DictionaryItem> {
     public DictionaryFile<T> manager(final DictionaryManager dictionaryManager) {
         this.dictionaryManager = dictionaryManager;
         return this;
+    }
+
+    /**
+     * Reads an uploaded file, without the byte order mark that the search engine would read as a part of the first line.
+     *
+     * @param in the uploaded content
+     * @return the content
+     * @throws IOException if the content cannot be read
+     */
+    protected static byte[] readUpload(final InputStream in) throws IOException {
+        final byte[] content = in.readAllBytes();
+        if (content.length >= 3 && content[0] == (byte) 0xef && content[1] == (byte) 0xbb && content[2] == (byte) 0xbf) {
+            return Arrays.copyOfRange(content, 3, content.length);
+        }
+        return content;
+    }
+
+    /**
+     * Passes every rule of a file, trimmed, to the check. A blank line and a line starting with {@code #} are not rules.
+     *
+     * @param content the content of the file
+     * @param check returns false for a rule that the search engine cannot load
+     * @throws IOException if the content cannot be read
+     * @throws DictionaryLineException for the first rule the check refuses
+     */
+    protected static void checkRules(final byte[] content, final Predicate<String> check) throws IOException {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(content), Constants.UTF_8))) {
+            int lineNumber = 0;
+            String line;
+            while ((line = reader.readLine()) != null) {
+                lineNumber++;
+                final String rule = line.trim();
+                if (!rule.isEmpty() && rule.charAt(0) != '#' && !check.test(rule)) {
+                    throw new DictionaryLineException(lineNumber);
+                }
+            }
+        }
     }
 
     /**

@@ -36,6 +36,7 @@ import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.admin.dict.AdminDictAction;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.app.web.base.FessBaseAction;
+import org.codelibs.fess.dict.DictionaryLineException;
 import org.codelibs.fess.dict.mapping.CharMappingItem;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.util.ComponentUtil;
@@ -345,6 +346,9 @@ public class AdminDictMappingAction extends FessAdminAction {
         return charMappingService.getCharMappingFile(form.dictId).map(file -> {
             try (InputStream inputStream = form.charMappingFile.getInputStream()) {
                 file.update(inputStream);
+            } catch (final DictionaryLineException e) {
+                throwValidationError(messages -> messages.addErrorsInvalidDictionaryLine(GLOBAL, String.valueOf(e.getLineNumber())),
+                        () -> uploadpage(form.dictId));
             } catch (final IOException e) {
                 logger.warn("Failed to process a request.", e);
                 throwValidationError(messages -> messages.addErrorsFailedToUploadMappingFile(GLOBAL),
