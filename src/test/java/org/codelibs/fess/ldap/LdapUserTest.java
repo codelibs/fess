@@ -975,21 +975,25 @@ public class LdapUserTest extends UnitFessTestCase {
             }
         }, "activityHelper");
 
+        final String[] full = { "2group1", "2parent1" };
+
+        // the walk finishes while the first read is waiting to write the direct groups: the fuller set stays
         final Thread reader = new Thread(ldapUser::getPermissions);
         synchronized (ldapUser) {
             reader.start();
             assertWaitsForLockOf(reader, ldapUser);
+            walk.get().accept(full);
         }
         reader.join(TimeUnit.SECONDS.toMillis(10));
-        assertEquals(java.util.List.of("2group1"), java.util.List.of(ldapUser.getResolvedPermissions()));
+        assertEquals(java.util.List.of(full), java.util.List.of(ldapUser.getResolvedPermissions()));
 
-        final Thread walker = new Thread(() -> walk.get().accept(new String[] { "2group1", "2parent1" }));
+        // the walk publishes under the same lock
+        final Thread walker = new Thread(() -> walk.get().accept(full));
         synchronized (ldapUser) {
             walker.start();
             assertWaitsForLockOf(walker, ldapUser);
         }
         walker.join(TimeUnit.SECONDS.toMillis(10));
-        assertEquals(java.util.List.of("2group1", "2parent1"), java.util.List.of(ldapUser.getResolvedPermissions()));
     }
 
     private void assertWaitsForLockOf(final Thread thread, final Object lock) throws InterruptedException {
