@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -63,6 +64,12 @@ public class AdminStorageAction extends FessAdminAction {
 
     /** Role name for admin storage operations */
     public static final String ROLE = "admin-storage";
+
+    /** The longest object name S3 and GCS take. A longer path names nothing, so no breadcrumb is built for it. */
+    private static final int MAX_BREADCRUMB_PATH_LENGTH = 1024;
+
+    /** The characters {@link LogUtil#sanitize} replaces: ASCII control characters and the Unicode line breaks. */
+    private static final Pattern UNSAFE_NAME_PATTERN = Pattern.compile("[\\p{Cntrl}\\u0085\\u2028\\u2029]");
 
     private static final Logger logger = LogManager.getLogger(AdminStorageAction.class);
 
@@ -117,7 +124,7 @@ public class AdminStorageAction extends FessAdminAction {
         try {
             uploadObject(getObjectName(form.path, form.uploadFile.getFileName()), form.uploadFile);
         } catch (final StorageException e) {
-            logger.warn("Failed to upload {}", form.uploadFile.getFileName(), e);
+            logger.warn("Failed to upload {}", LogUtil.sanitize(form.uploadFile.getFileName()), e);
             throwValidationError(messages -> messages.addErrorsStorageFileUploadFailure(GLOBAL, form.uploadFile.getFileName()),
                     () -> asListHtml(form.path));
 
@@ -151,7 +158,7 @@ public class AdminStorageAction extends FessAdminAction {
             try {
                 downloadObject(getObjectName(pi.getPath(), pi.getName()), out);
             } catch (final StorageException e) {
-                logger.warn("Failed to download {}", pi.getName(), e);
+                logger.warn("Failed to download {}", LogUtil.sanitize(pi.getName()), e);
                 throwValidationError(messages -> messages.addErrorsStorageFileDownloadFailure(GLOBAL, pi.getName()),
                         () -> asListHtml(pi.getPath()));
             }
@@ -176,7 +183,7 @@ public class AdminStorageAction extends FessAdminAction {
         try {
             deleteObject(objectName);
         } catch (final StorageException e) {
-            logger.warn("Failed to delete {}", pi.getName(), e);
+            logger.warn("Failed to delete {}", LogUtil.sanitize(pi.getName()), e);
             throwValidationError(messages -> messages.addErrorsFailedToDeleteFile(GLOBAL, pi.getName()), () -> asListHtml(pi.getPath()));
         }
         saveInfo(messages -> messages.addSuccessDeleteFile(GLOBAL, pi.getName()));
@@ -227,7 +234,7 @@ public class AdminStorageAction extends FessAdminAction {
         try {
             updateObjectTags(objectName, form.tags);
         } catch (final StorageException e) {
-            logger.warn("Failed to update tags in {}", form.path, e);
+            logger.warn("Failed to update tags in {}", LogUtil.sanitize(form.path), e);
             throwValidationError(messages -> messages.addErrorsStorageTagsUpdateFailure(GLOBAL, objectName),
                     () -> asEditTagsHtml(form.path, form.name));
         }
@@ -243,6 +250,7 @@ public class AdminStorageAction extends FessAdminAction {
      * @throws StorageException if the tag update fails
      */
     public static void updateObjectTags(final String objectName, final Map<String, String> tagItems) {
+        checkObjectName(objectName);
         final Map<String, String> tags = new HashMap<>();
         tagItems.keySet().stream().filter(s -> s.startsWith("name")).forEach(nameKey -> {
             final String valueKey = nameKey.replace("name", "value");
@@ -269,6 +277,7 @@ public class AdminStorageAction extends FessAdminAction {
      * @throws StorageException if retrieving tags fails
      */
     public static Map<String, String> getObjectTags(final String objectName) {
+        checkObjectName(objectName);
         try (StorageClient client = StorageClientFactory.createClient()) {
             return client.getObjectTags(objectName);
         } catch (final Exception e) {
@@ -284,6 +293,7 @@ public class AdminStorageAction extends FessAdminAction {
      * @throws StorageException if the upload fails
      */
     public static void uploadObject(final String objectName, final MultipartFormFile uploadFile) {
+        checkObjectName(objectName);
         try (final InputStream in = uploadFile.getInputStream(); final StorageClient client = StorageClientFactory.createClient()) {
             client.uploadObject(objectName, in, uploadFile.getFileSize(), "application/octet-stream");
         } catch (final Exception e) {
@@ -299,6 +309,7 @@ public class AdminStorageAction extends FessAdminAction {
      * @throws StorageException if the download fails
      */
     public static void downloadObject(final String objectName, final org.lastaflute.web.servlet.request.stream.WrittenStreamOut out) {
+        checkObjectName(objectName);
         try (final StorageClient client = StorageClientFactory.createClient()) {
             final ByteArrayOutputStream baos = new ByteArrayOutputStream();
             client.downloadObject(objectName, baos);
@@ -315,10 +326,24 @@ public class AdminStorageAction extends FessAdminAction {
      * @throws StorageException if the deletion fails
      */
     public static void deleteObject(final String objectName) {
+        checkObjectName(objectName);
         try (final StorageClient client = StorageClientFactory.createClient()) {
             client.deleteObject(objectName);
         } catch (final Exception e) {
             throw new StorageException("Failed to delete " + objectName, e);
+        }
+    }
+
+    /**
+     * Refuses an object name or prefix that holds an ASCII control character or a Unicode line break, so that it reaches neither
+     * the storage client nor, through it, the messages of its exceptions.
+     *
+     * @param objectName the object name or prefix, which may be null
+     * @throws StorageException if the name holds such a character
+     */
+    private static void checkObjectName(final String objectName) {
+        if (objectName != null && UNSAFE_NAME_PATTERN.matcher(objectName).find()) {
+            throw new StorageException("The object name has a control character: " + LogUtil.sanitize(objectName));
         }
     }
 
@@ -349,6 +374,9 @@ public class AdminStorageAction extends FessAdminAction {
         final List<Map<String, Object>> fileList = new ArrayList<>();
 
         try (final StorageClient client = StorageClientFactory.createClient(fessConfig)) {
+            // inside the try, so that the failure handler is told
+            checkObjectName(prefix);
+
             // Ensure bucket exists on first access
             client.ensureBucketExists();
 
@@ -449,10 +477,14 @@ public class AdminStorageAction extends FessAdminAction {
      * Creates a list of path navigation items for breadcrumb display.
      *
      * @param prefix the current path prefix
-     * @return list of path item maps for navigation
+     * @return list of path item maps for navigation, empty for a path longer than any object name
      */
     protected static List<Map<String, String>> createPathItems(final String prefix) {
         final List<Map<String, String>> list = new ArrayList<>();
+        // every item holds the whole path up to itself, so the memory grows with the square of the length
+        if (prefix != null && prefix.length() > MAX_BREADCRUMB_PATH_LENGTH) {
+            return list;
+        }
         final StringBuilder buf = new StringBuilder();
         split(prefix, "/").of(stream -> stream.filter(StringUtil::isNotEmpty).forEach(s -> {
             if (buf.length() > 0) {

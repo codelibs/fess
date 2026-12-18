@@ -17,6 +17,7 @@ package org.codelibs.fess.app.web.admin.storage;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,7 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.core.message.UserMessage;
 import org.lastaflute.web.response.HtmlResponse;
+import org.lastaflute.web.ruts.multipart.MultipartFormFile;
 import org.lastaflute.web.servlet.session.SessionManager;
 import org.lastaflute.web.token.exception.DoubleSubmittedRequestException;
 
@@ -276,5 +278,108 @@ public class AdminStorageActionTest extends UnitFessTestCase {
             final HtmlResponse response = (HtmlResponse) data.hookError();
             validateHtmlData(response).required("fileItems", List.class);
         });
+    }
+
+    /**
+     * Registers a client for the gcs type of {@link #useAStorageTypeNoPluginServes()} that only records which of its methods
+     * were asked about an object.
+     */
+    private List<String> useARecordingStorage() {
+        final List<String> calls = new ArrayList<>();
+        ComponentUtil.register(Proxy.newProxyInstance(StorageClient.class.getClassLoader(), new Class<?>[] { StorageClient.class },
+                (proxy, method, args) -> {
+                    if ("hashCode".equals(method.getName())) {
+                        return System.identityHashCode(proxy);
+                    }
+                    if ("equals".equals(method.getName())) {
+                        return proxy == args[0];
+                    }
+                    if (args != null) {
+                        calls.add(method.getName());
+                    }
+                    if ("listObjects".equals(method.getName())) {
+                        return List.of();
+                    }
+                    return "getObjectTags".equals(method.getName()) ? Map.of() : null;
+                }), "gcsStorageClient");
+        return calls;
+    }
+
+    private MultipartFormFile emptyFile() {
+        return (MultipartFormFile) Proxy.newProxyInstance(MultipartFormFile.class.getClassLoader(),
+                new Class<?>[] { MultipartFormFile.class }, (proxy, method, args) -> {
+                    if ("getInputStream".equals(method.getName())) {
+                        return InputStream.nullInputStream();
+                    }
+                    return "getFileSize".equals(method.getName()) ? 0 : null;
+                });
+    }
+
+    @Test
+    public void test_storageOperations_aNameWithAControlCharacterIsRefused() {
+        useAStorageTypeNoPluginServes();
+        final List<String> calls = useARecordingStorage();
+        final String message = "The object name has a control character: dir/a?b";
+
+        for (final char c : new char[] { '\n', '\r', '\t', 0, 0x7f, 0x85, 0x2028, 0x2029 }) {
+            final String objectName = "dir/a" + c + "b";
+            assertException(StorageException.class, () -> AdminStorageAction.uploadObject(objectName, emptyFile()))
+                    .handle(e -> assertEquals(message, e.getMessage()));
+            assertException(StorageException.class, () -> AdminStorageAction.downloadObject(objectName, null))
+                    .handle(e -> assertEquals(message, e.getMessage()));
+            assertException(StorageException.class, () -> AdminStorageAction.deleteObject(objectName))
+                    .handle(e -> assertEquals(message, e.getMessage()));
+            assertException(StorageException.class, () -> AdminStorageAction.getObjectTags(objectName))
+                    .handle(e -> assertEquals(message, e.getMessage()));
+            assertException(StorageException.class, () -> AdminStorageAction.updateObjectTags(objectName, Map.of()))
+                    .handle(e -> assertEquals(message, e.getMessage()));
+        }
+
+        assertTrue(calls.isEmpty(), calls.toString());
+    }
+
+    @Test
+    public void test_getFileItems_aPrefixWithAControlCharacterIsRefused() {
+        useAStorageTypeNoPluginServes();
+        final List<String> calls = useARecordingStorage();
+        final List<Exception> failures = new ArrayList<>();
+
+        assertTrue(AdminStorageAction.getFileItems("dir\nb", failures::add).isEmpty());
+
+        assertEquals(1, failures.size());
+        assertEquals("The object name has a control character: dir?b", failures.get(0).getMessage());
+        assertTrue(calls.isEmpty(), calls.toString());
+    }
+
+    @Test
+    public void test_storageOperations_anOrdinaryNameReachesTheStorage() {
+        useAStorageTypeNoPluginServes();
+        final List<String> calls = useARecordingStorage();
+        // a C1 character, as a misread Windows-1252 name carries, breaks no line
+        final String objectName = "dir/報告 書 (1)" + (char) 0x92 + ".txt";
+
+        AdminStorageAction.uploadObject(objectName, emptyFile());
+        AdminStorageAction.deleteObject(objectName);
+        AdminStorageAction.getObjectTags(objectName);
+        AdminStorageAction.updateObjectTags(objectName, Map.of());
+        AdminStorageAction.getFileItems(null);
+
+        assertEquals(List.of("uploadObject", "deleteObject", "getObjectTags", "setObjectTags", "listObjects"), calls);
+    }
+
+    @Test
+    public void test_createPathItems_aPathAsLongAsAnObjectNameCanBe() {
+        final String path = "a/".repeat(511) + "bb";
+
+        final List<Map<String, String>> items = AdminStorageAction.createPathItems(path);
+
+        assertEquals(1024, path.length());
+        assertEquals(512, items.size());
+        assertEquals(AdminStorageAction.encodeId(path), items.get(511).get("id"));
+    }
+
+    @Test
+    public void test_createPathItems_aLongerPathHasNoBreadcrumb() {
+        assertTrue(AdminStorageAction.createPathItems("a/".repeat(511) + "bbb").isEmpty());
     }
 }
