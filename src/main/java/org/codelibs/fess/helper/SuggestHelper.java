@@ -56,7 +56,6 @@ import org.codelibs.fess.suggest.settings.SuggestSettings;
 import org.codelibs.fess.suggest.settings.SuggestSettingsBuilder;
 import org.codelibs.fess.suggest.util.SuggestUtil;
 import org.codelibs.fess.util.ComponentUtil;
-import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fesen.opensearch.common.lucene.search.function.CombineFunction;
 import org.codelibs.fesen.opensearch.index.IndexNotFoundException;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
@@ -528,17 +527,11 @@ public class SuggestHelper {
     public void storeAllElevateWords(final boolean apply) {
         deleteAllElevateWord(apply);
 
-        final int maxFetchSize = ComponentUtil.getFessConfig().getPageElevateWordMaxFetchSizeAsInteger();
-        final List<ElevateWord> list = ComponentUtil.getComponent(ElevateWordBhv.class).selectList(cb -> {
-            cb.query().matchAll();
-            cb.fetchFirst(maxFetchSize);
-        });
-        warnIfMaxFetchSizeReached(list.size(), maxFetchSize, FessConfig.PAGE_ELEVATE_WORD_MAX_FETCH_SIZE);
-
-        for (final ElevateWord elevateWord : list) {
-            addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getLabelTypeValues(),
-                    elevateWord.getPermissions(), elevateWord.getBoost(), apply);
-        }
+        // every stored word: a cursor is not limited to one page of results
+        ComponentUtil.getComponent(ElevateWordBhv.class)
+                .selectCursor(cb -> cb.query().matchAll(),
+                        elevateWord -> addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(),
+                                elevateWord.getLabelTypeValues(), elevateWord.getPermissions(), elevateWord.getBoost(), apply));
         refresh();
     }
 
@@ -548,14 +541,9 @@ public class SuggestHelper {
      * @param apply true to apply the changes immediately.
      */
     public void deleteAllElevateWord(final boolean apply) {
-        final List<ElevateWord> list = ComponentUtil.getComponent(ElevateWordBhv.class).selectList(cb -> {
-            cb.query().matchAll();
-            cb.fetchFirst(ComponentUtil.getFessConfig().getPageElevateWordMaxFetchSizeAsInteger());
-        });
-
-        for (final ElevateWord elevateWord : list) {
-            suggester.indexer().deleteElevateWord(elevateWord.getSuggestWord(), apply);
-        }
+        ComponentUtil.getComponent(ElevateWordBhv.class)
+                .selectCursor(cb -> cb.query().matchAll(),
+                        elevateWord -> suggester.indexer().deleteElevateWord(elevateWord.getSuggestWord(), apply));
         refresh();
     }
 
@@ -635,13 +623,7 @@ public class SuggestHelper {
      */
     public void storeAllBadWords(final boolean apply) {
         deleteAllBadWords();
-        final int maxFetchSize = ComponentUtil.getFessConfig().getPageBadWordMaxFetchSizeAsInteger();
-        final List<BadWord> list = ComponentUtil.getComponent(BadWordBhv.class).selectList(cb -> {
-            cb.query().matchAll();
-            cb.fetchFirst(maxFetchSize);
-        });
-        warnIfMaxFetchSizeReached(list.size(), maxFetchSize, FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE);
-        for (final BadWord badWord : list) {
+        ComponentUtil.getComponent(BadWordBhv.class).selectCursor(cb -> cb.query().matchAll(), badWord -> {
             final String word = badWord.getSuggestWord();
             try {
                 indexBadWord(word, apply);
@@ -656,25 +638,8 @@ public class SuggestHelper {
                 // The suggest index refuses a word with a space in it: skip it so that the other words are still written.
                 logger.warn("Skipped a suggest bad word that the suggest index refuses: id={}, reason={}", badWord.getId(), e.getMessage());
             }
-        }
+        });
         refresh();
-    }
-
-    /**
-     * Logs a warning, once per key, when the stored words were read up to the limit: the words are read with
-     * fetchFirst, so any word beyond the limit never reaches the suggest index.
-     *
-     * @param size The number of words read.
-     * @param maxFetchSize The limit.
-     * @param key The name of the property that holds the limit.
-     */
-    protected void warnIfMaxFetchSizeReached(final int size, final int maxFetchSize, final String key) {
-        if (maxFetchSize <= 0 || size < maxFetchSize) {
-            return;
-        }
-        LogUtil.warnOnce(logger, key,
-                "{}={} limits how many words are written to the suggest index, and that many were found. Any further words are ignored. Increase {} to write more.",
-                key, maxFetchSize, key);
     }
 
     /**

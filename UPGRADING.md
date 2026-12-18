@@ -121,6 +121,11 @@ logged-in user. Update the plugin to its 15.11 version to get this.
 **Bad words are limited to 120 characters.** The Bad Word screen and the admin API refuse a longer word, and a CSV
 upload skips it with a warning.
 
+**Every bad word and additional word is applied.** Until 15.10 only the first 1,000 of each were written to the suggest
+index, as `page.bad.word.max.fetch.size` and `page.elevate.word.max.fetch.size` set, and the rest were ignored without a
+message. 15.11 reads them all and no longer has these two keys. After the upgrade the Suggest Indexer also applies the
+words that were ignored until now.
+
 **The AI summary is a new experimental feature, off by default.** `POST /api/v2/search/summary` writes a short summary
 of the top hits of a search. The bundled theme does not show it; a theme that supports it, such as the `helpdesk` theme
 of [fess-themes](https://github.com/codelibs/fess-themes), shows it above the results. It is enabled by

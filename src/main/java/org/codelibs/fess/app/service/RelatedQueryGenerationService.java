@@ -48,7 +48,6 @@ import org.codelibs.fess.opensearch.log.cbean.cq.bs.BsSearchLogCQ;
 import org.codelibs.fess.opensearch.log.exbhv.SearchLogBhv;
 import org.codelibs.fess.opensearch.log.exentity.SearchLog;
 import org.codelibs.fess.util.ComponentUtil;
-import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fesen.opensearch.search.aggregations.Aggregations;
 import org.codelibs.fesen.opensearch.search.aggregations.bucket.terms.Terms;
 import org.codelibs.fesen.opensearch.search.aggregations.bucket.terms.TermsAggregationBuilder;
@@ -232,22 +231,12 @@ public class RelatedQueryGenerationService {
      */
     protected List<String> loadBadWords() {
         final List<String> list = new ArrayList<>();
-        final int maxFetchSize = fessConfig.getPageBadWordMaxFetchSizeAsInteger();
-        final List<BadWord> badWords = badWordBhv.selectList(cb -> {
-            cb.query().matchAll();
-            cb.fetchFirst(maxFetchSize);
-        });
-        if (maxFetchSize > 0 && badWords.size() >= maxFetchSize) {
-            LogUtil.warnOnce(logger, FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE,
-                    "{}={} limits how many bad words are applied to related queries, and that many were found. Increase {} to apply more.",
-                    FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE, maxFetchSize, FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE);
-        }
-        for (final BadWord badWord : badWords) {
+        badWordBhv.selectCursor(cb -> cb.query().matchAll(), badWord -> {
             final String word = badWord.getSuggestWord();
             if (StringUtil.isNotBlank(word)) {
                 list.add(word.trim().toLowerCase(Locale.ROOT));
             }
-        }
+        });
         return list;
     }
 

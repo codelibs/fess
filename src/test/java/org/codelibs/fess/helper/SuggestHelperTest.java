@@ -38,6 +38,7 @@ import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exbhv.BadWordBhv;
 import org.dbflute.cbean.result.ListResultBean;
 import org.dbflute.bhv.readable.CBCall;
+import org.dbflute.bhv.readable.EntityRowHandler;
 import org.codelibs.fess.opensearch.config.cbean.BadWordCB;
 import org.codelibs.fess.opensearch.config.cbean.ElevateWordCB;
 import org.codelibs.fess.opensearch.config.exbhv.ElevateWordBhv;
@@ -58,6 +59,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
 public class SuggestHelperTest extends UnitFessTestCase {
+
+    // more than any single search returns by default
+    private static final int MANY_WORDS = 10_500;
 
     private SuggestHelper suggestHelper;
 
@@ -536,14 +540,12 @@ public class SuggestHelperTest extends UnitFessTestCase {
     private SuggestHelper badWordHelper(final List<String> stored, final Exception cause) {
         ComponentUtil.register(new BadWordBhv() {
             @Override
-            public ListResultBean<BadWord> selectList(final CBCall<BadWordCB> cbLambda) {
-                final ListResultBean<BadWord> list = new ListResultBean<>();
+            public void selectCursor(final CBCall<BadWordCB> cbLambda, final EntityRowHandler<BadWord> entityLambda) {
                 for (final String word : new String[] { "first", "rejected", "last" }) {
                     final BadWord badWord = new BadWord();
                     badWord.setSuggestWord(word);
-                    list.add(badWord);
+                    entityLambda.handle(badWord);
                 }
-                return list;
             }
         }, BadWordBhv.class.getCanonicalName());
         return new SuggestHelper() {
@@ -571,43 +573,46 @@ public class SuggestHelperTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_storeAllBadWords_warnsOnceWhenTheLimitIsReached() {
-        final int limit = ComponentUtil.getFessConfig().getPageBadWordMaxFetchSizeAsInteger();
-        final SuggestHelper helper = storingBadWords(limit);
-        final LogCapturingAppender capture = LogCapturingAppender.attach(SuggestHelper.class);
-        try {
-            helper.storeAllBadWords(false);
-            helper.storeAllBadWords(false);
-            assertEquals(1, capture.messagesOnThisThreadAt(Level.WARN).size());
-            final String warning = capture.messagesOnThisThreadAt(Level.WARN).get(0);
-            assertTrue(warning.contains("page.bad.word.max.fetch.size=" + limit), warning);
-            assertTrue(warning.contains("ignored"), warning);
-        } finally {
-            capture.detach();
-        }
+    public void test_storeAllBadWords_writesEveryStoredWord() {
+        ComponentUtil.register(new BadWordBhv() {
+            @Override
+            public void selectCursor(final CBCall<BadWordCB> cbLambda, final EntityRowHandler<BadWord> entityLambda) {
+                for (int i = 0; i < MANY_WORDS; i++) {
+                    final BadWord badWord = new BadWord();
+                    badWord.setSuggestWord("word" + i);
+                    entityLambda.handle(badWord);
+                }
+            }
+        }, BadWordBhv.class.getCanonicalName());
+        final List<String> stored = new ArrayList<>();
+        final SuggestHelper helper = new SuggestHelper() {
+            @Override
+            protected void deleteAllBadWords() {
+                // no suggest index
+            }
+
+            @Override
+            protected void indexBadWord(final String word, final boolean apply) {
+                stored.add(word);
+            }
+
+            @Override
+            public synchronized void refresh() {
+                // no suggest index
+            }
+        };
+
+        helper.storeAllBadWords(false);
+
+        assertEquals(MANY_WORDS, stored.size());
     }
 
     @Test
-    public void test_storeAllBadWords_noWarningBelowTheLimit() {
-        final int limit = ComponentUtil.getFessConfig().getPageBadWordMaxFetchSizeAsInteger();
-        final SuggestHelper helper = storingBadWords(limit - 1);
-        final LogCapturingAppender capture = LogCapturingAppender.attach(SuggestHelper.class);
-        try {
-            helper.storeAllBadWords(false);
-            assertEquals(List.of(), capture.messagesOnThisThreadAt(Level.WARN));
-        } finally {
-            capture.detach();
-        }
-    }
-
-    @Test
-    public void test_storeAllElevateWords_warnsWhenTheLimitIsReached() {
-        final int limit = ComponentUtil.getFessConfig().getPageElevateWordMaxFetchSizeAsInteger();
+    public void test_storeAllElevateWords_writesEveryStoredWord() {
         ComponentUtil.register(new ElevateWordBhv() {
             @Override
-            public ListResultBean<ElevateWord> selectList(final CBCall<ElevateWordCB> cbLambda) {
-                final ListResultBean<ElevateWord> list = new ListResultBean<>();
-                for (int i = 0; i < limit; i++) {
+            public void selectCursor(final CBCall<ElevateWordCB> cbLambda, final EntityRowHandler<ElevateWord> entityLambda) {
+                for (int i = 0; i < MANY_WORDS; i++) {
                     final ElevateWord elevateWord = new ElevateWord() {
                         @Override
                         public String[] getLabelTypeValues() {
@@ -616,11 +621,11 @@ public class SuggestHelperTest extends UnitFessTestCase {
                     };
                     elevateWord.setSuggestWord("word" + i);
                     elevateWord.setBoost(1.0f);
-                    list.add(elevateWord);
+                    entityLambda.handle(elevateWord);
                 }
-                return list;
             }
         }, ElevateWordBhv.class.getCanonicalName());
+        final List<String> stored = new ArrayList<>();
         final SuggestHelper helper = new SuggestHelper() {
             @Override
             public void deleteAllElevateWord(final boolean apply) {
@@ -630,7 +635,7 @@ public class SuggestHelperTest extends UnitFessTestCase {
             @Override
             public void addElevateWord(final String word, final String reading, final String[] tags, final String[] permissions,
                     final Float boost, final boolean apply) {
-                // no suggest index
+                stored.add(word);
             }
 
             @Override
@@ -638,47 +643,10 @@ public class SuggestHelperTest extends UnitFessTestCase {
                 // no suggest index
             }
         };
-        final LogCapturingAppender capture = LogCapturingAppender.attach(SuggestHelper.class);
-        try {
-            helper.storeAllElevateWords(false);
-            assertEquals(1, capture.messagesOnThisThreadAt(Level.WARN).size());
-            assertTrue(capture.messagesOnThisThreadAt(Level.WARN).get(0).contains("page.elevate.word.max.fetch.size=" + limit),
-                    capture.messagesOnThisThreadAt(Level.WARN).get(0));
-        } finally {
-            capture.detach();
-        }
-    }
 
-    // a helper holding the given number of bad words, which are not written anywhere
-    private SuggestHelper storingBadWords(final int count) {
-        ComponentUtil.register(new BadWordBhv() {
-            @Override
-            public ListResultBean<BadWord> selectList(final CBCall<BadWordCB> cbLambda) {
-                final ListResultBean<BadWord> list = new ListResultBean<>();
-                for (int i = 0; i < count; i++) {
-                    final BadWord badWord = new BadWord();
-                    badWord.setSuggestWord("word" + i);
-                    list.add(badWord);
-                }
-                return list;
-            }
-        }, BadWordBhv.class.getCanonicalName());
-        return new SuggestHelper() {
-            @Override
-            protected void deleteAllBadWords() {
-                // no suggest index
-            }
+        helper.storeAllElevateWords(false);
 
-            @Override
-            protected void indexBadWord(final String word, final boolean apply) {
-                // no suggest index
-            }
-
-            @Override
-            public synchronized void refresh() {
-                // no suggest index
-            }
-        };
+        assertEquals(MANY_WORDS, stored.size());
     }
 
     @Test
@@ -968,16 +936,6 @@ public class SuggestHelperTest extends UnitFessTestCase {
         @Override
         public String getIndexDocumentSearchIndex() {
             return "fess";
-        }
-
-        @Override
-        public Integer getPageElevateWordMaxFetchSizeAsInteger() {
-            return 1000;
-        }
-
-        @Override
-        public Integer getPageBadWordMaxFetchSizeAsInteger() {
-            return 1000;
         }
 
         @Override
