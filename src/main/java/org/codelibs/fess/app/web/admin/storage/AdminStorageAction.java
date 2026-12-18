@@ -39,6 +39,7 @@ import org.codelibs.fess.storage.StorageClient;
 import org.codelibs.fess.storage.StorageClientFactory;
 import org.codelibs.fess.storage.StorageItem;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.Execute;
@@ -529,6 +530,19 @@ public class AdminStorageAction extends FessAdminAction {
     }
 
     private HtmlResponse asEditTagsHtml(final String path, final String name) {
+        final Map<String, String> objectTags;
+        try {
+            objectTags = getObjectTags(getObjectName(path, name));
+        } catch (final StorageException e) {
+            // the edit form without the current tags would overwrite them, so the list is shown instead
+            logger.warn("Failed to get tags in {}", LogUtil.sanitize(path), e);
+            // the cause is what the storage answered, such as a denied permission
+            final Throwable cause = e.getCause();
+            final String reason = cause == null ? e.getMessage()
+                    : e.getMessage() + ": " + (cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName());
+            saveError(messages -> messages.addErrorsStorageAccessError(GLOBAL, reason));
+            return asListHtml(path);
+        }
         saveToken();
         return asHtml(path_AdminStorage_AdminStorageTagEditJsp).renderWith(data -> {
             RenderDataUtil.register(data, "endpoint", fessConfig.getStorageEndpoint());
@@ -538,7 +552,7 @@ public class AdminStorageAction extends FessAdminAction {
             RenderDataUtil.register(data, "path", path);
             RenderDataUtil.register(data, "name", name);
             final Map<String, String> tags = new HashMap<>();
-            getObjectTags(getObjectName(path, name)).entrySet().forEach(e -> {
+            objectTags.entrySet().forEach(e -> {
                 final int index = tags.size() / 2 + 1;
                 tags.put("name" + index, e.getKey());
                 tags.put("value" + index, e.getValue());
