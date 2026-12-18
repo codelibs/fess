@@ -527,12 +527,19 @@ public class SuggestHelper {
     public void storeAllElevateWords(final boolean apply) {
         deleteAllElevateWord(apply);
 
-        // every stored word: a cursor is not limited to one page of results
-        ComponentUtil.getComponent(ElevateWordBhv.class)
-                .selectCursor(cb -> cb.query().matchAll(),
-                        elevateWord -> addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(),
-                                elevateWord.getLabelTypeValues(), elevateWord.getPermissions(), elevateWord.getBoost(), apply));
+        for (final ElevateWord elevateWord : loadAllElevateWords()) {
+            addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getLabelTypeValues(),
+                    elevateWord.getPermissions(), elevateWord.getBoost(), apply);
+        }
         refresh();
+    }
+
+    // every stored word: a cursor is not limited to one page of results. The words are collected before they are used,
+    // because writing them is slow and the cursor times out when a page takes too long.
+    private List<ElevateWord> loadAllElevateWords() {
+        final List<ElevateWord> list = new ArrayList<>();
+        ComponentUtil.getComponent(ElevateWordBhv.class).selectCursor(cb -> cb.query().matchAll(), list::add);
+        return list;
     }
 
     /**
@@ -541,9 +548,9 @@ public class SuggestHelper {
      * @param apply true to apply the changes immediately.
      */
     public void deleteAllElevateWord(final boolean apply) {
-        ComponentUtil.getComponent(ElevateWordBhv.class)
-                .selectCursor(cb -> cb.query().matchAll(),
-                        elevateWord -> suggester.indexer().deleteElevateWord(elevateWord.getSuggestWord(), apply));
+        for (final ElevateWord elevateWord : loadAllElevateWords()) {
+            suggester.indexer().deleteElevateWord(elevateWord.getSuggestWord(), apply);
+        }
         refresh();
     }
 
@@ -623,7 +630,10 @@ public class SuggestHelper {
      */
     public void storeAllBadWords(final boolean apply) {
         deleteAllBadWords();
-        ComponentUtil.getComponent(BadWordBhv.class).selectCursor(cb -> cb.query().matchAll(), badWord -> {
+        // collected first: writing is slow, and the cursor times out when a page takes too long
+        final List<BadWord> list = new ArrayList<>();
+        ComponentUtil.getComponent(BadWordBhv.class).selectCursor(cb -> cb.query().matchAll(), list::add);
+        for (final BadWord badWord : list) {
             final String word = badWord.getSuggestWord();
             try {
                 indexBadWord(word, apply);
@@ -638,7 +648,7 @@ public class SuggestHelper {
                 // The suggest index refuses a word with a space in it: skip it so that the other words are still written.
                 logger.warn("Skipped a suggest bad word that the suggest index refuses: id={}, reason={}", badWord.getId(), e.getMessage());
             }
-        });
+        }
         refresh();
     }
 

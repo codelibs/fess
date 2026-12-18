@@ -574,14 +574,17 @@ public class SuggestHelperTest extends UnitFessTestCase {
 
     @Test
     public void test_storeAllBadWords_writesEveryStoredWord() {
+        final boolean[] cursorOpen = new boolean[1];
         ComponentUtil.register(new BadWordBhv() {
             @Override
             public void selectCursor(final CBCall<BadWordCB> cbLambda, final EntityRowHandler<BadWord> entityLambda) {
+                cursorOpen[0] = true;
                 for (int i = 0; i < MANY_WORDS; i++) {
                     final BadWord badWord = new BadWord();
                     badWord.setSuggestWord("word" + i);
                     entityLambda.handle(badWord);
                 }
+                cursorOpen[0] = false;
             }
         }, BadWordBhv.class.getCanonicalName());
         final List<String> stored = new ArrayList<>();
@@ -593,6 +596,7 @@ public class SuggestHelperTest extends UnitFessTestCase {
 
             @Override
             protected void indexBadWord(final String word, final boolean apply) {
+                assertFalse(cursorOpen[0]);
                 stored.add(word);
             }
 
@@ -609,9 +613,11 @@ public class SuggestHelperTest extends UnitFessTestCase {
 
     @Test
     public void test_storeAllElevateWords_writesEveryStoredWord() {
+        final boolean[] cursorOpen = new boolean[1];
         ComponentUtil.register(new ElevateWordBhv() {
             @Override
             public void selectCursor(final CBCall<ElevateWordCB> cbLambda, final EntityRowHandler<ElevateWord> entityLambda) {
+                cursorOpen[0] = true;
                 for (int i = 0; i < MANY_WORDS; i++) {
                     final ElevateWord elevateWord = new ElevateWord() {
                         @Override
@@ -623,6 +629,7 @@ public class SuggestHelperTest extends UnitFessTestCase {
                     elevateWord.setBoost(1.0f);
                     entityLambda.handle(elevateWord);
                 }
+                cursorOpen[0] = false;
             }
         }, ElevateWordBhv.class.getCanonicalName());
         final List<String> stored = new ArrayList<>();
@@ -635,6 +642,7 @@ public class SuggestHelperTest extends UnitFessTestCase {
             @Override
             public void addElevateWord(final String word, final String reading, final String[] tags, final String[] permissions,
                     final Float boost, final boolean apply) {
+                assertFalse(cursorOpen[0]);
                 stored.add(word);
             }
 
