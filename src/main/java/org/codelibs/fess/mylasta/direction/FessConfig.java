@@ -8501,7 +8501,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'page.elevate.word.max.fetch.size'. <br>
      * The value is, e.g. 1000 <br>
-     * comment: Maximum number of elevate word records to fetch per page.
+     * comment: Maximum number of elevate words written to the suggest index in total (not per page). Words beyond this number are ignored.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getPageElevateWordMaxFetchSize();
@@ -8509,7 +8509,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'page.elevate.word.max.fetch.size' as {@link Integer}. <br>
      * The value is, e.g. 1000 <br>
-     * comment: Maximum number of elevate word records to fetch per page.
+     * comment: Maximum number of elevate words written to the suggest index in total (not per page). Words beyond this number are ignored.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
@@ -8518,7 +8518,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'page.bad.word.max.fetch.size'. <br>
      * The value is, e.g. 1000 <br>
-     * comment: Maximum number of bad word records to fetch per page.
+     * comment: Maximum number of bad words applied to suggestions and related queries in total (not per page). Words beyond this number are ignored.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getPageBadWordMaxFetchSize();
@@ -8526,7 +8526,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'page.bad.word.max.fetch.size' as {@link Integer}. <br>
      * The value is, e.g. 1000 <br>
-     * comment: Maximum number of bad word records to fetch per page.
+     * comment: Maximum number of bad words applied to suggestions and related queries in total (not per page). Words beyond this number are ignored.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */

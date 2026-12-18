@@ -29,6 +29,7 @@ import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.app.service.RelatedQueryGenerationService.GenerationResult;
 import org.codelibs.fess.app.service.RelatedQueryGenerationService.Seed;
 import org.codelibs.fess.app.service.RelatedQueryGenerationService.SeedSelection;
@@ -37,10 +38,14 @@ import org.codelibs.fess.app.service.RelatedQueryGenerationService.Status;
 import org.codelibs.fess.app.service.RelatedQueryGenerationService.WordCount;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.config.cbean.BadWordCB;
+import org.codelibs.fess.opensearch.config.exbhv.BadWordBhv;
+import org.codelibs.fess.opensearch.config.exentity.BadWord;
 import org.codelibs.fess.opensearch.config.exentity.RelatedQuery;
 import org.codelibs.fess.opensearch.log.cbean.SearchLogCB;
 import org.codelibs.fess.opensearch.log.exbhv.SearchLogBhv;
 import org.codelibs.fess.opensearch.log.exentity.SearchLog;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.bhv.readable.CBCall;
@@ -146,6 +151,34 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
         assertEquals("java", RelatedQueryGenerationService.selectSpelling(spellings));
         spellings.put("JAVA", 3);
         assertEquals("tie -> lexicographic", "JAVA", RelatedQueryGenerationService.selectSpelling(spellings));
+    }
+
+    @Test
+    public void test_loadBadWords_warnsWhenTheLimitIsReached() {
+        final RelatedQueryGenerationService service = new RelatedQueryGenerationService();
+        service.fessConfig = fessConfig;
+        final int limit = fessConfig.getPageBadWordMaxFetchSizeAsInteger();
+        service.badWordBhv = new BadWordBhv() {
+            @Override
+            public ListResultBean<BadWord> selectList(final CBCall<BadWordCB> cbLambda) {
+                final ListResultBean<BadWord> list = new ListResultBean<>();
+                for (int i = 0; i < limit; i++) {
+                    final BadWord badWord = new BadWord();
+                    badWord.setSuggestWord("word" + i);
+                    list.add(badWord);
+                }
+                return list;
+            }
+        };
+        final LogCapturingAppender capture = LogCapturingAppender.attach(RelatedQueryGenerationService.class);
+        try {
+            assertEquals(limit, service.loadBadWords().size());
+            assertEquals(1, capture.messagesOnThisThreadAt(Level.WARN).size());
+            assertTrue(capture.messagesOnThisThreadAt(Level.WARN).get(0).contains("page.bad.word.max.fetch.size=" + limit),
+                    capture.messagesOnThisThreadAt(Level.WARN).get(0));
+        } finally {
+            capture.detach();
+        }
     }
 
     @Test
@@ -727,6 +760,11 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
         boolean searchLog = true;
         boolean userInfo = true;
         int maxFetchSize = 5000;
+
+        @Override
+        public Integer getPageBadWordMaxFetchSizeAsInteger() {
+            return 3;
+        }
 
         @Override
         public boolean isSearchLog() {

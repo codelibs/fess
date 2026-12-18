@@ -39,6 +39,7 @@ import org.codelibs.fess.opensearch.config.exbhv.BadWordBhv;
 import org.dbflute.cbean.result.ListResultBean;
 import org.dbflute.bhv.readable.CBCall;
 import org.codelibs.fess.opensearch.config.cbean.BadWordCB;
+import org.codelibs.fess.opensearch.config.cbean.ElevateWordCB;
 import org.codelibs.fess.opensearch.config.exbhv.ElevateWordBhv;
 import org.codelibs.fess.opensearch.config.exentity.BadWord;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
@@ -560,6 +561,117 @@ public class SuggestHelperTest extends UnitFessTestCase {
                     throw new SuggestSettingsException("Failed to add to array.", cause);
                 }
                 stored.add(word);
+            }
+
+            @Override
+            public synchronized void refresh() {
+                // no suggest index
+            }
+        };
+    }
+
+    @Test
+    public void test_storeAllBadWords_warnsOnceWhenTheLimitIsReached() {
+        final int limit = ComponentUtil.getFessConfig().getPageBadWordMaxFetchSizeAsInteger();
+        final SuggestHelper helper = storingBadWords(limit);
+        final LogCapturingAppender capture = LogCapturingAppender.attach(SuggestHelper.class);
+        try {
+            helper.storeAllBadWords(false);
+            helper.storeAllBadWords(false);
+            assertEquals(1, capture.messagesOnThisThreadAt(Level.WARN).size());
+            final String warning = capture.messagesOnThisThreadAt(Level.WARN).get(0);
+            assertTrue(warning.contains("page.bad.word.max.fetch.size=" + limit), warning);
+            assertTrue(warning.contains("ignored"), warning);
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_storeAllBadWords_noWarningBelowTheLimit() {
+        final int limit = ComponentUtil.getFessConfig().getPageBadWordMaxFetchSizeAsInteger();
+        final SuggestHelper helper = storingBadWords(limit - 1);
+        final LogCapturingAppender capture = LogCapturingAppender.attach(SuggestHelper.class);
+        try {
+            helper.storeAllBadWords(false);
+            assertEquals(List.of(), capture.messagesOnThisThreadAt(Level.WARN));
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_storeAllElevateWords_warnsWhenTheLimitIsReached() {
+        final int limit = ComponentUtil.getFessConfig().getPageElevateWordMaxFetchSizeAsInteger();
+        ComponentUtil.register(new ElevateWordBhv() {
+            @Override
+            public ListResultBean<ElevateWord> selectList(final CBCall<ElevateWordCB> cbLambda) {
+                final ListResultBean<ElevateWord> list = new ListResultBean<>();
+                for (int i = 0; i < limit; i++) {
+                    final ElevateWord elevateWord = new ElevateWord() {
+                        @Override
+                        public String[] getLabelTypeValues() {
+                            return new String[0];
+                        }
+                    };
+                    elevateWord.setSuggestWord("word" + i);
+                    elevateWord.setBoost(1.0f);
+                    list.add(elevateWord);
+                }
+                return list;
+            }
+        }, ElevateWordBhv.class.getCanonicalName());
+        final SuggestHelper helper = new SuggestHelper() {
+            @Override
+            public void deleteAllElevateWord(final boolean apply) {
+                // no suggest index
+            }
+
+            @Override
+            public void addElevateWord(final String word, final String reading, final String[] tags, final String[] permissions,
+                    final Float boost, final boolean apply) {
+                // no suggest index
+            }
+
+            @Override
+            public synchronized void refresh() {
+                // no suggest index
+            }
+        };
+        final LogCapturingAppender capture = LogCapturingAppender.attach(SuggestHelper.class);
+        try {
+            helper.storeAllElevateWords(false);
+            assertEquals(1, capture.messagesOnThisThreadAt(Level.WARN).size());
+            assertTrue(capture.messagesOnThisThreadAt(Level.WARN).get(0).contains("page.elevate.word.max.fetch.size=" + limit),
+                    capture.messagesOnThisThreadAt(Level.WARN).get(0));
+        } finally {
+            capture.detach();
+        }
+    }
+
+    // a helper holding the given number of bad words, which are not written anywhere
+    private SuggestHelper storingBadWords(final int count) {
+        ComponentUtil.register(new BadWordBhv() {
+            @Override
+            public ListResultBean<BadWord> selectList(final CBCall<BadWordCB> cbLambda) {
+                final ListResultBean<BadWord> list = new ListResultBean<>();
+                for (int i = 0; i < count; i++) {
+                    final BadWord badWord = new BadWord();
+                    badWord.setSuggestWord("word" + i);
+                    list.add(badWord);
+                }
+                return list;
+            }
+        }, BadWordBhv.class.getCanonicalName());
+        return new SuggestHelper() {
+            @Override
+            protected void deleteAllBadWords() {
+                // no suggest index
+            }
+
+            @Override
+            protected void indexBadWord(final String word, final boolean apply) {
+                // no suggest index
             }
 
             @Override

@@ -56,6 +56,7 @@ import org.codelibs.fess.suggest.settings.SuggestSettings;
 import org.codelibs.fess.suggest.settings.SuggestSettingsBuilder;
 import org.codelibs.fess.suggest.util.SuggestUtil;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fesen.opensearch.common.lucene.search.function.CombineFunction;
 import org.codelibs.fesen.opensearch.index.IndexNotFoundException;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
@@ -527,10 +528,12 @@ public class SuggestHelper {
     public void storeAllElevateWords(final boolean apply) {
         deleteAllElevateWord(apply);
 
+        final int maxFetchSize = ComponentUtil.getFessConfig().getPageElevateWordMaxFetchSizeAsInteger();
         final List<ElevateWord> list = ComponentUtil.getComponent(ElevateWordBhv.class).selectList(cb -> {
             cb.query().matchAll();
-            cb.fetchFirst(ComponentUtil.getFessConfig().getPageElevateWordMaxFetchSizeAsInteger());
+            cb.fetchFirst(maxFetchSize);
         });
+        warnIfMaxFetchSizeReached(list.size(), maxFetchSize, FessConfig.PAGE_ELEVATE_WORD_MAX_FETCH_SIZE);
 
         for (final ElevateWord elevateWord : list) {
             addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getLabelTypeValues(),
@@ -632,10 +635,12 @@ public class SuggestHelper {
      */
     public void storeAllBadWords(final boolean apply) {
         deleteAllBadWords();
+        final int maxFetchSize = ComponentUtil.getFessConfig().getPageBadWordMaxFetchSizeAsInteger();
         final List<BadWord> list = ComponentUtil.getComponent(BadWordBhv.class).selectList(cb -> {
             cb.query().matchAll();
-            cb.fetchFirst(ComponentUtil.getFessConfig().getPageBadWordMaxFetchSizeAsInteger());
+            cb.fetchFirst(maxFetchSize);
         });
+        warnIfMaxFetchSizeReached(list.size(), maxFetchSize, FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE);
         for (final BadWord badWord : list) {
             final String word = badWord.getSuggestWord();
             try {
@@ -653,6 +658,23 @@ public class SuggestHelper {
             }
         }
         refresh();
+    }
+
+    /**
+     * Logs a warning, once per key, when the stored words were read up to the limit: the words are read with
+     * fetchFirst, so any word beyond the limit never reaches the suggest index.
+     *
+     * @param size The number of words read.
+     * @param maxFetchSize The limit.
+     * @param key The name of the property that holds the limit.
+     */
+    protected void warnIfMaxFetchSizeReached(final int size, final int maxFetchSize, final String key) {
+        if (maxFetchSize <= 0 || size < maxFetchSize) {
+            return;
+        }
+        LogUtil.warnOnce(logger, key,
+                "{}={} limits how many words are written to the suggest index, and that many were found. Any further words are ignored. Increase {} to write more.",
+                key, maxFetchSize, key);
     }
 
     /**
