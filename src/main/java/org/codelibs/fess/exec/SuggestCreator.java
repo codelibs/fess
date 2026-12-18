@@ -255,7 +255,7 @@ public class SuggestCreator {
             return 0;
         }
 
-        final SuggestHelper suggestHelper = getSuggestHelper();
+        final SuggestHelper suggestHelper = ComponentUtil.getSuggestHelper();
 
         logger.info("Creating new suggest index.");
         final Suggester suggester = suggestHelper.suggester();
@@ -330,15 +330,6 @@ public class SuggestCreator {
             // whatever stopped the run is what has to reach the caller
             logger.warn("Failed to discard the new suggest index.", e);
         }
-    }
-
-    /**
-     * Gets the helper the suggest words are written with. Overridable seam for tests.
-     *
-     * @return the suggest helper
-     */
-    protected SuggestHelper getSuggestHelper() {
-        return ComponentUtil.getSuggestHelper();
     }
 
     private int purge(final LocalDateTime time) {

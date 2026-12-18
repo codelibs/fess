@@ -451,12 +451,8 @@ public class SuggestCreatorTest extends UnitFessTestCase {
                 step("searchLog", searchLogFailure);
             }
         };
-        return new SuggestCreator() {
-            @Override
-            protected SuggestHelper getSuggestHelper() {
-                return suggestHelper;
-            }
-        };
+        ComponentUtil.register(suggestHelper, "suggestHelper");
+        return new SuggestCreator();
     }
 
     private void step(final String name, final RuntimeException failure) {
