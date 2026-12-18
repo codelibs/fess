@@ -43,6 +43,7 @@ import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequ
 import org.codelibs.fesen.opensearch.action.support.IndicesOptions;
 import org.codelibs.fesen.opensearch.core.action.ActionListener;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.app.web.admin.backup.AdminBackupAction;
 import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl;
@@ -440,7 +441,7 @@ public class MaintenanceHelper {
      * @param id the diagnostic ID for organizing files in the ZIP
      */
     protected void writeFessBasicConfig(final ZipOutputStream zos, final String id) {
-        final String index = "fess_basic_config";
+        final String index = AdminBackupAction.resolveBackupIndex("fess_basic_config");
         final ZipEntry entry = new ZipEntry(id + "/fess_basic_config.bulk");
         try {
             zos.putNextEntry(entry);
