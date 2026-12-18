@@ -50,6 +50,7 @@ import org.codelibs.fess.opensearch.config.exentity.ThumbnailQueue;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocumentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.ResourceUtil;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 
@@ -330,6 +331,11 @@ public class ThumbnailManager {
         }
         final String generatorName = entity.getGenerator();
         try {
+            // a task queued by an older version or node has not been checked by offer()
+            if (hasParentDirectorySegment(entity.getPath())) {
+                logger.warn("Skipping a thumbnail task: path={}", LogUtil.sanitize(entity.getPath()));
+                return;
+            }
             final File outputFile = new File(baseDir, entity.getPath());
             final File noImageFile = new File(outputFile.getAbsolutePath() + NOIMAGE_FILE_SUFFIX);
             final Path noImagePath = noImageFile.toPath();
@@ -413,9 +419,9 @@ public class ThumbnailManager {
      */
     protected String getImageFilename(final String docid) {
         // the ID is a part of the path, so it must not lead out of the thumbnail directory
-        if (Arrays.asList(docid.split("[/\\\\]")).contains("..")) {
+        if (hasParentDirectorySegment(docid)) {
             if (logger.isDebugEnabled()) {
-                logger.debug("No thumbnail for docId={}", docid);
+                logger.debug("No thumbnail for docId={}", LogUtil.sanitize(docid));
             }
             return StringUtil.EMPTY;
         }
@@ -429,6 +435,10 @@ public class ThumbnailManager {
         }
         buf.append(docid).append('.').append(imageExtention);
         return buf.toString();
+    }
+
+    private static boolean hasParentDirectorySegment(final String path) {
+        return Arrays.asList(path.split("[/\\\\]")).contains("..");
     }
 
     /**

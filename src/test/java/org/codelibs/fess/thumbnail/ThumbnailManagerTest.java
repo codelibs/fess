@@ -28,8 +28,11 @@ import org.apache.logging.log4j.Level;
 import org.codelibs.core.misc.Tuple3;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.FessSystemException;
+import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.opensearch.config.exentity.ThumbnailQueue;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
@@ -374,6 +377,26 @@ public class ThumbnailManagerTest extends UnitFessTestCase {
 
         assertFalse(thumbnailManager.offer(docMap));
         assertTrue(thumbnailManager.thumbnailTaskQueue.isEmpty());
+    }
+
+    @Test
+    public void test_process_queuedPathWithParentDirectorySegment() {
+        final TestThumbnailGenerator generator = new TestThumbnailGenerator();
+        generator.available = true;
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.register(generator, "testGenerator");
+        final ThumbnailQueue entity = new ThumbnailQueue();
+        entity.setGenerator("testGenerator");
+        entity.setThumbnailId("id1");
+
+        entity.setPath("_1/a.png");
+        thumbnailManager.process(ComponentUtil.getFessConfig(), entity);
+        assertTrue(generator.generateCalled);
+
+        generator.generateCalled = false;
+        entity.setPath("_1/../a.png");
+        thumbnailManager.process(ComponentUtil.getFessConfig(), entity);
+        assertFalse(generator.generateCalled);
     }
 
     // Test getImageFilename with custom settings
