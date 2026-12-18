@@ -864,6 +864,16 @@ describe("logout", () => {
       expect(getCurrentUser()).not.toBeNull();
     });
 
+    it("goes on as logged out when only the second try finds the session ended", async () => {
+      answerAfterwards(false);
+      api.post.mockRejectedValueOnce(offline()).mockRejectedValueOnce(refused());
+      const { event } = await logInThenLogOut({ ok: true, csrf_token: "t" });
+      expect(api.post).toHaveBeenCalledTimes(2);
+      expect(event).not.toBeNull();
+      expect(document.getElementById("login-btn")).not.toBeNull();
+      expect(alerted).not.toHaveBeenCalled();
+    });
+
     it("goes on as logged out when the session has already ended", async () => {
       answerAfterwards(false);
       api.post.mockRejectedValueOnce(refused());

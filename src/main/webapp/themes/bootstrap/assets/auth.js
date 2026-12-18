@@ -271,13 +271,15 @@ function setLoggedIn(user) {
  * @throws the error of the second try
  */
 async function requestLogout() {
-  try {
-    return await api.post("/auth/logout", {});
-  } catch (e) {
-    if (await isSessionEnded(e)) return null;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await api.post("/auth/logout", {});
+    } catch (e) {
+      if (await isSessionEnded(e)) return null;
+      if (attempt === 2) throw e;
+    }
+    await rotateCsrf();
   }
-  await rotateCsrf();
-  return api.post("/auth/logout", {});
 }
 
 function setLoggedOut() {
