@@ -165,7 +165,7 @@ fi
 # child process that inherits the environment but not the parent's system properties.
 if [ "x$PLAYWRIGHT_NODEJS_PATH" = "x" ]; then
   for fess_node_candidate in "$FESS_HOME"/nodejs/*/bin/node ; do
-    if [ -x "$fess_node_candidate" ]; then
+    if [ -f "$fess_node_candidate" ] && [ -x "$fess_node_candidate" ]; then
       PLAYWRIGHT_NODEJS_PATH="$fess_node_candidate"
       break
     fi

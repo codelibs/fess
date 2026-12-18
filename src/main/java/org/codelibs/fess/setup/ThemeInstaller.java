@@ -76,6 +76,15 @@ public final class ThemeInstaller {
      */
     private static final List<String> SERVER_SIDE_EXTENSIONS = List.of(".jsp", ".jspx", ".jspf");
 
+    /** The most entries a theme archive may hold, the default of {@code theme.upload.max.entries} in Fess. */
+    private static final int MAX_ENTRIES = 1000;
+
+    /** The most a theme may expand to, the default of {@code theme.upload.max.extracted.size} in Fess. */
+    private static final long MAX_EXTRACTED_SIZE = 200L * 1024 * 1024;
+
+    /** Control characters and the Unicode line and paragraph separators, which a terminal may act on. */
+    private static final Pattern UNPRINTABLE = Pattern.compile("[\\p{Cc}\\u2028\\u2029]");
+
     private ThemeInstaller() {
     }
 
@@ -136,7 +145,7 @@ public final class ThemeInstaller {
             final String used = FessPluginInstaller.install(List.of(url), PluginRepository.checksumUrl(url), archive, out, progress);
             final Path content = staging.resolve("content");
             createDirectory(content);
-            Archiver.extractZip(archive, content);
+            Archiver.extractZip(archive, content, MAX_ENTRIES, MAX_EXTRACTED_SIZE);
             verifyManifest(content, name);
             rejectServerSidePages(content);
             promote(themesDir, name, content, target);
@@ -344,7 +353,8 @@ public final class ThemeInstaller {
                 if (!line.startsWith(prefix)) {
                     continue;
                 }
-                final String value = unquote(line.substring(prefix.length()).trim());
+                // the publisher wrote this and it is printed on a terminal
+                final String value = UNPRINTABLE.matcher(unquote(line.substring(prefix.length()).trim())).replaceAll("?");
                 return value.isEmpty() ? null : value;
             }
             return null;
