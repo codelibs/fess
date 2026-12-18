@@ -68,6 +68,11 @@ public class PluginlessIndexResourcesTest {
             Map.of("kuromoji", "analysis-kuromoji", "nori", "analysis-nori", "smartcn", "analysis-smartcn", "knn", "knn", "icu",
                     "analysis-icu", "phonetic", "analysis-phonetic", "stempel", "analysis-stempel", "ukrainian", "analysis-ukrainian");
 
+    /** The tags of org.apache.lucene.analysis.ko.POS.Tag, which nori_part_of_speech takes as stoptags. */
+    private static final Set<String> NORI_POS_TAGS = Set.of("EP", "EF", "EC", "ETN", "ETM", "IC", "JKS", "JKC", "JKG", "JKO", "JKB", "JKV",
+            "JKQ", "JX", "JC", "MAG", "MAJ", "MM", "NNG", "NNP", "NNB", "NNBC", "NP", "NR", "SF", "SH", "SL", "SN", "SP", "SSC", "SSO",
+            "SC", "SY", "SE", "VA", "VCN", "VCP", "VV", "VX", "XPN", "XR", "XSA", "XSN", "XSV", "UNKNOWN", "UNA", "NA", "VSV");
+
     private static String read(final String resource) throws IOException {
         return new String(Files.readAllBytes(RESOURCES.resolve(resource)), StandardCharsets.UTF_8);
     }
@@ -199,7 +204,10 @@ public class PluginlessIndexResourcesTest {
             assertNotNull(filter, resource);
             // the only filter fess-suggest drops by itself when a search engine lacks analysis-nori
             assertEquals("nori_part_of_speech", filter.get("type"), resource);
-            assertTrue(((List<String>) filter.get("stoptags")).containsAll(List.of("E", "J", "VV", "VA", "VX", "VCP", "XSV")), resource);
+            final List<String> stoptags = (List<String>) filter.get("stoptags");
+            // a name the filter does not know fails the whole analyzer index, in every language
+            assertEquals(List.of(), stoptags.stream().filter(tag -> !NORI_POS_TAGS.contains(tag)).toList(), resource);
+            assertTrue(stoptags.containsAll(List.of("EP", "EF", "EC", "JKS", "JKO", "JX", "VV", "VA", "VX", "VCP", "XSV")), resource);
             for (final String name : new String[] { "contents_analyzer_ko", "contents_reading_analyzer_ko" }) {
                 final Map<String, Object> analyzer = (Map<String, Object>) ((Map<String, Object>) analysis.get("analyzer")).get(name);
                 assertTrue(((List<String>) analyzer.get("filter")).contains("pos_filter_ko"), resource + " " + name);

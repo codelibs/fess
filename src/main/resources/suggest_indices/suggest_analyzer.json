@@ -1291,7 +1291,7 @@
       "pos_filter_ko" : {
         "type" : "nori_part_of_speech",
         "stoptags" : [
-          "E", "IC", "J", "MAG", "MAJ", "MM", "NA", "NNB", "NNBC", "NP", "SC", "SE", "SF", "SP", "SSC", "SSO", "SY", "UNA", "VA", "VCN", "VCP", "VSV", "VV", "VX", "XPN", "XSA", "XSN", "XSV"
+          "EP", "EF", "EC", "ETN", "ETM", "IC", "JKS", "JKC", "JKG", "JKO", "JKB", "JKV", "JKQ", "JX", "JC", "MAG", "MAJ", "MM", "NA", "NNB", "NNBC", "NP", "SC", "SE", "SF", "SP", "SSC", "SSO", "SY", "UNA", "VA", "VCN", "VCP", "VSV", "VV", "VX", "XPN", "XSA", "XSN", "XSV"
         ]
       },
       "pos_filter" : {
