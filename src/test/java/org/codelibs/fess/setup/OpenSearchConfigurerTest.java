@@ -121,6 +121,35 @@ public class OpenSearchConfigurerTest {
     }
 
     @Test
+    public void test_configure_keepsAConfigsyncPathWrittenInOtherYamlForms() throws Exception {
+        final List<String> ymls = List.of( //
+                "configsync:\n  config_path: /mine\n", //
+                "configsync:\n  flush_interval: 1m\n  \"config_path\": /mine\n", //
+                "configsync: {config_path: /mine}\n", //
+                "\"configsync.config_path\": /mine\n", //
+                "'configsync.config_path': /mine\n", //
+                "{configsync.config_path: /mine}\n");
+        for (final String yml : ymls) {
+            final Path home = prepareHome(yml);
+            assertEquals(List.of("plugins.security.disabled: true"), OpenSearchConfigurer.configure(home), yml);
+        }
+    }
+
+    @Test
+    public void test_configure_appendsConfigsyncPathWhenTheFileOnlyResemblesIt() throws Exception {
+        final List<String> ymls = List.of( //
+                "configsync:\n  flush_interval: 1m\n", //
+                "other:\n  config_path: /mine\n", //
+                "cluster.name: configsync.config_path\n", //
+                "#configsync.config_path: /mine\n");
+        for (final String yml : ymls) {
+            final Path home = prepareHome(yml);
+            final String setting = "configsync.config_path: " + OpenSearchConfigurer.dictionaryPathValue(home);
+            assertTrue(OpenSearchConfigurer.configure(home).contains(setting), yml);
+        }
+    }
+
+    @Test
     public void test_configure_recognizesSecuritySettingsInOtherYamlForms() throws Exception {
         final List<String> ymls = List.of( //
                 "plugins:\n  security:\n    disabled: false\n", //
