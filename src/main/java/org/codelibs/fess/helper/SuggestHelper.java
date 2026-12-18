@@ -527,16 +527,19 @@ public class SuggestHelper {
     public void storeAllElevateWords(final boolean apply) {
         deleteAllElevateWord(apply);
 
-        final List<ElevateWord> list = ComponentUtil.getComponent(ElevateWordBhv.class).selectList(cb -> {
-            cb.query().matchAll();
-            cb.fetchFirst(ComponentUtil.getFessConfig().getPageElevateWordMaxFetchSizeAsInteger());
-        });
-
-        for (final ElevateWord elevateWord : list) {
+        for (final ElevateWord elevateWord : loadAllElevateWords()) {
             addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getLabelTypeValues(),
                     elevateWord.getPermissions(), elevateWord.getBoost(), apply);
         }
         refresh();
+    }
+
+    // every stored word: a cursor is not limited to one page of results. The words are collected before they are used,
+    // because writing them is slow and the cursor times out when a page takes too long.
+    private List<ElevateWord> loadAllElevateWords() {
+        final List<ElevateWord> list = new ArrayList<>();
+        ComponentUtil.getComponent(ElevateWordBhv.class).selectCursor(cb -> cb.query().matchAll(), list::add);
+        return list;
     }
 
     /**
@@ -545,12 +548,7 @@ public class SuggestHelper {
      * @param apply true to apply the changes immediately.
      */
     public void deleteAllElevateWord(final boolean apply) {
-        final List<ElevateWord> list = ComponentUtil.getComponent(ElevateWordBhv.class).selectList(cb -> {
-            cb.query().matchAll();
-            cb.fetchFirst(ComponentUtil.getFessConfig().getPageElevateWordMaxFetchSizeAsInteger());
-        });
-
-        for (final ElevateWord elevateWord : list) {
+        for (final ElevateWord elevateWord : loadAllElevateWords()) {
             suggester.indexer().deleteElevateWord(elevateWord.getSuggestWord(), apply);
         }
         refresh();
@@ -632,10 +630,9 @@ public class SuggestHelper {
      */
     public void storeAllBadWords(final boolean apply) {
         deleteAllBadWords();
-        final List<BadWord> list = ComponentUtil.getComponent(BadWordBhv.class).selectList(cb -> {
-            cb.query().matchAll();
-            cb.fetchFirst(ComponentUtil.getFessConfig().getPageBadWordMaxFetchSizeAsInteger());
-        });
+        // collected first: writing is slow, and the cursor times out when a page takes too long
+        final List<BadWord> list = new ArrayList<>();
+        ComponentUtil.getComponent(BadWordBhv.class).selectCursor(cb -> cb.query().matchAll(), list::add);
         for (final BadWord badWord : list) {
             final String word = badWord.getSuggestWord();
             try {

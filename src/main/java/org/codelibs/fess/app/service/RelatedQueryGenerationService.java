@@ -231,15 +231,12 @@ public class RelatedQueryGenerationService {
      */
     protected List<String> loadBadWords() {
         final List<String> list = new ArrayList<>();
-        for (final BadWord badWord : badWordBhv.selectList(cb -> {
-            cb.query().matchAll();
-            cb.fetchFirst(fessConfig.getPageBadWordMaxFetchSizeAsInteger());
-        })) {
+        badWordBhv.selectCursor(cb -> cb.query().matchAll(), badWord -> {
             final String word = badWord.getSuggestWord();
             if (StringUtil.isNotBlank(word)) {
                 list.add(word.trim().toLowerCase(Locale.ROOT));
             }
-        }
+        });
         return list;
     }
 

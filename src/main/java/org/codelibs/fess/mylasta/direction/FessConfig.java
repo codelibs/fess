@@ -1601,12 +1601,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     String PAGE_SCHEDULED_JOB_MAX_FETCH_SIZE = "page.scheduled.job.max.fetch.size";
 
     /** The key of the configuration. e.g. 1000 */
-    String PAGE_ELEVATE_WORD_MAX_FETCH_SIZE = "page.elevate.word.max.fetch.size";
-
-    /** The key of the configuration. e.g. 1000 */
-    String PAGE_BAD_WORD_MAX_FETCH_SIZE = "page.bad.word.max.fetch.size";
-
-    /** The key of the configuration. e.g. 1000 */
     String PAGE_DICTIONARY_MAX_FETCH_SIZE = "page.dictionary.max.fetch.size";
 
     /** The key of the configuration. e.g. 5000 */
@@ -8505,40 +8499,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     Integer getPageScheduledJobMaxFetchSizeAsInteger();
 
     /**
-     * Get the value for the key 'page.elevate.word.max.fetch.size'. <br>
-     * The value is, e.g. 1000 <br>
-     * comment: Maximum number of elevate word records to fetch per page.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     */
-    String getPageElevateWordMaxFetchSize();
-
-    /**
-     * Get the value for the key 'page.elevate.word.max.fetch.size' as {@link Integer}. <br>
-     * The value is, e.g. 1000 <br>
-     * comment: Maximum number of elevate word records to fetch per page.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     * @throws NumberFormatException When the property is not integer.
-     */
-    Integer getPageElevateWordMaxFetchSizeAsInteger();
-
-    /**
-     * Get the value for the key 'page.bad.word.max.fetch.size'. <br>
-     * The value is, e.g. 1000 <br>
-     * comment: Maximum number of bad word records to fetch per page.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     */
-    String getPageBadWordMaxFetchSize();
-
-    /**
-     * Get the value for the key 'page.bad.word.max.fetch.size' as {@link Integer}. <br>
-     * The value is, e.g. 1000 <br>
-     * comment: Maximum number of bad word records to fetch per page.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     * @throws NumberFormatException When the property is not integer.
-     */
-    Integer getPageBadWordMaxFetchSizeAsInteger();
-
-    /**
      * Get the value for the key 'page.dictionary.max.fetch.size'. <br>
      * The value is, e.g. 1000 <br>
      * comment: Maximum number of dictionary records to fetch per page.
@@ -14842,22 +14802,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.PAGE_SCHEDULED_JOB_MAX_FETCH_SIZE);
         }
 
-        public String getPageElevateWordMaxFetchSize() {
-            return get(FessConfig.PAGE_ELEVATE_WORD_MAX_FETCH_SIZE);
-        }
-
-        public Integer getPageElevateWordMaxFetchSizeAsInteger() {
-            return getAsInteger(FessConfig.PAGE_ELEVATE_WORD_MAX_FETCH_SIZE);
-        }
-
-        public String getPageBadWordMaxFetchSize() {
-            return get(FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE);
-        }
-
-        public Integer getPageBadWordMaxFetchSizeAsInteger() {
-            return getAsInteger(FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE);
-        }
-
         public String getPageDictionaryMaxFetchSize() {
             return get(FessConfig.PAGE_DICTIONARY_MAX_FETCH_SIZE);
         }
@@ -16982,8 +16926,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.PAGE_PATH_MAPPING_MAX_FETCH_SIZE, "1000");
             defaultMap.put(FessConfig.PAGE_REQUEST_HEADER_MAX_FETCH_SIZE, "1000");
             defaultMap.put(FessConfig.PAGE_SCHEDULED_JOB_MAX_FETCH_SIZE, "100");
-            defaultMap.put(FessConfig.PAGE_ELEVATE_WORD_MAX_FETCH_SIZE, "1000");
-            defaultMap.put(FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE, "1000");
             defaultMap.put(FessConfig.PAGE_DICTIONARY_MAX_FETCH_SIZE, "1000");
             defaultMap.put(FessConfig.PAGE_RELATEDCONTENT_MAX_FETCH_SIZE, "5000");
             defaultMap.put(FessConfig.PAGE_RELATEDQUERY_MAX_FETCH_SIZE, "5000");
