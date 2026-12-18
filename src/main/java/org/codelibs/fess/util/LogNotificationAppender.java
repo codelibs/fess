@@ -100,12 +100,14 @@ public class LogNotificationAppender extends AbstractAppender {
             return;
         }
 
+        // the rewrite policy of log4j2.xml covers only the log files, so what is notified is masked here
         String throwableStr = null;
         final Throwable thrown = event.getThrown();
         if (thrown != null) {
             final StringWriter sw = new StringWriter();
             thrown.printStackTrace(new PrintWriter(sw));
-            throwableStr = sw.toString();
+            // mask before cutting: a cut can drop the at sign that shows a password
+            throwableStr = CredentialMaskRewritePolicy.mask(sw.toString());
             if (throwableStr.length() > MAX_THROWABLE_LENGTH) {
                 throwableStr = throwableStr.substring(0, MAX_THROWABLE_LENGTH);
             }
@@ -115,7 +117,7 @@ public class LogNotificationAppender extends AbstractAppender {
                 event.getTimeMillis(), //
                 event.getLevel().name(), //
                 loggerName, //
-                event.getMessage().getFormattedMessage(), //
+                CredentialMaskRewritePolicy.mask(event.getMessage().getFormattedMessage()), //
                 throwableStr //
         );
         helper.offer(notificationEvent);

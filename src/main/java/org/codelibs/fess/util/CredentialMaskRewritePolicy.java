@@ -38,6 +38,7 @@ import org.apache.logging.log4j.message.SimpleMessage;
  * {@code Cookie [version: 0][name: n][value: v]... match}), and the {@code user:password@} of a URL that the server
  * sends back in a {@code Location} header or in a page. The body of a request, such as the login form that the form
  * authentication posts, is not masked: the shipped {@code log4j2.xml} files keep the wire loggers off instead.
+ * <p>{@link LogNotificationAppender} also applies {@link #mask(String)} to the text of every log event it keeps.</p>
  */
 @Plugin(name = "CredentialMaskRewritePolicy", category = Core.CATEGORY_NAME, elementType = "rewritePolicy", printObject = true)
 public class CredentialMaskRewritePolicy implements RewritePolicy {
@@ -45,8 +46,11 @@ public class CredentialMaskRewritePolicy implements RewritePolicy {
     /** The text that replaces the value of a header or cookie that carries a credential. */
     protected static final String MASK = "****";
 
-    /** The userinfo (user:password@) in the authority of a URL, as it appears in a text. */
-    private static final Pattern USER_INFO = Pattern.compile("(?i)(\\b[a-z][a-z0-9+.-]*://)[^/?#\\s@\"'<>\\[\\]]+@");
+    /**
+     * The userinfo (user:password@) in the authority of a URL, as it appears in a text. The scheme before {@code ://} is
+     * not matched, because searching for it takes quadratic time on a long run of scheme characters.
+     */
+    private static final Pattern USER_INFO = Pattern.compile("(://)[^/?#\\s@\"<>\\[\\]]+@");
 
     /**
      * The value of an Authorization or Proxy-Authorization header, up to the end of the line (or the wire log's CR LF mark).

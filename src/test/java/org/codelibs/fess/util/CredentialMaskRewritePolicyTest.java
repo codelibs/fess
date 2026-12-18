@@ -40,12 +40,15 @@ public class CredentialMaskRewritePolicyTest extends UnitFessTestCase {
         assertEquals("<a href=\"https://host/\">x</a>", CredentialMaskRewritePolicy.mask("<a href=\"https://user:pw@host/\">x</a>"));
         assertEquals("smb://host/share", CredentialMaskRewritePolicy.mask("smb://dom;user:pw@host/share"));
         assertEquals("ftp://host/", CredentialMaskRewritePolicy.mask("ftp://user@host/"));
+        assertEquals("http://host/a", CredentialMaskRewritePolicy.mask("http://o'neil:pw@host/a"));
+        assertEquals("https://host/", CredentialMaskRewritePolicy.mask("https://user:p'w@host/"));
     }
 
     @Test
     public void test_mask_userinfo_keeps_other_text() {
         for (final String text : new String[] { "http://host/path?mail=a@b.example", "http://host?mail=a@b.example",
-                "mail me at a@b.example", "http://host/a@b", "no credentials here" }) {
+                "mail me at a@b.example", "http://host/a@b", "<a href='https://host/'>a@b.example</a>", "'http://host' a@b.example",
+                "no credentials here" }) {
             assertEquals(text, CredentialMaskRewritePolicy.mask(text));
         }
     }
@@ -65,6 +68,8 @@ public class CredentialMaskRewritePolicyTest extends UnitFessTestCase {
         assertEquals("http-outgoing-0 << \"Set-Cookie: ****[\\r][\\n]\"",
                 CredentialMaskRewritePolicy.mask("http-outgoing-0 << \"Set-Cookie: JSESSIONID=ABC123; Path=/; HttpOnly[\\r][\\n]\""));
         assertEquals("http-outgoing-0 >> cookie: ****", CredentialMaskRewritePolicy.mask("http-outgoing-0 >> cookie: a=b"));
+        assertEquals("ex-0000000002 Invalid cookie header: \"Set-Cookie: ****", CredentialMaskRewritePolicy
+                .mask("ex-0000000002 Invalid cookie header: \"Set-Cookie: sid=abc; Expires=x\". Invalid 'expires' attribute"));
         assertEquals("http-outgoing-0 >> Accept: text/html", CredentialMaskRewritePolicy.mask("http-outgoing-0 >> Accept: text/html"));
     }
 
