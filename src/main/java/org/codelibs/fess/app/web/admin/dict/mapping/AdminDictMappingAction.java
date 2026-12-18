@@ -36,6 +36,7 @@ import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.admin.dict.AdminDictAction;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.app.web.base.FessBaseAction;
+import org.codelibs.fess.dict.DictionaryLineException;
 import org.codelibs.fess.dict.mapping.CharMappingItem;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.util.ComponentUtil;
@@ -345,6 +346,9 @@ public class AdminDictMappingAction extends FessAdminAction {
         return charMappingService.getCharMappingFile(form.dictId).map(file -> {
             try (InputStream inputStream = form.charMappingFile.getInputStream()) {
                 file.update(inputStream);
+            } catch (final DictionaryLineException e) {
+                throwValidationError(messages -> messages.addErrorsInvalidDictionaryLine(GLOBAL, String.valueOf(e.getLineNumber())),
+                        () -> uploadpage(form.dictId));
             } catch (final IOException e) {
                 logger.warn("Failed to process a request.", e);
                 throwValidationError(messages -> messages.addErrorsFailedToUploadMappingFile(GLOBAL),
@@ -544,23 +548,27 @@ public class AdminDictMappingAction extends FessAdminAction {
     }
 
     /**
-     * Checks the inputs of an entry against the rules of the mapping file: the inputs are given
-     * one per line, and an input may contain neither a comma nor {@code =>}, because they separate
-     * the inputs and the two sides of a rule in the file. Shared with the REST API, which has to
-     * report a violation through its own error handling rather than through the page hook the
-     * screens pass in.
+     * Checks the syntax of an entry against the rules of the mapping file: the inputs are given
+     * one per line and each is written as a rule {@code input=>output}. An input may not contain
+     * {@code =>} nor start with {@code #}, which would make the line a comment, and the output may
+     * not contain {@code =>}, because the search engine splits a rule at its last one. Shared with
+     * the REST API, which has to report a violation through its own error handling rather than
+     * through the page hook the screens pass in.
      *
      * @param form the entry to check
      * @param throwError callback to report a violation
      */
     public static void verifyCharMappingInputs(final CreateForm form, final Consumer<VaMessenger<FessMessages>> throwError) {
         for (final String input : splitLine(form.inputs)) {
-            if (input.indexOf(',') >= 0) {
-                throwError.accept(messages -> messages.addErrorsInvalidStrIsIncluded("inputs", input, ","));
-            }
             if (input.indexOf("=>") >= 0) {
                 throwError.accept(messages -> messages.addErrorsInvalidStrIsIncluded("inputs", input, "=>"));
             }
+            if (input.startsWith("#")) {
+                throwError.accept(messages -> messages.addErrorsInvalidStrIsIncluded("inputs", input, "#"));
+            }
+        }
+        if (form.output != null && form.output.indexOf("=>") >= 0) {
+            throwError.accept(messages -> messages.addErrorsInvalidStrIsIncluded("output", form.output, "=>"));
         }
     }
 

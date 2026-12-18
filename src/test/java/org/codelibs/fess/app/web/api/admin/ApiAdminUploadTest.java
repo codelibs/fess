@@ -41,6 +41,7 @@ import org.codelibs.fess.app.web.api.admin.dict.stopwords.ApiAdminDictStopwordsA
 import org.codelibs.fess.app.web.api.admin.dict.synonym.ApiAdminDictSynonymAction;
 import org.codelibs.fess.app.web.api.admin.elevateword.ApiAdminElevatewordAction;
 import org.codelibs.fess.app.web.api.admin.storage.ApiAdminStorageAction;
+import org.codelibs.fess.dict.DictionaryLineException;
 import org.codelibs.fess.dict.synonym.SynonymFile;
 import org.codelibs.fess.helper.SuggestHelper;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -120,6 +121,24 @@ public class ApiAdminUploadTest extends UnitFessTestCase {
 
         assertValidationError(() -> action.post$upload("missing-id", form)).handle(data -> {
             data.requiredMessageOf("_global", "errors.failed_to_upload_synonym_file");
+        });
+    }
+
+    @Test
+    public void test_dictSynonym_post$upload_refusedLine_isReported() throws Exception {
+        final SynonymFile synonymFile = new SynonymFile("synonym-id", "synonym.txt", new Date()) {
+            @Override
+            public synchronized void update(final InputStream in) throws IOException {
+                throw new DictionaryLineException(2);
+            }
+        };
+        final ApiAdminDictSynonymAction action = createSynonymAction(synonymFile);
+
+        final UploadForm form = new UploadForm();
+        form.synonymFile = new BytesFormFile("a,b\na=>b=>c\n".getBytes(StandardCharsets.UTF_8));
+
+        assertValidationError(() -> action.post$upload("synonym-id", form)).handle(data -> {
+            data.requiredMessageOf("_global", "errors.invalid_dictionary_line");
         });
     }
 

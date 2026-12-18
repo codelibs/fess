@@ -17,6 +17,7 @@ package org.codelibs.fess.dict.stemmeroverride;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -26,6 +27,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -163,11 +165,10 @@ public class StemmerOverrideFile extends DictionaryFile<StemmerOverrideItem> {
             long id = 0;
             String line = null;
             while ((line = reader.readLine()) != null) {
-                // Remove comments
-                final String replacedLine = line.replaceAll("#.*$", StringUtil.EMPTY).trim();
+                final String replacedLine = line.trim();
 
-                // Skip empty lines or comment lines
-                if (replacedLine.length() == 0) {
+                // Skip empty lines and comment lines. The search engine reads '#' anywhere else as a part of the rule.
+                if (replacedLine.isEmpty() || replacedLine.charAt(0) == '#') {
                     if (updater != null) {
                         updater.write(line);
                     }
@@ -241,9 +242,21 @@ public class StemmerOverrideFile extends DictionaryFile<StemmerOverrideItem> {
      * @throws IOException if an I/O error occurs.
      */
     public synchronized void update(final InputStream in) throws IOException {
+        final byte[] content = readUpload(in);
+        checkRules(content, StemmerOverrideFile::isLoadable);
         try (StemmerOverrideUpdater updater = new StemmerOverrideUpdater(null)) {
-            reload(updater, in);
+            reload(updater, new ByteArrayInputStream(content));
         }
+    }
+
+    /**
+     * Whether the search engine can load the rule: one arrow, no empty word on the left, which may list several separated
+     * by commas, and one word on the right.
+     */
+    private static boolean isLoadable(final String rule) {
+        final String[] sides = rule.split("=>", -1);
+        return sides.length == 2 && !sides[1].trim().isEmpty() && sides[1].indexOf(',') < 0
+                && Arrays.stream(sides[0].split(",", -1)).noneMatch(word -> word.trim().isEmpty());
     }
 
     @Override

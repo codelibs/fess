@@ -43,9 +43,9 @@ public class HtmlIndexExportFormatter implements IndexExportFormatter {
 
     @Override
     public String format(final Map<String, Object> source, final Set<String> excludeFields) {
-        final String title = escapeHtml(getStringValue(source, "title"));
-        final String content = escapeHtml(getStringValue(source, "content"));
-        final String lang = escapeHtml(getStringValue(source, "lang"));
+        final String title = getExportedText(source, "title", excludeFields);
+        final String content = getExportedText(source, "content", excludeFields);
+        final String lang = getExportedText(source, "lang", excludeFields);
 
         final StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html>\n");
@@ -85,6 +85,10 @@ public class HtmlIndexExportFormatter implements IndexExportFormatter {
         html.append("</html>\n");
 
         return html.toString();
+    }
+
+    private String getExportedText(final Map<String, Object> source, final String key, final Set<String> excludeFields) {
+        return excludeFields.contains(key) ? "" : escapeHtml(getStringValue(source, key));
     }
 
     private String getStringValue(final Map<String, Object> source, final String key) {

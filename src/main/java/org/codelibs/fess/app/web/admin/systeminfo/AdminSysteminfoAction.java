@@ -18,8 +18,8 @@ package org.codelibs.fess.app.web.admin.systeminfo;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.codelibs.core.lang.StringUtil;
@@ -33,6 +33,7 @@ import org.codelibs.fess.util.ConfigEnvUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.SecretKeyUtil;
 import org.codelibs.fess.util.RenderDataUtil;
+import org.codelibs.fess.util.SystemUtil;
 import org.lastaflute.core.direction.ObjectiveConfig;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.HtmlResponse;
@@ -167,7 +168,8 @@ public class AdminSysteminfoAction extends FessAdminAction {
     public static List<Map<String, String>> getPropItems() {
         final List<Map<String, String>> itemList = new ArrayList<>();
         for (final Map.Entry<Object, Object> entry : System.getProperties().entrySet()) {
-            itemList.add(createMaskedItem(entry.getKey(), entry.getValue()));
+            final String key = entry.getKey().toString();
+            itemList.add(isPasswordProperty(key) ? createItem(key, MASKED_VALUE) : createMaskedItem(key, entry.getValue()));
         }
         return itemList;
     }
@@ -180,26 +182,9 @@ public class AdminSysteminfoAction extends FessAdminAction {
      */
     public static List<Map<String, String>> getFessPropItems(final FessConfig fessConfig) {
         final List<Map<String, String>> itemList = new ArrayList<>();
-        ComponentUtil.getSystemProperties().entrySet().stream().forEach(e -> {
-            final String k = e.getKey().toString();
-            final String value;
-            if (isMaskedValue(k)) {
-                value = MASKED_VALUE;
-            } else {
-                value = e.getValue().toString();
-            }
-            itemList.add(createItem(k, value));
-        });
+        ComponentUtil.getSystemProperties().entrySet().stream().forEach(e -> itemList.add(createMaskedItem(e.getKey(), e.getValue())));
         if (fessConfig instanceof final ObjectiveConfig config) {
-            config.keySet().stream().forEach(k -> {
-                final String value;
-                if (isMaskedValue(k)) {
-                    value = MASKED_VALUE;
-                } else {
-                    value = config.get(k);
-                }
-                itemList.add(createItem(k, value));
-            });
+            config.keySet().stream().forEach(k -> itemList.add(createMaskedItem(k, config.get(k))));
         }
         return itemList;
     }
@@ -306,13 +291,7 @@ public class AdminSysteminfoAction extends FessAdminAction {
         for (final Map.Entry<Object, Object> entry : systemProperties.entrySet()) {
             final String k = entry.getKey().toString();
             if (isBugReportTarget(k)) {
-                final String value;
-                if (isMaskedValue(k)) {
-                    value = MASKED_VALUE;
-                } else {
-                    value = entry.getValue().toString();
-                }
-                itemList.add(createItem(k, value));
+                itemList.add(createMaskedItem(k, entry.getValue()));
             }
         }
 
@@ -360,55 +339,26 @@ public class AdminSysteminfoAction extends FessAdminAction {
 
     /**
      * Masks the value of every {@code -Dkey=value} option in an option string whose key is
-     * sensitive under {@link #isMaskedValue(String)}, and keeps the rest readable. An
+     * sensitive under {@link #isMaskedValue(String)}, or is a JVM or library property whose
+     * name ends with "password", and keeps the rest readable. An
      * environment variable such as {@code JAVA_TOOL_OPTIONS} or {@code FESS_JAVA_OPTS} is named
      * by its purpose, not by what it carries, so the variable name says nothing about the
      * secrets passed as {@code -Dfess.config.<key>=...} in it.
      *
-     * <p>A value ends at the next white space, or at the closing quote when it starts with a
-     * quote or when the whole option is quoted. This is not a shell parser: an unterminated
-     * quote masks the rest of the text.
+     * <p>A value ends as {@link SystemUtil#replaceJvmOptionValues} describes.
      *
      * @param text the option string, which may be null
      * @return the text with the values of sensitive options replaced by the placeholder
      */
-    protected static String maskJvmOptions(final String text) {
-        if (text == null) {
-            return null;
-        }
-        final Matcher matcher = JVM_OPTION_PATTERN.matcher(text);
-        final StringBuilder masked = new StringBuilder(text.length());
-        int copied = 0;
-        int from = 0;
-        while (matcher.find(from)) {
-            final int valueStart = matcher.end();
-            if (isMaskedValue(matcher.group(2))) {
-                masked.append(text, copied, valueStart).append(MASKED_VALUE);
-                copied = findOptionValueEnd(text, valueStart, matcher.group(1));
-                from = copied;
-            } else {
-                from = valueStart;
-            }
-        }
-        return masked.append(text, copied, text.length()).toString();
+    public static String maskJvmOptions(final String text) {
+        return SystemUtil.replaceJvmOptionValues(text, JVM_OPTION_PATTERN, name -> isMaskedValue(name) || isPasswordProperty(name),
+                value -> MASKED_VALUE);
     }
 
-    private static int findOptionValueEnd(final String text, final int valueStart, final String optionQuote) {
-        if (!optionQuote.isEmpty()) {
-            // "-Dkey=value": the value ends before the quote that closes the option.
-            final int close = text.indexOf(optionQuote, valueStart);
-            return close < 0 ? text.length() : close;
-        }
-        if (valueStart < text.length() && (text.charAt(valueStart) == '"' || text.charAt(valueStart) == '\'')) {
-            // -Dkey="value": the value is the quoted text, quotes included.
-            final int close = text.indexOf(text.charAt(valueStart), valueStart + 1);
-            return close < 0 ? text.length() : close + 1;
-        }
-        int end = valueStart;
-        while (end < text.length() && !Character.isWhitespace(text.charAt(end))) {
-            end++;
-        }
-        return end;
+    private static boolean isPasswordProperty(final String name) {
+        // e.g. javax.net.ssl.trustStorePassword; a setting of Fess (fess.config.*, fess.system.*) goes by its own rule
+        return !name.startsWith(Constants.FESS_CONFIG_PREFIX) && !name.startsWith(Constants.SYSTEM_PROP_PREFIX)
+                && name.toLowerCase(Locale.ROOT).endsWith("password");
     }
 
     /**

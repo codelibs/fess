@@ -70,8 +70,17 @@ public class SuggestJobTest extends UnitFessTestCase {
         ComponentUtil.register(mockSystemHelper, "systemHelper");
         ComponentUtil.register(mockPopularWordHelper, "popularWordHelper");
 
-        // Create SuggestJob after all components are registered
-        suggestJob = new SuggestJob();
+        // createSystemProperties() resolves jobHelper, which test_app.xml does not define
+        ComponentUtil.register(new org.codelibs.fess.helper.JobHelper(), "jobHelper");
+
+        // Create SuggestJob after all components are registered. The container's mock ServletContext
+        // resolves no real path, so the test one is given through the seam.
+        suggestJob = new SuggestJob() {
+            @Override
+            protected ServletContext getServletContext() {
+                return mockServletContext;
+            }
+        };
     }
 
     @Override
@@ -130,11 +139,10 @@ public class SuggestJobTest extends UnitFessTestCase {
         mockProcessHelper.setExitValue(1);
         mockProcessHelper.setOutput("Suggest creation failed");
 
-        String result = suggestJob.execute();
+        final JobProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, suggestJob::execute);
 
-        assertNotNull(result);
-        assertTrue(result.contains("Session Id:"));
-        // The actual execution catches exceptions so we can't guarantee Exit Code in output
+        assertTrue(e.getMessage().contains("Exit Code: 1"));
+        assertTrue(e.getMessage().contains("Suggest creation failed"));
     }
 
     // Test execute method with existing session ID
@@ -194,11 +202,9 @@ public class SuggestJobTest extends UnitFessTestCase {
         mockProcessHelper.setExitValue(1);
         mockProcessHelper.setOutput("Timeout occurred");
 
-        String result = suggestJob.execute();
+        final JobProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, suggestJob::execute);
 
-        assertNotNull(result);
-        // The actual execution flow may not reach the timeout message
-        assertTrue(result.contains("Session Id:"));
+        assertTrue(e.getMessage().contains("Exit Code: 1"));
     }
 
     // Test executeSuggestCreator with Windows environment
@@ -874,7 +880,7 @@ public class SuggestJobTest extends UnitFessTestCase {
 
         @Override
         public java.io.InputStream getInputStream() {
-            return null;
+            return new java.io.ByteArrayInputStream(new byte[0]);
         }
 
         @Override

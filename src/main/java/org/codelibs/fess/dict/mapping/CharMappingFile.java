@@ -17,8 +17,10 @@ package org.codelibs.fess.dict.mapping;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,7 +30,9 @@ import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -190,7 +194,7 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
 
     /**
      * Reloads the character mapping items from the provided input stream.
-     * Parses mapping rules in the format: input1,input2,... => output
+     * Parses mapping rules in the format: input => output
      *
      * @param updater the mapping updater to use for writing changes, or null for read-only reload
      * @param in the input stream to read the mapping data from
@@ -201,21 +205,18 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
             long id = 0;
             String line = null;
             while ((line = reader.readLine()) != null) {
-                // Remove comments
-                final String replacedLine = line.replaceAll("#.*$", StringUtil.EMPTY).trim();
+                final String replacedLine = line.trim();
 
-                // Skip empty lines or comment lines
-                if (replacedLine.length() == 0) {
+                // Skip empty lines and comment lines. The search engine reads '#' anywhere else as a part of the rule.
+                if (replacedLine.isEmpty() || replacedLine.charAt(0) == '#') {
                     if (updater != null) {
                         updater.write(line);
                     }
                     continue;
                 }
 
-                String[] inputs;
-                String output;
-
-                final int arrow = replacedLine.indexOf("=>");
+                // the search engine splits a rule at its last arrow and does not split the left side at commas
+                final int arrow = replacedLine.lastIndexOf("=>");
                 if (arrow < 0) {
                     logger.warn("Failed to parse mapping: line={}, path={}", line, path);
                     if (updater != null) {
@@ -224,16 +225,8 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
                     continue;
                 }
 
-                inputs = replacedLine.substring(0, arrow).trim().split(",");
-                output = replacedLine.substring(arrow + 2).trim();
-
-                if (inputs == null || output == null || inputs.length == 0) {
-                    logger.warn("Failed to parse mapping: line={}, path={}", line, path);
-                    if (updater != null) {
-                        updater.write("# " + line);
-                    }
-                    continue;
-                }
+                final String[] inputs = { replacedLine.substring(0, arrow).trim() };
+                final String output = replacedLine.substring(arrow + 2).trim();
 
                 id++;
                 final CharMappingItem item = new CharMappingItem(id, inputs, output);
@@ -282,9 +275,66 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
      * @throws IOException if an I/O error occurs during the update
      */
     public synchronized void update(final InputStream in) throws IOException {
+        final byte[] content = readUpload(in);
+        verifyRules(content);
         try (MappingUpdater updater = new MappingUpdater(null)) {
-            reload(updater, in);
+            reload(updater, new ByteArrayInputStream(content));
         }
+    }
+
+    /**
+     * Refuses a rule that the search engine cannot load: it needs an arrow and a key, its escapes have to be complete, and
+     * no other rule may have the same key.
+     */
+    private static void verifyRules(final byte[] content) throws IOException {
+        final Set<String> keys = new HashSet<>();
+        checkRules(content, rule -> {
+            final int arrow = rule.lastIndexOf("=>");
+            if (arrow < 0) {
+                return false;
+            }
+            final String key = unescape(rule.substring(0, arrow).trim());
+            return key != null && !key.isEmpty() && unescape(rule.substring(arrow + 2).trim()) != null && keys.add(key);
+        });
+    }
+
+    /**
+     * Reads the escapes of one side of a rule as the mapping filter of the search engine does, or returns null if it cannot.
+     */
+    private static String unescape(final String value) {
+        final StringBuilder buf = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\\') {
+                if (++i >= value.length()) {
+                    return null;
+                }
+                c = value.charAt(i);
+                switch (c) {
+                case 'n' -> c = '\n';
+                case 't' -> c = '\t';
+                case 'r' -> c = '\r';
+                case 'b' -> c = '\b';
+                case 'f' -> c = '\f';
+                case 'u' -> {
+                    if (i + 4 >= value.length()) {
+                        return null;
+                    }
+                    try {
+                        c = (char) Integer.parseInt(value.substring(i + 1, i + 5), 16);
+                    } catch (final NumberFormatException e) {
+                        return null;
+                    }
+                    i += 4;
+                }
+                default -> {
+                    // the escaped character stands for itself
+                }
+                }
+            }
+            buf.append(c);
+        }
+        return buf.toString();
     }
 
     /**
@@ -427,6 +477,12 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
             if (isCommit) {
                 try {
                     dictionaryManager.store(CharMappingFile.this, newFile);
+                    // an entry with several inputs was written as several lines: number them as a later read will
+                    try (InputStream in = new FileInputStream(newFile)) {
+                        reload(null, in);
+                    } catch (final IOException e) {
+                        throw new DictionaryException("Failed to parse " + path, e);
+                    }
                 } finally {
                     newFile.delete();
                 }

@@ -33,6 +33,7 @@ import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.client.SearchEngineClient.SearchCondition;
+import org.codelibs.fess.opensearch.config.exentity.ThumbnailQueue;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -352,6 +353,55 @@ public class ThumbnailManagerTest extends UnitFessTestCase {
         assertTrue(filename.endsWith(".png"));
         assertTrue(filename.contains("/"));
         assertTrue(filename.contains(docid));
+    }
+
+    @Test
+    public void test_getImageFilename_parentDirectorySegment() {
+        for (final String docid : new String[] { "..", "../a", "a/..", "a/../b", "a\\..\\b" }) {
+            assertEquals(docid, "", thumbnailManager.getImageFilename(docid));
+        }
+    }
+
+    @Test
+    public void test_getImageFilename_dotsInName() {
+        for (final String docid : new String[] { "a..b", "...", "./a", "a/b" }) {
+            assertTrue(thumbnailManager.getImageFilename(docid).endsWith(docid + ".png"), docid);
+        }
+    }
+
+    @Test
+    public void test_offer_parentDirectorySegment() {
+        final TestThumbnailGenerator generator = new TestThumbnailGenerator();
+        generator.available = true;
+        generator.target = true;
+        generator.task = new Tuple3<>("generator1", "docid1", "path1");
+        thumbnailManager.add(generator);
+
+        final Map<String, Object> docMap = new HashMap<>();
+        docMap.put("_id", "../a");
+
+        assertFalse(thumbnailManager.offer(docMap));
+        assertTrue(thumbnailManager.thumbnailTaskQueue.isEmpty());
+    }
+
+    @Test
+    public void test_process_queuedPathWithParentDirectorySegment() {
+        final TestThumbnailGenerator generator = new TestThumbnailGenerator();
+        generator.available = true;
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.register(generator, "testGenerator");
+        final ThumbnailQueue entity = new ThumbnailQueue();
+        entity.setGenerator("testGenerator");
+        entity.setThumbnailId("id1");
+
+        entity.setPath("_1/a.png");
+        thumbnailManager.process(ComponentUtil.getFessConfig(), entity);
+        assertTrue(generator.generateCalled);
+
+        generator.generateCalled = false;
+        entity.setPath("_1/../a.png");
+        thumbnailManager.process(ComponentUtil.getFessConfig(), entity);
+        assertFalse(generator.generateCalled);
     }
 
     // Test getImageFilename with custom settings

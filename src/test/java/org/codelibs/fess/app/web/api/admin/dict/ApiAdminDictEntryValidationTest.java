@@ -72,17 +72,17 @@ public class ApiAdminDictEntryValidationTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_mapping_post$setting_refusesACommaInAnInputWithTheApiHook() throws Exception {
+    public void test_mapping_post$setting_refusesTheRuleSeparatorInTheOutputWithTheApiHook() throws Exception {
         final ApiAdminDictMappingAction action = createMappingAction();
         final org.codelibs.fess.app.web.api.admin.dict.mapping.CreateBody body =
                 new org.codelibs.fess.app.web.api.admin.dict.mapping.CreateBody();
         body.crudMode = CrudMode.CREATE;
-        body.inputs = "a,b";
-        body.output = "c";
+        body.inputs = "a";
+        body.output = "b=>c";
 
         final ValidationErrorException e = catchValidationError(() -> action.post$setting("mapping-id", body));
 
-        assertTrue(e.getMessages().hasMessageOf("inputs"), "the error must name the offending property");
+        assertTrue(e.getMessages().hasMessageOf("output"), "the error must name the offending property");
         assertApiHook(action, e);
     }
 

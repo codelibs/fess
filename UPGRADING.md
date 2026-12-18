@@ -29,6 +29,11 @@ With a 15.10 theme left in place:
 `author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
 `Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
 
+**Check the mapping and stemmer override dictionaries if you have saved an entry in them.** Until 15.10, saving
+rewrote every rule and dropped everything from a `#`: the bundled `＃=>#` of the mapping dictionaries became `＃=>`,
+and a rule with a `#` before `=>`, such as `c#=>csharp`, was commented out. Restore those lines. An entry registered with several inputs was saved as `a,b=>c`, which the search engine reads as the single
+input `a,b`: register it again.
+
 **A plugin catalog cannot point to local files.** In a YAML plugin catalog (an entry of `plugin.repositories` that
 ends in `.yaml`), the `url` of each artifact must start with `http://` or `https://`. Until 15.10 any other value was
 read as the path of a file on the Fess server. 15.11 refuses such a URL, but the Plugin screen and
@@ -128,6 +133,11 @@ logged-in user. Update the plugin to its 15.11 version to get this.
 **Bad words are limited to 120 characters.** The Bad Word screen and the admin API refuse a longer word, and a CSV
 upload skips it with a warning.
 
+**Every bad word and additional word is applied.** Until 15.10 only the first 1,000 of each were written to the suggest
+index, as `page.bad.word.max.fetch.size` and `page.elevate.word.max.fetch.size` set, and the rest were ignored without a
+message. 15.11 reads them all and no longer has these two keys. After the upgrade the Suggest Indexer also applies the
+words that were ignored until now.
+
 **The AI summary is a new experimental feature, off by default.** `POST /api/v2/search/summary` writes a short summary
 of the top hits of a search. The bundled theme does not show it; a theme that supports it, such as the `helpdesk` theme
 of [fess-themes](https://github.com/codelibs/fess-themes), shows it above the results. It is enabled by
@@ -139,7 +149,10 @@ prompt type of the LLM plugin (`rag.llm.<name>.searchsummary.temperature`, `.max
 the chat's `summary` prompt type, and generates no more than `rag.summary.max.tokens` (default 2048) tokens.
 `rag.chat.permissions` and `rag.chat.labels` do not apply to it. Its usage is recorded unless
 `rag.summary.log.enabled=false`, and is shown on the AI Summary tab of the search log screen. Use the LLM plugins of
-15.11: they give the `searchsummary` prompt type its defaults.
+15.11: they give the `searchsummary` prompt type its defaults. When the summary is rate limited (by the LLM or by
+`api.summary.rate.limit.per.user.per.minute`), `features.ai_summary_rate_limit_notice` of `/api/v2/ui/config` asks the
+theme to say that the summary is unavailable instead of only hiding it; set
+`rag.summary.rate.limit.notice.enabled=false` to keep it hidden.
 
 **`POST /api/v2/chat` answers a failure of the LLM with its own status.** Until 15.10 every failure was
 `500 internal_error`. Now an LLM that is rate limited, unreachable, slow, unauthorized or without the configured
@@ -147,6 +160,11 @@ model is answered `503 service_unavailable`, and `error.details.error_code` carr
 event of `/api/v2/chat/stream` (`rate_limit` for a rate limit). A client that treated `500` as the only failure
 should also handle `503`. When no LLM client is available, the `error_code` of `/api/v2/chat/stream` is now
 `service_unavailable` instead of `unknown`.
+
+**A job whose child process fails is now recorded as failed.** Until 15.10, the Suggest Indexer, Thumbnail Generator,
+chunk vector indexer and Python jobs only logged a warning when their process failed or ran out of time, and were
+recorded as successful. 15.11 records such a job as failed, as a crawl job already was, and a job script that runs
+several of them in a row stops at the first failure.
 
 **A search address that is too long is answered with `414`.** With the Tomcat that 15.11 ships, a request line longer
 than `tomcat.maxHttpHeaderSize` (8 KB by default) gets `414 URI Too Long`; 15.10 answered `400 Bad Request`. Update a
@@ -181,6 +199,12 @@ settings through the admin API could write `rag.chat.permissions=` and `rag.chat
 value wins over `-Dfess.system.rag.chat.permissions` and `FESS_SYSTEM_RAG_CHAT_PERMISSIONS`, and the same for the
 labels. If you set one of these options and `system.properties` has the empty line, remove the line while Fess is
 stopped. 15.11 no longer writes it.
+
+**A crawl whose indexer stops on an error now fails.** When `IndexUpdater`, which adds the documents of a web or file
+crawl to the index, ended on an error such as `OutOfMemoryError`, or after repeated errors of the search engine, the
+crawler still ended normally: the job was recorded as successful although documents had not been indexed. Now the
+crawler exits with status 1, so the job is recorded as failed, and the crawling session has a failed status. Stopping a
+job and the `QueueTimeout` of the indexer are reported as before.
 
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths

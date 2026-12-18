@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.util;
 
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -33,8 +35,9 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
 
     private static volatile Pattern sensitivePattern;
 
-    /** A {@code -D<name>=<value>} JVM option inside a JVM argument or a value such as {@code FESS_JAVA_OPTS}. */
-    private static final Pattern JVM_PROPERTY_OPTION = Pattern.compile("-D([^=\\s]+)=(\\S*)");
+    /** The start of a {@code -D<name>=<value>} JVM option, with the quote that may open the whole option. */
+    // the name is bounded so that a long line of "-D" without "=" costs linear time
+    private static final Pattern JVM_PROPERTY_OPTION = Pattern.compile("([\"']?)-D([^=\\s]{1,256})=");
 
     /**
      * Private constructor to prevent instantiation.
@@ -88,7 +91,7 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
     /**
      * Masks sensitive values for logging purposes.
      * Keys matching the pattern defined in 'app.log.sensitive.property.pattern' system property
-     * will have their values replaced with "********". Any other value keeps only the userinfo of the URLs
+     * and keys of webhook URLs will have their values replaced with "********". Any other value keeps only the userinfo of the URLs
      * in it removed, as {@link CredentialUrlUtil#removeUserInfoInText(String)} does, since a URL setting such
      * as an {@code api.url} can carry a credential although its name is not sensitive.
      *
@@ -100,7 +103,7 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
         if (key == null || value == null) {
             return value;
         }
-        if (ConfigEnvUtil.isConfigEnvName(key) || getSensitivePattern().matcher(key).matches()) {
+        if (ConfigEnvUtil.isConfigEnvName(key) || isSensitiveName(key)) {
             return "********";
         }
         return CredentialUrlUtil.removeUserInfoInText(maskSensitiveJvmOptions(value));
@@ -109,7 +112,7 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
     /**
      * Masks the value of one JVM argument when it is a sensitive {@code -D<name>=<value>} option: everything
      * after the first {@code =} is replaced, so a value that holds spaces is masked whole. An option is
-     * sensitive when its name matches the same pattern as {@link #maskSensitiveValue(String, String)}.
+     * sensitive when its name is one that {@link #maskSensitiveValue(String, String)} masks.
      * <p>Any other argument keeps only the userinfo of the URLs in it removed, as
      * {@link CredentialUrlUtil#removeUserInfoInText(String)} does.</p>
      *
@@ -126,7 +129,7 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
             return arg;
         }
         final String name = arg.substring(2, pos);
-        if (!getSensitivePattern().matcher(name).matches()) {
+        if (!isSensitiveName(name)) {
             return CredentialUrlUtil.removeUserInfoInText(arg);
         }
         return "-D" + name + "=********";
@@ -134,9 +137,9 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
 
     /**
      * Masks the values of the sensitive {@code -D<name>=<value>} options in a value that carries JVM options,
-     * such as the environment variable {@code FESS_JAVA_OPTS}; the options are taken as separated by white
-     * space, as the start script splits the variable. An option is
-     * sensitive when its name matches the same pattern as {@link #maskSensitiveValue(String, String)}.
+     * such as the environment variable {@code FESS_JAVA_OPTS}, or in a line a child process prints. An option is
+     * sensitive when its name is one that {@link #maskSensitiveValue(String, String)} masks. A value ends as
+     * {@link #replaceJvmOptionValues(String, Pattern, Predicate, UnaryOperator)} describes.
      * The DEBUG dump of a child process prints its environment; without this a secret given as
      * {@code -Dfess.config.<key>} is printed there although its property line is masked.
      *
@@ -144,18 +147,71 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
      * @return the text with the value of every sensitive option replaced with "********"
      */
     public static String maskSensitiveJvmOptions(final String text) {
+        return replaceJvmOptionValues(text, JVM_PROPERTY_OPTION, SystemUtil::isSensitiveName,
+                value -> value.isEmpty() ? value : "********");
+    }
+
+    /**
+     * Replaces the values of the sensitive {@code -D<name>=<value>} options in a text. A value ends at the next
+     * ASCII white space outside quotes, so a value quoted in whole or in part is replaced whole, and the quote that
+     * closes a whole quoted option is kept. This is not a shell parser: an unterminated quote takes the rest of
+     * the text.
+     *
+     * @param text a text holding JVM options, may be {@code null}
+     * @param optionStart matches {@code -D<name>=}, with the quote that may open the whole option as the first
+     *        group and the name as the second
+     * @param isSensitive tells by its name whether the value of an option is replaced
+     * @param mask gives the replacement of a value
+     * @return the text with the values replaced
+     */
+    public static String replaceJvmOptionValues(final String text, final Pattern optionStart, final Predicate<String> isSensitive,
+            final UnaryOperator<String> mask) {
         if (text == null || !text.contains("-D")) {
             return text;
         }
-        final Matcher matcher = JVM_PROPERTY_OPTION.matcher(text);
+        final Matcher matcher = optionStart.matcher(text);
         final StringBuilder buf = new StringBuilder(text.length());
-        while (matcher.find()) {
-            final String name = matcher.group(1);
-            final String value = matcher.group(2);
-            final String masked = value.isEmpty() || !getSensitivePattern().matcher(name).matches() ? value : "********";
-            matcher.appendReplacement(buf, Matcher.quoteReplacement("-D" + name + "=" + masked));
+        int copied = 0;
+        int from = 0;
+        while (matcher.find(from)) {
+            final int valueStart = matcher.end();
+            if (isSensitive.test(matcher.group(2))) {
+                final int valueEnd = findOptionValueEnd(text, valueStart, matcher.group(1));
+                buf.append(text, copied, valueStart).append(mask.apply(text.substring(valueStart, valueEnd)));
+                copied = valueEnd;
+                from = valueEnd;
+            } else {
+                from = valueStart;
+            }
         }
-        matcher.appendTail(buf);
-        return buf.toString();
+        return buf.append(text, copied, text.length()).toString();
+    }
+
+    private static int findOptionValueEnd(final String text, final int valueStart, final String optionQuote) {
+        // the quote that is open at the current position, or 0
+        char quote = optionQuote.isEmpty() ? 0 : optionQuote.charAt(0);
+        int end = valueStart;
+        for (; end < text.length(); end++) {
+            final char c = text.charAt(end);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == ' ' || c >= '\t' && c <= '\r') {
+                // the ASCII white space that the JVM and the shell split options at
+                break;
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            }
+        }
+        // "-D<name>=<value>": keep the quote that closes the whole option
+        final boolean closesOption =
+                !optionQuote.isEmpty() && quote == 0 && end > valueStart && text.charAt(end - 1) == optionQuote.charAt(0);
+        return closesOption ? end - 1 : end;
+    }
+
+    private static boolean isSensitiveName(final String name) {
+        // a webhook URL holds its credential in its path, which the name pattern does not tell
+        return getSensitivePattern().matcher(name).matches() || SecretKeyUtil.isWebhookUrls(name);
     }
 }

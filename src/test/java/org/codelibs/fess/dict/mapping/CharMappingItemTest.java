@@ -18,6 +18,7 @@ package org.codelibs.fess.dict.mapping;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -375,7 +376,7 @@ public class CharMappingItemTest extends UnitFessTestCase {
         String[] inputs = { "a", "b", "c" };
         CharMappingItem item = new CharMappingItem(1L, inputs, "output");
 
-        assertEquals("a,b,c=>output", item.toLineString());
+        assertEquals(String.join(Constants.LINE_SEPARATOR, "a=>output", "b=>output", "c=>output"), item.toLineString());
     }
 
     @Test
@@ -387,7 +388,7 @@ public class CharMappingItemTest extends UnitFessTestCase {
         item.setNewOutput("newOutput");
 
         // Should use new values when updated
-        assertEquals("new1,new2,new3=>newOutput", item.toLineString());
+        assertEquals(String.join(Constants.LINE_SEPARATOR, "new1=>newOutput", "new2=>newOutput", "new3=>newOutput"), item.toLineString());
     }
 
     @Test
@@ -403,7 +404,7 @@ public class CharMappingItemTest extends UnitFessTestCase {
         String[] inputs = {};
         CharMappingItem item = new CharMappingItem(1L, inputs, "output");
 
-        assertEquals("=>output", item.toLineString());
+        assertEquals("", item.toLineString());
     }
 
     @Test

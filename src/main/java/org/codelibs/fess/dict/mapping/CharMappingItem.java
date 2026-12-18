@@ -17,9 +17,10 @@ package org.codelibs.fess.dict.mapping;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
-import org.apache.commons.lang3.StringUtils;
 import org.codelibs.core.lang.StringUtil;
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.dict.DictionaryItem;
 
 /**
@@ -228,10 +229,10 @@ public class CharMappingItem extends DictionaryItem {
      * @return compact string representation of the mapping rule
      */
     public String toLineString() {
-        if (isUpdated()) {
-            return StringUtils.join(newInputs, ",") + "=>" + newOutput;
-        }
-        return StringUtils.join(inputs, ",") + "=>" + output;
+        final String[] keys = isUpdated() ? newInputs : inputs;
+        final String value = isUpdated() ? newOutput : output;
+        // one rule per input: the search engine takes the whole left side of a rule as one input
+        return Arrays.stream(keys).map(key -> key + "=>" + value).collect(Collectors.joining(Constants.LINE_SEPARATOR));
     }
 
 }

@@ -82,15 +82,23 @@ public class AdminDictMappingActionTest extends UnitFessTestCase {
     }
 
     /**
-     * An input is written to the mapping file as {@code in1,in2=>out}, so one that contains a comma
-     * or {@code =>} would be read back as several inputs or as a different rule.
+     * A rule is written as {@code input=>output}: {@code =>} on either side would give another rule, and a line that
+     * starts with {@code #} is a comment.
      */
     @Test
-    public void test_verifyCharMappingInputs_rejectsACommaOrTheRuleSeparatorInAnInput() {
-        final String comma = inputsErrorOf("a,b");
-        assertTrue(comma.contains("inputs"), comma);
-        assertTrue(comma.contains("invalid_str_is_included"), comma);
+    public void test_verifyCharMappingInputs_rejectsWhatWouldNotBeReadBack() {
         assertTrue(inputsErrorOf("a\nb=>c").contains("invalid_str_is_included"));
+        assertTrue(inputsErrorOf("#a").contains("invalid_str_is_included"));
+        assertTrue(syntaxErrorOf("a", "x=>y").contains("output"));
+    }
+
+    /**
+     * A comma, and a {@code #} inside a value, are ordinary characters of a rule.
+     */
+    @Test
+    public void test_verifyCharMappingInputs_acceptsACommaAndAHash() {
+        assertEquals("", inputsErrorOf("1,000"));
+        assertEquals("", syntaxErrorOf("c#", "#"));
     }
 
     /**
@@ -134,8 +142,16 @@ public class AdminDictMappingActionTest extends UnitFessTestCase {
      * Runs the input syntax rules over one entry and returns what they reported.
      */
     private String inputsErrorOf(final String inputs) {
+        return syntaxErrorOf(inputs, null);
+    }
+
+    /**
+     * Runs the syntax rules over one entry and returns what they reported.
+     */
+    private String syntaxErrorOf(final String inputs, final String output) {
         final CreateForm form = new CreateForm();
         form.inputs = inputs;
+        form.output = output;
         final StringBuilder reported = new StringBuilder();
         AdminDictMappingAction.verifyCharMappingInputs(form, messenger -> {
             final FessMessages messages = new FessMessages();

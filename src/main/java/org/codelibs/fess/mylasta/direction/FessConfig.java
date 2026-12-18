@@ -1601,12 +1601,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     String PAGE_SCHEDULED_JOB_MAX_FETCH_SIZE = "page.scheduled.job.max.fetch.size";
 
     /** The key of the configuration. e.g. 1000 */
-    String PAGE_ELEVATE_WORD_MAX_FETCH_SIZE = "page.elevate.word.max.fetch.size";
-
-    /** The key of the configuration. e.g. 1000 */
-    String PAGE_BAD_WORD_MAX_FETCH_SIZE = "page.bad.word.max.fetch.size";
-
-    /** The key of the configuration. e.g. 1000 */
     String PAGE_DICTIONARY_MAX_FETCH_SIZE = "page.dictionary.max.fetch.size";
 
     /** The key of the configuration. e.g. 5000 */
@@ -2298,6 +2292,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /** The key of the configuration. e.g. 60 */
     String RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS = "rag.summary.circuit.breaker.seconds";
+
+    /** The key of the configuration. e.g. true */
+    String RAG_SUMMARY_RATE_LIMIT_NOTICE_ENABLED = "rag.summary.rate.limit.notice.enabled";
 
     /** The key of the configuration. e.g. 1000 */
     String RAG_SUMMARY_CACHE_MAX_ENTRIES = "rag.summary.cache.max.entries";
@@ -8502,40 +8499,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     Integer getPageScheduledJobMaxFetchSizeAsInteger();
 
     /**
-     * Get the value for the key 'page.elevate.word.max.fetch.size'. <br>
-     * The value is, e.g. 1000 <br>
-     * comment: Maximum number of elevate word records to fetch per page.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     */
-    String getPageElevateWordMaxFetchSize();
-
-    /**
-     * Get the value for the key 'page.elevate.word.max.fetch.size' as {@link Integer}. <br>
-     * The value is, e.g. 1000 <br>
-     * comment: Maximum number of elevate word records to fetch per page.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     * @throws NumberFormatException When the property is not integer.
-     */
-    Integer getPageElevateWordMaxFetchSizeAsInteger();
-
-    /**
-     * Get the value for the key 'page.bad.word.max.fetch.size'. <br>
-     * The value is, e.g. 1000 <br>
-     * comment: Maximum number of bad word records to fetch per page.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     */
-    String getPageBadWordMaxFetchSize();
-
-    /**
-     * Get the value for the key 'page.bad.word.max.fetch.size' as {@link Integer}. <br>
-     * The value is, e.g. 1000 <br>
-     * comment: Maximum number of bad word records to fetch per page.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     * @throws NumberFormatException When the property is not integer.
-     */
-    Integer getPageBadWordMaxFetchSizeAsInteger();
-
-    /**
      * Get the value for the key 'page.dictionary.max.fetch.size'. <br>
      * The value is, e.g. 1000 <br>
      * comment: Maximum number of dictionary records to fetch per page.
@@ -11418,6 +11381,26 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getRagSummaryCircuitBreakerSecondsAsInteger();
+
+    /**
+     * Get the value for the key 'rag.summary.rate.limit.notice.enabled'. <br>
+     * The value is, e.g. true <br>
+     * comment: <br>
+     * Whether a theme tells the user that the AI summary is unavailable when it was rate limited (by the LLM or by<br>
+     * api.summary.rate.limit.per.user.per.minute), instead of only hiding it.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRagSummaryRateLimitNoticeEnabled();
+
+    /**
+     * Is the property for the key 'rag.summary.rate.limit.notice.enabled' true? <br>
+     * The value is, e.g. true <br>
+     * comment: <br>
+     * Whether a theme tells the user that the AI summary is unavailable when it was rate limited (by the LLM or by<br>
+     * api.summary.rate.limit.per.user.per.minute), instead of only hiding it.
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isRagSummaryRateLimitNoticeEnabled();
 
     /**
      * Get the value for the key 'rag.summary.cache.max.entries'. <br>
@@ -14819,22 +14802,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.PAGE_SCHEDULED_JOB_MAX_FETCH_SIZE);
         }
 
-        public String getPageElevateWordMaxFetchSize() {
-            return get(FessConfig.PAGE_ELEVATE_WORD_MAX_FETCH_SIZE);
-        }
-
-        public Integer getPageElevateWordMaxFetchSizeAsInteger() {
-            return getAsInteger(FessConfig.PAGE_ELEVATE_WORD_MAX_FETCH_SIZE);
-        }
-
-        public String getPageBadWordMaxFetchSize() {
-            return get(FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE);
-        }
-
-        public Integer getPageBadWordMaxFetchSizeAsInteger() {
-            return getAsInteger(FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE);
-        }
-
         public String getPageDictionaryMaxFetchSize() {
             return get(FessConfig.PAGE_DICTIONARY_MAX_FETCH_SIZE);
         }
@@ -16211,6 +16178,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS);
         }
 
+        public String getRagSummaryRateLimitNoticeEnabled() {
+            return get(FessConfig.RAG_SUMMARY_RATE_LIMIT_NOTICE_ENABLED);
+        }
+
+        public boolean isRagSummaryRateLimitNoticeEnabled() {
+            return is(FessConfig.RAG_SUMMARY_RATE_LIMIT_NOTICE_ENABLED);
+        }
+
         public String getRagSummaryCacheMaxEntries() {
             return get(FessConfig.RAG_SUMMARY_CACHE_MAX_ENTRIES);
         }
@@ -16951,8 +16926,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.PAGE_PATH_MAPPING_MAX_FETCH_SIZE, "1000");
             defaultMap.put(FessConfig.PAGE_REQUEST_HEADER_MAX_FETCH_SIZE, "1000");
             defaultMap.put(FessConfig.PAGE_SCHEDULED_JOB_MAX_FETCH_SIZE, "100");
-            defaultMap.put(FessConfig.PAGE_ELEVATE_WORD_MAX_FETCH_SIZE, "1000");
-            defaultMap.put(FessConfig.PAGE_BAD_WORD_MAX_FETCH_SIZE, "1000");
             defaultMap.put(FessConfig.PAGE_DICTIONARY_MAX_FETCH_SIZE, "1000");
             defaultMap.put(FessConfig.PAGE_RELATEDCONTENT_MAX_FETCH_SIZE, "5000");
             defaultMap.put(FessConfig.PAGE_RELATEDQUERY_MAX_FETCH_SIZE, "5000");
@@ -17185,6 +17158,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.RAG_SUMMARY_CONTEXT_MAX_DOCUMENTS, "5");
             defaultMap.put(FessConfig.RAG_SUMMARY_CONTEXT_MAX_CHARS, "1500");
             defaultMap.put(FessConfig.RAG_SUMMARY_CIRCUIT_BREAKER_SECONDS, "60");
+            defaultMap.put(FessConfig.RAG_SUMMARY_RATE_LIMIT_NOTICE_ENABLED, "true");
             defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_MAX_ENTRIES, "1000");
             defaultMap.put(FessConfig.RAG_SUMMARY_CACHE_TTL_SECONDS, "3600");
             defaultMap.put(FessConfig.RAG_SUMMARY_MAX_TOKENS, "2048");

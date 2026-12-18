@@ -130,9 +130,8 @@ public class GroupService extends FessAppService {
         });
 
         userBhv.selectCursor(cb -> cb.query().setGroups_Equal(group.getId()), entity -> {
-            entity.setGroups(
-                    stream(entity.getGroups()).get(stream -> stream.filter(s -> !s.equals(group.getId())).toArray(n -> new String[n])));
-            userBhv.insertOrUpdate(entity);
+            updateMembershipIfUnchanged(userBhv, entity, user -> user.setGroups(
+                    stream(user.getGroups()).get(stream -> stream.filter(s -> !s.equals(group.getId())).toArray(n -> new String[n]))));
         });
 
     }

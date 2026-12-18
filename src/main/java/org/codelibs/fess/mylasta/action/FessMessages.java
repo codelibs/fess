@@ -293,6 +293,9 @@ public class FessMessages extends FessLabels {
     /** The key of the message: The segmentation {0} does not match the token {1}. */
     public static final String ERRORS_invalid_kuromoji_segmentation_token = "{errors.invalid_kuromoji_segmentation_token}";
 
+    /** The key of the message: Line {0} of the file cannot be loaded by the search engine. Check its format, and whether it repeats an earlier line. */
+    public static final String ERRORS_invalid_dictionary_line = "{errors.invalid_dictionary_line}";
+
     /** The key of the message: {0} is already registered as a token. */
     public static final String ERRORS_duplicate_kuromoji_token = "{errors.duplicate_kuromoji_token}";
 
@@ -2023,6 +2026,21 @@ public class FessMessages extends FessLabels {
     public FessMessages addErrorsInvalidKuromojiSegmentationToken(String property, String arg0, String arg1) {
         assertPropertyNotNull(property);
         add(property, new UserMessage(ERRORS_invalid_kuromoji_segmentation_token, arg0, arg1));
+        return this;
+    }
+
+    /**
+     * Add the created action message for the key 'errors.invalid_dictionary_line' with parameters.
+     * <pre>
+     * message: Line {0} of the file cannot be loaded by the search engine. Check its format, and whether it repeats an earlier line.
+     * </pre>
+     * @param property The property name for the message. (NotNull)
+     * @param arg0 The parameter arg0 for message. (NotNull)
+     * @return this. (NotNull)
+     */
+    public FessMessages addErrorsInvalidDictionaryLine(String property, String arg0) {
+        assertPropertyNotNull(property);
+        add(property, new UserMessage(ERRORS_invalid_dictionary_line, arg0));
         return this;
     }
 

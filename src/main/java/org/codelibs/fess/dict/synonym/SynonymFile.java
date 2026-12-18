@@ -36,6 +36,7 @@ import org.codelibs.curl.CurlResponse;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.dict.DictionaryException;
 import org.codelibs.fess.dict.DictionaryFile;
+import org.codelibs.fess.dict.DictionaryLineException;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalEntity;
 
@@ -157,8 +158,10 @@ public class SynonymFile extends DictionaryFile<SynonymItem> {
         final List<SynonymItem> itemList = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, Constants.UTF_8))) {
             long id = 0;
+            int lineNumber = 0;
             String line = null;
             while ((line = reader.readLine()) != null) {
+                lineNumber++;
                 if (line.length() == 0 || line.charAt(0) == '#') {
                     if (updater != null) {
                         updater.write(line);
@@ -172,7 +175,7 @@ public class SynonymFile extends DictionaryFile<SynonymItem> {
                 final List<String> sides = split(line, "=>");
                 if (sides.size() > 1) { // explicit mapping
                     if (sides.size() != 2) {
-                        throw new DictionaryException("more than one explicit mapping specified on the same line");
+                        throw new DictionaryLineException(lineNumber);
                     }
                     final List<String> inputStrings = split(sides.get(0), ",");
                     inputs = new String[inputStrings.size()];
