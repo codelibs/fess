@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,11 +30,17 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexAction;
+import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequest;
+import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequestBuilder;
 import org.codelibs.fesen.opensearch.transport.client.AdminClient;
+import org.codelibs.fesen.opensearch.transport.client.IndicesAdminClient;
+import org.codelibs.fesen.opensearch.transport.client.OpenSearchClient;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationResult;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationStatus;
@@ -436,6 +444,37 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertThrows(IllegalStateException.class, helper::reloadDocIndex);
 
         assertEquals(List.of("reload_doc_index"), coordinator.released);
+    }
+
+    /** The crawler creates its indices on the first run, and one missing index fails the whole delete request. */
+    @Test
+    public void test_clearCrawlerIndex_ignoresIndicesNotCreatedYet() {
+        final List<DeleteIndexRequest> requests = new ArrayList<>();
+        final OpenSearchClient capturingClient = stub(OpenSearchClient.class, (method, args) -> {
+            requests.add((DeleteIndexRequest) args[1]);
+            return null;
+        });
+        final IndicesAdminClient indices = stub(IndicesAdminClient.class,
+                (method, args) -> new DeleteIndexRequestBuilder(capturingClient, DeleteIndexAction.INSTANCE, (String[]) args[0]));
+        final AdminClient admin = stub(AdminClient.class, (method, args) -> indices);
+        final MaintenanceHelper helper = helperWith(new StubCoordinatorHelper(), new SearchEngineClient() {
+            @Override
+            public AdminClient admin() {
+                return admin;
+            }
+        });
+
+        helper.clearCrawlerIndex();
+
+        assertEquals(1, requests.size());
+        assertEquals(3, requests.get(0).indices().length);
+        assertTrue(requests.get(0).indicesOptions().ignoreUnavailable());
+    }
+
+    /** A stand-in for a client interface of which a test uses only one method. */
+    private static <T> T stub(final Class<T> type, final BiFunction<Method, Object[], Object> answer) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type },
+                (proxy, method, args) -> answer.apply(method, args)));
     }
 
     @Test

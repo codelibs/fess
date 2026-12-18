@@ -18,12 +18,16 @@ package org.codelibs.fess.thumbnail.impl;
 import java.awt.Image;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
@@ -55,6 +59,9 @@ import org.codelibs.fess.util.DocumentUtil;
 public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
 
     private static final Logger logger = LogManager.getLogger(HtmlTagBasedGenerator.class);
+
+    /** Maximum number of scans of a JPEG image to be decoded. A progressive JPEG usually has about ten. */
+    protected static final int MAX_JPEG_SCANS = 100;
 
     /**
      * Default constructor for HtmlTagBasedGenerator.
@@ -187,7 +194,7 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
         }
 
         return switch (mimeType) {
-        case "image/png", "image/gif", "image/jpeg", "image/bmp" -> true;
+        case "image/png", "image/gif", "image/jpeg", "image/bmp", "image/webp" -> true;
         default -> false;
         };
     }
@@ -210,7 +217,14 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
         if (readers.hasNext()) {
             final ImageReader reader = readers.next();
             try {
-                reader.setInput(input);
+                if (!isSupportedFormat(reader, input)) {
+                    return Result.NO_IMAGE; // not a failure: such an image is left without a thumbnail
+                }
+                if ("jpeg".equalsIgnoreCase(reader.getFormatName()) && hasTooManyScans(input)) {
+                    return Result.FAILED;
+                }
+                // the metadata is not used, and its compressed text is not to be inflated
+                reader.setInput(input, true, true);
                 final ImageReadParam param = reader.getDefaultReadParam();
                 final int width = reader.getWidth(0);
                 final int height = reader.getHeight(0);
@@ -218,6 +232,9 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
                     return Result.NO_IMAGE;
                 }
                 if (!fessConfig.validateThumbnailSize(width, height)) {
+                    return Result.INVALID_SIZE;
+                }
+                if ((long) width * height > fessConfig.getThumbnailHtmlImageMaxPixelsAsInteger()) {
                     return Result.INVALID_SIZE;
                 }
                 final int samplingWidth = width / fessConfig.getThumbnailHtmlImageThumbnailWidthAsInteger();
@@ -243,6 +260,152 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
     }
 
     /**
+     * Checks if the content of the image, whatever its declared MIME type is, is in a format
+     * that this generator decodes: PNG, GIF, JPEG, plain BMP or lossy still WebP.
+     *
+     * @param reader the image reader which was selected for the content
+     * @param input the image input stream containing the source image data
+     * @return true if the image can be processed
+     * @throws IOException if an error occurs while reading the image data
+     */
+    protected boolean isSupportedFormat(final ImageReader reader, final ImageInputStream input) throws IOException {
+        return switch (reader.getFormatName().toLowerCase(Locale.ROOT)) {
+        case "png", "gif", "jpeg" -> true;
+        case "bmp" -> !hasEmbeddedImage(input);
+        case "webp" -> isLossyStillWebp(input);
+        default -> false;
+        };
+    }
+
+    /**
+     * Checks if a BMP file wraps a JPEG or PNG image instead of holding a bitmap.
+     *
+     * @param input the image input stream positioned at the start of a BMP file
+     * @return true if the BMP file has an embedded image
+     * @throws IOException if an error occurs while reading the header
+     */
+    private boolean hasEmbeddedImage(final ImageInputStream input) throws IOException {
+        final ByteOrder byteOrder = input.getByteOrder();
+        input.mark();
+        try {
+            input.setByteOrder(ByteOrder.LITTLE_ENDIAN);
+            input.skipBytes(14); // file header
+            if (input.readInt() < 40) {
+                return false; // a header without the compression field
+            }
+            input.skipBytes(12); // width, height, planes and bit count
+            final int compression = input.readInt();
+            return compression == 4 || compression == 5; // BI_JPEG or BI_PNG
+        } finally {
+            input.reset();
+            input.setByteOrder(byteOrder);
+        }
+    }
+
+    /**
+     * Checks if a WebP file is a lossy still image without transparency. In the extended format,
+     * the file also has to contain exactly one frame which fits in its canvas.
+     *
+     * @param input the image input stream positioned at the start of a WebP file
+     * @return true if the file is such an image
+     * @throws IOException if an error occurs while reading the file
+     */
+    private boolean isLossyStillWebp(final ImageInputStream input) throws IOException {
+        final ByteOrder byteOrder = input.getByteOrder();
+        input.mark();
+        try {
+            input.setByteOrder(ByteOrder.LITTLE_ENDIAN);
+            input.skipBytes(12); // RIFF header
+            final String firstChunk = readChunkType(input);
+            if ("VP8 ".equals(firstChunk)) {
+                return true; // the simple format: the frame is the whole image
+            }
+            if (!"VP8X".equals(firstChunk)) {
+                return false;
+            }
+            input.skipBytes(8); // chunk size and flags
+            final int canvasWidth = read24BitSize(input);
+            final int canvasHeight = read24BitSize(input);
+
+            int frames = 0;
+            long position = input.getStreamPosition();
+            while (true) {
+                input.seek(position);
+                final String type;
+                final long size;
+                try {
+                    type = readChunkType(input);
+                    size = input.readUnsignedInt();
+                } catch (final EOFException e) {
+                    return frames == 1;
+                }
+                switch (type) {
+                case "VP8 " -> {
+                    input.skipBytes(6); // frame tag and start code
+                    if ((input.readUnsignedShort() & 0x3fff) > canvasWidth || (input.readUnsignedShort() & 0x3fff) > canvasHeight) {
+                        return false;
+                    }
+                    frames++;
+                }
+                case "ALPH", "VP8L", "ANIM", "ANMF" -> {
+                    return false;
+                }
+                default -> {
+                    // metadata
+                }
+                }
+                position += 8 + size + (size & 1); // chunks are padded to an even size
+            }
+        } finally {
+            input.reset();
+            input.setByteOrder(byteOrder);
+        }
+    }
+
+    private String readChunkType(final ImageInputStream input) throws IOException {
+        final byte[] type = new byte[4];
+        input.readFully(type);
+        return new String(type, StandardCharsets.US_ASCII);
+    }
+
+    private int read24BitSize(final ImageInputStream input) throws IOException {
+        // stored as the size minus one
+        return 1 + input.readUnsignedByte() + (input.readUnsignedByte() << 8) + (input.readUnsignedByte() << 16);
+    }
+
+    /**
+     * Checks if a JPEG file has more scans than are decoded. Each scan is processed over the whole image,
+     * so the number of scans is limited as well as the number of pixels.
+     *
+     * <p>Every scan starts with the start of scan marker, which the compressed data cannot contain.
+     * A marker in embedded data, such as the thumbnail of an Exif segment, is counted too.</p>
+     *
+     * @param input the image input stream positioned at the start of a JPEG file
+     * @return true if the file has more than {@link #MAX_JPEG_SCANS} scans
+     * @throws IOException if an error occurs while reading the file
+     */
+    private boolean hasTooManyScans(final ImageInputStream input) throws IOException {
+        input.mark();
+        try {
+            final byte[] buffer = new byte[8192];
+            byte previous = 0;
+            int scans = 0;
+            int length;
+            while ((length = input.read(buffer)) != -1) {
+                for (int i = 0; i < length; i++) {
+                    if (previous == (byte) 0xff && buffer[i] == (byte) 0xda && ++scans > MAX_JPEG_SCANS) {
+                        return true;
+                    }
+                    previous = buffer[i];
+                }
+            }
+            return false;
+        } finally {
+            input.reset();
+        }
+    }
+
+    /**
      * Enumeration representing the possible results of thumbnail image processing.
      */
     protected enum Result {
@@ -252,7 +415,7 @@ public class HtmlTagBasedGenerator extends BaseThumbnailGenerator {
         FAILED,
         /** Image dimensions do not meet validation requirements */
         INVALID_SIZE,
-        /** No valid image data was found in the input */
+        /** No image which can be used was found in the input */
         NO_IMAGE;
     }
 }

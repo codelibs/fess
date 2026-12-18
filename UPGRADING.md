@@ -27,10 +27,10 @@ With a 15.10 theme left in place:
 
 **A plugin catalog cannot point to local files.** In a YAML plugin catalog (an entry of `plugin.repositories` that
 ends in `.yaml`), the `url` of each artifact must start with `http://` or `https://`. Until 15.10 any other value was
-read as the path of a file on the Fess server, so a catalog could install a JAR from a local path. 15.11 refuses such
-a URL, but the Plugin screen and `POST /api/admin/plugin` still report success; the only sign is a `Failed to install`
-warning in `fess.log`. Serve the JARs over HTTP or HTTPS, or upload a JAR file on the "Local" tab of the plugin
-installation page, which works as before (delete an older version of the plugin from the installed list).
+read as the path of a file on the Fess server. 15.11 refuses such a URL, but the Plugin screen and
+`POST /api/admin/plugin` still report success; the only sign is a `Failed to install` warning in `fess.log`. Serve the
+JARs over HTTP or HTTPS, or upload a JAR file on the "Local" tab of the plugin installation page, which works as before
+(delete an older version of the plugin from the installed list).
 `bin/fess-setup` does not use these catalogs, and `--repository` with a `file:` URL works as before.
 
 **A login with a password listed in `password.invalid.admin.passwords` (the default `admin` of the `admin` user)
@@ -99,24 +99,15 @@ not collapse the results. Turn the setting on again on its General screen.
 **Run your data store crawls again before you collapse by host.** Web and file crawls set the `host` field of a
 document, and so do some data stores, but many do not, and all documents without the field are folded into one group.
 Fess now sets `host` from the URL of a data store document when the data store does not set it. Documents that are
-already in the index get the field only when their data store indexes them again.
+already in the index get the field only when their data store indexes them again. Fess also sets `host` from the URL
+of a document that is added without one on the search list screen or through the admin API. A document that you added
+that way before gets the field when you add it again with the same URL, roles and virtual hosts, which replaces it.
+Updating a document does not fill the field.
 
-**A too long `collapse_group` or `track_total_hits` is an invalid request.** `GET /api/v2/search` answers
-`400 invalid_request` to a `collapse_group` longer than `api.param.max.length` and to a `track_total_hits` longer than
-100 characters.
-
-**`GET /api/v2/suggest-words` limits its input.** It answers `400 invalid_request` to a `q` longer than
-`api.param.max.length` or with more than `api.suggest.max.terms` (default 20) space-separated terms, and to a `fn`,
-`lang` or `label` with more than `api.param.max.array.size` values or a value longer than `api.param.max.length`.
-`lang` values are mapped as in the search (`query.language.mapping`), unsupported and duplicate values are dropped,
-and only the first `api.suggest.max.languages` (default 5) are used.
-
-**A too long `q` of the related-content and related-queries APIs is an invalid request.** `GET /api/v2/related-content`
-and `GET /api/v2/related-queries` answer `400 invalid_request` to a `q` longer than `api.param.max.length` (default 1000).
-
-**`GET /api/v2/popular-words` limits its input.** It answers `400 invalid_request` to a `seed` longer than
-`api.param.max.length`, and to a `label` or `field` with more than `api.param.max.array.size` values or a value longer
-than `api.param.max.length`.
+**Some `/api/v2` parameters are now limited.** `collapse_group` of the search and the text parameters of the
+suggest-words, popular-words, related-content and related-queries APIs are limited to `api.param.max.length` (default
+1000) characters and `api.param.max.array.size` values, `track_total_hits` to 100 characters, and a suggest-words `q`
+to `api.suggest.max.terms` (default 20) terms. A request over a limit is answered `400 invalid_request`.
 
 **The classic API plugin honors `login.required`.** While it is on, `/json` and `/suggest` of
 `fess-webapp-classic-api` answer `401` to an anonymous caller, as `/api/v1` and `/api/v2` do; the ping is still served.
@@ -153,7 +144,7 @@ monitor or client that expects `400`. An over-long request header is still answe
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
-`rate.limit.ipv6.prefix.length`, the
+`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
 `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
@@ -205,18 +196,18 @@ user can write to. With a directory such as `/var/run`, `/etc/init.d/fess start`
 running, and `stop` and `status` do not find it. The default (`/var/run/fess`) and the systemd service need no change.
 On a DEB system where you edited `/etc/init.d/fess`, `dpkg` asks whether to keep your version.
 
-**The additional query is parsed on its own.** `QueryHelper.additionalQuery`, set only by a customized DI
-configuration, was appended to the query string of each search. Now it is parsed separately and every search has to
-match it as a whole, so a value that contains `OR` can return fewer results. A value that starts with `AND` or `OR` is
-not a query on its own and makes every search fail; remove the leading operator. A subclass of `QueryHelper` that
-overrides `appendAdditionalQuery` now changes only the highlight query; override `applyAdditionalQuery` to change the
-condition of the search. A user query that could be parsed only together with the appended value is now handled like
-any other query that cannot be parsed, and `QueryContext#getQueryString()` no longer contains the additional query.
+**The additional query is parsed on its own.** This matters only if you customized `QueryHelper`. A value of
+`additionalQuery` with `OR` can now return fewer results, one that starts with `AND` or `OR` makes every search fail,
+and a subclass has to override `applyAdditionalQuery`, not `appendAdditionalQuery`, to change the search condition.
 
 **Path mappings rewrite the cached page one quoted value at a time.** If a "Displaying" or "Crawling/Displaying"
 mapping no longer rewrites a link on the cache view as you expect, check that its regular expression does not span a
 quotation mark and that `$1` in its replacement means the first group of that expression. A mapping that takes too
 long on a page is skipped there with a warning in `fess.log`.
+
+**A very large image no longer makes a thumbnail of an HTML page.** An image of more than
+`thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped. Raise the setting in
+`fess_config.properties` to use larger images.
 
 ## Upgrading to 15.10
 

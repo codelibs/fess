@@ -28,6 +28,7 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.service.CrawlingInfoService;
 import org.codelibs.fess.exception.FessSystemException;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingInfo;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingInfoParam;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -783,5 +784,33 @@ public class CrawlingInfoHelperTest extends UnitFessTestCase {
         assertFalse(withBrackets.equals(withPercent));
         assertFalse(withBrackets.equals(withUnicode));
         assertFalse(withPercent.equals(withUnicode));
+    }
+
+    /** index.admin.required.fields is configurable, so an administrator can add a document without a URL. */
+    @Test
+    public void test_setHostIfBlank_withoutUrl() {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexFieldHost() {
+                return "host";
+            }
+
+            @Override
+            public String getIndexFieldUrl() {
+                return "url";
+            }
+
+            @Override
+            public String getCrawlerDocumentUnknownHostname() {
+                return "unknown";
+            }
+        });
+        final Map<String, Object> dataMap = new HashMap<>();
+
+        crawlingInfoHelper.setHostIfBlank(dataMap);
+
+        assertEquals("unknown", dataMap.get("host"));
     }
 }

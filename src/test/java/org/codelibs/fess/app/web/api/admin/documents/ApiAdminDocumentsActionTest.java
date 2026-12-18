@@ -99,6 +99,28 @@ public class ApiAdminDocumentsActionTest extends UnitFessTestCase {
                 "the client's legitimate title must survive the strip");
     }
 
+    /** The results can be collapsed by host, so a document without one falls into a group shared with all the others. */
+    @Test
+    public void test_put$bulk_setsHostFromUrl() throws Exception {
+        final CapturingSearchEngineClient client = new CapturingSearchEngineClient();
+        final ApiAdminDocumentsAction action = createInjectedAction(client, buildFullFessConfig());
+
+        final BulkBody body = new BulkBody();
+        body.documents = new ArrayList<>();
+        body.documents.add(newDocument("https://example.com/a"));
+        final Map<String, Object> blankHost = newDocument("file:////fileserver/share/b.txt");
+        blankHost.put("host", "");
+        body.documents.add(blankHost);
+        final Map<String, Object> ownHost = newDocument("https://example.com/c");
+        ownHost.put("host", "wiki");
+        body.documents.add(ownHost);
+
+        action.put$bulk(body);
+
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Arrays.asList("example.com", "fileserver", "wiki"),
+                client.capturedDocs.stream().map(d -> d.get("host")).toList());
+    }
+
     // ===================================================================================
     //                                                                           Helpers
     //                                                                           ========
@@ -176,6 +198,15 @@ public class ApiAdminDocumentsActionTest extends UnitFessTestCase {
         }
     }
 
+    private Map<String, Object> newDocument(final String url) {
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("url", url);
+        doc.put("title", "Title");
+        doc.put("role", "Rguest");
+        doc.put("boost", "1.0");
+        return doc;
+    }
+
     /**
      * A {@link FessConfig.SimpleImpl} with every getter {@code put$bulk} touches
      * (validateFields()/convertToStorableDoc()/generateId()/generateDocId() plus the per-field
@@ -187,6 +218,21 @@ public class ApiAdminDocumentsActionTest extends UnitFessTestCase {
     private FessConfig buildFullFessConfig() {
         return new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexFieldHost() {
+                return "host";
+            }
+
+            @Override
+            public String getCrawlerDocumentUnknownHostname() {
+                return "unknown";
+            }
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return "";
+            }
 
             @Override
             public String getIndexFieldTag() {

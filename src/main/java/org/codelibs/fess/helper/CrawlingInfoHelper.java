@@ -35,6 +35,7 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.security.MessageDigestUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.service.CrawlingInfoService;
+import org.codelibs.fess.crawler.transformer.FessTransformer;
 import org.codelibs.fess.exception.CrawlingInfoException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
@@ -55,6 +56,19 @@ import org.codelibs.fesen.opensearch.search.aggregations.bucket.terms.TermsAggre
  * and handle crawling information storage and retrieval.
  */
 public class CrawlingInfoHelper {
+
+    /** Extracts the host of a URL the way the crawlers do */
+    private final FessTransformer urlTransformer = new FessTransformer() {
+        @Override
+        public FessConfig getFessConfig() {
+            return ComponentUtil.getFessConfig();
+        }
+
+        @Override
+        public Logger getLogger() {
+            return logger;
+        }
+    };
 
     /**
      * Creates a new instance of CrawlingInfoHelper.
@@ -305,6 +319,23 @@ public class CrawlingInfoHelper {
 
         final String urlId = buf.toString().trim();
         return generateId(urlId);
+    }
+
+    /**
+     * Sets the host field of a document from its URL, the way the crawlers do, when the document does not give one.
+     * Collapsing results by host folds the documents without a host into one group, which cannot be listed.
+     *
+     * @param dataMap the document data map, updated in place
+     */
+    public void setHostIfBlank(final Map<String, Object> dataMap) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final Object host = dataMap.get(fessConfig.getIndexFieldHost());
+        if (host != null && StringUtil.isNotBlank(host.toString())) {
+            return;
+        }
+        final Object url = dataMap.get(fessConfig.getIndexFieldUrl());
+        final String urlHost = url == null ? null : urlTransformer.getHostOnFile(url.toString());
+        dataMap.put(fessConfig.getIndexFieldHost(), StringUtil.isBlank(urlHost) ? fessConfig.getCrawlerDocumentUnknownHostname() : urlHost);
     }
 
     /**

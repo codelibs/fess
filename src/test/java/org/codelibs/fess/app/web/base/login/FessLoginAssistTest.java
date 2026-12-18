@@ -204,6 +204,25 @@ public class FessLoginAssistTest extends UnitFessTestCase {
         assertEquals(originalHash, stored.getPassword());
     }
 
+    /** The stored password of a local user is compared as it is: nothing is asked of the directory. */
+    @Test
+    public void test_isStoredPassword_comparesTheStoredHashOfTheLocalUser() {
+        final User stored = new User();
+        stored.setName("alice");
+        stored.setPassword(passwordHashHelper.encode("wonderland"));
+        installUserBhv(stored);
+
+        assertTrue(loginAssist.isStoredPassword("alice", "wonderland"));
+        assertFalse(loginAssist.isStoredPassword("alice", "WRONG"));
+    }
+
+    @Test
+    public void test_isStoredPassword_unknownUserIsNotAPasswordMatch() {
+        installUserBhv(null);
+
+        assertFalse(loginAssist.isStoredPassword("ghost", "password"));
+    }
+
     @Test
     public void test_doAuthenticateLocal_unknownUser_consumesDummyBcrypt() {
         installUserBhv(null);
