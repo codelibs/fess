@@ -341,6 +341,29 @@ public class SearchLogHelperTest extends UnitFessTestCase {
         }
     }
 
+    /** The WARN lines are written at the default level, so the query in them carries no user name or password of a URL. */
+    @Test
+    public void test_addSearchLog_warnsASkippedSearchLogWithoutTheUserInfoOfAUrl() {
+        ComponentUtil.setFessConfig(new MockFessConfig() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Integer getLoggingSearchMaxQueueSizeAsInteger() {
+                return -1;
+            }
+        });
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchLogHelper.class);
+        try {
+            searchLogHelper.addSearchLog(null, null, "id1", "url:\"http://u:s3cr3t@host.example.test/p\"", 0, 10, null);
+            assertEquals(
+                    List.of("[id1] The search log queue size is too large. Skipped the search log: url:\"http://host.example.test/p\""),
+                    appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
     @Test
     public void test_processClickLogQueue_clickWithoutQueryIdIsSkippedWithoutSearchLogLookup() {
         final List<String> lookedUp = new ArrayList<>();

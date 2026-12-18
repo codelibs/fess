@@ -526,4 +526,24 @@ public class CharMappingFileTest extends UnitFessTestCase {
             assertEquals(expected[i], actual[i]);
         }
     }
+
+    @Test
+    public void test_reload_splitsAtTheFirstArrow() throws Exception {
+        final String content = "a => b\n=>c\nd=>\ne=>f=>g\nh,i => j # comment\nno arrow\n  k\t=>\tl  \n";
+        charMappingFile.reload(null, new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+
+        final PagingList<CharMappingItem> list = charMappingFile.selectList(0, 20);
+        assertEquals(6, list.size());
+        assertMapping(list.get(0), "a", "b");
+        assertMapping(list.get(1), "", "c");
+        assertMapping(list.get(2), "d", "");
+        assertMapping(list.get(3), "e", "f=>g");
+        assertMapping(list.get(4), "h|i", "j");
+        assertMapping(list.get(5), "k", "l");
+    }
+
+    private void assertMapping(final CharMappingItem item, final String inputs, final String output) {
+        assertEquals(inputs, String.join("|", item.getInputs()));
+        assertEquals(output, item.getOutput());
+    }
 }

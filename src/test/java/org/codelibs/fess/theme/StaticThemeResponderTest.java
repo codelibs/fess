@@ -80,6 +80,10 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             + " content=\"default-src 'self'; script-src 'self'; connect-src 'self'\"><title>T</title></head><body></body></html>";
 
     private CapturingResponse serveWithAnalytics(final String ga4Id, final String gtmId) throws Exception {
+        return serveWithAnalytics(ga4Id, gtmId, ANALYTICS_INDEX);
+    }
+
+    private CapturingResponse serveWithAnalytics(final String ga4Id, final String gtmId, final String indexHtml) throws Exception {
         final Path tmp = Files.createTempDirectory("tv-analytics-");
         try {
             if (ga4Id != null) {
@@ -88,7 +92,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             if (gtmId != null) {
                 ComponentUtil.getSystemProperties().setProperty(Constants.ANALYTICS_GTM_ID_PROPERTY, gtmId);
             }
-            Files.writeString(tmp.resolve("index.html"), ANALYTICS_INDEX);
+            Files.writeString(tmp.resolve("index.html"), indexHtml);
             final CapturingResponse res = new CapturingResponse();
             new StaticThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, manifest()), "/search");
             assertEquals(res.body().length, (int) res.contentLength);
@@ -124,6 +128,19 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
                 csp.contains("connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com;"));
         assertFalse(csp.contains("unsafe-eval"));
         assertTrue(csp.endsWith("frame-ancestors 'none'"));
+    }
+
+    @Test
+    public void test_analytics_removesOnlyClosedPolicyMetaElements() throws Exception {
+        final String kept = "<meta charset=\"utf-8\"><meta name=\"price\" content=\"$1 \\ each\">";
+        final String unclosed = "<meta ".repeat(1000) + "http-equiv=\"Content-Security-Policy\"";
+        final CapturingResponse res = serveWithAnalytics("G-ABC123", null, "<html><head>" + kept
+                + "<META HTTP-EQUIV = 'content-security-policy' content=\"default-src 'self'\"></head><body></body></html>" + unclosed);
+        final String body = new String(res.body(), StandardCharsets.UTF_8);
+
+        assertTrue(body.contains(kept + "<script "), body.substring(0, 200));
+        assertFalse(body.contains("HTTP-EQUIV"));
+        assertTrue(body.endsWith(unclosed));
     }
 
     @Test
@@ -1163,6 +1180,22 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
         final String out = new String(StaticThemeResponder.injectBaseHref("<head></head>".getBytes(StandardCharsets.UTF_8), "/a\"b<c>&d"),
                 StandardCharsets.UTF_8);
         assertEquals("<head><base href=\"/a&quot;b&lt;c&gt;&amp;d/\"></head>", out);
+    }
+
+    @Test
+    public void test_injectBaseHref_acceptsALessThanSignInAHeadAttribute() {
+        final String out =
+                new String(StaticThemeResponder.injectBaseHref("<head data-x=\"a<b\"></head>".getBytes(StandardCharsets.UTF_8), null),
+                        StandardCharsets.UTF_8);
+        assertEquals("<head data-x=\"a<b\"><base href=\"/\"></head>", out);
+    }
+
+    @Test
+    public void test_injectBaseHref_leavesUnclosedHeadTagsUnchanged() {
+        for (final String html : new String[] { "<html>" + "<head ".repeat(1000), "<html><head" }) {
+            assertEquals(html,
+                    new String(StaticThemeResponder.injectBaseHref(html.getBytes(StandardCharsets.UTF_8), null), StandardCharsets.UTF_8));
+        }
     }
 
     @Test

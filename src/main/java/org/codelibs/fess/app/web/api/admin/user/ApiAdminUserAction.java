@@ -37,6 +37,7 @@ import org.codelibs.fess.app.web.admin.user.CreateForm;
 import org.codelibs.fess.app.web.api.admin.FessApiAdminAction;
 import org.codelibs.fess.exception.UserChangedConcurrentlyException;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.JsonResponse;
 
@@ -134,7 +135,7 @@ public class ApiAdminUserAction extends FessApiAdminAction {
             userService.store(entity);
             saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
         } catch (final Exception e) {
-            logger.warn("Failed to create user: username={}, error={}", body.name, e.getMessage(), e);
+            logger.warn("Failed to create user: username={}, error={}", LogUtil.sanitize(body.name), e.getMessage(), e);
             throwValidationErrorApi(messages -> messages.addErrorsCrudFailedToCreateCrudTable(GLOBAL, buildThrowableMessage(e)));
         }
         return asJson(new ApiResult.ApiUpdateResponse().id(entity.getId()).created(true).status(ApiResult.Status.OK).result());
@@ -173,10 +174,10 @@ public class ApiAdminUserAction extends FessApiAdminAction {
                 resetPasskeys.forEach(credentialId -> activityHelper.passkeyDeleted(getUserBean(), entity.getName(), credentialId));
             }
         } catch (final UserChangedConcurrentlyException e) {
-            logger.info("The user was changed by someone else: id={}, username={}", body.id, body.name);
+            logger.info("The user was changed by someone else: id={}, username={}", body.id, LogUtil.sanitize(body.name));
             throwValidationErrorApi(messages -> messages.addErrorsUserChangedConcurrently(GLOBAL));
         } catch (final Exception e) {
-            logger.warn("Failed to update user: id={}, username={}, error={}", body.id, body.name, e.getMessage(), e);
+            logger.warn("Failed to update user: id={}, username={}, error={}", body.id, LogUtil.sanitize(body.name), e.getMessage(), e);
             throwValidationErrorApi(messages -> messages.addErrorsCrudFailedToUpdateCrudTable(GLOBAL, buildThrowableMessage(e)));
         }
         return asJson(new ApiResult.ApiUpdateResponse().id(entity.getId()).created(false).status(ApiResult.Status.OK).result());
@@ -224,7 +225,7 @@ public class ApiAdminUserAction extends FessApiAdminAction {
             userService.delete(entity);
             saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));
         } catch (final Exception e) {
-            logger.warn("Failed to delete user: id={}, username={}, error={}", id, entity.getName(), e.getMessage(), e);
+            logger.warn("Failed to delete user: id={}, username={}, error={}", id, LogUtil.sanitize(entity.getName()), e.getMessage(), e);
             throwValidationErrorApi(messages -> messages.addErrorsCrudFailedToDeleteCrudTable(GLOBAL, buildThrowableMessage(e)));
         }
         return asJson(new ApiResult.ApiUpdateResponse().id(id).created(false).status(ApiResult.Status.OK).result());

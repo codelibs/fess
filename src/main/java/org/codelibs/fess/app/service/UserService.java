@@ -40,6 +40,7 @@ import org.codelibs.fess.opensearch.user.cbean.UserCB;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.bhv.readable.EntityRowHandler;
 import org.dbflute.cbean.result.PagingResultBean;
 import org.dbflute.optional.OptionalEntity;
@@ -213,11 +214,12 @@ public class UserService {
             }
 
             if (logger.isInfoEnabled()) {
-                logger.info("User {} completed successfully: username={}, id={}", isUpdate ? "update" : "create", username, user.getId());
+                logger.info("User {} completed successfully: username={}, id={}", isUpdate ? "update" : "create",
+                        LogUtil.sanitize(username), user.getId());
             }
         } catch (final Exception e) {
-            logger.warn("Failed to {} user: username={}, id={}, error={}", isUpdate ? "update" : "create", username, user.getId(),
-                    e.getMessage(), e);
+            logger.warn("Failed to {} user: username={}, id={}, error={}", isUpdate ? "update" : "create", LogUtil.sanitize(username),
+                    user.getId(), e.getMessage(), e);
             throw e;
         } finally {
             user.clearOriginalPassword();
@@ -262,7 +264,8 @@ public class UserService {
             endOtherSessions(user.getName());
         }
         if (logger.isInfoEnabled()) {
-            logger.info("Removed the passkeys of a user whose password was reset: username={}, id={}", user.getName(), user.getId());
+            logger.info("Removed the passkeys of a user whose password was reset: username={}, id={}", LogUtil.sanitize(user.getName()),
+                    user.getId());
         }
     }
 
@@ -308,8 +311,8 @@ public class UserService {
             passkeyService.deleteByUserName(username);
             user.setPasswordChangedAt(nextPasswordChangedAt(user));
             if (logger.isInfoEnabled()) {
-                logger.info("Removed the passkeys of a renamed user: previousName={}, username={}, id={}", previousName, username,
-                        user.getId());
+                logger.info("Removed the passkeys of a renamed user: previousName={}, username={}, id={}", LogUtil.sanitize(previousName),
+                        LogUtil.sanitize(username), user.getId());
             }
         }
     }
@@ -613,7 +616,7 @@ public class UserService {
             }
             acceptPasswordChange(username, previousChangedAt, changedAt);
             if (logger.isInfoEnabled()) {
-                logger.info("Ended the login sessions of the user: username={}, id={}", username, entity.getId());
+                logger.info("Ended the login sessions of the user: username={}, id={}", LogUtil.sanitize(username), entity.getId());
             }
             return;
         }
@@ -850,14 +853,15 @@ public class UserService {
             try {
                 passkeyService.deleteByUserName(username);
             } catch (final RuntimeException e) {
-                logger.warn("Failed to remove the passkeys registered while the user was deleted: username={}, id={}", username, userId, e);
+                logger.warn("Failed to remove the passkeys registered while the user was deleted: username={}, id={}",
+                        LogUtil.sanitize(username), userId, e);
             }
 
             if (logger.isInfoEnabled()) {
-                logger.info("User deleted successfully: username={}, id={}", username, userId);
+                logger.info("User deleted successfully: username={}, id={}", LogUtil.sanitize(username), userId);
             }
         } catch (final Exception e) {
-            logger.warn("Failed to delete user: username={}, id={}, error={}", username, userId, e.getMessage(), e);
+            logger.warn("Failed to delete user: username={}, id={}, error={}", LogUtil.sanitize(username), userId, e.getMessage(), e);
             throw e;
         }
     }

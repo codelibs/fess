@@ -16,8 +16,11 @@
 package org.codelibs.fess.helper;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -1248,12 +1251,15 @@ public class SystemHelperTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_createTempFile_permissions() {
+    public void test_createTempFile_permissions() throws IOException {
         final File tempFile = systemHelper.createTempFile("test", ".tmp");
         assertNotNull(tempFile);
         assertTrue(tempFile.exists());
         assertTrue(tempFile.canRead());
         assertTrue(tempFile.canWrite());
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(tempFile.toPath())));
+        }
         tempFile.delete();
     }
 

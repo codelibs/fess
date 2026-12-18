@@ -121,6 +121,30 @@ public class OpenSearchConfigurerTest {
     }
 
     @Test
+    public void test_configure_recognizesSecuritySettingsInOtherYamlForms() throws Exception {
+        final List<String> ymls = List.of( //
+                "plugins:\n  security:\n    disabled: false\n", //
+                "plugins:\n  security.ssl.http.enabled: true\n", //
+                "plugins.security:\n  disabled: false\n", //
+                "plugins:\n  \"security\":\n    disabled: false\n", //
+                "\"plugins.security.disabled\": false\n", //
+                "'plugins.security.disabled': false\n", //
+                "plugins: {security: {disabled: false}}\n", //
+                "{plugins.security.disabled: false}\n");
+        for (final String yml : ymls) {
+            final Path home = prepareHome(yml);
+            assertEquals(List.of("configsync.config_path: " + OpenSearchConfigurer.dictionaryPathValue(home)),
+                    OpenSearchConfigurer.configure(home), yml);
+        }
+    }
+
+    @Test
+    public void test_configure_disablesSecurityPluginWhenOnlyAValueNamesIt() throws Exception {
+        final Path home = prepareHome("cluster.name: security.example\n");
+        assertTrue(OpenSearchConfigurer.configure(home).contains("plugins.security.disabled: true"), yml(home));
+    }
+
+    @Test
     public void test_configure_ignoresCommentedOutSecuritySetting() throws Exception {
         final Path home = prepareHome("cluster.name: fess\n#plugins.security.disabled: false\n");
         OpenSearchConfigurer.configure(home);

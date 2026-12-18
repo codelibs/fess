@@ -15,10 +15,18 @@
  */
 package org.codelibs.fess.app.service;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.codelibs.fesen.opensearch.action.DocWriteRequest.OpType;
 import org.codelibs.fesen.opensearch.action.admin.indices.refresh.RefreshResponse;
+import org.codelibs.fesen.opensearch.action.index.IndexAction;
+import org.codelibs.fesen.opensearch.action.index.IndexRequest;
+import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
 import org.codelibs.fess.app.service.FavoriteLogService.FavoriteResult;
 import org.codelibs.fess.entity.SearchLogEvent;
 import org.codelibs.fess.helper.SearchLogHelper;
+import org.codelibs.fess.opensearch.log.allcommon.EsAbstractEntity.RequestOptionCall;
 import org.codelibs.fess.opensearch.log.cbean.FavoriteLogCB;
 import org.codelibs.fess.opensearch.log.exbhv.FavoriteLogBhv;
 import org.codelibs.fess.opensearch.log.exbhv.UserInfoBhv;
@@ -60,14 +68,25 @@ public class FavoriteLogServiceTest extends UnitFessTestCase {
 
     private static final class RecordingFavoriteLogBhv extends FavoriteLogBhv {
         int inserted;
+        int stored;
+        RuntimeException failure;
+        final List<String> entryIds = new ArrayList<>();
+        IndexRequest insertRequest;
 
         @Override
         public int selectCount(final CBCall<FavoriteLogCB> cbLambda) {
-            return 0;
+            return stored;
         }
 
         @Override
-        public void insert(final FavoriteLog entity) {
+        public void insert(final FavoriteLog entity, final RequestOptionCall<IndexRequestBuilder> opLambda) {
+            final IndexRequestBuilder builder = new IndexRequestBuilder(null, IndexAction.INSTANCE);
+            opLambda.callback(builder);
+            insertRequest = builder.request();
+            entryIds.add(entity.asDocMeta().id());
+            if (failure != null) {
+                throw failure;
+            }
             inserted++;
         }
 
@@ -142,5 +161,86 @@ public class FavoriteLogServiceTest extends UnitFessTestCase {
 
         assertEquals(FavoriteResult.NO_SUCH_USER,
                 service.addUrl("nobody", (userInfo, favoriteLog) -> favoriteLog.setUrl("http://example.com/")));
+    }
+
+    @Test
+    public void test_addUrl_entryIsWrittenOnlyWhenItsIdIsNew() {
+        registerSearchLogEvents();
+        final RecordingFavoriteLogBhv favoriteLogBhv = new RecordingFavoriteLogBhv();
+
+        add(favoriteLogBhv, "code", "http://example.com/");
+
+        assertEquals(OpType.CREATE, favoriteLogBhv.insertRequest.opType());
+    }
+
+    @Test
+    public void test_addUrl_entryIdIsDerivedFromTheUserAndTheUrl() {
+        registerSearchLogEvents();
+        final RecordingFavoriteLogBhv favoriteLogBhv = new RecordingFavoriteLogBhv();
+
+        add(favoriteLogBhv, "code", "http://example.com/");
+        add(favoriteLogBhv, "code", "http://example.com/");
+        add(favoriteLogBhv, "code", "http://example.com/other");
+        add(favoriteLogBhv, "other", "http://example.com/");
+
+        final List<String> ids = favoriteLogBhv.entryIds;
+        assertTrue(ids.get(0).matches("[0-9a-f]{64}"));
+        assertEquals(ids.get(0), ids.get(1));
+        assertFalse(ids.get(0).equals(ids.get(2)));
+        assertFalse(ids.get(0).equals(ids.get(3)));
+    }
+
+    @Test
+    public void test_addUrl_storedEntryIsNotWrittenAgain() {
+        final List<SearchLogEvent> events = registerSearchLogEvents();
+        final RecordingFavoriteLogBhv favoriteLogBhv = new RecordingFavoriteLogBhv();
+        favoriteLogBhv.stored = 1;
+
+        assertEquals(FavoriteResult.ALREADY_ADDED, add(favoriteLogBhv, "code", "http://example.com/"));
+        assertTrue(favoriteLogBhv.entryIds.isEmpty());
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void test_addUrl_entryWrittenByAnotherRequestIsAlreadyAdded() {
+        final List<SearchLogEvent> events = registerSearchLogEvents();
+        final RecordingFavoriteLogBhv favoriteLogBhv = new RecordingFavoriteLogBhv();
+        favoriteLogBhv.failure = new RuntimeException("OpenSearch exception [type=version_conflict_engine_exception, reason=exists]");
+
+        assertEquals(FavoriteResult.ALREADY_ADDED, add(favoriteLogBhv, "code", "http://example.com/"));
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void test_addUrl_otherWriteFailureIsThrown() {
+        final List<SearchLogEvent> events = registerSearchLogEvents();
+        final RecordingFavoriteLogBhv favoriteLogBhv = new RecordingFavoriteLogBhv();
+        final RuntimeException failure = new IllegalStateException("index is read-only");
+        favoriteLogBhv.failure = failure;
+
+        try {
+            add(favoriteLogBhv, "code", "http://example.com/");
+            fail();
+        } catch (final IllegalStateException e) {
+            assertSame(failure, e);
+        }
+        assertTrue(events.isEmpty());
+    }
+
+    private List<SearchLogEvent> registerSearchLogEvents() {
+        final List<SearchLogEvent> events = new ArrayList<>();
+        ComponentUtil.register(new SearchLogHelper() {
+            @Override
+            public void writeSearchLogEvent(final SearchLogEvent event) {
+                events.add(event);
+            }
+        }, "searchLogHelper");
+        return events;
+    }
+
+    private FavoriteResult add(final FavoriteLogBhv favoriteLogBhv, final String userCode, final String url) {
+        final LaggingUserInfoBhv userInfoBhv = new LaggingUserInfoBhv();
+        userInfoBhv.refreshes = 1; // already searchable
+        return newService(userInfoBhv, favoriteLogBhv).addUrl(userCode, (userInfo, favoriteLog) -> favoriteLog.setUrl(url));
     }
 }

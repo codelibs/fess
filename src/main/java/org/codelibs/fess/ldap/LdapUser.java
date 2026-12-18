@@ -58,8 +58,9 @@ public class LdapUser implements FessUser {
      * <p>Guards the synchronous write below. {@link LdapManager#getRoles} schedules that walk and
      * then returns, so the assignment of its return value happens after the walk was handed to the
      * timer -- and if the walk finished in between, assigning would overwrite the fuller set with
-     * the direct-only one and leave the state reporting {@code RESOLVED} over it. The remaining
-     * check-then-act window is a few instructions wide against an LDAP round trip.
+     * the direct-only one and leave the state reporting {@code RESOLVED} over it. The walk's write
+     * and the check before the synchronous one both hold the lock of this user, so the walk cannot
+     * publish between the check and the write.
      */
     protected volatile boolean nestedRolesPublished;
 
@@ -67,11 +68,11 @@ public class LdapUser implements FessUser {
      * The permissions of the user.
      *
      * <p>Volatile because the nested-group resolution writes it from a {@code TimeoutManager}
-     * thread while request threads read it. It is deliberately not guarded by a lock the way
-     * {@code EntraIdUser} guards its own: the first read of this field performs the directory
-     * search inline, so a lock here would be held across an LDAP round trip and the background
-     * writer would block a pool thread behind it. The remaining race is two concurrent first
-     * requests each running the search, which costs duplicate work but converges.
+     * thread while request threads read it. Reads take no lock, and the directory search is never
+     * run under one: the first read of this field performs it inline, so a lock around it would be
+     * held across an LDAP round trip and the background writer would block a pool thread behind
+     * it. Only the two writes are locked (see {@link #nestedRolesPublished}). Two concurrent first
+     * requests can each run the search, which costs duplicate work but converges.
      */
     protected volatile String[] permissions = null;
 
@@ -226,14 +227,16 @@ public class LdapUser implements FessUser {
                                 : StringUtil.EMPTY_STRINGS;
                 final String[] directPermissions =
                         distinct(ArrayUtils.addAll(ldapManager.getRoles(this, baseDn, accountFilter, groupFilter, roles -> {
-                            permissions = distinct(ArrayUtils.addAll(roles, userPermissions));
-                            // Written after the permissions it describes, so a reader that sees the
-                            // flag cannot see the set it replaced.
-                            nestedRolesPublished = true;
+                            synchronized (this) {
+                                permissions = distinct(ArrayUtils.addAll(roles, userPermissions));
+                                nestedRolesPublished = true;
+                            }
                             ComponentUtil.getActivityHelper().permissionChanged(OptionalThing.of(new FessUserBean(this)));
                         }), userPermissions));
-                if (!nestedRolesPublished) {
-                    permissions = directPermissions;
+                synchronized (this) {
+                    if (!nestedRolesPublished) {
+                        permissions = directPermissions;
+                    }
                 }
             } else {
                 permissions = StringUtil.EMPTY_STRINGS;
