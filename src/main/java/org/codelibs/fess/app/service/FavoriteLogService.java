@@ -20,6 +20,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
 
+import org.codelibs.core.security.MessageDigestUtil;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.log.exbhv.FavoriteLogBhv;
@@ -37,7 +38,7 @@ import jakarta.annotation.Resource;
  * Provides functionality to add URLs to user favorites and retrieve favorite URL lists.
  * This service handles the persistence and retrieval of favorite log entries in the search system.
  */
-public class FavoriteLogService {
+public class FavoriteLogService extends FessAppService {
 
     /**
      * Default constructor.
@@ -84,6 +85,11 @@ public class FavoriteLogService {
      * move a document up the ranking without anyone else favoriting it. The index is refreshed
      * after an insert so that a repeat sees the entry that was just written.
      * </p>
+     * <p>
+     * Requests running at the same time can all find no entry. The ID of an entry is therefore derived from
+     * the user and the URL, and the write only creates it, so the index refuses every write but the first.
+     * The search for an entry remains for the ones stored under a generated ID.
+     * </p>
      *
      * @param userCode the unique code identifying the user
      * @param favoriteLogLambda a lambda function that accepts UserInfo and FavoriteLog to populate the favorite log data
@@ -99,7 +105,15 @@ public class FavoriteLogService {
             }) > 0) {
                 return FavoriteResult.ALREADY_ADDED;
             }
-            favoriteLogBhv.insert(favoriteLog);
+            favoriteLog.asDocMeta().id(MessageDigestUtil.digest("SHA-256", userInfo.getId() + "\n" + favoriteLog.getUrl()));
+            try {
+                favoriteLogBhv.insert(favoriteLog, op -> op.setCreate(true));
+            } catch (final RuntimeException e) {
+                if (isVersionConflict(e)) {
+                    return FavoriteResult.ALREADY_ADDED;
+                }
+                throw e;
+            }
             favoriteLogBhv.refresh();
             if (fessConfig.isLoggingSearchUseLogfile()) {
                 ComponentUtil.getSearchLogHelper().writeSearchLogEvent(favoriteLog);
