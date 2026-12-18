@@ -50,6 +50,7 @@ import org.codelibs.fesen.opensearch.transport.client.AdminClient;
 import org.codelibs.fesen.opensearch.transport.client.IndicesAdminClient;
 import org.codelibs.fesen.opensearch.transport.client.OpenSearchClient;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationResult;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationStatus;
 import org.codelibs.fess.helper.MaintenanceHelper.Outcome;
@@ -565,5 +566,12 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
         assertTrue(done.await(10, TimeUnit.SECONDS));
         assertEquals(List.of("reindex_config"), coordinator.released);
+    }
+
+    @Test
+    public void test_maskIfSensitive_masksSecretOptionsInsideAValue() {
+        assertEquals("-Xmx512m\n-Dfess.config.app.cipher.key=" + AdminSysteminfoAction.MASKED_VALUE + "\n-Dfile.encoding=UTF-8",
+                MaintenanceHelper.maskIfSensitive("jvm.crawler.options",
+                        "-Xmx512m\n-Dfess.config.app.cipher.key=abc123\n-Dfile.encoding=UTF-8"));
     }
 }

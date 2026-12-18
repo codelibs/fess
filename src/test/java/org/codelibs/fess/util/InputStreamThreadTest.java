@@ -334,4 +334,18 @@ public class InputStreamThreadTest extends UnitFessTestCase {
         assertTrue(thread.contains(""));
         assertTrue(thread.contains("empty"));
     }
+
+    @Test
+    public void test_run_masksSensitiveJvmOptions() throws InterruptedException {
+        final String input = "Picked up JAVA_TOOL_OPTIONS: -Dfess.config.app.cipher.key=\"ab cd\" -Xmx2g\nnext";
+        final InputStream is = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
+        final List<String> lines = new ArrayList<>();
+        final InputStreamThread thread = new InputStreamThread(is, StandardCharsets.UTF_8, 10, lines::add);
+        thread.start();
+        thread.join(1000);
+
+        final String masked = "Picked up JAVA_TOOL_OPTIONS: -Dfess.config.app.cipher.key=******** -Xmx2g";
+        assertEquals(masked + "\nnext\n", thread.getOutput());
+        assertEquals(List.of(masked, "next"), lines);
+    }
 }

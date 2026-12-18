@@ -468,4 +468,36 @@ public class SystemUtilTest extends UnitFessTestCase {
         // a key masked by its name is still masked whole
         assertEquals("********", SystemUtil.maskSensitiveValue("search_engine.password", "http://u:pw@host:9200"));
     }
+
+    @Test
+    public void test_maskSensitive_masksWebhookUrlProperties() {
+        // the URL of a webhook holds its credential, although the name says nothing about it
+        final String name = "fess.system.slack.webhook.urls";
+        final String option = "-D" + name + "=https://example.com/hook/abc";
+        final String masked = "-D" + name + "=********";
+        assertEquals("********", SystemUtil.maskSensitiveValue(name, "https://example.com/hook/abc"));
+        assertEquals(masked, SystemUtil.maskSensitiveJvmArgument(option));
+        assertEquals(masked + " -Xmx2g", SystemUtil.maskSensitiveJvmOptions(option + " -Xmx2g"));
+    }
+
+    @Test
+    public void test_maskSensitiveJvmOptions_quotedValues() {
+        assertEquals("-Dfess.config.app.cipher.key=******** -Xmx2g",
+                SystemUtil.maskSensitiveJvmOptions("-Dfess.config.app.cipher.key=\"ab cd\" -Xmx2g"));
+        assertEquals("\"-Dfess.config.app.cipher.key=********\" -Xmx2g",
+                SystemUtil.maskSensitiveJvmOptions("\"-Dfess.config.app.cipher.key=ab cd\" -Xmx2g"));
+        assertEquals("-Dfess.config.app.cipher.key=******** -Xmx2g",
+                SystemUtil.maskSensitiveJvmOptions("-Dfess.config.app.cipher.key=ab\"c d\"e -Xmx2g"));
+        // an empty value stays empty, and an option in the middle of a list is found
+        assertEquals("-Dfess.config.app.cipher.key= -Xmx2g", SystemUtil.maskSensitiveJvmOptions("-Dfess.config.app.cipher.key= -Xmx2g"));
+        assertEquals("[java,-Dfess.config.app.cipher.key=******** -Xmx2g]",
+                SystemUtil.maskSensitiveJvmOptions("[java,-Dfess.config.app.cipher.key=abc -Xmx2g]"));
+    }
+
+    @Test
+    public void test_maskSensitiveJvmOptions_splitsAtAsciiWhiteSpaceOnly() {
+        // the JVM and the shell do not split options at other white space, so it belongs to the value
+        assertEquals("-Dfess.config.app.cipher.key=******** -Xmx2g",
+                SystemUtil.maskSensitiveJvmOptions("-Dfess.config.app.cipher.key=ab\u3000cd\u2003ef -Xmx2g"));
+    }
 }
