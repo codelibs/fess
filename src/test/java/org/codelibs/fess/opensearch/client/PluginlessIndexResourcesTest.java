@@ -17,6 +17,7 @@ package org.codelibs.fess.opensearch.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -186,6 +187,24 @@ public class PluginlessIndexResourcesTest {
         assertEquals(index.get("filter"), searchFilters);
         assertEquals(index.get("tokenizer"), search.get("tokenizer"));
         assertEquals(index.get("char_filter"), search.get("char_filter"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void test_koreanSuggestWordsAreTakenWithoutParticlesEndingsAndPredicates() throws IOException {
+        for (final String resource : new String[] { "suggest_indices/suggest_analyzer.json",
+                "suggest_indices/_vanilla/suggest_analyzer.json" }) {
+            final Map<String, Object> analysis = (Map<String, Object>) parse(resource).get("analysis");
+            final Map<String, Object> filter = (Map<String, Object>) ((Map<String, Object>) analysis.get("filter")).get("pos_filter_ko");
+            assertNotNull(filter, resource);
+            // the only filter fess-suggest drops by itself when a search engine lacks analysis-nori
+            assertEquals("nori_part_of_speech", filter.get("type"), resource);
+            assertTrue(((List<String>) filter.get("stoptags")).containsAll(List.of("E", "J", "VV", "VA", "VX", "VCP", "XSV")), resource);
+            for (final String name : new String[] { "contents_analyzer_ko", "contents_reading_analyzer_ko" }) {
+                final Map<String, Object> analyzer = (Map<String, Object>) ((Map<String, Object>) analysis.get("analyzer")).get(name);
+                assertTrue(((List<String>) analyzer.get("filter")).contains("pos_filter_ko"), resource + " " + name);
+            }
+        }
     }
 
     @Test

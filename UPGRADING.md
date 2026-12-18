@@ -152,6 +152,13 @@ monitor or client that expects `400`. An over-long request header is still answe
 `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
+**Korean suggest words leave out particles, endings and predicates.** Until 15.10 the suggest words taken from
+Korean text included particles such as `을`, endings and single jamo. 15.11 drops them with the
+`nori_part_of_speech` filter of `analysis-nori`; without that plugin the analyzers are created without the filter.
+The analyzers are kept in an index that is only created when it does not exist, so to apply this to an existing
+installation with Korean documents, stop Fess, delete the index (`fess_suggest_analyzer` with the default names),
+start Fess and run the Suggest Indexer.
+
 **IPv6 clients are limited per /64 network.** Until 15.10, the limits that count by client address counted each IPv6
 address on its own, although one host normally has a whole /64. With the default `rate.limit.ipv6.prefix.length=64`,
 clients in one IPv6 /64 now share the per-address login limit and its lockout, the request limits and blocks
