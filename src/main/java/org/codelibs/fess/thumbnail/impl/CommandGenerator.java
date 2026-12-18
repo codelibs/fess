@@ -328,6 +328,9 @@ public class CommandGenerator extends BaseThumbnailGenerator {
             }
 
             if (executed.compareAndSet(false, true)) {
+                // listed first: once the process has exited, its child processes cannot be found from it
+                final List<ProcessHandle> descendants = listDescendants();
+
                 if (logger.isDebugEnabled()) {
                     logger.debug("Interrupting a stream thread.");
                 }
@@ -359,7 +362,9 @@ public class CommandGenerator extends BaseThumbnailGenerator {
                     logger.debug("Terminating process {}.", p);
                 }
                 try {
-                    if (!p.destroyForcibly().waitFor(timeout, TimeUnit.MILLISECONDS)) {
+                    p.destroyForcibly();
+                    descendants.forEach(ProcessHandle::destroyForcibly);
+                    if (!p.waitFor(timeout, TimeUnit.MILLISECONDS)) {
                         logger.warn("Terminating process {} is timed out.", p);
                     } else if (logger.isDebugEnabled()) {
                         logger.debug("Terminated process {}.", p);
@@ -369,6 +374,16 @@ public class CommandGenerator extends BaseThumbnailGenerator {
                 }
             } else if (logger.isDebugEnabled()) {
                 logger.debug("Process {} is already executed.", p);
+            }
+        }
+
+        private List<ProcessHandle> listDescendants() {
+            try {
+                return p.descendants().toList();
+            } catch (final Exception e) {
+                // the process itself still has to be destroyed
+                logger.warn("Failed to list the child processes of {}.", p, e);
+                return List.of();
             }
         }
 

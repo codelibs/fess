@@ -153,7 +153,7 @@ monitor or client that expects `400`. An over-long request header is still answe
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
-`rate.limit.ipv6.prefix.length`, the
+`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
 `bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
@@ -217,6 +217,10 @@ any other query that cannot be parsed, and `QueryContext#getQueryString()` no lo
 mapping no longer rewrites a link on the cache view as you expect, check that its regular expression does not span a
 quotation mark and that `$1` in its replacement means the first group of that expression. A mapping that takes too
 long on a page is skipped there with a warning in `fess.log`.
+
+**A very large image no longer makes a thumbnail of an HTML page.** An image of more than
+`thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped. Raise the setting in
+`fess_config.properties` to use larger images.
 
 ## Upgrading to 15.10
 
