@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.dict.stemmeroverride;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -56,4 +58,23 @@ public class StemmerOverrideFileTest extends UnitFessTestCase {
         assertEquals(0, stemmerOverrideFile.selectList(-1, 5).size());
     }
 
+    @Test
+    public void test_reload_splitsAtTheFirstArrow() {
+        final String content = "a => b\n=>c\nd=>\ne=>f=>g\nh,i => j # comment\nno arrow\n  k\t=>\tl  \n";
+        stemmerOverrideFile.reload(null, new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+
+        final PagingList<StemmerOverrideItem> list = stemmerOverrideFile.selectList(0, 20);
+        assertEquals(6, list.size());
+        assertRule(list.get(0), "a", "b");
+        assertRule(list.get(1), "", "c");
+        assertRule(list.get(2), "d", "");
+        assertRule(list.get(3), "e", "f=>g");
+        assertRule(list.get(4), "h,i", "j");
+        assertRule(list.get(5), "k", "l");
+    }
+
+    private void assertRule(final StemmerOverrideItem item, final String input, final String output) {
+        assertEquals(input, item.getInput());
+        assertEquals(output, item.getOutput());
+    }
 }
