@@ -15,11 +15,13 @@
  */
 package org.codelibs.fess.indexer;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -524,8 +526,6 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         indexUpdater.join(1000);
 
         assertNull(caughtException.get());
-        // the container is going away, which is how a stop looks: not a failure
-        assertNull(indexUpdater.getFailure());
         // Thread may still be alive in test environment
         // assertFalse(indexUpdater.isAlive());
     }
@@ -547,8 +547,6 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         // Wait for thread to finish
         indexUpdater.join(2000);
 
-        // a queue timeout is reported through Crawler.addError, not as a failure of the indexer
-        assertNull(indexUpdater.getFailure());
         // finishCrawling should be set when max empty list count is exceeded
         // In test environment this may not work as expected
         // assertTrue(indexUpdater.finishCrawling);
@@ -616,6 +614,49 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         assertFalse(indexUpdater.isAlive());
         assertNotNull(indexUpdater.getFailure());
         assertEquals("Test exception", indexUpdater.getFailure().getMessage());
+    }
+
+    /** A container that is going away is how a stop looks, which is not a failure of the indexer. */
+    @Test
+    public void test_run_containerNotAvailableIsNotAFailure() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        indexUpdater.maxErrorCount = -1;
+        ((TestDataService) dataService).setThrowContainerNotAvailable(true);
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        assertEquals(1, ((TestDataService) dataService).getCalls.get());
+        assertNull(indexUpdater.getFailure());
+    }
+
+    /** A queue timeout is reported through Crawler.addError, not as a failure of the indexer. */
+    @Test
+    public void test_run_queueTimeoutIsNotAFailure() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        ((TestFessConfig) fessConfig).setMaxEmptyListCount(1);
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        final Queue<String> crawlerErrors = crawlerErrors();
+        crawlerErrors.clear();
+        try {
+            indexUpdater.start();
+            indexUpdater.join(5000);
+
+            assertFalse(indexUpdater.isAlive());
+            assertTrue(crawlerErrors.contains("QueueTimeout"));
+            assertNull(indexUpdater.getFailure());
+        } finally {
+            crawlerErrors.clear();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Queue<String> crawlerErrors() throws Exception {
+        final Field field = org.codelibs.fess.exec.Crawler.class.getDeclaredField("errors");
+        field.setAccessible(true);
+        return (Queue<String>) field.get(null);
     }
 
     // Test run with component not available
