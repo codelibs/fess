@@ -141,6 +141,11 @@ event of `/api/v2/chat/stream` (`rate_limit` for a rate limit). A client that tr
 should also handle `503`. When no LLM client is available, the `error_code` of `/api/v2/chat/stream` is now
 `service_unavailable` instead of `unknown`.
 
+**A job whose child process fails is now recorded as failed.** Until 15.10, the Suggest Indexer, Thumbnail Generator,
+chunk vector indexer and Python jobs only logged a warning when their process failed or ran out of time, and were
+recorded as successful. 15.11 records such a job as failed, as a crawl job already was, and a job script that runs
+several of them in a row stops at the first failure.
+
 **A search address that is too long is answered with `414`.** With the Tomcat that 15.11 ships, a request line longer
 than `tomcat.maxHttpHeaderSize` (8 KB by default) gets `414 URI Too Long`; 15.10 answered `400 Bad Request`. Update a
 monitor or client that expects `400`. An over-long request header is still answered with `400`.

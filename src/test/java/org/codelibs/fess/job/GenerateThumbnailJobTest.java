@@ -127,6 +127,13 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
     // Test execute method with successful execution
     @Test
     public void test_execute_success() {
+        // the child process is stubbed out: only what execute() does around it is under test
+        thumbnailJob = new GenerateThumbnailJob() {
+            @Override
+            protected void executeThumbnailGenerator() {
+                // succeeds
+            }
+        };
         // Create necessary directories in temp dir
         new File(tempDir, "WEB-INF/lib").mkdirs();
         new File(tempDir, "WEB-INF/env/thumbnail/lib").mkdirs();
@@ -151,6 +158,13 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
     // Test execute with custom session ID
     @Test
     public void test_execute_withCustomSessionId() {
+        // the child process is stubbed out: only what execute() does around it is under test
+        thumbnailJob = new GenerateThumbnailJob() {
+            @Override
+            protected void executeThumbnailGenerator() {
+                // succeeds
+            }
+        };
         thumbnailJob.sessionId = "custom-session-456";
         thumbnailJob.cleanup();
 
@@ -165,21 +179,22 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
     // Test execute with process failure
     @Test
     public void test_execute_processFailure() {
+        useLaunchableThumbnailJob();
         thumbnailJob.numOfThreads(1);
 
         testProcessHelper.exitValue = 1;
         testProcessHelper.processOutput = "Error: Thumbnail generation failed";
 
-        String result = thumbnailJob.execute();
+        final JobProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, thumbnailJob::execute);
 
-        assertNotNull(result);
-        assertNotNull(thumbnailJob.sessionId);
-        assertTrue(result.contains("Session Id: " + thumbnailJob.sessionId));
+        assertTrue(e.getMessage().contains("Exit Code: 1"));
+        assertTrue(e.getMessage().contains("Error: Thumbnail generation failed"));
     }
 
     // Test execute with timeout
     @Test
     public void test_execute_withTimeout() {
+        useLaunchableThumbnailJob();
         thumbnailJob.numOfThreads(2);
         thumbnailJob.timeout = 120; // Set timeout
         thumbnailJob.processTimeout = true;
@@ -187,11 +202,9 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
         testProcessHelper.exitValue = -1;
         testProcessHelper.processOutput = "Process terminated";
 
-        String result = thumbnailJob.execute();
+        final JobProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, thumbnailJob::execute);
 
-        assertNotNull(result);
-        assertNotNull(thumbnailJob.sessionId);
-        assertTrue(result.contains("Session Id: " + thumbnailJob.sessionId));
+        assertTrue(e.getMessage().contains("Exit Code: -1"));
     }
 
     @Test
@@ -209,16 +222,14 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
     // Test execute with exception
     @Test
     public void test_execute_withException() {
+        useLaunchableThumbnailJob();
         thumbnailJob.numOfThreads(2);
 
         testProcessHelper.throwException = new RuntimeException("Unexpected error");
 
-        String result = thumbnailJob.execute();
+        final JobProcessingException e = org.junit.jupiter.api.Assertions.assertThrows(JobProcessingException.class, thumbnailJob::execute);
 
-        assertNotNull(result);
-        assertNotNull(thumbnailJob.sessionId);
-        assertTrue(result.contains("Session Id: " + thumbnailJob.sessionId));
-        // Exception handling may vary, just verify result is not null
+        assertTrue(e.getMessage().contains("ThumbnailGenerator Process terminated."));
     }
 
     // Test executeThumbnailGenerator with process failure
@@ -269,6 +280,28 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
         new File(tempDir, "WEB-INF/plugin").mkdirs();
         // a failing exit code ends the job right after the process, before helpers absent here are used
         testProcessHelper.exitValue = 1;
+        useLaunchableThumbnailJob();
+        thumbnailJob.sessionId = "test";
+        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
+        try {
+            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
+            List<String> cmdList = captureThumbnailGeneratorCommandList();
+            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"));
+
+            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            cmdList = captureThumbnailGeneratorCommandList();
+            assertFalse(cmdList.toString(), cmdList.stream().anyMatch(s -> s != null && s.startsWith("-Dfess.dictionary.path=")));
+        } finally {
+            if (original == null) {
+                System.clearProperty(Constants.FESS_DICTIONARY_PATH);
+            } else {
+                System.setProperty(Constants.FESS_DICTIONARY_PATH, original);
+            }
+        }
+    }
+
+    /** Gives the job the configuration and servlet context that let it start the stubbed child process. */
+    private void useLaunchableThumbnailJob() {
         // createSystemProperties() resolves jobHelper, which test_app.xml does not define
         ComponentUtil.register(new org.codelibs.fess.helper.JobHelper(), "jobHelper");
         ComponentUtil.setFessConfig(new TestFessConfig() {
@@ -304,23 +337,6 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
                 return testServletContext;
             }
         };
-        thumbnailJob.sessionId = "test";
-        final String original = System.getProperty(Constants.FESS_DICTIONARY_PATH);
-        try {
-            System.setProperty(Constants.FESS_DICTIONARY_PATH, "/usr/share/opensearch/config/dictionary/");
-            List<String> cmdList = captureThumbnailGeneratorCommandList();
-            assertTrue(cmdList.toString(), cmdList.contains("-Dfess.dictionary.path=/usr/share/opensearch/config/dictionary/"));
-
-            System.clearProperty(Constants.FESS_DICTIONARY_PATH);
-            cmdList = captureThumbnailGeneratorCommandList();
-            assertFalse(cmdList.toString(), cmdList.stream().anyMatch(s -> s != null && s.startsWith("-Dfess.dictionary.path=")));
-        } finally {
-            if (original == null) {
-                System.clearProperty(Constants.FESS_DICTIONARY_PATH);
-            } else {
-                System.setProperty(Constants.FESS_DICTIONARY_PATH, original);
-            }
-        }
     }
 
     private List<String> captureThumbnailGeneratorCommandList() {

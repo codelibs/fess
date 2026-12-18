@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.commons.lang3.RandomStringUtils;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -102,7 +101,8 @@ public class PythonJob extends ExecJob {
      * Creates a session ID, sets up the execution environment, and runs the Python script
      * with the configured filename and arguments.
      *
-     * @return a string containing the execution result and any error messages
+     * @return a string containing the execution result
+     * @throws JobProcessingException if the script fails or times out
      */
     @Override
     public String execute() {
@@ -119,13 +119,6 @@ public class PythonJob extends ExecJob {
         final TimeoutTask timeoutTask = createTimeoutTask();
         try {
             executePython();
-        } catch (final Exception e) {
-            if (ExceptionUtils.indexOfType(e, InterruptedException.class) >= 0) {
-                // the job was stopped: let the scheduler record it as such instead of as finished
-                throw e;
-            }
-            logger.warn("Failed to run python command.", e);
-            resultBuf.append(e.getMessage()).append("\n");
         } finally {
             if (timeoutTask != null && !timeoutTask.isCanceled()) {
                 timeoutTask.cancel();
