@@ -216,7 +216,7 @@ public class RankFusionProcessor implements AutoCloseable {
             final OptionalThing<FessUserBean> userBean) {
         final RankFusionSearcher[] availableSearchers = getAvailableSearchers();
         if (logger.isDebugEnabled()) {
-            logger.debug("Searching with {} available searchers for query={}", availableSearchers.length, LogUtil.queryText(query));
+            logger.debug("Searching with {} available searchers for query={}", availableSearchers.length, query);
         }
         if (availableSearchers.length == 0) {
             logger.warn("No searchers available for query: {}", LogUtil.sanitize(LogUtil.queryText(query)));
@@ -267,8 +267,7 @@ public class RankFusionProcessor implements AutoCloseable {
         final List<String> branchNames = Arrays.stream(searchers, 1, searchers.length).map(RankFusionSearcher::getName).toList();
         if (!searchers[0].canFuse(params, branchNames)) {
             if (logger.isDebugEnabled()) {
-                logger.debug("This search is not fused in the search engine; rank fusion is performed by Fess. query={}",
-                        LogUtil.queryText(query));
+                logger.debug("This search is not fused in the search engine; rank fusion is performed by Fess. query={}", query);
             }
             return null;
         }
@@ -337,8 +336,7 @@ public class RankFusionProcessor implements AutoCloseable {
         }
         if (fused.isEmpty()) {
             if (logger.isDebugEnabled()) {
-                logger.debug("{} declined to fuse this search; rank fusion is performed by Fess. query={}", searchers[0].getName(),
-                        LogUtil.queryText(query));
+                logger.debug("{} declined to fuse this search; rank fusion is performed by Fess. query={}", searchers[0].getName(), query);
             }
             return null;
         }
@@ -423,7 +421,7 @@ public class RankFusionProcessor implements AutoCloseable {
     protected List<Map<String, Object>> searchWithMultipleSearchers(final RankFusionSearcher[] searchers, final String query,
             final SearchRequestParams params, final OptionalThing<FessUserBean> userBean) {
         if (logger.isDebugEnabled()) {
-            logger.debug("Sending query to searchers: query={}", LogUtil.queryText(query));
+            logger.debug("Sending query to searchers: query={}", query);
         }
         final int pageSize = params.getPageSize();
         final int startPosition = params.getStartPosition();
@@ -727,7 +725,7 @@ public class RankFusionProcessor implements AutoCloseable {
             final SearchRequestParams params, final OptionalThing<FessUserBean> userBean, final boolean partialResults,
             final boolean timedOut) {
         if (logger.isDebugEnabled()) {
-            logger.debug("Sending query to main searcher: query={}", LogUtil.queryText(query));
+            logger.debug("Sending query to main searcher: query={}", query);
         }
         final int pageSize = params.getPageSize();
         try {

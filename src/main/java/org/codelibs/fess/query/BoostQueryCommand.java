@@ -21,7 +21,6 @@ import org.apache.lucene.search.BoostQuery;
 import org.apache.lucene.search.Query;
 import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.exception.InvalidQueryException;
-import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.core.message.UserMessages;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 
@@ -47,7 +46,7 @@ public class BoostQueryCommand extends QueryCommand {
     public QueryBuilder execute(final QueryContext context, final Query query, final float boost) {
         if (query instanceof final BoostQuery boostQuery) {
             if (logger.isDebugEnabled()) {
-                logger.debug("BoostQuery: query={}, boost={}", LogUtil.queryText(query), boost);
+                logger.debug("BoostQuery: query={}, boost={}", query, boost);
             }
             return getQueryProcessor().execute(context, boostQuery.getQuery(), boostQuery.getBoost());
         }

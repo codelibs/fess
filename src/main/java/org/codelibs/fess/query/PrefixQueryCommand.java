@@ -26,7 +26,6 @@ import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
-import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.core.message.UserMessages;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
@@ -56,7 +55,7 @@ public class PrefixQueryCommand extends QueryCommand {
     public QueryBuilder execute(final QueryContext context, final Query query, final float boost) {
         if (query instanceof final PrefixQuery prefixQuery) {
             if (logger.isDebugEnabled()) {
-                logger.debug("PrefixQuery: query={}, boost={}", LogUtil.queryText(query), boost);
+                logger.debug("PrefixQuery: query={}, boost={}", query, boost);
             }
             return convertPrefixQuery(context, prefixQuery, boost);
         }

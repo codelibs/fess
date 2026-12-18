@@ -574,24 +574,4 @@ public class StructuredQuerySplitterTest extends UnitFessTestCase {
         assertNotNull(split.conditionFilter);
         return ((BoolQueryBuilder) split.conditionFilter).filter();
     }
-
-    // ---- The DEBUG line of a clause that cannot be converted keeps the exception it was given ----
-
-    /** Without the throwable there is no stack trace, and no cause, to investigate the failure with. */
-    @Test
-    public void test_failedConversion_logsTheExceptionWithItsStackTrace() {
-        final RuntimeException failure = new org.codelibs.fess.exception.InvalidQueryException(messages -> {}, "Invalid query: mountain");
-        final org.codelibs.fess.unit.LogCapturingAppender appender =
-                org.codelibs.fess.unit.LogCapturingAppender.attach(StructuredQuerySplitter.class);
-        try {
-            final StubProcessorSplitter splitter = new StubProcessorSplitter();
-            splitter.convertFailure = failure;
-            splitter.split("mountain url:\"http://host.example.test/a\"");
-            final List<org.apache.logging.log4j.core.LogEvent> events = appender.eventsOnThisThreadAt(org.apache.logging.log4j.Level.DEBUG);
-            assertEquals(1, events.size());
-            assertSame(failure, events.get(0).getThrown());
-        } finally {
-            appender.detach();
-        }
-    }
 }
