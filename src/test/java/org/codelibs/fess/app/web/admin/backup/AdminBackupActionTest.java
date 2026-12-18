@@ -35,6 +35,7 @@ import org.apache.logging.log4j.core.Layout;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
+import org.codelibs.core.io.ResourceUtil;
 import org.codelibs.fess.app.web.base.FessBaseAction;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.entity.FessUser;
@@ -209,6 +210,13 @@ public class AdminBackupActionTest extends UnitFessTestCase {
         assertFalse(AdminBackupAction.isSessionIndex("fess_config.coordinator"));
         assertFalse(AdminBackupAction.isSessionIndex("session"));
         assertFalse(AdminBackupAction.isSessionIndex(null));
+    }
+
+    /** The export reads an alias of the configuration indices, so the session index is defined with none. */
+    @Test
+    public void test_sessionIndex_joinsNoAlias() throws Exception {
+        assertNotNull(ResourceUtil.getResourceNoException("fess_indices/fess_config.session.json"));
+        assertNull(ResourceUtil.getResourceNoException("fess_indices/fess_config.session/alias/fess_config.json"));
     }
 
     @Test

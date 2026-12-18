@@ -636,8 +636,9 @@ public class AdminBackupAction extends FessAdminAction {
 
     /**
      * Tells whether an index is the HTTP session store, or a copy of it that a rebuild left behind.
-     * The store joins the {@code fess_config} alias like the other configuration indices, so the export
-     * of that alias would otherwise write the sessions into the backup file.
+     * The store is defined without an alias, but an index that Fess 15.10 created carries the
+     * {@code fess_config} alias, so the export of that alias would otherwise write its sessions into the
+     * backup file.
      *
      * @param index The index name of the document.
      * @return true for a session index.
