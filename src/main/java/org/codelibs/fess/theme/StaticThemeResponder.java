@@ -105,9 +105,15 @@ public class StaticThemeResponder {
                     .replace("connect-src 'self'",
                             "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com");
 
-    /** A {@code <meta http-equiv="Content-Security-Policy">} element of a theme's entry file. */
-    private static final Pattern CSP_META_TAG =
-            Pattern.compile("<meta\\s[^>]*http-equiv\\s*=\\s*[\"']Content-Security-Policy[\"'][^>]*>", Pattern.CASE_INSENSITIVE);
+    /**
+     * A {@code <meta>} element. One without a closing {@code >} matches up to the end of the input with an empty
+     * group 1, which keeps the search linear in the size of the input.
+     */
+    private static final Pattern META_TAG = Pattern.compile("<meta\\s[^>]*+(>|\\z)", Pattern.CASE_INSENSITIVE);
+
+    /** The attribute that makes a {@code <meta>} element a Content-Security-Policy. */
+    private static final Pattern CSP_HTTP_EQUIV =
+            Pattern.compile("http-equiv\\s*=\\s*[\"']Content-Security-Policy[\"']", Pattern.CASE_INSENSITIVE);
 
     /** The end tag of {@code <head>}. */
     private static final Pattern HEAD_END_TAG = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
@@ -148,12 +154,18 @@ public class StaticThemeResponder {
         if (scriptTag == null) {
             return html;
         }
-        final String content = CSP_META_TAG.matcher(new String(html, StandardCharsets.UTF_8)).replaceAll("");
+        final String content = removeCspMeta(new String(html, StandardCharsets.UTF_8));
         final Matcher matcher = HEAD_END_TAG.matcher(content);
         if (!matcher.find()) {
             return html;
         }
         return (content.substring(0, matcher.start()) + scriptTag + content.substring(matcher.start())).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String removeCspMeta(final String html) {
+        return META_TAG.matcher(html)
+                .replaceAll(tag -> !tag.group(1).isEmpty() && CSP_HTTP_EQUIV.matcher(tag.group()).find() ? ""
+                        : Matcher.quoteReplacement(tag.group()));
     }
 
     /**
@@ -178,8 +190,11 @@ public class StaticThemeResponder {
      */
     private static final Pattern MESSAGE_KEY_PATTERN = Pattern.compile("[A-Za-z0-9._\\-]+");
 
-    /** The start tag of {@code <head>}, with or without attributes; never {@code <header>}. */
-    private static final Pattern HEAD_START_TAG = Pattern.compile("<head(?:\\s[^>]*)?>", Pattern.CASE_INSENSITIVE);
+    /**
+     * The start tag of {@code <head>}, with or without attributes; never {@code <header>}. Group 1 is empty when
+     * the input ends before the closing {@code >}, as in {@code META_TAG}.
+     */
+    private static final Pattern HEAD_START_TAG = Pattern.compile("<head(?:\\s[^>]*+)?+(>|\\z)", Pattern.CASE_INSENSITIVE);
 
     /**
      * Placeholder in a theme's entry file for the theme's own asset directory, relative to the
@@ -442,7 +457,7 @@ public class StaticThemeResponder {
         }
         final String html = new String(htmlBytes, StandardCharsets.UTF_8);
         final Matcher matcher = HEAD_START_TAG.matcher(html);
-        if (!matcher.find()) {
+        if (!matcher.find() || matcher.group(1).isEmpty()) {
             return htmlBytes;
         }
         final String href = ((contextPath == null ? "" : contextPath) + "/").replace("&", "&amp;")

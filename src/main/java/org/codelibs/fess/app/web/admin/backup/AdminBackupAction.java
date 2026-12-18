@@ -573,14 +573,7 @@ public class AdminBackupAction extends FessAdminAction {
                     index = id;
                     filename = id + ".bulk";
                 }
-                if ("fess_config".equals(index)) {
-                    index = fessConfig.getIndexConfigIndex();
-                } else if ("fess_user".equals(index)) {
-                    index = fessConfig.getIndexUserIndex();
-                } else if ("fess_basic_config".equals(index) && !"fess_config".equals(fessConfig.getIndexConfigIndex())) {
-                    index = "basic_" + fessConfig.getIndexConfigIndex();
-                }
-                final String alias = index;
+                final String alias = resolveBackupIndex(index);
                 assertBackupIndexReadable(alias);
                 return asStream(filename).contentTypeOctetStream().stream(out -> {
                     try (final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out.stream(), Constants.CHARSET_UTF_8))) {
@@ -613,6 +606,27 @@ public class AdminBackupAction extends FessAdminAction {
     }
 
     /**
+     * Resolves the index or alias to read for a bulk backup item. The ids name the configuration and
+     * user indices with their default names, whatever names are configured.
+     *
+     * @param index The ID of the backup item without its {@code .bulk} suffix.
+     * @return The configured name, or the given one if it is not a configuration or user item.
+     */
+    public static String resolveBackupIndex(final String index) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        if ("fess_config".equals(index)) {
+            return fessConfig.getIndexConfigIndex();
+        }
+        if ("fess_user".equals(index)) {
+            return fessConfig.getIndexUserIndex();
+        }
+        if ("fess_basic_config".equals(index) && !"fess_config".equals(fessConfig.getIndexConfigIndex())) {
+            return "basic_" + fessConfig.getIndexConfigIndex();
+        }
+        return index;
+    }
+
+    /**
      * Tells whether a backup item holds no credential, so that a user with only the view role may
      * download it.
      *
@@ -636,8 +650,9 @@ public class AdminBackupAction extends FessAdminAction {
 
     /**
      * Tells whether an index is the HTTP session store, or a copy of it that a rebuild left behind.
-     * The store joins the {@code fess_config} alias like the other configuration indices, so the export
-     * of that alias would otherwise write the sessions into the backup file.
+     * The store is defined without an alias, but an index that Fess 15.10 created carries the
+     * {@code fess_config} alias, so the export of that alias would otherwise write its sessions into the
+     * backup file.
      *
      * @param index The index name of the document.
      * @return true for a session index.
@@ -645,6 +660,11 @@ public class AdminBackupAction extends FessAdminAction {
     public static boolean isSessionIndex(final String index) {
         if (index == null) {
             return false;
+        }
+        // index.config.index may contain dots, so the store is also looked up by its configured name
+        final String sessionIndex = ComponentUtil.getFessConfig().getIndexConfigIndex() + "." + SESSION_INDEX;
+        if (index.equals(sessionIndex) || index.startsWith(sessionIndex + ".")) {
+            return true;
         }
         final String[] parts = index.split("\\.");
         return parts.length > 1 && SESSION_INDEX.equals(parts[1]);

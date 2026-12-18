@@ -680,6 +680,72 @@ public class RoleQueryHelperTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * A session that must change its password first can do nothing else, so what its roles would open stays closed
+     * to it: it is answered with the guest roles, as an anonymous caller is.
+     */
+    @Test
+    public void test_build_aSessionThatMustChangeItsPasswordIsAnonymous() {
+        final RoleQueryHelper roleQueryHelper = new RoleQueryHelper() {
+            @Override
+            protected long getCurrentTime() {
+                return System.currentTimeMillis();
+            }
+
+            @Override
+            protected boolean processAccessToken(final HttpServletRequest request, final Set<String> roleSet, final boolean isApiRequest) {
+                return false;
+            }
+
+            @Override
+            protected org.dbflute.optional.OptionalThing<org.codelibs.fess.mylasta.action.FessUserBean> findUserBean(
+                    final org.lastaflute.web.servlet.request.RequestManager requestManager) {
+                final org.codelibs.fess.mylasta.action.FessUserBean held =
+                        new org.codelibs.fess.mylasta.action.FessUserBean(new org.codelibs.fess.entity.FessUser() {
+                            private static final long serialVersionUID = 1L;
+
+                            @Override
+                            public String getName() {
+                                return "held-user";
+                            }
+
+                            @Override
+                            public String[] getRoleNames() {
+                                return new String[] { "staff" };
+                            }
+
+                            @Override
+                            public String[] getGroupNames() {
+                                return org.codelibs.core.lang.StringUtil.EMPTY_STRINGS;
+                            }
+
+                            @Override
+                            public String[] getPermissions() {
+                                return new String[] { "1held-user", "{role}staff" };
+                            }
+
+                            @Override
+                            public boolean isEditable() {
+                                return false;
+                            }
+                        });
+                held.setPasswordChangeRequired(true);
+                return org.dbflute.optional.OptionalThing.of(held);
+            }
+        };
+        roleQueryHelper.init();
+
+        getMockRequest();
+
+        final Set<String> roleSet = roleQueryHelper.build(SearchRequestType.JSON);
+
+        assertFalse(roleSet.contains("1held-user"), "the roles of a held session must not be used: " + roleSet);
+        assertFalse(roleSet.contains("{role}staff"), "the roles of a held session must not be used: " + roleSet);
+        for (final String guestRole : ComponentUtil.getFessConfig().getSearchGuestRoleList()) {
+            assertTrue(roleSet.contains(guestRole), "a held session is answered with guest role '" + guestRole + "': " + roleSet);
+        }
+    }
+
     private RoleQueryHelper roleQueryHelperOf(final org.codelibs.fess.entity.FessUser.PermissionState state) {
         final RoleQueryHelper roleQueryHelper = new RoleQueryHelper() {
             @Override

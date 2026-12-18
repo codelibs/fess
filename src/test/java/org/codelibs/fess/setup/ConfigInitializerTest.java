@@ -26,6 +26,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Properties;
 
 import org.codelibs.fess.crypto.password.BcryptPasswordEncoder;
 import org.junit.jupiter.api.Test;
@@ -79,16 +80,77 @@ public class ConfigInitializerTest {
         assertEquals(1, text.lines().filter(line -> line.startsWith("app.cipher.key=")).count());
     }
 
+    private static Properties load(final Path file) throws Exception {
+        final Properties properties = new Properties();
+        try (var reader = Files.newBufferedReader(file)) {
+            properties.load(reader);
+        }
+        return properties;
+    }
+
+    @Test
+    public void test_aKeyDefinedTwiceIsRefused() throws Exception {
+        for (final String line : new String[] { "index.user.initial_password=admin\n", "app.cipher.key=___change__me___\n" }) {
+            final Path file = config(SHIPPED + line);
+            final SetupException e =
+                    assertThrows(SetupException.class, () -> ConfigInitializer.initialize(file, "s3cret-pass", KEY, false));
+            assertTrue(e.getMessage().contains(line.substring(0, line.indexOf('='))), e.getMessage());
+            assertFalse(e.getMessage().contains("s3cret-pass"), e.getMessage());
+            assertFalse(e.getMessage().contains(KEY), e.getMessage());
+            assertEquals(SHIPPED + line, Files.readString(file));
+        }
+    }
+
+    @Test
+    public void test_aKeyInAContinuedLineIsRefused() throws Exception {
+        final String content = SHIPPED.replace("index.user.initial_password=admin\n", "a.list=a,\\\nindex.user.initial_password=admin\n");
+        final Path file = config(content);
+        assertThrows(SetupException.class, () -> ConfigInitializer.initialize(file, "s3cret-pass", KEY, false));
+        assertEquals(content, Files.readString(file));
+    }
+
+    @Test
+    public void test_aCipherKeySeparatedBySpaceIsAChangedKey() throws Exception {
+        final String content = SHIPPED.replace("app.cipher.key=___change__me___", "app.cipher.key AlreadyChanged1234");
+        final Path file = config(content);
+        final SetupException e = assertThrows(SetupException.class, () -> ConfigInitializer.initialize(file, "s3cret-pass", KEY, false));
+        assertTrue(e.getMessage().contains("--force"), e.getMessage());
+        assertEquals(content, Files.readString(file));
+
+        assertTrue(ConfigInitializer.initialize(file, "s3cret-pass", KEY, true));
+        assertEquals(KEY, load(file).getProperty("app.cipher.key"));
+    }
+
+    @Test
+    public void test_trailingSpaceOfAnAlgorithmIsIgnored() throws Exception {
+        final Path file = config(SHIPPED.replace("=aes", "=aes ") + "app.password.algorithm=bcrypt \n");
+        assertThrows(SetupException.class, () -> ConfigInitializer.initialize(file, "a".repeat(73), KEY, false));
+        ConfigInitializer.initialize(file, "s3cret-pass", KEY, false);
+        assertEquals("s3cret-pass", load(file).getProperty("index.user.initial_password"));
+    }
+
+    @Test
+    public void test_anUnreadableFileIsReported() throws Exception {
+        final Path file = config(SHIPPED + "broken=\\uZZZZ\n");
+        final SetupException e = assertThrows(SetupException.class, () -> ConfigInitializer.initialize(file, "s3cret-pass", KEY, false));
+        assertTrue(e.getMessage().contains("cannot be read as Java properties"), e.getMessage());
+    }
+
+    @Test
+    public void test_theShippedFileIsRewritten() throws Exception {
+        final Path file = config(Files.readString(Path.of("src/main/resources/fess_config.properties")));
+        assertFalse(ConfigInitializer.initialize(file, "s3cret-pass", KEY, false));
+        final Properties properties = load(file);
+        assertEquals("s3cret-pass", properties.getProperty("index.user.initial_password"));
+        assertEquals(KEY, properties.getProperty("app.cipher.key"));
+    }
+
     @Test
     public void test_aBackslashIsEscaped() throws Exception {
         final Path file = config(SHIPPED);
         ConfigInitializer.initialize(file, "pa\\ss-word", KEY, false);
         assertTrue(Files.readString(file).contains("index.user.initial_password=pa\\\\ss-word\n"));
-        final java.util.Properties properties = new java.util.Properties();
-        try (var reader = Files.newBufferedReader(file)) {
-            properties.load(reader);
-        }
-        assertEquals("pa\\ss-word", properties.getProperty("index.user.initial_password"));
+        assertEquals("pa\\ss-word", load(file).getProperty("index.user.initial_password"));
     }
 
     @Test

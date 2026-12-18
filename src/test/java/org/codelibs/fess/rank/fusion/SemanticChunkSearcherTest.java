@@ -296,6 +296,22 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
         }
     }
 
+    /** The WARN lines are written at the default level, so the query in them carries no user name or password of a URL. */
+    @Test
+    public void test_search_warnsAnEmbeddingFailureWithoutTheUserInfoOfAUrl() {
+        final GuardedSearcher guarded = new GuardedSearcher();
+        guarded.embedFailure = new IllegalStateException("embedding failed");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SemanticChunkSearcher.class);
+        try {
+            guarded.search("mountain url:\"http://u:s3cr3t@host.example.test/p\"", new StubSearchRequestParams(0, 10),
+                    OptionalThing.empty());
+            assertEquals(List.of("Semantic chunk search could not embed the query; falling back to keyword-only results."
+                    + " query=mountain url:\"http://host.example.test/p\""), appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
     @Test
     public void test_search_logsAnEngineFailureOnOneLine() {
         final GuardedSearcher guarded = new GuardedSearcher() {

@@ -22,6 +22,12 @@ describe("styles.css under prefers-reduced-motion: reduce", () => {
   });
 });
 
+describe("styles.css suggest lists", () => {
+  it("wraps a long candidate that has no space, in the home and advanced search lists", () => {
+    expect(css).toMatch(/\n\.suggest-dropdown \.list-group-item \{ overflow-wrap: anywhere; \}/);
+  });
+});
+
 describe("styles.css target size", () => {
   it("keeps each link of the options bar at least 24 x 24 CSS px", () => {
     const rule = css.match(/#options-bar \.badge \{([^}]*)\}/);

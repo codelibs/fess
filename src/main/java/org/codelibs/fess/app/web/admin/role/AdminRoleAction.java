@@ -16,6 +16,8 @@
 package org.codelibs.fess.app.web.admin.role;
 
 import java.util.Base64;
+import java.util.Locale;
+import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -27,6 +29,7 @@ import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.opensearch.user.exentity.Role;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
@@ -53,6 +56,12 @@ public class AdminRoleAction extends FessAdminAction {
     public static final String ROLE = "admin-role";
 
     private static final Logger logger = LogManager.getLogger(AdminRoleAction.class);
+
+    /**
+     * Names that are not accepted as role attributes, in lower case. Each one is a property of the role
+     * that is not an attribute.
+     */
+    private static final Set<String> RESERVED_ATTRIBUTE_NAMES = Set.of("id", "versionno", "name", "attributes");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -224,9 +233,9 @@ public class AdminRoleAction extends FessAdminAction {
             try {
                 roleService.store(entity);
                 saveInfo(messages -> messages.addSuccessCrudCreateCrudTable(GLOBAL));
-                logger.info("Created role: {}", entity.getName());
+                logger.info("Created role: {}", LogUtil.sanitize(entity.getName()));
             } catch (final Exception e) {
-                logger.warn("Failed to create role: {}", form.name, e);
+                logger.warn("Failed to create role: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudFailedToCreateCrudTable(GLOBAL, buildThrowableMessage(e)),
                         this::asEditHtml);
             }
@@ -253,9 +262,9 @@ public class AdminRoleAction extends FessAdminAction {
             try {
                 roleService.delete(entity);
                 saveInfo(messages -> messages.addSuccessCrudDeleteCrudTable(GLOBAL));
-                logger.info("Deleted role: {}", entity.getName());
+                logger.info("Deleted role: {}", LogUtil.sanitize(entity.getName()));
             } catch (final Exception e) {
-                logger.warn("Failed to delete role: {}", form.name, e);
+                logger.warn("Failed to delete role: {}", LogUtil.sanitize(form.name), e);
                 throwValidationError(messages -> messages.addErrorsCrudCouldNotFindCrudTable(GLOBAL, id), this::asDetailsHtml);
             }
         }).orElse(() -> {
@@ -299,6 +308,8 @@ public class AdminRoleAction extends FessAdminAction {
      */
     public static OptionalEntity<Role> getRole(final CreateForm form) {
         return getEntity(form).map(entity -> {
+            // copyMapToBean looks up a property without regard to case
+            form.attributes.keySet().removeIf(key -> RESERVED_ATTRIBUTE_NAMES.contains(key.toLowerCase(Locale.ROOT)));
             copyMapToBean(form.attributes, entity, op -> op.exclude(Constants.COMMON_CONVERSION_RULE));
             copyBeanToBean(form, entity, op -> op.exclude(Constants.COMMON_CONVERSION_RULE));
             return entity;

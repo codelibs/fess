@@ -19,6 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,11 +31,24 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexAction;
+import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequest;
+import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequestBuilder;
+import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
+import org.codelibs.fesen.opensearch.action.search.SearchResponse;
+import org.codelibs.fesen.opensearch.core.common.bytes.BytesArray;
+import org.codelibs.fesen.opensearch.core.index.Index;
+import org.codelibs.fesen.opensearch.core.index.shard.ShardId;
+import org.codelibs.fesen.opensearch.search.SearchHit;
+import org.codelibs.fesen.opensearch.search.SearchShardTarget;
 import org.codelibs.fesen.opensearch.transport.client.AdminClient;
+import org.codelibs.fesen.opensearch.transport.client.IndicesAdminClient;
+import org.codelibs.fesen.opensearch.transport.client.OpenSearchClient;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationResult;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationStatus;
@@ -40,6 +56,7 @@ import org.codelibs.fess.helper.MaintenanceHelper.Outcome;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.BooleanFunction;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 
@@ -72,6 +89,54 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             }
         }
         throw new AssertionError("no entry: " + name);
+    }
+
+    @Test
+    public void test_writeFessBasicConfig_readsTheDefaultAlias() throws Exception {
+        assertBasicConfigAlias("fess_config", "fess_basic_config");
+    }
+
+    /** With another configuration index name, the alias is created as basic_&lt;name&gt;. */
+    @Test
+    public void test_writeFessBasicConfig_readsTheConfiguredAlias() throws Exception {
+        assertBasicConfigAlias("site1_config", "basic_site1_config");
+    }
+
+    private void assertBasicConfigAlias(final String configIndex, final String alias) throws Exception {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexConfigIndex() {
+                return configIndex;
+            }
+        });
+        final List<String> walked = new ArrayList<>();
+        ComponentUtil.register(new SearchEngineClient() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public <T> long scrollSearch(final String index, final SearchCondition<SearchRequestBuilder> condition,
+                    final EntityCreator<T, SearchResponse, SearchHit> creator, final BooleanFunction<T> cursor) {
+                walked.add(index);
+                final SearchHit hit = new SearchHit(0, "w1", null, null);
+                hit.shard(new SearchShardTarget("node", new ShardId(new Index(configIndex + ".web_config", "_na_"), 0), null, null));
+                hit.sourceRef(new BytesArray("{\"name\":\"site\"}"));
+                cursor.apply((T) hit);
+                return 1;
+            }
+        }, "searchEngineClient");
+
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(out)) {
+            new MaintenanceHelper().writeFessBasicConfig(zos, "diag");
+        }
+
+        assertEquals(List.of(alias), walked);
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(out.toByteArray()))) {
+            assertEquals("diag/fess_basic_config.bulk", zis.getNextEntry().getName());
+            assertEquals("{\"index\":{\"_index\":\"" + alias + "\",\"_id\":\"w1\"}}\n{\"name\":\"site\"}\n",
+                    new String(zis.readAllBytes(), StandardCharsets.UTF_8));
+        }
     }
 
     @Test
@@ -436,6 +501,37 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertThrows(IllegalStateException.class, helper::reloadDocIndex);
 
         assertEquals(List.of("reload_doc_index"), coordinator.released);
+    }
+
+    /** The crawler creates its indices on the first run, and one missing index fails the whole delete request. */
+    @Test
+    public void test_clearCrawlerIndex_ignoresIndicesNotCreatedYet() {
+        final List<DeleteIndexRequest> requests = new ArrayList<>();
+        final OpenSearchClient capturingClient = stub(OpenSearchClient.class, (method, args) -> {
+            requests.add((DeleteIndexRequest) args[1]);
+            return null;
+        });
+        final IndicesAdminClient indices = stub(IndicesAdminClient.class,
+                (method, args) -> new DeleteIndexRequestBuilder(capturingClient, DeleteIndexAction.INSTANCE, (String[]) args[0]));
+        final AdminClient admin = stub(AdminClient.class, (method, args) -> indices);
+        final MaintenanceHelper helper = helperWith(new StubCoordinatorHelper(), new SearchEngineClient() {
+            @Override
+            public AdminClient admin() {
+                return admin;
+            }
+        });
+
+        helper.clearCrawlerIndex();
+
+        assertEquals(1, requests.size());
+        assertEquals(3, requests.get(0).indices().length);
+        assertTrue(requests.get(0).indicesOptions().ignoreUnavailable());
+    }
+
+    /** A stand-in for a client interface of which a test uses only one method. */
+    private static <T> T stub(final Class<T> type, final BiFunction<Method, Object[], Object> answer) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type },
+                (proxy, method, args) -> answer.apply(method, args)));
     }
 
     @Test

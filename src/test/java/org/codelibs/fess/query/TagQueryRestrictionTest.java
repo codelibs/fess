@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.codelibs.core.misc.Pair;
 import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.helper.TagTypeHelper;
@@ -348,5 +349,42 @@ public class TagQueryRestrictionTest extends QueryTestBase {
         final String filter = splitFilter("report " + quoted(HIDDEN), null).toString();
         assertTrue(filter.contains("match_none"), filter);
         assertEquals(SearchRequestType.JSON, resolvedType);
+    }
+
+    // -------------------------------------------------------------------------------------
+    //                                              the tag field as an additional default field
+    //                                              --------------------------------------------
+
+    /** Terms without a field: term, phrase, prefix, wildcard, fuzzy and range. */
+    private static final String[] DEFAULT_FIELD_QUERIES = { "report", "\"annual report\"", "rep*", "*port*", "report~", "[a TO z]" };
+
+    private static void addDefaultFields(final String... fields) {
+        for (final String field : fields) {
+            final Pair<String, Float> pair = new Pair<>();
+            pair.setFirst(field);
+            pair.setSecond(1.0f);
+            ComponentUtil.getQueryFieldConfig().additionalDefaultList.add(pair);
+        }
+    }
+
+    @Test
+    public void test_additionalDefaultFields_tagLeftOut() {
+        addDefaultFields("tag", "label");
+        for (final String query : DEFAULT_FIELD_QUERIES) {
+            for (final SearchRequestType type : new SearchRequestType[] { SearchRequestType.JSON, SearchRequestType.SEARCH, null }) {
+                final String builder = build(query, type).toString();
+                assertFalse(builder.contains("\"tag\""), query + " " + type + ": " + builder);
+                assertTrue(builder.contains("\"label\""), query + " " + type + ": " + builder);
+            }
+        }
+    }
+
+    @Test
+    public void test_additionalDefaultFields_adminSearchKeepsTag() {
+        addDefaultFields("tag");
+        for (final String query : DEFAULT_FIELD_QUERIES) {
+            final String builder = build(query, SearchRequestType.ADMIN_SEARCH).toString();
+            assertTrue(builder.contains("\"tag\""), query + ": " + builder);
+        }
     }
 }

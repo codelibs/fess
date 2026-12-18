@@ -193,6 +193,25 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
         assertEquals("a brand-new document's own content", client.lastStoredDoc.get("content"));
     }
 
+    /** The results can be collapsed by host, so a document without one falls into a group shared with all the others. */
+    @Test
+    public void test_post$doc_setsHostFromUrl() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        final ApiAdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+
+        final CreateBody body = new CreateBody();
+        body.doc = new HashMap<>();
+        body.doc.put("url", "https://example.com/new");
+        body.doc.put("title", "Title");
+        body.doc.put("role", "Rguest");
+        body.doc.put("boost", "1.0");
+
+        action.post$doc(body);
+
+        assertNotNull(client.lastStoredDoc, "post$doc must have reached store()");
+        assertEquals("example.com", client.lastStoredDoc.get("host"));
+    }
+
     @Test
     public void test_post$doc_saveFailureLogsTheDocIdOnly() throws Exception {
         final FakeSearchEngineClient client = new FakeSearchEngineClient();
@@ -362,6 +381,21 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
     private FessConfig buildFullFessConfig() {
         return new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexFieldHost() {
+                return "host";
+            }
+
+            @Override
+            public String getCrawlerDocumentUnknownHostname() {
+                return "unknown";
+            }
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return "";
+            }
 
             @Override
             public String getIndexFieldLang() {

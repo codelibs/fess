@@ -44,6 +44,7 @@ import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWordToLabel;
 import org.codelibs.fess.opensearch.config.exentity.LabelType;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.bhv.readable.EntityRowHandler;
 import org.dbflute.cbean.result.PagingResultBean;
 import org.dbflute.optional.OptionalEntity;
@@ -278,7 +279,7 @@ public class ElevateWordService extends FessAppService {
                 if (split(getValue(list, 2), ",").get(stream -> stream.anyMatch(permissionHelper::isDenyEntry))) {
                     // suggest offers an elevate word to every role it lists and cannot hide it from a denied one
                     logger.warn("Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord={}",
-                            suggestWord);
+                            LogUtil.sanitize(suggestWord));
                     continue;
                 }
                 try {
@@ -348,7 +349,7 @@ public class ElevateWordService extends FessAppService {
                         }
                     }
                 } catch (final Exception e) {
-                    logger.warn("Failed to read a suggest elevate word: {}", list, e);
+                    logger.warn("Failed to read a suggest elevate word: {}", LogUtil.sanitize(String.valueOf(list)), e);
                 }
             }
             elevateWordBhv.refresh();

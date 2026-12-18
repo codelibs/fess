@@ -72,9 +72,10 @@ import jakarta.servlet.http.HttpSession;
  * { "current_password": "...", "new_password": "...", "confirm_password": "..." }
  * }</pre>
  *
- * <p>All three fields are required. The {@code current_password} check follows the
- * same {@link FessLoginAssist#findLoginUser} pattern the login flow itself uses to
- * verify a password.</p>
+ * <p>All three fields are required. A local session verifies {@code current_password}
+ * against the stored password of its own account only
+ * ({@link FessLoginAssist#isStoredPassword}); a directory session verifies it as a login
+ * does ({@link FessLoginAssist#findLoginUser}).</p>
  *
  * <p>C-3: although the caller is already authenticated, a stolen-session attacker
  * could otherwise brute-force {@code current_password} unbounded. The handler
@@ -152,7 +153,7 @@ public class PasswordChangeHandler {
      * Processes one {@code POST /api/v2/auth/password} request.
      *
      * <p>Requires an authenticated session, then re-verifies the supplied
-     * {@code current_password} via {@link FessLoginAssist#findLoginUser} before
+     * {@code current_password} (see the class description) before
      * updating the stored hash. On success the current HTTP session is invalidated
      * (M-3) and the response includes {@code re_login_required: true}. Because
      * the session is destroyed the response does not carry a rotated CSRF token;
@@ -295,19 +296,24 @@ public class PasswordChangeHandler {
             return;
         }
 
-        // Re-authenticate the current user with the supplied current_password. findLoginUser
-        // performs the same hash compare that the login flow uses, so we get an early reject
-        // for wrong-password without leaking timing differences vs. a hand-rolled compare.
-        final OptionalEntity<? extends FessUser> verified;
+        // Re-authenticate the current user with the supplied current_password. A local session is checked against the
+        // stored password of its own account, with the hash compare and timing padding of the login flow: findLoginUser
+        // asks the directory first, which may hold another password for that name.
+        final boolean verified;
         try {
-            verified = assist.findLoginUser(new LocalUserCredential(userId, currentPw));
+            if (sessionUser instanceof User) {
+                verified = assist.isStoredPassword(userId, currentPw);
+            } else {
+                // A directory login falls back to the local user of the same name, and verifies the local hash. That is not
+                // the password the directory session owns, so it counts as wrong.
+                final OptionalEntity<? extends FessUser> found = assist.findLoginUser(new LocalUserCredential(userId, currentPw));
+                verified = found != null && found.isPresent() && !(found.get() instanceof User);
+            }
         } catch (final RuntimeException e) {
-            ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/auth/password findLoginUser");
+            ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/auth/password verification");
             return;
         }
-        // A directory login falls back to the local user of the same name, and verifies the local hash. Only the session of
-        // that local user may change it; for any other session that password is not the one it owns, so it counts as wrong.
-        if (verified == null || !verified.isPresent() || (verified.get() instanceof User && !(sessionUser instanceof User))) {
+        if (!verified) {
             // Wrong current_password: consume one user-bucket slot. If the bucket has just
             // been exhausted, escalate to 429 with Retry-After (same pattern as LoginHandler).
             if (rate != null && userLimit > 0 && !rate.allow(LoginRateLimiter.Scope.USER, userId, userLimit, 60)) {
@@ -347,7 +353,7 @@ public class PasswordChangeHandler {
         try {
             // Only a local user has a stored hash that current_password was verified against. A directory
             // (LDAP) login succeeds without consulting it, and the local row of that name may hold another hash.
-            final String verifiedLocalPassword = verified.get() instanceof User ? currentPw : null;
+            final String verifiedLocalPassword = sessionUser instanceof User ? currentPw : null;
             ComponentUtil.getComponent(UserService.class).changeOwnPassword(sessionUser, verifiedLocalPassword, newPw);
         } catch (final UserConflictException e) {
             // the stored password is no longer current_password (another request changed it), or the user was changed by someone

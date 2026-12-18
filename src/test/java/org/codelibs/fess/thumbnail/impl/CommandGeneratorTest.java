@@ -16,16 +16,21 @@
 package org.codelibs.fess.thumbnail.impl;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.InputStreamThread;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 public class CommandGeneratorTest extends UnitFessTestCase {
 
@@ -280,6 +285,31 @@ public class CommandGeneratorTest extends UnitFessTestCase {
             assertTrue("ProcessDestroyer should extend TimerTask", java.util.TimerTask.class.isAssignableFrom(destroyerClass));
         } catch (final ClassNotFoundException e) {
             fail("ProcessDestroyer inner class should exist");
+        }
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    public void test_processDestroyer_destroysChildProcesses() throws Exception {
+        // "& wait" keeps the shell from replacing itself with the command
+        final Process process = new ProcessBuilder("/bin/sh", "-c", "sleep 60 & wait").start();
+        List<ProcessHandle> children = Collections.emptyList();
+        try {
+            for (int i = 0; i < 100 && children.isEmpty(); i++) {
+                Thread.sleep(50L);
+                children = process.descendants().toList();
+            }
+            assertFalse(children.isEmpty());
+
+            final InputStreamThread ist = new InputStreamThread(process.getInputStream(), StandardCharsets.UTF_8, 0, s -> {});
+            new CommandGenerator.ProcessDestroyer(process, ist, 5000L).run();
+
+            for (final ProcessHandle child : children) {
+                child.onExit().get(10L, TimeUnit.SECONDS);
+            }
+        } finally {
+            children.forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
         }
     }
 
