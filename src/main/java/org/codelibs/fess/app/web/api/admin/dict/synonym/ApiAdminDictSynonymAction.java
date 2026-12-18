@@ -31,6 +31,7 @@ import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.admin.dict.synonym.UploadForm;
 import org.codelibs.fess.app.web.api.ApiResult;
 import org.codelibs.fess.app.web.api.admin.FessApiAdminAction;
+import org.codelibs.fess.dict.DictionaryLineException;
 import org.codelibs.fess.dict.synonym.SynonymFile;
 import org.codelibs.fess.dict.synonym.SynonymItem;
 import org.lastaflute.web.Execute;
@@ -198,6 +199,8 @@ public class ApiAdminDictSynonymAction extends FessApiAdminAction {
         });
         try (InputStream inputStream = form.synonymFile.getInputStream()) {
             file.update(inputStream);
+        } catch (final DictionaryLineException e) {
+            throwValidationErrorApi(messages -> messages.addErrorsInvalidDictionaryLine(GLOBAL, String.valueOf(e.getLineNumber())));
         } catch (final IOException e) {
             logger.warn("Failed to process a request.", e);
             throwValidationErrorApi(messages -> messages.addErrorsFailedToUploadSynonymFile(GLOBAL));

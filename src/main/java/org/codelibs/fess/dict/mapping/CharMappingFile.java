@@ -17,6 +17,7 @@ package org.codelibs.fess.dict.mapping;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileInputStream;
@@ -29,7 +30,9 @@ import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -272,9 +275,66 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
      * @throws IOException if an I/O error occurs during the update
      */
     public synchronized void update(final InputStream in) throws IOException {
+        final byte[] content = readUpload(in);
+        verifyRules(content);
         try (MappingUpdater updater = new MappingUpdater(null)) {
-            reload(updater, in);
+            reload(updater, new ByteArrayInputStream(content));
         }
+    }
+
+    /**
+     * Refuses a rule that the search engine cannot load: it needs an arrow and a key, its escapes have to be complete, and
+     * no other rule may have the same key.
+     */
+    private static void verifyRules(final byte[] content) throws IOException {
+        final Set<String> keys = new HashSet<>();
+        checkRules(content, rule -> {
+            final int arrow = rule.lastIndexOf("=>");
+            if (arrow < 0) {
+                return false;
+            }
+            final String key = unescape(rule.substring(0, arrow).trim());
+            return key != null && !key.isEmpty() && unescape(rule.substring(arrow + 2).trim()) != null && keys.add(key);
+        });
+    }
+
+    /**
+     * Reads the escapes of one side of a rule as the mapping filter of the search engine does, or returns null if it cannot.
+     */
+    private static String unescape(final String value) {
+        final StringBuilder buf = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\\') {
+                if (++i >= value.length()) {
+                    return null;
+                }
+                c = value.charAt(i);
+                switch (c) {
+                case 'n' -> c = '\n';
+                case 't' -> c = '\t';
+                case 'r' -> c = '\r';
+                case 'b' -> c = '\b';
+                case 'f' -> c = '\f';
+                case 'u' -> {
+                    if (i + 4 >= value.length()) {
+                        return null;
+                    }
+                    try {
+                        c = (char) Integer.parseInt(value.substring(i + 1, i + 5), 16);
+                    } catch (final NumberFormatException e) {
+                        return null;
+                    }
+                    i += 4;
+                }
+                default -> {
+                    // the escaped character stands for itself
+                }
+                }
+            }
+            buf.append(c);
+        }
+        return buf.toString();
     }
 
     /**

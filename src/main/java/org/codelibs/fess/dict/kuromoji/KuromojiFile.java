@@ -17,6 +17,7 @@ package org.codelibs.fess.dict.kuromoji;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -28,7 +29,9 @@ import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.codelibs.core.io.CloseableUtil;
 import org.codelibs.core.lang.StringUtil;
@@ -212,9 +215,32 @@ public class KuromojiFile extends DictionaryFile<KuromojiItem> {
      * @throws IOException If an I/O error occurs.
      */
     public synchronized void update(final InputStream in) throws IOException {
+        final byte[] content = readUpload(in);
+        verifyRules(content);
         try (KuromojiUpdater updater = new KuromojiUpdater(null)) {
-            reload(updater, in);
+            reload(updater, new ByteArrayInputStream(content));
         }
+    }
+
+    /**
+     * Refuses an entry that the search engine cannot load: it needs four columns, its segmentation has to spell the token
+     * and have as many parts as the reading, and no other entry may have the same token.
+     */
+    private static void verifyRules(final byte[] content) throws IOException {
+        final Set<String> tokens = new HashSet<>();
+        checkRules(content, rule -> {
+            final String[] values = KuromojiCSVUtil.parse(rule);
+            return values.length >= 4 && removeWhitespaces(values[1]).equals(removeWhitespaces(values[0]))
+                    && splitBySpaces(values[1]).length == splitBySpaces(values[2]).length && tokens.add(values[0]);
+        });
+    }
+
+    private static String removeWhitespaces(final String value) {
+        return value.replaceAll("\\s", StringUtil.EMPTY);
+    }
+
+    private static String[] splitBySpaces(final String value) {
+        return value.replaceAll("  *", " ").split(" ");
     }
 
     @Override
