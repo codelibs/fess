@@ -17,6 +17,7 @@ package org.codelibs.fess.opensearch.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -66,6 +67,11 @@ public class PluginlessIndexResourcesTest {
     private static final Map<String, String> STOCK_PLUGIN_BY_PREFIX =
             Map.of("kuromoji", "analysis-kuromoji", "nori", "analysis-nori", "smartcn", "analysis-smartcn", "knn", "knn", "icu",
                     "analysis-icu", "phonetic", "analysis-phonetic", "stempel", "analysis-stempel", "ukrainian", "analysis-ukrainian");
+
+    /** The tags of org.apache.lucene.analysis.ko.POS.Tag, which nori_part_of_speech takes as stoptags. */
+    private static final Set<String> NORI_POS_TAGS = Set.of("EP", "EF", "EC", "ETN", "ETM", "IC", "JKS", "JKC", "JKG", "JKO", "JKB", "JKV",
+            "JKQ", "JX", "JC", "MAG", "MAJ", "MM", "NNG", "NNP", "NNB", "NNBC", "NP", "NR", "SF", "SH", "SL", "SN", "SP", "SSC", "SSO",
+            "SC", "SY", "SE", "VA", "VCN", "VCP", "VV", "VX", "XPN", "XR", "XSA", "XSN", "XSV", "UNKNOWN", "UNA", "NA", "VSV");
 
     private static String read(final String resource) throws IOException {
         return new String(Files.readAllBytes(RESOURCES.resolve(resource)), StandardCharsets.UTF_8);
@@ -186,6 +192,27 @@ public class PluginlessIndexResourcesTest {
         assertEquals(index.get("filter"), searchFilters);
         assertEquals(index.get("tokenizer"), search.get("tokenizer"));
         assertEquals(index.get("char_filter"), search.get("char_filter"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void test_koreanSuggestWordsAreTakenWithoutParticlesEndingsAndPredicates() throws IOException {
+        for (final String resource : new String[] { "suggest_indices/suggest_analyzer.json",
+                "suggest_indices/_vanilla/suggest_analyzer.json" }) {
+            final Map<String, Object> analysis = (Map<String, Object>) parse(resource).get("analysis");
+            final Map<String, Object> filter = (Map<String, Object>) ((Map<String, Object>) analysis.get("filter")).get("pos_filter_ko");
+            assertNotNull(filter, resource);
+            // the only filter fess-suggest drops by itself when a search engine lacks analysis-nori
+            assertEquals("nori_part_of_speech", filter.get("type"), resource);
+            final List<String> stoptags = (List<String>) filter.get("stoptags");
+            // a name the filter does not know fails the whole analyzer index, in every language
+            assertEquals(List.of(), stoptags.stream().filter(tag -> !NORI_POS_TAGS.contains(tag)).toList(), resource);
+            assertTrue(stoptags.containsAll(List.of("EP", "EF", "EC", "JKS", "JKO", "JX", "VV", "VA", "VX", "VCP", "XSV")), resource);
+            for (final String name : new String[] { "contents_analyzer_ko", "contents_reading_analyzer_ko" }) {
+                final Map<String, Object> analyzer = (Map<String, Object>) ((Map<String, Object>) analysis.get("analyzer")).get(name);
+                assertTrue(((List<String>) analyzer.get("filter")).contains("pos_filter_ko"), resource + " " + name);
+            }
+        }
     }
 
     @Test

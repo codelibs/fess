@@ -117,13 +117,13 @@
         "type" : "custom",
         "tokenizer" : "fess_korean_normal",
         "char_filter" : ["mapping_char"],
-        "filter" : ["lowercase", "stopword_en_filter", "content_length_filter", "limit_token_count_filter", "english_keywords"]
+        "filter" : ["lowercase", "stopword_en_filter", "pos_filter_ko", "content_length_filter", "limit_token_count_filter", "english_keywords"]
       },
       "contents_reading_analyzer_ko" : {
         "type" : "custom",
         "tokenizer" : "fess_korean_normal",
         "char_filter" : ["mapping_char"],
-        "filter" : ["lowercase", "stopword_en_filter", "content_length_filter", "limit_token_count_filter", "english_keywords"]
+        "filter" : ["lowercase", "stopword_en_filter", "pos_filter_ko", "content_length_filter", "limit_token_count_filter", "english_keywords"]
       },
       "reading_analyzer_ar" : {
         "type" : "custom",
@@ -1287,6 +1287,12 @@
     "filter" : {
       "reading_form" : {
         "type" : "fess_japanese_readingform"
+      },
+      "pos_filter_ko" : {
+        "type" : "nori_part_of_speech",
+        "stoptags" : [
+          "EP", "EF", "EC", "ETN", "ETM", "IC", "JKS", "JKC", "JKG", "JKO", "JKB", "JKV", "JKQ", "JX", "JC", "MAG", "MAJ", "MM", "NA", "NNB", "NNBC", "NP", "SC", "SE", "SF", "SP", "SSC", "SSO", "SY", "UNA", "VA", "VCN", "VCP", "VSV", "VV", "VX", "XPN", "XSA", "XSN", "XSV"
+        ]
       },
       "pos_filter" : {
         "type" : "fess_japanese_part_of_speech",
