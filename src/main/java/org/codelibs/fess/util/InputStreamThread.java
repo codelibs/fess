@@ -30,7 +30,8 @@ import org.apache.logging.log4j.Logger;
  * A thread that reads from an input stream line by line and maintains a buffer of recent lines.
  * This class provides functionality to read input stream data asynchronously,
  * optionally process each line with a callback function, and maintain a circular buffer
- * of recent lines for retrieval.
+ * of recent lines for retrieval. The values of sensitive {@code -D} options are masked in each line
+ * as it is read.
  */
 public class InputStreamThread extends Thread {
     /** Logger instance for this class */
@@ -77,7 +78,8 @@ public class InputStreamThread extends Thread {
         boolean running = true;
         while (running) {
             try {
-                final String line = br.readLine();
+                // the JVM echoes JAVA_TOOL_OPTIONS and the like, which may hold secrets given as -D
+                final String line = SystemUtil.maskSensitiveJvmOptions(br.readLine());
                 if (line == null) {
                     running = false;
                 } else {

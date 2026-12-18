@@ -484,4 +484,43 @@ public class AdminSysteminfoActionTest extends UnitFessTestCase {
                 .findFirst()
                 .orElse(null);
     }
+
+    @Test
+    public void test_getFessPropItemsAndBugReportItems_maskSensitiveOptionsInsideAValue() {
+        final String key = "test.jvm.options";
+        ComponentUtil.getSystemProperties().setProperty(key, "-Dfess.config.app.cipher.key=abc123 -Xmx2g");
+        try {
+            final String masked = "-Dfess.config.app.cipher.key=" + MASKED_VALUE + " -Xmx2g";
+            assertEquals(masked, findValue(AdminSysteminfoAction.getFessPropItems(ComponentUtil.getFessConfig()), key));
+            assertEquals(masked, findValue(AdminSysteminfoAction.getBugReportItems(), key));
+        } finally {
+            ComponentUtil.getSystemProperties().remove(key);
+        }
+    }
+
+    @Test
+    public void test_maskJvmOptions_handlesPartlyQuotedValues() {
+        final String masked = "-Dfess.config.app.cipher.key=" + MASKED_VALUE + " -Xmx2g";
+        assertEquals(masked, AdminSysteminfoAction.maskJvmOptions("-Dfess.config.app.cipher.key=ab\"c d\"e -Xmx2g"));
+        assertEquals(masked, AdminSysteminfoAction.maskJvmOptions("-Dfess.config.app.cipher.key=\"a b\"c -Xmx2g"));
+        assertEquals("\"" + "-Dfess.config.app.cipher.key=" + MASKED_VALUE + " -Xmx2g",
+                AdminSysteminfoAction.maskJvmOptions("\"-Dfess.config.app.cipher.key=a b\"c -Xmx2g"));
+    }
+
+    @Test
+    public void test_masksJvmPasswordProperties() {
+        // a property of the JVM or a library whose name ends with "password"
+        final String key = "test.ssl.trustStorePassword";
+        System.setProperty(key, "abc123");
+        try {
+            assertEquals(MASKED_VALUE, findValue(AdminSysteminfoAction.getPropItems(), key));
+        } finally {
+            System.clearProperty(key);
+        }
+        assertEquals("-Djavax.net.ssl.trustStorePassword=" + MASKED_VALUE + " -Dhttp.proxyPassword=" + MASKED_VALUE + " -Xmx2g",
+                AdminSysteminfoAction.maskJvmOptions("-Djavax.net.ssl.trustStorePassword=abc -Dhttp.proxyPassword=def -Xmx2g"));
+        // a setting of Fess keeps its own rule
+        assertEquals("-Dfess.config.ldap.admin.sync.password=true",
+                AdminSysteminfoAction.maskJvmOptions("-Dfess.config.ldap.admin.sync.password=true"));
+    }
 }

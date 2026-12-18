@@ -486,15 +486,16 @@ public class MaintenanceHelper {
     /**
      * Replaces the value of a sensitive key with the placeholder shown on the system info screen.
      * The key stays so that the diagnostic still tells which settings exist. Any other value has the
-     * userinfo of the URLs in it removed, as the system info screen shows it.
+     * secrets of its {@code -D} options masked and the userinfo of the URLs in it removed, as the system
+     * info screen shows it.
      *
      * @param key the property key
      * @param value the property value
-     * @return the placeholder if the key is sensitive, otherwise the value without URL userinfo
+     * @return the placeholder if the key is sensitive, otherwise the value without those secrets
      */
     protected static String maskIfSensitive(final String key, final String value) {
         return AdminSysteminfoAction.isMaskedValue(key) ? AdminSysteminfoAction.MASKED_VALUE
-                : CredentialUrlUtil.removeUserInfoInText(value);
+                : CredentialUrlUtil.removeUserInfoInText(AdminSysteminfoAction.maskJvmOptions(value));
     }
 
     /**
