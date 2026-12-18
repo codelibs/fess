@@ -30,6 +30,7 @@ import org.codelibs.core.io.CopyUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.web.admin.backup.AdminBackupAction;
 import org.codelibs.fess.app.web.base.FessBaseAction;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -139,6 +140,63 @@ public class ApiAdminBackupActionTest extends UnitFessTestCase {
         final String served = served(response);
         assertTrue(walked.isEmpty(), "a mapping file must not be looked up in the search engine: " + walked);
         assertEquals(served(adminDownload("doc.json")), served);
+    }
+
+    // ===================================================================================
+    //                                                                    Configured names
+    //                                                                    ================
+
+    /**
+     * The ids name the configuration and user indices with their default names. With other names
+     * configured, the API has to walk the configured ones, as the admin screen does.
+     */
+    @Test
+    public void test_get$file_walksTheConfiguredIndices() throws Exception {
+        useIndexNames("site1_config", "site1_user");
+
+        assertEquals(List.of("site1_config", "basic_site1_config", "site1_user", "other"),
+                walkedBy("fess_config.bulk", "fess_basic_config.bulk", "fess_user.bulk", "other.bulk"));
+    }
+
+    @Test
+    public void test_get$file_walksTheDefaultAliases() throws Exception {
+        useIndexNames("fess_config", "fess_user");
+
+        assertEquals(List.of("fess_config", "fess_basic_config", "fess_user"),
+                walkedBy("fess_config.bulk", "fess_basic_config.bulk", "fess_user.bulk"));
+    }
+
+    private void useIndexNames(final String configIndex, final String userIndex) {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexConfigIndex() {
+                return configIndex;
+            }
+
+            @Override
+            public String getIndexUserIndex() {
+                return userIndex;
+            }
+
+            @Override
+            public String[] getIndexBackupAllTargets() {
+                return new String[] { "fess_config.bulk", "fess_basic_config.bulk", "fess_user.bulk", "other.bulk" };
+            }
+        });
+    }
+
+    /** Downloads each id and returns the names walked, without the repeat of the probe before the stream. */
+    private List<String> walkedBy(final String... ids) throws IOException {
+        final List<String> walked = registerWalkingClient();
+        for (final String id : ids) {
+            final StreamResponse response = new ApiAdminBackupAction().get$file(id);
+            assertEquals(id, response.getFileName());
+            drain(response);
+        }
+        assertEquals(ids.length * 2, walked.size(), walked.toString());
+        return walked.stream().distinct().toList();
     }
 
     // ===================================================================================
