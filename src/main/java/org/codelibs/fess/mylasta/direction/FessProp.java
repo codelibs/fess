@@ -2793,9 +2793,18 @@ public interface FessProp {
 
     String getPasswordInvalidAdminPasswords();
 
+    /**
+     * Gets the passwords of {@code password.invalid.admin.passwords}, one per line, without blanks around them.
+     *
+     * @return the passwords a session may not stay open with; empty when the setting lists none
+     */
+    default List<String> getPasswordInvalidAdminPasswordList() {
+        return split(getPasswordInvalidAdminPasswords(), "\n")
+                .get(stream -> stream.map(String::trim).filter(StringUtil::isNotEmpty).toList());
+    }
+
     default boolean isValidAdminPassword(final String password) {
-        return !split(getPasswordInvalidAdminPasswords(), "\n")
-                .get(stream -> stream.map(String::trim).filter(StringUtil::isNotEmpty).anyMatch(s -> s.equals(password)));
+        return getPasswordInvalidAdminPasswordList().stream().noneMatch(s -> s.equals(password));
     }
 
     Integer getPasswordMinLengthAsInteger();

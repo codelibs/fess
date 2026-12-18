@@ -829,6 +829,19 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
     }
 
     /**
+     * Tells whether the stored password of a local user is the given one. Only the local user is asked, never the
+     * directory, so that comparing a password with a user does not send a bind to a directory account of the same name
+     * (see {@link #findLoginUser}, which asks the directory first).
+     *
+     * @param username the name of the local user
+     * @param plainPassword the password to compare
+     * @return true if the user exists and its stored password is the given one
+     */
+    public boolean isStoredPassword(final String username, final String plainPassword) {
+        return doAuthenticateLocal(username, plainPassword).isPresent();
+    }
+
+    /**
      * Best-effort upgrade of a legacy or obsolete-cost password hash to the
      * currently configured algorithm/parameters. A failure here never fails
      * the login and never propagates an exception to the caller.
