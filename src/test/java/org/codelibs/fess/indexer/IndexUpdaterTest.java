@@ -524,6 +524,8 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         indexUpdater.join(1000);
 
         assertNull(caughtException.get());
+        // the container is going away, which is how a stop looks: not a failure
+        assertNull(indexUpdater.getFailure());
         // Thread may still be alive in test environment
         // assertFalse(indexUpdater.isAlive());
     }
@@ -545,6 +547,8 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         // Wait for thread to finish
         indexUpdater.join(2000);
 
+        // a queue timeout is reported through Crawler.addError, not as a failure of the indexer
+        assertNull(indexUpdater.getFailure());
         // finishCrawling should be set when max empty list count is exceeded
         // In test environment this may not work as expected
         // assertTrue(indexUpdater.finishCrawling);
@@ -580,6 +584,38 @@ public class IndexUpdaterTest extends UnitFessTestCase {
 
         // Test passes if no exception is thrown and thread terminates properly
         assertFalse("Thread should have terminated", indexUpdater.isAlive());
+    }
+
+    @Test
+    public void test_run_errorIsKeptAsFailure() throws Exception {
+        // the container has a FessConfig, which register() does not replace: it would wait 10 seconds
+        ComponentUtil.setFessConfig(fessConfig);
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        final OutOfMemoryError error = new OutOfMemoryError("test");
+        ((TestDataService) dataService).setErrorToThrow(error);
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        assertSame(error, indexUpdater.getFailure());
+    }
+
+    @Test
+    public void test_run_repeatedExceptionIsKeptAsFailure() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        // no retry is left, so the first exception ends the indexer. The loop of this test cannot reach a retry: without
+        // a systemHelper in the container, it stops after one round.
+        indexUpdater.maxErrorCount = -1;
+        ((TestDataService) dataService).setThrowRuntimeException(true);
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        assertNotNull(indexUpdater.getFailure());
+        assertEquals("Test exception", indexUpdater.getFailure().getMessage());
     }
 
     // Test run with component not available
@@ -799,6 +835,7 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         private OpenSearchResultList<OpenSearchAccessResult> accessResultList = new TestOpenSearchResultList();
         private boolean throwContainerNotAvailable = false;
         private boolean throwRuntimeException = false;
+        private Error errorToThrow;
 
         private final java.util.Queue<OpenSearchResultList<OpenSearchAccessResult>> accessResultQueue =
                 new java.util.concurrent.ConcurrentLinkedQueue<>();
@@ -829,6 +866,9 @@ public class IndexUpdaterTest extends UnitFessTestCase {
             if (throwRuntimeException) {
                 throw new RuntimeException("Test exception");
             }
+            if (errorToThrow != null) {
+                throw errorToThrow;
+            }
             return accessResultList;
         }
 
@@ -840,6 +880,10 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         @Override
         public void delete(String sessionId) {
             // Do nothing in test
+        }
+
+        public void setErrorToThrow(final Error error) {
+            errorToThrow = error;
         }
 
         public void setAccessResultList(OpenSearchResultList<OpenSearchAccessResult> list) {
