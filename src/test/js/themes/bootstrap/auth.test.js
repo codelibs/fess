@@ -813,6 +813,68 @@ describe("logout", () => {
     expect(event.detail.redirecting).toBe(false);
     expect(router.redirect).not.toHaveBeenCalled();
   });
+
+  describe("when the request fails", () => {
+    const refused = () => Object.assign(new Error("invalid csrf token"), { name: "ApiError", code: "forbidden", httpStatus: 403 });
+    const offline = () => Object.assign(new Error("offline"), { name: "NetworkError" });
+    let alerted;
+
+    /** What /auth/me answers after the failure; /ui/config hands out a new token. */
+    function answerAfterwards(stillSignedIn) {
+      api.get.mockImplementation(async (path) =>
+        path === "/auth/me" ? { authenticated: stillSignedIn } : { csrf_token: "fresh" });
+    }
+
+    beforeEach(() => {
+      alerted = vi.fn();
+      vi.stubGlobal("alert", alerted);
+    });
+
+    afterEach(() => {
+      api.get.mockReset();
+      api.post.mockReset();
+    });
+
+    it("tries once more with a fresh token when the session is still there", async () => {
+      answerAfterwards(true);
+      api.post.mockRejectedValueOnce(refused());
+      const { event } = await logInThenLogOut({ ok: true, csrf_token: "t" });
+      expect(api.post).toHaveBeenCalledTimes(2);
+      expect(api.setCsrfToken.mock.calls).toEqual([["fresh"], ["t"]]);
+      expect(api.setCsrfToken.mock.invocationCallOrder[0]).toBeLessThan(api.post.mock.invocationCallOrder[1]);
+      expect(event).not.toBeNull();
+      expect(document.getElementById("user-dropdown")).toBeNull();
+      expect(alerted).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the server keeps refusing", refused, "error.server"],
+      ["the server cannot be reached", offline, "error.network"],
+    ])("stays signed in and says so when %s", async (_name, failure, message) => {
+      answerAfterwards(true);
+      api.post.mockRejectedValueOnce(failure()).mockRejectedValueOnce(failure());
+      router.markLogout.mockClear();
+      const { event } = await logInThenLogOut({ ok: true, csrf_token: "t" });
+      expect(api.post).toHaveBeenCalledTimes(2);
+      expect(alerted).toHaveBeenCalledWith(`auth.logout: ${message}`);
+      expect(event).toBeNull();
+      expect(router.markLogout).not.toHaveBeenCalled();
+      expect(router.redirect).not.toHaveBeenCalled();
+      expect(document.getElementById("user-dropdown")).not.toBeNull();
+      expect(getCurrentUser()).not.toBeNull();
+    });
+
+    it("goes on as logged out when the session has already ended", async () => {
+      answerAfterwards(false);
+      api.post.mockRejectedValueOnce(refused());
+      const { event } = await logInThenLogOut({ ok: true, csrf_token: "t" });
+      expect(api.post).toHaveBeenCalledTimes(1);
+      expect(api.setCsrfToken).toHaveBeenLastCalledWith("fresh");
+      expect(event).not.toBeNull();
+      expect(document.getElementById("login-btn")).not.toBeNull();
+      expect(alerted).not.toHaveBeenCalled();
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

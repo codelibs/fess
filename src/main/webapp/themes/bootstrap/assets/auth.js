@@ -240,8 +240,14 @@ function setLoggedIn(user) {
   if (newLogoutBtn) {
     newLogoutBtn.addEventListener("click", async (ev) => {
       ev.preventDefault();
-      let logoutEnv = null;
-      try { logoutEnv = await api.post("/auth/logout", {}); } catch { /* server may have already invalidated */ }
+      let logoutEnv;
+      try {
+        logoutEnv = await requestLogout();
+      } catch (e) {
+        // Still signed in: keep showing it, so that nobody leaves the browser taking it for a logout.
+        window.alert(`${t("auth.logout")}: ${t(e && e.name === "NetworkError" ? "error.network" : "error.server")}`);
+        return;
+      }
       await rotateCsrf(logoutEnv);
       setLoggedOut();
       router.markLogout();
@@ -255,6 +261,23 @@ function setLoggedIn(user) {
       if (redirectUrl) router.redirect(redirectUrl, { replace: true });
     });
   }
+}
+
+/**
+ * Ask the server to end the session. A failure that leaves the session in place, most often a CSRF
+ * token gone stale under an open page, is tried once more with a new token.
+ *
+ * @returns {Promise<object|null>} the logout response, or null when the session had already ended
+ * @throws the error of the second try
+ */
+async function requestLogout() {
+  try {
+    return await api.post("/auth/logout", {});
+  } catch (e) {
+    if (await isSessionEnded(e)) return null;
+  }
+  await rotateCsrf();
+  return api.post("/auth/logout", {});
 }
 
 function setLoggedOut() {
