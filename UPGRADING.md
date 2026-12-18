@@ -132,7 +132,10 @@ prompt type of the LLM plugin (`rag.llm.<name>.searchsummary.temperature`, `.max
 the chat's `summary` prompt type, and generates no more than `rag.summary.max.tokens` (default 2048) tokens.
 `rag.chat.permissions` and `rag.chat.labels` do not apply to it. Its usage is recorded unless
 `rag.summary.log.enabled=false`, and is shown on the AI Summary tab of the search log screen. Use the LLM plugins of
-15.11: they give the `searchsummary` prompt type its defaults.
+15.11: they give the `searchsummary` prompt type its defaults. When the summary is rate limited (by the LLM or by
+`api.summary.rate.limit.per.user.per.minute`), `features.ai_summary_rate_limit_notice` of `/api/v2/ui/config` asks the
+theme to say that the summary is unavailable instead of only hiding it; set
+`rag.summary.rate.limit.notice.enabled=false` to keep it hidden.
 
 **`POST /api/v2/chat` answers a failure of the LLM with its own status.** Until 15.10 every failure was
 `500 internal_error`. Now an LLM that is rate limited, unreachable, slow, unauthorized or without the configured

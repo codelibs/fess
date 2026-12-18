@@ -2605,6 +2605,7 @@ components:
                     - osdd_link
                     - rag_chat_enabled
                     - ai_summary_enabled
+                    - ai_summary_rate_limit_notice
                   properties:
                     user_favorite: { type: boolean }
                     search_history:
@@ -2700,6 +2701,14 @@ components:
                       description: |-
                         `true` when `POST /search/summary` can answer:
                         `rag.summary.enabled` is on and an LLM is available.
+                    ai_summary_rate_limit_notice:
+                      type: boolean
+                      description: |-
+                        `true` when a client should tell the user that the AI
+                        summary is unavailable because it was rate limited
+                        (`error` event with `rate_limit`, or HTTP 429), instead
+                        of only hiding it
+                        (`rag.summary.rate.limit.notice.enabled`).
                 page_size_default: { type: integer }
                 page_size_max: { type: integer }
                 result_link_schemes:
