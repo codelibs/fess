@@ -182,14 +182,14 @@ public class CharMappingFileTest extends UnitFessTestCase {
         assertTrue(result1.isPresent());
         CharMappingItem item1 = result1.get();
         assertEquals(1L, item1.getId());
-        assertArrayEquals(new String[] { "a", "b" }, item1.getInputs());
+        assertArrayEquals(new String[] { "a,b" }, item1.getInputs());
         assertEquals("c", item1.getOutput());
 
         OptionalEntity<CharMappingItem> result2 = charMappingFile.get(2L);
         assertTrue(result2.isPresent());
         CharMappingItem item2 = result2.get();
         assertEquals(2L, item2.getId());
-        assertArrayEquals(new String[] { "d", "e" }, item2.getInputs());
+        assertArrayEquals(new String[] { "d,e" }, item2.getInputs());
         assertEquals("f", item2.getOutput());
 
         OptionalEntity<CharMappingItem> result3 = charMappingFile.get(3L);
@@ -261,22 +261,17 @@ public class CharMappingFileTest extends UnitFessTestCase {
     public void test_insert() throws Exception {
         writeTestFile("a,b => c\n");
 
-        CharMappingItem newItem = new CharMappingItem(0, new String[] { "x", "y" }, "z");
+        final CharMappingItem newItem = new CharMappingItem(0, new String[] { "x", "y" }, "z");
         charMappingFile.insert(newItem);
 
-        // Verify the item was added
-        PagingList<CharMappingItem> result = charMappingFile.selectList(0, 10);
-        assertEquals(2, result.size());
-
-        // Check if new item exists
-        boolean found = false;
-        for (CharMappingItem item : result) {
-            if (item.getOutput().equals("z")) {
-                assertArrayEquals(new String[] { "x", "y" }, item.getInputs());
-                found = true;
-            }
-        }
-        assertTrue(found);
+        // one rule is written for each input, and the entries are numbered as the file is read back
+        assertEquals(2L, newItem.getId());
+        final PagingList<CharMappingItem> result = charMappingFile.selectList(0, 10);
+        assertEquals(3, result.size());
+        assertArrayEquals(new String[] { "a,b" }, result.get(0).getInputs());
+        assertArrayEquals(new String[] { "x" }, charMappingFile.get(2L).get().getInputs());
+        assertArrayEquals(new String[] { "y" }, charMappingFile.get(3L).get().getInputs());
+        assertEquals("z", charMappingFile.get(3L).get().getOutput());
     }
 
     // Test update method
@@ -298,8 +293,10 @@ public class CharMappingFileTest extends UnitFessTestCase {
         OptionalEntity<CharMappingItem> updated = charMappingFile.get(1L);
         assertTrue(updated.isPresent());
         CharMappingItem item = updated.get();
-        assertArrayEquals(new String[] { "m", "n" }, item.getInputs());
+        assertArrayEquals(new String[] { "m" }, item.getInputs());
         assertEquals("o", item.getOutput());
+        assertArrayEquals(new String[] { "n" }, charMappingFile.get(2L).get().getInputs());
+        assertArrayEquals(new String[] { "d,e" }, charMappingFile.get(3L).get().getInputs());
     }
 
     // Test delete method
@@ -362,15 +359,15 @@ public class CharMappingFileTest extends UnitFessTestCase {
         assertEquals("output", item.getOutput());
     }
 
-    // Test reload with multiple inputs
+    // Test reload with a comma in the input
     @Test
-    public void test_reload_multipleInputs() throws Exception {
+    public void test_reload_keepsACommaInTheInput() throws Exception {
         writeTestFile("a,b,c,d,e => output\n");
 
         PagingList<CharMappingItem> result = charMappingFile.selectList(0, 10);
         assertEquals(1, result.size());
         CharMappingItem item = result.get(0);
-        assertEquals(5, item.getInputs().length);
+        assertArrayEquals(new String[] { "a,b,c,d,e" }, item.getInputs());
         assertEquals("output", item.getOutput());
     }
 
@@ -382,8 +379,7 @@ public class CharMappingFileTest extends UnitFessTestCase {
         PagingList<CharMappingItem> result = charMappingFile.selectList(0, 10);
         assertEquals(1, result.size());
         CharMappingItem item = result.get(0);
-        // Individual input elements are not trimmed after split
-        assertArrayEquals(new String[] { "a ", " b" }, item.getInputs());
+        assertArrayEquals(new String[] { "a , b" }, item.getInputs());
         assertEquals("c", item.getOutput());
     }
 
@@ -400,7 +396,7 @@ public class CharMappingFileTest extends UnitFessTestCase {
         PagingList<CharMappingItem> result = charMappingFile.selectList(0, 10);
         assertEquals(1, result.size());
         CharMappingItem item = result.get(0);
-        assertArrayEquals(new String[] { "x", "y" }, item.getInputs());
+        assertArrayEquals(new String[] { "x,y" }, item.getInputs());
         assertEquals("z", item.getOutput());
     }
 
@@ -465,7 +461,7 @@ public class CharMappingFileTest extends UnitFessTestCase {
 
         // Verify the operation completed successfully despite any internal errors
         PagingList<CharMappingItem> result = charMappingFile.selectList(0, 10);
-        assertEquals(2, result.size());
+        assertEquals(3, result.size());
     }
 
     // Test with special characters in mapping
@@ -477,11 +473,11 @@ public class CharMappingFileTest extends UnitFessTestCase {
         assertEquals(2, result.size());
 
         CharMappingItem item1 = result.get(0);
-        assertArrayEquals(new String[] { "α", "β" }, item1.getInputs());
+        assertArrayEquals(new String[] { "α,β" }, item1.getInputs());
         assertEquals("γ", item1.getOutput());
 
         CharMappingItem item2 = result.get(1);
-        assertArrayEquals(new String[] { "中", "文" }, item2.getInputs());
+        assertArrayEquals(new String[] { "中,文" }, item2.getInputs());
         assertEquals("字", item2.getOutput());
     }
 
@@ -501,7 +497,7 @@ public class CharMappingFileTest extends UnitFessTestCase {
         PagingList<CharMappingItem> result = charMappingFile.selectList(0, 10);
         assertEquals(1, result.size());
         CharMappingItem item = result.get(0);
-        assertEquals(100, item.getInputs().length);
+        assertEquals(1, item.getInputs().length);
         assertEquals("output", item.getOutput());
     }
 
@@ -528,7 +524,7 @@ public class CharMappingFileTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_reload_splitsAtTheFirstArrow() throws Exception {
+    public void test_reload_splitsAtTheLastArrow() throws Exception {
         final String content = "a => b\n=>c\nd=>\ne=>f=>g\nh,i => j # comment\nno arrow\n  k\t=>\tl  \n";
         charMappingFile.reload(null, new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
 
@@ -537,13 +533,24 @@ public class CharMappingFileTest extends UnitFessTestCase {
         assertMapping(list.get(0), "a", "b");
         assertMapping(list.get(1), "", "c");
         assertMapping(list.get(2), "d", "");
-        assertMapping(list.get(3), "e", "f=>g");
-        assertMapping(list.get(4), "h|i", "j");
+        assertMapping(list.get(3), "e=>f", "g");
+        assertMapping(list.get(4), "h,i", "j # comment");
         assertMapping(list.get(5), "k", "l");
     }
 
     private void assertMapping(final CharMappingItem item, final String inputs, final String output) {
         assertEquals(inputs, String.join("|", item.getInputs()));
         assertEquals(output, item.getOutput());
+    }
+
+    @Test
+    public void test_reload_readsHashAsAPartOfTheRule() throws Exception {
+        writeTestFile("# comment\n  # indented comment\nc#=>csharp\n\uff03 => #\na => b # c\n");
+
+        final PagingList<CharMappingItem> result = charMappingFile.selectList(0, 10);
+        assertEquals(3, result.size());
+        assertMapping(result.get(0), "c#", "csharp");
+        assertMapping(result.get(1), "\uff03", "#");
+        assertMapping(result.get(2), "a", "b # c");
     }
 }

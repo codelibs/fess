@@ -149,11 +149,10 @@ public class KuromojiFile extends DictionaryFile<KuromojiItem> {
             long id = 0;
             String line = null;
             while ((line = reader.readLine()) != null) {
-                // Remove comments
-                final String replacedLine = line.replaceAll("#.*$", StringUtil.EMPTY).trim();
+                final String replacedLine = line.trim();
 
-                // Skip empty lines or comment lines
-                if (replacedLine.length() == 0) {
+                // Skip empty lines and comment lines. The search engine reads '#' anywhere else as a part of the rule.
+                if (replacedLine.isEmpty() || replacedLine.charAt(0) == '#') {
                     if (updater != null) {
                         updater.write(line);
                     }
@@ -161,22 +160,11 @@ public class KuromojiFile extends DictionaryFile<KuromojiItem> {
                 }
 
                 final String[] values = KuromojiCSVUtil.parse(replacedLine);
-                String token = null;
-                String segmentation = null;
-                String reading = null;
-                String pos = null;
-                switch (values.length) {
-                case 4:
-                    pos = values[3];
-                case 3:
-                    reading = values[2];
-                case 2:
-                    segmentation = values[1];
-                case 1:
-                    token = values[0];
-                default:
-                    break;
-                }
+                // the search engine ignores columns after the fourth
+                final String token = values.length > 0 ? values[0] : null;
+                final String segmentation = values.length > 1 ? values[1] : null;
+                final String reading = values.length > 2 ? values[2] : null;
+                final String pos = values.length > 3 ? values[3] : null;
 
                 id++;
                 final KuromojiItem item = new KuromojiItem(id, token, segmentation, reading, pos);

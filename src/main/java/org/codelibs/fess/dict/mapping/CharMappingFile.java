@@ -19,6 +19,7 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.Closeable;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -190,7 +191,7 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
 
     /**
      * Reloads the character mapping items from the provided input stream.
-     * Parses mapping rules in the format: input1,input2,... => output
+     * Parses mapping rules in the format: input => output
      *
      * @param updater the mapping updater to use for writing changes, or null for read-only reload
      * @param in the input stream to read the mapping data from
@@ -201,21 +202,18 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
             long id = 0;
             String line = null;
             while ((line = reader.readLine()) != null) {
-                // Remove comments
-                final String replacedLine = line.replaceAll("#.*$", StringUtil.EMPTY).trim();
+                final String replacedLine = line.trim();
 
-                // Skip empty lines or comment lines
-                if (replacedLine.length() == 0) {
+                // Skip empty lines and comment lines. The search engine reads '#' anywhere else as a part of the rule.
+                if (replacedLine.isEmpty() || replacedLine.charAt(0) == '#') {
                     if (updater != null) {
                         updater.write(line);
                     }
                     continue;
                 }
 
-                String[] inputs;
-                String output;
-
-                final int arrow = replacedLine.indexOf("=>");
+                // the search engine splits a rule at its last arrow and does not split the left side at commas
+                final int arrow = replacedLine.lastIndexOf("=>");
                 if (arrow < 0) {
                     logger.warn("Failed to parse mapping: line={}, path={}", line, path);
                     if (updater != null) {
@@ -224,16 +222,8 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
                     continue;
                 }
 
-                inputs = replacedLine.substring(0, arrow).trim().split(",");
-                output = replacedLine.substring(arrow + 2).trim();
-
-                if (inputs == null || output == null || inputs.length == 0) {
-                    logger.warn("Failed to parse mapping: line={}, path={}", line, path);
-                    if (updater != null) {
-                        updater.write("# " + line);
-                    }
-                    continue;
-                }
+                final String[] inputs = { replacedLine.substring(0, arrow).trim() };
+                final String output = replacedLine.substring(arrow + 2).trim();
 
                 id++;
                 final CharMappingItem item = new CharMappingItem(id, inputs, output);
@@ -427,6 +417,12 @@ public class CharMappingFile extends DictionaryFile<CharMappingItem> {
             if (isCommit) {
                 try {
                     dictionaryManager.store(CharMappingFile.this, newFile);
+                    // an entry with several inputs was written as several lines: number them as a later read will
+                    try (InputStream in = new FileInputStream(newFile)) {
+                        reload(null, in);
+                    } catch (final IOException e) {
+                        throw new DictionaryException("Failed to parse " + path, e);
+                    }
                 } finally {
                     newFile.delete();
                 }

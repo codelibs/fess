@@ -163,11 +163,10 @@ public class StemmerOverrideFile extends DictionaryFile<StemmerOverrideItem> {
             long id = 0;
             String line = null;
             while ((line = reader.readLine()) != null) {
-                // Remove comments
-                final String replacedLine = line.replaceAll("#.*$", StringUtil.EMPTY).trim();
+                final String replacedLine = line.trim();
 
-                // Skip empty lines or comment lines
-                if (replacedLine.length() == 0) {
+                // Skip empty lines and comment lines. The search engine reads '#' anywhere else as a part of the rule.
+                if (replacedLine.isEmpty() || replacedLine.charAt(0) == '#') {
                     if (updater != null) {
                         updater.write(line);
                     }
