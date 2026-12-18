@@ -75,6 +75,14 @@ public class PluginRepositoryTest {
     }
 
     @Test
+    public void test_versionsFromMetadata_skipsAVersionThatCannotNameAFile() throws Exception {
+        final String xml = "<metadata><versioning><versions><version>15.9.0</version><version>15.9.1/../../x</version>"
+                + "<version>15.9.2\\..\\x</version><version>15.9.3&#x9b;31m</version></versions></versioning></metadata>";
+
+        assertEquals(List.of("15.9.0"), PluginRepository.versionsFromMetadata(xml));
+    }
+
+    @Test
     public void test_selectVersion_picksTheHighestMatchingTheProductVersion() throws Exception {
         assertEquals("15.9.1", PluginRepository.selectVersion(PluginRepository.versionsFromMetadata(METADATA), "15.9", false));
     }
@@ -200,6 +208,16 @@ public class PluginRepositoryTest {
         final SetupException e =
                 assertThrows(SetupException.class, () -> PluginRepository.snapshotFileVersion(METADATA, "15.9.0-SNAPSHOT"));
         assertTrue(e.getMessage().contains("15.9.0-SNAPSHOT"));
+    }
+
+    @Test
+    public void test_snapshotFileVersion_refusesABuildThatCannotNameAFile() {
+        final String xml = SNAPSHOT_METADATA.replace("<buildNumber>6</buildNumber>", "<buildNumber>6/../../x</buildNumber>");
+
+        final SetupException e = assertThrows(SetupException.class, () -> PluginRepository.snapshotFileVersion(xml, "15.9.0-SNAPSHOT"));
+
+        assertTrue(e.getMessage().contains("15.9.0-SNAPSHOT"), e.getMessage());
+        assertTrue(!e.getMessage().contains(".."), e.getMessage());
     }
 
     @Test

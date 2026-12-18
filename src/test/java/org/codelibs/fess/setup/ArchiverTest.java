@@ -84,6 +84,38 @@ public class ArchiverTest {
     }
 
     @Test
+    public void test_extractZip_acceptsAnArchiveAtBothLimits() throws Exception {
+        final Path zip = writeZip("a.zip", "a.txt", "b.txt");
+        final Path dest = tempDir.resolve("out");
+
+        Archiver.extractZip(zip, dest, 2, "content of a.txtcontent of b.txt".length());
+
+        assertEquals("content of b.txt", Files.readString(dest.resolve("b.txt")));
+    }
+
+    @Test
+    public void test_extractZip_refusesMoreEntriesThanTheLimit() throws Exception {
+        final Path zip = writeZip("a.zip", "dir/", "a.txt", "b.txt");
+
+        final SetupException e =
+                assertThrows(SetupException.class, () -> Archiver.extractZip(zip, tempDir.resolve("out"), 2, Long.MAX_VALUE));
+
+        assertTrue(e.getMessage().contains("a.zip"), e.getMessage());
+        assertFalse(Files.exists(tempDir.resolve("out/b.txt")));
+    }
+
+    @Test
+    public void test_extractZip_stopsBeforeWritingPastTheSizeLimit() throws Exception {
+        final Path zip = writeZip("a.zip", "a.txt", "b.txt");
+
+        final SetupException e = assertThrows(SetupException.class, () -> Archiver.extractZip(zip, tempDir.resolve("out"), 10, 20));
+
+        assertTrue(e.getMessage().contains("a.zip"), e.getMessage());
+        // the first entry is 16 bytes, so only 4 bytes of the second one were still allowed
+        assertTrue(Files.size(tempDir.resolve("out/b.txt")) <= 4);
+    }
+
+    @Test
     public void test_extract_unknownFormat() throws Exception {
         final Path file = tempDir.resolve("payload.rar");
         Files.writeString(file, "x");

@@ -25,6 +25,10 @@ With a 15.10 theme left in place:
   reloaded, searches fail although the page still looks signed in;
 - with the bot challenge enabled, the first search from the home page ends in an error.
 
+**`theme.yml` takes one value per field.** A theme whose `theme.yml` gives a list or a mapping to a field such as
+`author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
+`Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
+
 **A plugin catalog cannot point to local files.** In a YAML plugin catalog (an entry of `plugin.repositories` that
 ends in `.yaml`), the `url` of each artifact must start with `http://` or `https://`. Until 15.10 any other value was
 read as the path of a file on the Fess server. 15.11 refuses such a URL, but the Plugin screen and
@@ -171,6 +175,12 @@ value wins over `-Dfess.system.rag.chat.permissions` and `FESS_SYSTEM_RAG_CHAT_P
 labels. If you set one of these options and `system.properties` has the empty line, remove the line while Fess is
 stopped. 15.11 no longer writes it.
 
+**A crawl whose indexer stops on an error now fails.** When `IndexUpdater`, which adds the documents of a web or file
+crawl to the index, ended on an error such as `OutOfMemoryError`, or after repeated errors of the search engine, the
+crawler still ended normally: the job was recorded as successful although documents had not been indexed. Now the
+crawler exits with status 1, so the job is recorded as failed, and the crawling session has a failed status. Stopping a
+job and the `QueueTimeout` of the indexer are reported as before.
+
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
 only, so a web crawl also followed a link or redirect to `file:`, `smb:`, `smb1:` or `ftp:`. Now a web crawl follows
@@ -208,6 +218,9 @@ long on a page is skipped there with a warning in `fess.log`.
 **A very large image no longer makes a thumbnail of an HTML page.** An image of more than
 `thumbnail.html.image.max.pixels` pixels (width × height, 100,000,000 by default) is skipped. Raise the setting in
 `fess_config.properties` to use larger images.
+
+**The storage screen and `/api/admin/storage` refuse object names with control characters.** Fess can no longer
+upload, download, tag or delete an object with, for example, a tab or a line break in its name.
 
 ## Upgrading to 15.10
 

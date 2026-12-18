@@ -70,16 +70,17 @@ public class ElevateWordServiceCsvTest extends UnitFessTestCase {
                     + "\"zsgbelvcsv\",\"zsgbelvcsv\",\"{role}guest\",\"\",\"50\"\n" //
                     + "\"zsgbelvdeny\",\"\",\"{group}sgbg,(deny){user}sgbu2\",\"\",\"5\"\n" //
                     + "\"zsgbelvdeny2\",\"\",\"(Allow)(DENY){role}x\",\"\",\"5\"\n" //
-                    + "\"zsgbelvallow\",\"\",\"(allow){user}sgbu1\",\"\",\"5\"\n"));
+                    + "\"zsgbelvallow\",\"\",\"(allow){user}sgbu1\",\"\",\"5\"\n" //
+                    + "\"zsgbelv\nsecondline\",\"\",\"(deny){user}sgbu2\",\"\",\"5\"\n"));
         } finally {
             appender.detach();
         }
         final List<String> warnings = appender.messagesOnThisThreadAt(Level.WARN);
 
         assertEquals(List.of("zsgbelvcsv", "zsgbelvallow"), inserted.stream().map(ElevateWord::getSuggestWord).toList());
-        assertEquals(
-                List.of("Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord=zsgbelvdeny",
-                        "Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord=zsgbelvdeny2"),
+        assertEquals(List.of("Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord=zsgbelvdeny",
+                "Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord=zsgbelvdeny2",
+                "Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord=zsgbelv?secondline"),
                 warnings);
     }
 }

@@ -98,6 +98,9 @@ public class InstallResolvesBeforeDownloadingTest {
             final byte[] body;
             if (path.endsWith("/maven-metadata.xml") && (path.contains("/fess-script-ognl/") || path.contains("/docuforge/"))) {
                 body = METADATA.getBytes(StandardCharsets.UTF_8);
+            } else if (path.endsWith("/maven-metadata.xml") && path.contains("/fess-ds-bad-build/")) {
+                body = METADATA.replace("<buildNumber>1</buildNumber>", "<buildNumber>1/../x</buildNumber>")
+                        .getBytes(StandardCharsets.UTF_8);
             } else if (path.equals(artifact("fess-script-ognl", "jar"))) {
                 body = jar;
             } else if (path.equals(artifact("docuforge", "zip"))) {
@@ -185,5 +188,25 @@ public class InstallResolvesBeforeDownloadingTest {
         assertTrue(err.toString(StandardCharsets.UTF_8).contains("no-such-theme"), err.toString(StandardCharsets.UTF_8));
         assertEquals(List.of(), installed());
         assertFalse(requested.stream().anyMatch(path -> path.endsWith(".zip")), "no archive may be fetched: " + requested);
+    }
+
+    @Test
+    public void test_installPlugin_aBuildThatCannotNameAFileDownloadsNothing() throws Exception {
+        assertNothingDownloadedForABadBuild("plugin");
+    }
+
+    @Test
+    public void test_installTheme_aBuildThatCannotNameAFileDownloadsNothing() throws Exception {
+        assertNothingDownloadedForABadBuild("theme");
+    }
+
+    private void assertNothingDownloadedForABadBuild(final String kind) throws IOException {
+        final int exit = run("install", kind, "fess-ds-bad-build:" + VERSION, "--repository", repository(), "--dest",
+                tempDir.resolve("dest").toString());
+
+        assertEquals(1, exit);
+        assertTrue(err.toString(StandardCharsets.UTF_8).contains("cannot be used as a file name"), err.toString(StandardCharsets.UTF_8));
+        assertEquals(List.of(), installed());
+        assertTrue(requested.stream().allMatch(path -> path.endsWith("/maven-metadata.xml")), "only metadata may be fetched: " + requested);
     }
 }

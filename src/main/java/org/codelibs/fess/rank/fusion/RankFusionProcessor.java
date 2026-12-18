@@ -219,7 +219,7 @@ public class RankFusionProcessor implements AutoCloseable {
             logger.debug("Searching with {} available searchers for query={}", availableSearchers.length, query);
         }
         if (availableSearchers.length == 0) {
-            logger.warn("No searchers available for query: {}", LogUtil.sanitize(query));
+            logger.warn("No searchers available for query: {}", LogUtil.sanitize(LogUtil.queryText(query)));
             return createDegradedResponseList(params, params.getPageSize());
         }
         if (availableSearchers.length == 1) {
@@ -304,16 +304,16 @@ public class RankFusionProcessor implements AutoCloseable {
             } catch (final TimeoutException e) {
                 future.cancel(true);
                 logger.warn("{} did not build its query within {}ms ({}); it is left out of this search. query={}", searcher.getName(),
-                        timeout, FessConfig.RANK_FUSION_TIMEOUT, LogUtil.sanitize(query));
+                        timeout, FessConfig.RANK_FUSION_TIMEOUT, LogUtil.sanitize(LogUtil.queryText(query)));
                 branchTimedOut = true;
             } catch (final InterruptedException e) {
                 logger.warn("Building the query of {} was interrupted; it is left out of this search. query={}", searcher.getName(),
-                        LogUtil.sanitize(query), e);
+                        LogUtil.sanitize(LogUtil.queryText(query)), e);
                 Thread.currentThread().interrupt();
                 branchFailed = true;
             } catch (final ExecutionException e) {
                 logger.warn("{} could not contribute to a fused search; it is left out of this search. query={}", searcher.getName(),
-                        LogUtil.sanitize(query), e.getCause());
+                        LogUtil.sanitize(LogUtil.queryText(query)), e.getCause());
                 branchFailed = true;
             }
         }
@@ -330,7 +330,8 @@ public class RankFusionProcessor implements AutoCloseable {
                 | SearchEngineUnavailableException e) {
             throw e;
         } catch (final Exception e) {
-            logger.warn("A fused search failed; falling back to rank fusion in Fess. query={}", LogUtil.sanitize(query), e);
+            logger.warn("A fused search failed; falling back to rank fusion in Fess. query={}", LogUtil.sanitize(LogUtil.queryText(query)),
+                    e);
             return null;
         }
         if (fused.isEmpty()) {
@@ -501,7 +502,7 @@ public class RankFusionProcessor implements AutoCloseable {
             } catch (final TimeoutException e) {
                 future.cancel(true);
                 logger.warn("{} did not return results within {}ms ({}); it is left out of this search. query={}", searchers[i].getName(),
-                        timeout, FessConfig.RANK_FUSION_TIMEOUT, LogUtil.sanitize(query));
+                        timeout, FessConfig.RANK_FUSION_TIMEOUT, LogUtil.sanitize(LogUtil.queryText(query)));
                 searcherTimedOut = true;
                 results[i] = SearchResult.create().build();
             } catch (final InterruptedException e) {
@@ -741,7 +742,7 @@ public class RankFusionProcessor implements AutoCloseable {
             // A search engine out of capacity refuses as well, and the caller is told to retry.
             throw e;
         } catch (final Exception e) {
-            logger.warn("Main searcher failed to execute search for query: {}", LogUtil.sanitize(query), e);
+            logger.warn("Main searcher failed to execute search for query: {}", LogUtil.sanitize(LogUtil.queryText(query)), e);
             return createDegradedResponseList(params, pageSize);
         }
     }

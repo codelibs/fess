@@ -222,7 +222,8 @@ public abstract class QueryCommand {
                 defaultQuery.add(builder.apply(fessConfig.getIndexFieldImportantContent() + "_" + lang, importantContantLangBoost));
             }
         })));
-        getQueryFieldConfig().additionalDefaultList.stream().forEach(f -> {
+        // a term without a field has no tag visibility check, so it is not extended to a restricted tag field
+        getQueryFieldConfig().additionalDefaultList.stream().filter(f -> !isRestrictedTagField(context, f.getFirst())).forEach(f -> {
             final QueryBuilder query = builder.apply(f.getFirst(), f.getSecond());
             defaultQuery.add(query);
         });

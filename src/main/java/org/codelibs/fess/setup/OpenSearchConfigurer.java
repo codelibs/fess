@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -46,8 +47,10 @@ import java.util.stream.Stream;
  * security plugin someone has configured, is left as it is.</li>
  * </ul>
  *
- * <p>A setting counts as present when a line starts with its flat key ({@code a.b.c:}), the form
- * OpenSearch's own tools write; commented-out lines do not count.</p>
+ * <p>Commented-out lines do not count. Each setting is recognized when it is written flat, nested,
+ * quoted, or in a <code>{}</code> mapping: {@code configsync.config_path} appended to a file that
+ * nests it would silently override the configured path. A nested {@code config_path} counts only in
+ * a file that also has a {@code configsync} key.</p>
  */
 public final class OpenSearchConfigurer {
 
@@ -63,7 +66,17 @@ public final class OpenSearchConfigurer {
 
     private static final String CONFIGSYNC_KEY = "configsync.config_path";
 
-    private static final String SECURITY_PREFIX = "plugins.security.";
+    /** Matches the flat {@code configsync.config_path} key. */
+    private static final Pattern CONFIGSYNC_FLAT_KEY = Pattern.compile("(^|[{,]\\s*)[\"']?configsync\\.config_path[\"']?\\s*:");
+
+    /** Matches a {@code configsync} key that other keys are nested under. */
+    private static final Pattern CONFIGSYNC_PARENT_KEY = Pattern.compile("(^|[{,]\\s*)[\"']?configsync[\"']?\\s*:");
+
+    /** Matches a nested {@code config_path} key. */
+    private static final Pattern CONFIGSYNC_CHILD_KEY = Pattern.compile("(^|[{,]\\s*)[\"']?config_path[\"']?\\s*:");
+
+    /** Matches {@code plugins.security}, or a {@code security} key nested under {@code plugins}. */
+    private static final Pattern SECURITY_KEY = Pattern.compile("plugins\\.security\\b|(^|[{,]\\s*)[\"']?security[\"']?\\s*[.:]");
 
     private static final String SECURITY_DISABLED = "plugins.security.disabled: true";
 
@@ -111,12 +124,12 @@ public final class OpenSearchConfigurer {
             final List<String> lines = Files.readAllLines(yml, StandardCharsets.UTF_8);
             final List<String> added = new ArrayList<>();
             final StringBuilder appended = new StringBuilder();
-            if (!hasSetting(lines, CONFIGSYNC_KEY)) {
+            if (!matches(lines, CONFIGSYNC_FLAT_KEY) && !(matches(lines, CONFIGSYNC_PARENT_KEY) && matches(lines, CONFIGSYNC_CHILD_KEY))) {
                 final String setting = CONFIGSYNC_KEY + ": " + dictionaryPathValue(opensearchHome);
                 append(appended, "where configsync keeps the dictionaries Fess pushes.", setting);
                 added.add(setting);
             }
-            if (!hasSetting(lines, SECURITY_PREFIX)) {
+            if (!matches(lines, SECURITY_KEY)) {
                 append(appended, "Fess connects over plain HTTP. Configure the security plugin instead"
                         + " before OpenSearch listens on anything but localhost.", SECURITY_DISABLED);
                 added.add(SECURITY_DISABLED);
@@ -159,8 +172,9 @@ public final class OpenSearchConfigurer {
         }
     }
 
-    private static boolean hasSetting(final List<String> lines, final String key) {
-        return lines.stream().anyMatch(line -> line.trim().startsWith(key));
+    /** Tells whether a line that is not a comment has the key. */
+    private static boolean matches(final List<String> lines, final Pattern key) {
+        return lines.stream().map(String::strip).anyMatch(line -> !line.startsWith("#") && key.matcher(line).find());
     }
 
     private static void append(final StringBuilder appended, final String comment, final String setting) {

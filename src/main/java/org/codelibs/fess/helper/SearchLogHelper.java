@@ -178,7 +178,8 @@ public class SearchLogHelper {
             final int pageStart, final int pageSize, final QueryResponseList queryResponseList) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         if (searchLogQueue.size() > fessConfig.getLoggingSearchMaxQueueSizeAsInteger()) {
-            logger.warn("[{}] The search log queue size is too large. Skipped the search log: {}", queryId, LogUtil.sanitize(query));
+            logger.warn("[{}] The search log queue size is too large. Skipped the search log: {}", queryId,
+                    LogUtil.sanitize(LogUtil.queryText(query)));
             return;
         }
 
@@ -368,7 +369,7 @@ public class SearchLogHelper {
         try {
             return objectMapper.writeValueAsString(conditions);
         } catch (final JacksonException e) {
-            logger.warn("Failed to build the search conditions: query={}", LogUtil.sanitize(params.getQuery()), e);
+            logger.warn("Failed to build the search conditions: query={}", LogUtil.sanitize(LogUtil.queryText(params.getQuery())), e);
             return null;
         }
     }

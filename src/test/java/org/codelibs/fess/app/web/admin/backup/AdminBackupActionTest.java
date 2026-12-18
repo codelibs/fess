@@ -35,6 +35,7 @@ import org.apache.logging.log4j.core.Layout;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
+import org.codelibs.core.io.ResourceUtil;
 import org.codelibs.fess.app.web.base.FessBaseAction;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.entity.FessUser;
@@ -209,6 +210,31 @@ public class AdminBackupActionTest extends UnitFessTestCase {
         assertFalse(AdminBackupAction.isSessionIndex("fess_config.coordinator"));
         assertFalse(AdminBackupAction.isSessionIndex("session"));
         assertFalse(AdminBackupAction.isSessionIndex(null));
+    }
+
+    /** The export reads an alias of the configuration indices, so the session index is defined with none. */
+    @Test
+    public void test_sessionIndex_joinsNoAlias() throws Exception {
+        assertNotNull(ResourceUtil.getResourceNoException("fess_indices/fess_config.session.json"));
+        assertNull(ResourceUtil.getResourceNoException("fess_indices/fess_config.session/alias/fess_config.json"));
+    }
+
+    @Test
+    public void test_isSessionIndex_configIndexNameWithDots() throws Exception {
+        for (final String prefix : new String[] { "my.fess_config", ".fess_config" }) {
+            ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                public String getIndexConfigIndex() {
+                    return prefix;
+                }
+            });
+            assertTrue(AdminBackupAction.isSessionIndex(prefix + ".session"), prefix);
+            assertTrue(AdminBackupAction.isSessionIndex(prefix + ".session.backup.20261110000000"), prefix);
+            assertFalse(AdminBackupAction.isSessionIndex(prefix + ".web_config"), prefix);
+            assertFalse(AdminBackupAction.isSessionIndex(prefix + ".sessions"), prefix);
+        }
     }
 
     @Test

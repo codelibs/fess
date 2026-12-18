@@ -15,11 +15,13 @@
  */
 package org.codelibs.fess.indexer;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -582,6 +584,81 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         assertFalse("Thread should have terminated", indexUpdater.isAlive());
     }
 
+    @Test
+    public void test_run_errorIsKeptAsFailure() throws Exception {
+        // the container has a FessConfig, which register() does not replace: it would wait 10 seconds
+        ComponentUtil.setFessConfig(fessConfig);
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        final OutOfMemoryError error = new OutOfMemoryError("test");
+        ((TestDataService) dataService).setErrorToThrow(error);
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        assertSame(error, indexUpdater.getFailure());
+    }
+
+    @Test
+    public void test_run_repeatedExceptionIsKeptAsFailure() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        // no retry is left, so the first exception ends the indexer. The loop of this test cannot reach a retry: without
+        // a systemHelper in the container, it stops after one round.
+        indexUpdater.maxErrorCount = -1;
+        ((TestDataService) dataService).setThrowRuntimeException(true);
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        assertNotNull(indexUpdater.getFailure());
+        assertEquals("Test exception", indexUpdater.getFailure().getMessage());
+    }
+
+    /** A container that is going away is how a stop looks, which is not a failure of the indexer. */
+    @Test
+    public void test_run_containerNotAvailableIsNotAFailure() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        indexUpdater.maxErrorCount = -1;
+        ((TestDataService) dataService).setThrowContainerNotAvailable(true);
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        assertEquals(1, ((TestDataService) dataService).getCalls.get());
+        assertNull(indexUpdater.getFailure());
+    }
+
+    /** A queue timeout is reported through Crawler.addError, not as a failure of the indexer. */
+    @Test
+    public void test_run_queueTimeoutIsNotAFailure() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        ((TestFessConfig) fessConfig).setMaxEmptyListCount(1);
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        final Queue<String> crawlerErrors = crawlerErrors();
+        crawlerErrors.clear();
+        try {
+            indexUpdater.start();
+            indexUpdater.join(5000);
+
+            assertFalse(indexUpdater.isAlive());
+            assertTrue(crawlerErrors.contains("QueueTimeout"));
+            assertNull(indexUpdater.getFailure());
+        } finally {
+            crawlerErrors.clear();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Queue<String> crawlerErrors() throws Exception {
+        final Field field = org.codelibs.fess.exec.Crawler.class.getDeclaredField("errors");
+        field.setAccessible(true);
+        return (Queue<String>) field.get(null);
+    }
+
     // Test run with component not available
     @Test
     public void test_run_componentNotAvailable() throws Exception {
@@ -799,6 +876,7 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         private OpenSearchResultList<OpenSearchAccessResult> accessResultList = new TestOpenSearchResultList();
         private boolean throwContainerNotAvailable = false;
         private boolean throwRuntimeException = false;
+        private Error errorToThrow;
 
         private final java.util.Queue<OpenSearchResultList<OpenSearchAccessResult>> accessResultQueue =
                 new java.util.concurrent.ConcurrentLinkedQueue<>();
@@ -829,6 +907,9 @@ public class IndexUpdaterTest extends UnitFessTestCase {
             if (throwRuntimeException) {
                 throw new RuntimeException("Test exception");
             }
+            if (errorToThrow != null) {
+                throw errorToThrow;
+            }
             return accessResultList;
         }
 
@@ -840,6 +921,10 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         @Override
         public void delete(String sessionId) {
             // Do nothing in test
+        }
+
+        public void setErrorToThrow(final Error error) {
+            errorToThrow = error;
         }
 
         public void setAccessResultList(OpenSearchResultList<OpenSearchAccessResult> list) {

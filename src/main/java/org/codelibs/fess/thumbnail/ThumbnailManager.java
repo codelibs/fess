@@ -485,8 +485,10 @@ public class ThumbnailManager {
             return 0;
         }
         try {
-            final FilePurgeVisitor visitor = new FilePurgeVisitor(baseDir.toPath(), imageExtention, expiry);
-            Files.walkFileTree(baseDir.toPath(), visitor);
+            // a symbolic link given as the start of the walk would be visited as a file
+            final Path basePath = baseDir.toPath().toRealPath();
+            final FilePurgeVisitor visitor = new FilePurgeVisitor(basePath, imageExtention, expiry);
+            Files.walkFileTree(basePath, visitor);
             return visitor.getCount();
         } catch (final Exception e) {
             throw new JobProcessingException(e);
@@ -667,11 +669,11 @@ public class ThumbnailManager {
         }
 
         private boolean deleteEmptyDirectory(final Path dir) throws IOException {
-            if (dir == null) {
+            if (dir == null || dir.equals(basePath)) {
                 return false;
             }
             final File directory = dir.toFile();
-            if (directory.list() != null && directory.list().length == 0 && !THUMBNAILS_DIR_NAME.equals(directory.getName())) {
+            if (directory.list() != null && directory.list().length == 0) {
                 Files.delete(dir);
                 if (logger.isDebugEnabled()) {
                     logger.debug("Deleted empty directory: {}", dir);

@@ -28,6 +28,7 @@ import static org.codelibs.fess.app.web.admin.backup.AdminBackupAction.getFessJs
 import static org.codelibs.fess.app.web.admin.backup.AdminBackupAction.getSearchLogNdjsonWriteCall;
 import static org.codelibs.fess.app.web.admin.backup.AdminBackupAction.getUserInfoNdjsonWriteCall;
 import static org.codelibs.fess.app.web.admin.backup.AdminBackupAction.isSessionIndex;
+import static org.codelibs.fess.app.web.admin.backup.AdminBackupAction.resolveBackupIndex;
 
 import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
@@ -115,18 +116,18 @@ public class ApiAdminBackupAction extends FessApiAdminAction {
                 final String index;
                 final String filename;
                 if (id.endsWith(".bulk")) {
-                    index = id.substring(0, id.length() - 5);
+                    index = resolveBackupIndex(id.substring(0, id.length() - 5));
                     filename = id;
                 } else {
-                    index = id;
+                    index = resolveBackupIndex(id);
                     filename = id + ".bulk";
                 }
                 assertBackupIndexReadable(index);
                 return asStream(filename).contentTypeOctetStream().stream(out -> {
                     try (final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out.stream(), Constants.CHARSET_UTF_8))) {
                         SearchEngineUtil.scroll(index, hit -> {
-                            // The HTTP session store joins the fess_config alias, and its documents are the login
-                            // state of the users, so no export carries them (the admin screen skips them too).
+                            // A session index that Fess 15.10 created carries the fess_config alias. Its documents are
+                            // the login state of the users, so no export carries them (the admin screen skips them too).
                             if (isSessionIndex(hit.getIndex())) {
                                 return true;
                             }

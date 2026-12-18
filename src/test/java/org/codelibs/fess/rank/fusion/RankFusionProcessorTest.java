@@ -1758,6 +1758,21 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
         }
     }
 
+    /** The WARN lines are written at the default level, so the query in them carries no user name or password of a URL. */
+    @Test
+    public void test_mainSearcherFailure_isWarnedWithoutTheUserInfoOfAUrl() throws Exception {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(RankFusionProcessor.class);
+        try (RankFusionProcessor processor = new RankFusionProcessor()) {
+            processor.setSearcher(new FailingMainSearcher(searchEngineDown()));
+            processor.init();
+            processor.search("url:http\\://u\\:s3cr3t@host.example.test/p", new TestSearchRequestParams(0, 10, 0), OptionalThing.empty());
+            assertEquals(java.util.List.of("Main searcher failed to execute search for query: url:http://host.example.test/p"),
+                    appender.messagesAt(org.apache.logging.log4j.Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
     /** A main searcher whose search fails with the given exception. */
     static class FailingMainSearcher extends RankFusionSearcher {
 

@@ -171,8 +171,8 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
 
     /**
      * Registers a stub {@link FessLoginAssist} that pretends a user named {@code alice} is
-     * logged in. {@code findLoginUser} returns a populated entity only when the supplied
-     * password equals {@code expectedCurrentPw}; otherwise it returns an empty optional so
+     * logged in. The current password check of the stub accepts only
+     * {@code expectedCurrentPw}; with anything else
      * the handler must short-circuit to {@code AUTH_REQUIRED}. The registered stub is returned
      * so a caller can attach a verification-time hook.
      */
@@ -186,7 +186,7 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
     @Test
     public void passwordChange_rejectsWhenCurrentPasswordMissing() throws Exception {
         // A logged-in caller posts new_password but omits current_password — the handler
-        // must respond 400/invalid_request before consulting findLoginUser.
+        // must respond 400/invalid_request before checking the current password.
         registerStubLoginAssist("alice", "secret-current");
         try {
             final CapturingResponse res = new CapturingResponse();
@@ -630,8 +630,7 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
     public void passwordChange_lockedOut_returns429() throws Exception {
         // C-3: when the per-user bucket is already exhausted before this request, the
         // handler must return 429 RATE_LIMITED with a Retry-After header — and crucially
-        // it must NOT call findLoginUser (we assert by registering a stub that throws
-        // if called, see comment below).
+        // it must NOT check the current password.
         registerStubLoginAssist("alice", "secret-current");
         try {
             final LoginRateLimiter rl = new LoginRateLimiter();
@@ -742,7 +741,7 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
 
     /**
      * Attaches a hook to the registered stub that plays a concurrent request while the handler
-     * is inside {@code findLoginUser}: it drains the remaining USER slots on {@code rl} and,
+     * is inside the current password check: it drains the remaining USER slots on {@code rl} and,
      * when {@code armLockout} is set, stamps the lockout as well.
      *
      * <p>This is what makes the post-verification escalation reachable single-threaded. The
@@ -1418,7 +1417,7 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
             private static final long serialVersionUID = 1L;
 
             @Override
-            public OptionalEntity<FessUser> findLoginUser(final LoginCredential credential) {
+            public boolean isStoredPassword(final String username, final String plainPassword) {
                 throw new org.codelibs.curl.CurlException("Failed to access", new java.net.ConnectException("Connection refused"));
             }
         };
@@ -1436,6 +1435,87 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
             ComponentUtil.register(new FessLoginAssist(), "fessLoginAssist");
             ComponentUtil.setFessLoginAssist(new FessLoginAssist());
         }
+    }
+
+    @Test
+    public void passwordChange_localSession_refusesAPasswordOnlyTheDirectoryAccepts() throws Exception {
+        // The directory has an account of the same name with another password: that one is not the local user's.
+        final StubFessLoginAssist stub = new StubFessLoginAssist("alice", "local-current") {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public OptionalEntity<FessUser> findLoginUser(final LoginCredential credential) {
+                return OptionalEntity
+                        .of(new org.codelibs.fess.ldap.LdapUser("alice", false, new String[0], FessUser.PermissionState.RESOLVED));
+            }
+        };
+        ComponentUtil.register(stub, "fessLoginAssist");
+        ComponentUtil.setFessLoginAssist(stub);
+        final List<String> changes = registerRecordingUserService();
+        final LoginRateLimiter rl = new LoginRateLimiter();
+        try {
+            final CapturingResponse res = new CapturingResponse();
+            new PasswordChangeHandler(rl).handle(passwordPost("directory-current"), res);
+
+            assertEquals(401, res.status, res.body());
+            assertTrue(res.body().contains("invalid_current_password"), res.body());
+            assertEquals(List.of(), changes);
+            assertFalse(rl.peek(LoginRateLimiter.Scope.USER, "alice", 1, 60), "the refusal must consume a slot");
+        } finally {
+            ComponentUtil.register(new FessLoginAssist(), "fessLoginAssist");
+            ComponentUtil.setFessLoginAssist(new FessLoginAssist());
+        }
+    }
+
+    @Test
+    public void passwordChange_localSession_checksTheStoredPasswordWithoutAskingTheDirectory() throws Exception {
+        final int[] logins = { 0 };
+        final StubFessLoginAssist stub = new StubFessLoginAssist("alice", "local-current") {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public OptionalEntity<FessUser> findLoginUser(final LoginCredential credential) {
+                logins[0]++;
+                return super.findLoginUser(credential);
+            }
+        };
+        ComponentUtil.register(stub, "fessLoginAssist");
+        ComponentUtil.setFessLoginAssist(stub);
+        final List<String> changes = registerRecordingUserService();
+        try {
+            final CapturingResponse res = new CapturingResponse();
+            new PasswordChangeHandler().handle(passwordPost("local-current"), res);
+
+            assertEquals(200, res.status, res.body());
+            assertEquals(List.of("User:alice:local-current:NewLongPass123!"), changes);
+            assertEquals(0, logins[0]);
+        } finally {
+            ComponentUtil.register(new FessLoginAssist(), "fessLoginAssist");
+            ComponentUtil.setFessLoginAssist(new FessLoginAssist());
+        }
+    }
+
+    /** Registers a UserService that records each password change instead of writing it, and accepts any new password. */
+    private static List<String> registerRecordingUserService() {
+        final List<String> changes = new ArrayList<>();
+        final org.codelibs.fess.app.service.UserService service = new org.codelibs.fess.app.service.UserService() {
+            @Override
+            public void changeOwnPassword(final org.codelibs.fess.entity.FessUser user, final String currentPassword,
+                    final String password) {
+                changes.add(user.getClass().getSimpleName() + ":" + user.getName() + ":" + currentPassword + ":" + password);
+            }
+        };
+        ComponentUtil.register(service, "userService");
+        ComponentUtil.register(service, org.codelibs.fess.app.service.UserService.class.getCanonicalName());
+        final org.codelibs.fess.helper.SystemHelper systemHelper = new org.codelibs.fess.helper.SystemHelper() {
+            @Override
+            public String validatePassword(final String password) {
+                return null;
+            }
+        };
+        ComponentUtil.register(systemHelper, "systemHelper");
+        ComponentUtil.register(systemHelper, org.codelibs.fess.helper.SystemHelper.class.getCanonicalName());
+        return changes;
     }
 
     /**
@@ -1460,7 +1540,8 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
         }
 
         /**
-         * Runs {@code hook} at the start of {@link #findLoginUser}, i.e. while the handler is
+         * Runs {@code hook} at the start of the current password check ({@link #isStoredPassword} for a local session,
+         * {@link #findLoginUser} for a directory one), i.e. while the handler is
          * between its {@code peek()} gate and the {@code allow()} call on the wrong-password
          * path. Tests use it to play the concurrent request that drains the bucket in that
          * window — the only way the post-verification escalation can be reached, and reachable
@@ -1541,6 +1622,12 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
             }
             return OptionalThing.of(
                     new FessUserBean(new org.codelibs.fess.ldap.LdapUser(userId, false, new String[0], FessUser.PermissionState.RESOLVED)));
+        }
+
+        @Override
+        public boolean isStoredPassword(final String username, final String plainPassword) {
+            concurrentRequest.run();
+            return expectedPw.equals(plainPassword);
         }
 
         @Override

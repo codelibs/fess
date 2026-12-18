@@ -19,6 +19,7 @@ import org.codelibs.fess.app.web.CrudMode;
 import org.lastaflute.web.validation.Required;
 import org.lastaflute.web.validation.theme.conversion.ValidateTypeFailure;
 
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -47,21 +48,25 @@ public class CreateForm {
     /** Token (word) to be added to the dictionary */
     @Required
     @Size(max = 1000)
+    @Pattern(regexp = "[^\\r\\n]*")
     public String token;
 
     /** Segmentation information for the token */
     @Required
     @Size(max = 1000)
+    @Pattern(regexp = "[^\\r\\n]*")
     public String segmentation;
 
     /** Reading (pronunciation) of the token in katakana */
     @Required
     @Size(max = 1000)
+    @Pattern(regexp = "[^\\r\\n]*")
     public String reading;
 
     /** Part of speech tag for the token */
     @Required
     @Size(max = 1000)
+    @Pattern(regexp = "[^\\r\\n]*")
     public String pos;
 
     /**

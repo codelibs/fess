@@ -19,6 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
@@ -123,5 +127,66 @@ public class ThemeManifestTest extends UnitFessTestCase {
         final ThemeManifestException ex =
                 assertThrows(ThemeManifestException.class, () -> ThemeManifest.parse(new ByteArrayInputStream(yaml.getBytes())));
         assertTrue(ex.getMessage().contains("supportedLocales"), "Error must identify the 'supportedLocales' field");
+    }
+
+    @Test
+    public void test_parse_rejectsAListOrMappingWhereOneValueIsExpected() {
+        final String[] fields = { "apiVersion", "kind", "name", "displayName", "version", "author", "description", "license", "homepage",
+                "minFessVersion", "entry" };
+        for (final String field : fields) {
+            for (final String value : new String[] { "[a, b]", "{a: b}" }) {
+                final Map<String, String> entries = new LinkedHashMap<>();
+                entries.put("apiVersion", "fess.codelibs.org/v1");
+                entries.put("kind", "StaticTheme");
+                entries.put("name", "t");
+                entries.put("displayName", "T");
+                entries.put("version", "1.0.0");
+                entries.put(field, value);
+                final String yaml =
+                        entries.entrySet().stream().map(e -> e.getKey() + ": " + e.getValue()).collect(Collectors.joining("\n"));
+                final ThemeManifestException ex = assertThrows(ThemeManifestException.class, () -> parse(yaml), field + ": " + value);
+                assertEquals(ThemeManifestException.Code.PARSE_FAILED, ex.code());
+                assertTrue(ex.getMessage().contains("'" + field + "'"), ex.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void test_parse_rejectsAListInsideSupportedLocales() {
+        final ThemeManifestException ex =
+                assertThrows(ThemeManifestException.class, () -> parse(REQUIRED + "supportedLocales:\n  - ja\n  - [en, fr]"));
+        assertTrue(ex.getMessage().contains("supportedLocales"), ex.getMessage());
+    }
+
+    @Test
+    public void test_parse_acceptsUnquotedNumbersAndBooleans() {
+        final ThemeManifest m = parse(REQUIRED + "author: true\ndescription: 2026\nsupportedLocales: [ja, 1]");
+        assertEquals("true", m.getAuthor());
+        assertEquals("2026", m.getDescription());
+        assertEquals(List.of("ja", "1"), m.getSupportedLocales());
+    }
+
+    @Test
+    public void test_parse_rejectsAnAliasToACollection() {
+        final ThemeManifestException ex =
+                assertThrows(ThemeManifestException.class, () -> parse(REQUIRED + "x-list: &list [a]\nx-again: *list"));
+        assertEquals(ThemeManifestException.Code.PARSE_FAILED, ex.code());
+    }
+
+    @Test
+    public void test_parse_acceptsAnAliasToASingleValue() {
+        assertEquals("me", parse(REQUIRED + "author: &who me\ndescription: *who").getDescription());
+    }
+
+    @Test
+    public void test_parse_keepsARepeatedSupportedLocaleOnce() {
+        final ThemeManifest m = parse(REQUIRED + "x-locale: &ja ja\nsupportedLocales: [*ja, en, *ja]");
+        assertEquals(List.of("ja", "en"), m.getSupportedLocales());
+    }
+
+    private static final String REQUIRED = "apiVersion: fess.codelibs.org/v1\nkind: StaticTheme\nname: t\ndisplayName: T\nversion: 1.0.0\n";
+
+    private static ThemeManifest parse(final String yaml) {
+        return ThemeManifest.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
     }
 }

@@ -63,6 +63,9 @@ public final class PluginRepository {
     static final Set<String> EXCLUDED = Set.of("fess-crawler", "fess-crawler-db", "fess-crawler-db-h2", "fess-crawler-db-mysql",
             "fess-crawler-es", "fess-crawler-opensearch", "fess-crawler-lasta", "fess-crawler-parent", "fess-crawler-webdriver");
 
+    /** What an artifact name and version may be made of, which is a Maven coordinate. */
+    static final Pattern COORDINATE = Pattern.compile("[A-Za-z0-9._-]+");
+
     private static final Pattern HREF = Pattern.compile("href=\"[^\"]*?([a-zA-Z0-9\\-]+)/?\"");
 
     private static final String SNAPSHOT_SUFFIX = "-SNAPSHOT";
@@ -223,7 +226,8 @@ public final class PluginRepository {
         final List<String> versions = new ArrayList<>();
         for (int i = 0; i < nodes.getLength(); i++) {
             final String v = nodes.item(i).getTextContent().trim();
-            if (!v.isEmpty()) {
+            // a version names a file and is printed, so one no --version could name is left out
+            if (COORDINATE.matcher(v).matches()) {
                 versions.add(v);
             }
         }
@@ -266,7 +270,11 @@ public final class PluginRepository {
             throw new SetupException("No snapshot build is published for " + version
                     + ". Name a version with --version <version>, or install a release instead.");
         }
-        return version.replace("SNAPSHOT", timestamp + "-" + buildNumber);
+        final String fileVersion = version.replace("SNAPSHOT", timestamp + "-" + buildNumber);
+        if (!COORDINATE.matcher(fileVersion).matches()) {
+            throw new SetupException("The snapshot build published for " + version + " cannot be used as a file name.");
+        }
+        return fileVersion;
     }
 
     private static Document parse(final String xml) throws SetupException {

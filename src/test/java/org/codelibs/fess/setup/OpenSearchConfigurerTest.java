@@ -121,6 +121,59 @@ public class OpenSearchConfigurerTest {
     }
 
     @Test
+    public void test_configure_keepsAConfigsyncPathWrittenInOtherYamlForms() throws Exception {
+        final List<String> ymls = List.of( //
+                "configsync:\n  config_path: /mine\n", //
+                "configsync:\n  flush_interval: 1m\n  \"config_path\": /mine\n", //
+                "configsync: {config_path: /mine}\n", //
+                "\"configsync.config_path\": /mine\n", //
+                "'configsync.config_path': /mine\n", //
+                "{configsync.config_path: /mine}\n");
+        for (final String yml : ymls) {
+            final Path home = prepareHome(yml);
+            assertEquals(List.of("plugins.security.disabled: true"), OpenSearchConfigurer.configure(home), yml);
+        }
+    }
+
+    @Test
+    public void test_configure_appendsConfigsyncPathWhenTheFileOnlyResemblesIt() throws Exception {
+        final List<String> ymls = List.of( //
+                "configsync:\n  flush_interval: 1m\n", //
+                "other:\n  config_path: /mine\n", //
+                "cluster.name: configsync.config_path\n", //
+                "#configsync.config_path: /mine\n");
+        for (final String yml : ymls) {
+            final Path home = prepareHome(yml);
+            final String setting = "configsync.config_path: " + OpenSearchConfigurer.dictionaryPathValue(home);
+            assertTrue(OpenSearchConfigurer.configure(home).contains(setting), yml);
+        }
+    }
+
+    @Test
+    public void test_configure_recognizesSecuritySettingsInOtherYamlForms() throws Exception {
+        final List<String> ymls = List.of( //
+                "plugins:\n  security:\n    disabled: false\n", //
+                "plugins:\n  security.ssl.http.enabled: true\n", //
+                "plugins.security:\n  disabled: false\n", //
+                "plugins:\n  \"security\":\n    disabled: false\n", //
+                "\"plugins.security.disabled\": false\n", //
+                "'plugins.security.disabled': false\n", //
+                "plugins: {security: {disabled: false}}\n", //
+                "{plugins.security.disabled: false}\n");
+        for (final String yml : ymls) {
+            final Path home = prepareHome(yml);
+            assertEquals(List.of("configsync.config_path: " + OpenSearchConfigurer.dictionaryPathValue(home)),
+                    OpenSearchConfigurer.configure(home), yml);
+        }
+    }
+
+    @Test
+    public void test_configure_disablesSecurityPluginWhenOnlyAValueNamesIt() throws Exception {
+        final Path home = prepareHome("cluster.name: security.example\n");
+        assertTrue(OpenSearchConfigurer.configure(home).contains("plugins.security.disabled: true"), yml(home));
+    }
+
+    @Test
     public void test_configure_ignoresCommentedOutSecuritySetting() throws Exception {
         final Path home = prepareHome("cluster.name: fess\n#plugins.security.disabled: false\n");
         OpenSearchConfigurer.configure(home);

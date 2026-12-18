@@ -19,6 +19,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,13 +27,17 @@ import java.util.concurrent.LinkedBlockingQueue;
 
 import org.apache.logging.log4j.Level;
 import org.codelibs.core.misc.Tuple3;
+import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.opensearch.client.SearchEngineClient;
+import org.codelibs.fess.opensearch.client.SearchEngineClient.SearchCondition;
 import org.codelibs.fess.opensearch.config.exentity.ThumbnailQueue;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
@@ -518,6 +523,71 @@ public class ThumbnailManagerTest extends UnitFessTestCase {
 
         long result = testManager.purge(1L);
         assertTrue(result >= 0); // Count of deleted files
+    }
+
+    @Test
+    public void test_purge_keepsOwnDirectory() throws IOException {
+        registerPurgeComponents();
+        // keeps the directories above the thumbnail directory inside tempDir even if they are not expected to survive
+        new File(tempDir, "sentinel").createNewFile();
+        final File baseDir = new File(tempDir, "parent/custom");
+        final File file = createExpiredFile(baseDir, "_1/_2/x.png");
+        thumbnailManager.baseDir = baseDir;
+
+        assertEquals(1L, thumbnailManager.purge(1_000L));
+        assertFalse(file.exists());
+        assertFalse(new File(baseDir, "_1").exists());
+        assertTrue(baseDir.isDirectory());
+    }
+
+    @Test
+    public void test_purge_keepsEmptyOwnDirectory() throws IOException {
+        registerPurgeComponents();
+        new File(tempDir, "sentinel").createNewFile();
+        final File baseDir = new File(tempDir, "custom");
+        baseDir.mkdirs();
+        thumbnailManager.baseDir = baseDir;
+
+        assertEquals(0L, thumbnailManager.purge(1_000L));
+        assertTrue(baseDir.isDirectory());
+    }
+
+    @Test
+    public void test_purge_symbolicLinkDirectory() throws IOException {
+        registerPurgeComponents();
+        final File realDir = new File(tempDir, "real");
+        final File file = createExpiredFile(realDir, "_1/x.png");
+        realDir.setLastModified(System.currentTimeMillis() - 10_000L);
+        final Path link = tempDir.toPath().resolve("custom");
+        try {
+            Files.createSymbolicLink(link, realDir.toPath());
+        } catch (final IOException | UnsupportedOperationException e) {
+            Assumptions.abort("Symbolic links are not available: " + e);
+        }
+        thumbnailManager.baseDir = link.toFile();
+
+        final long count = thumbnailManager.purge(1_000L);
+        assertTrue(Files.isSymbolicLink(link));
+        assertEquals(1L, count);
+        assertFalse(file.exists());
+    }
+
+    private void registerPurgeComponents() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.register(new SearchEngineClient() {
+            @Override
+            public List<Map<String, Object>> getDocumentList(final String index, final SearchCondition<SearchRequestBuilder> condition) {
+                return Collections.emptyList();
+            }
+        }, "searchEngineClient");
+    }
+
+    private File createExpiredFile(final File dir, final String path) throws IOException {
+        final File file = new File(dir, path);
+        file.getParentFile().mkdirs();
+        file.createNewFile();
+        file.setLastModified(System.currentTimeMillis() - 10_000L);
+        return file;
     }
 
     // Test FilePurgeVisitor

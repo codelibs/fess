@@ -616,6 +616,38 @@ public class IndexExportJobTest extends UnitFessTestCase {
         assertTrue(html.contains("fess:host"));
     }
 
+    @Test
+    public void test_buildHtml_excludeTitleContentLang() {
+        final Map<String, Object> source = new LinkedHashMap<>();
+        source.put("title", "Sample Title");
+        source.put("content", "Sample Body");
+        source.put("lang", "ja");
+        source.put("host", "example.com");
+
+        final String html = new HtmlIndexExportFormatter().format(source, Set.of("title", "content", "lang"));
+
+        assertFalse(html.contains("Sample Title"));
+        assertFalse(html.contains("Sample Body"));
+        assertTrue(html.contains("<html lang=\"\">"));
+        assertTrue(html.contains("<title></title>"));
+        assertTrue(html.contains("<body>\n\n</body>"));
+        assertTrue(html.contains("<meta name=\"fess:host\" content=\"example.com\">"));
+    }
+
+    @Test
+    public void test_buildHtml_excludeContentOnly() {
+        final Map<String, Object> source = new LinkedHashMap<>();
+        source.put("title", "Sample Title");
+        source.put("content", "Sample Body");
+        source.put("lang", "ja");
+
+        final String html = new HtmlIndexExportFormatter().format(source, Set.of("content"));
+
+        assertFalse(html.contains("Sample Body"));
+        assertTrue(html.contains("<html lang=\"ja\">"));
+        assertTrue(html.contains("<title>Sample Title</title>"));
+    }
+
     // --- exportDocument() tests ---
 
     @Test

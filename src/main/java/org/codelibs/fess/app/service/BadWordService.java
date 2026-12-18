@@ -34,6 +34,7 @@ import org.codelibs.fess.opensearch.config.cbean.BadWordCB;
 import org.codelibs.fess.opensearch.config.exbhv.BadWordBhv;
 import org.codelibs.fess.opensearch.config.exentity.BadWord;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.bhv.readable.EntityRowHandler;
 import org.dbflute.cbean.result.PagingResultBean;
 import org.dbflute.optional.OptionalEntity;
@@ -181,7 +182,7 @@ public class BadWordService extends FessAppService {
                         continue;
                     }
                     if (!isDelete && SPACE_PATTERN.matcher(targetWord).find()) {
-                        logger.warn("Skipped a suggest bad word with a space: {}", targetWord);
+                        logger.warn("Skipped a suggest bad word with a space: {}", LogUtil.sanitize(targetWord));
                         continue;
                     }
                     final String target = targetWord;
@@ -201,7 +202,7 @@ public class BadWordService extends FessAppService {
                         badWordBhv.update(badWord);
                     }
                 } catch (final Exception e) {
-                    logger.warn("Failed to read a suggest bad word: {}", list, e);
+                    logger.warn("Failed to read a suggest bad word: {}", LogUtil.sanitize(String.valueOf(list)), e);
                 }
             }
             searchEngineClient.refresh("_all"); // TODO replace _all

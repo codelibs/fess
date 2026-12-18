@@ -16,6 +16,7 @@
 package org.codelibs.fess.theme;
 
 import java.io.InputStream;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -87,7 +88,8 @@ public final class ThemeManifest {
         try {
             final LoaderOptions loaderOptions = new LoaderOptions();
             loaderOptions.setCodePointLimit(1_000_000);
-            loaderOptions.setMaxAliasesForCollections(50);
+            // theme.yml needs no aliases to lists or mappings.
+            loaderOptions.setMaxAliasesForCollections(0);
             // theme.yml is a flat document; a nesting depth of 20 is generous while
             // defending against deeply-nested bomb payloads (SnakeYAML 2.0+).
             loaderOptions.setNestingDepthLimit(20);
@@ -115,11 +117,11 @@ public final class ThemeManifest {
         b.minFessVersion = checkFieldLength("minFessVersion", str(raw, "minFessVersion"));
         final Object loc = raw.get("supportedLocales");
         if (loc instanceof List) {
-            final List<String> locales = ((List<Object>) loc).stream().map(String::valueOf).toList();
-            for (int i = 0; i < locales.size(); i++) {
-                checkFieldLength("supportedLocales[" + i + "]", locales.get(i));
-            }
-            b.supportedLocales = locales;
+            // A locale listed twice is kept once.
+            b.supportedLocales = ((List<Object>) loc).stream()
+                    .map(o -> checkFieldLength("supportedLocales", scalar("supportedLocales", o)))
+                    .distinct()
+                    .toList();
         } else if (loc instanceof final String s) {
             b.supportedLocales = List.of(checkFieldLength("supportedLocales", s));
         }
@@ -143,7 +145,15 @@ public final class ThemeManifest {
 
     private static String str(final Map<String, Object> raw, final String key) {
         final Object v = raw.get(key);
-        return v == null ? null : v.toString();
+        return v == null ? null : scalar(key, v);
+    }
+
+    private static String scalar(final String fieldName, final Object value) {
+        // Checked before the conversion to a string: these fields hold a single value.
+        if (value instanceof Map || value instanceof Collection) {
+            throw new ThemeManifestException(ThemeManifestException.Code.PARSE_FAILED, "Field '" + fieldName + "' must be a single value");
+        }
+        return String.valueOf(value);
     }
 
     private void validate() {
