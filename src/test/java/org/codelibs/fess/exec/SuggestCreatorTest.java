@@ -27,6 +27,22 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
+import org.codelibs.fesen.opensearch.transport.client.Client;
+import org.codelibs.fess.helper.SuggestHelper;
+import org.codelibs.fess.suggest.Suggester;
+import org.codelibs.fess.suggest.analysis.SuggestAnalyzer;
+import org.codelibs.fess.suggest.converter.ReadingConverter;
+import org.codelibs.fess.suggest.exception.SuggesterException;
+import org.codelibs.fess.suggest.normalizer.Normalizer;
+import org.codelibs.fess.suggest.settings.SuggestSettings;
+import org.codelibs.fess.suggest.settings.TimeoutSettings;
+import org.junit.jupiter.api.Assertions;
 
 public class SuggestCreatorTest extends UnitFessTestCase {
 
@@ -319,6 +335,149 @@ public class SuggestCreatorTest extends UnitFessTestCase {
 
         } catch (Exception e) {
             // Ignore setup errors in test environment
+        }
+    }
+
+    private final List<String> steps = new ArrayList<>();
+
+    private RuntimeException badWordFailure;
+
+    private RuntimeException documentFailure;
+
+    private RuntimeException searchLogFailure;
+
+    private RuntimeException discardFailure;
+
+    @Test
+    public void test_create_switchesToTheNewIndex() {
+        final SuggestCreator creator = creator();
+
+        assertEquals(0, creator.create());
+
+        assertEquals(
+                List.of("createNextIndex", "badWords", "elevateWords", "documents", "searchLog", "switchIndex", "removeDisableIndices"),
+                steps);
+    }
+
+    @Test
+    public void test_create_keepsThePreviousIndexWhenDocumentsFail() {
+        final SuggestCreator creator = creator();
+        documentFailure = new IllegalStateException("read failed");
+
+        assertEquals(1, creator.create());
+
+        assertEquals(List.of("createNextIndex", "badWords", "elevateWords", "documents", "searchLog", "discardNextIndex",
+                "removeDisableIndices"), steps);
+    }
+
+    @Test
+    public void test_create_keepsThePreviousIndexWhenSearchLogsFail() {
+        final SuggestCreator creator = creator();
+        searchLogFailure = new IllegalStateException("search log failed");
+
+        assertEquals(1, creator.create());
+
+        assertEquals(List.of("createNextIndex", "badWords", "elevateWords", "documents", "searchLog", "discardNextIndex",
+                "removeDisableIndices"), steps);
+    }
+
+    @Test
+    public void test_create_keepsThePreviousIndexWhenAStepThrows() {
+        final SuggestCreator creator = creator();
+        badWordFailure = new IllegalStateException("bad words failed");
+        discardFailure = new SuggesterException("discard failed");
+
+        final IllegalStateException e = Assertions.assertThrows(IllegalStateException.class, creator::create);
+
+        // a failure to discard does not hide why the run failed
+        assertSame(badWordFailure, e);
+        assertEquals(List.of("createNextIndex", "badWords", "discardNextIndex"), steps);
+    }
+
+    private SuggestCreator creator() {
+        final Suggester recording = new Suggester(stub(Client.class), new StubSuggestSettings(), stub(ReadingConverter.class),
+                stub(ReadingConverter.class), stub(Normalizer.class), stub(SuggestAnalyzer.class), stub(ExecutorService.class)) {
+            @Override
+            public void createNextIndex() {
+                steps.add("createNextIndex");
+            }
+
+            @Override
+            public void switchIndex() {
+                steps.add("switchIndex");
+            }
+
+            @Override
+            public void discardNextIndex() {
+                steps.add("discardNextIndex");
+                if (discardFailure != null) {
+                    throw discardFailure;
+                }
+            }
+
+            @Override
+            public void removeDisableIndices() {
+                steps.add("removeDisableIndices");
+            }
+        };
+        final SuggestHelper suggestHelper = new SuggestHelper() {
+            @Override
+            public Suggester suggester() {
+                return recording;
+            }
+
+            @Override
+            public void storeAllBadWords(final boolean apply) {
+                step("badWords", badWordFailure);
+            }
+
+            @Override
+            public void storeAllElevateWords(final boolean apply) {
+                steps.add("elevateWords");
+            }
+
+            @Override
+            public void indexFromDocuments(final Consumer<Boolean> success, final Consumer<Throwable> error) {
+                steps.add("documents");
+                if (documentFailure != null) {
+                    error.accept(documentFailure);
+                } else {
+                    success.accept(true);
+                }
+            }
+
+            @Override
+            public void storeSearchLog() {
+                step("searchLog", searchLogFailure);
+            }
+        };
+        return new SuggestCreator() {
+            @Override
+            protected SuggestHelper getSuggestHelper() {
+                return suggestHelper;
+            }
+        };
+    }
+
+    private void step(final String name, final RuntimeException failure) {
+        steps.add(name);
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    private static <T> T stub(final Class<T> type) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (proxy, method, args) -> null));
+    }
+
+    private static class StubSuggestSettings extends SuggestSettings {
+        StubSuggestSettings() {
+            super(null, "fess.suggest", new HashMap<>(), "fess.suggest_suggest", new TimeoutSettings());
+        }
+
+        @Override
+        public String getAsString(final String key, final String defaultValue) {
+            return "fess.suggest";
         }
     }
 }
