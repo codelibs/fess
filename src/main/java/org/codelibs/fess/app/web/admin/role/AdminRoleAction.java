@@ -16,6 +16,8 @@
 package org.codelibs.fess.app.web.admin.role;
 
 import java.util.Base64;
+import java.util.Locale;
+import java.util.Set;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -53,6 +55,12 @@ public class AdminRoleAction extends FessAdminAction {
     public static final String ROLE = "admin-role";
 
     private static final Logger logger = LogManager.getLogger(AdminRoleAction.class);
+
+    /**
+     * Names that are not accepted as role attributes, in lower case. Each one is a property of the role
+     * that is not an attribute.
+     */
+    private static final Set<String> RESERVED_ATTRIBUTE_NAMES = Set.of("id", "versionno", "name", "attributes");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -299,6 +307,8 @@ public class AdminRoleAction extends FessAdminAction {
      */
     public static OptionalEntity<Role> getRole(final CreateForm form) {
         return getEntity(form).map(entity -> {
+            // copyMapToBean looks up a property without regard to case
+            form.attributes.keySet().removeIf(key -> RESERVED_ATTRIBUTE_NAMES.contains(key.toLowerCase(Locale.ROOT)));
             copyMapToBean(form.attributes, entity, op -> op.exclude(Constants.COMMON_CONVERSION_RULE));
             copyBeanToBean(form, entity, op -> op.exclude(Constants.COMMON_CONVERSION_RULE));
             return entity;

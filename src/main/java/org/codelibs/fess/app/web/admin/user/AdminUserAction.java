@@ -18,7 +18,9 @@ package org.codelibs.fess.app.web.admin.user;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -68,6 +70,13 @@ public class AdminUserAction extends FessAdminAction {
     public static final String ROLE = "admin-user";
 
     private static final Logger logger = LogManager.getLogger(AdminUserAction.class);
+
+    /**
+     * Names that are not accepted as user attributes, in lower case. Each one is a property of the user
+     * that is not a profile field.
+     */
+    private static final Set<String> RESERVED_ATTRIBUTE_NAMES = Set.of("id", "versionno", "name", "password", "roles", "groups",
+            "originalpassword", "passwordchangedat", User.PASSWORD_CHANGED_AT, "attributes");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -505,6 +514,8 @@ public class AdminUserAction extends FessAdminAction {
     }
 
     private static User populateUser(final CreateForm form, final User entity) {
+        // copyMapToBean looks up a property without regard to case
+        form.attributes.keySet().removeIf(key -> RESERVED_ATTRIBUTE_NAMES.contains(key.toLowerCase(Locale.ROOT)));
         copyMapToBean(form.attributes, entity, op -> op.exclude(Constants.COMMON_CONVERSION_RULE));
         copyBeanToBean(form, entity, op -> op.exclude(ArrayUtils.addAll(Constants.COMMON_CONVERSION_RULE, "password")));
         if (form.crudMode.intValue() == CrudMode.CREATE || StringUtil.isNotBlank(form.password)) {
