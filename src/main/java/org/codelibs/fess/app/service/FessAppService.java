@@ -30,6 +30,7 @@ import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.lastaflute.core.message.UserMessages;
 
@@ -165,8 +166,8 @@ public abstract class FessAppService {
                     throw e;
                 }
                 if (attempt >= CONDITIONAL_WRITE_ATTEMPTS) {
-                    logger.warn("Failed to update the roles or groups of a user that kept changing: username={}, id={}", target.getName(),
-                            target.getId(), e);
+                    logger.warn("Failed to update the roles or groups of a user that kept changing: username={}, id={}",
+                            LogUtil.sanitize(target.getName()), target.getId(), e);
                     return;
                 }
             }
