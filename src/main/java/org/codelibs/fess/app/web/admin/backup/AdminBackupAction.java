@@ -573,14 +573,7 @@ public class AdminBackupAction extends FessAdminAction {
                     index = id;
                     filename = id + ".bulk";
                 }
-                if ("fess_config".equals(index)) {
-                    index = fessConfig.getIndexConfigIndex();
-                } else if ("fess_user".equals(index)) {
-                    index = fessConfig.getIndexUserIndex();
-                } else if ("fess_basic_config".equals(index) && !"fess_config".equals(fessConfig.getIndexConfigIndex())) {
-                    index = "basic_" + fessConfig.getIndexConfigIndex();
-                }
-                final String alias = index;
+                final String alias = resolveBackupIndex(index);
                 assertBackupIndexReadable(alias);
                 return asStream(filename).contentTypeOctetStream().stream(out -> {
                     try (final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out.stream(), Constants.CHARSET_UTF_8))) {
@@ -610,6 +603,27 @@ public class AdminBackupAction extends FessAdminAction {
         }
         throwValidationError(messages -> messages.addErrorsCouldNotFindBackupIndex(GLOBAL), this::asListHtml);
         return redirect(getClass()); // no-op
+    }
+
+    /**
+     * Resolves the index or alias to read for a bulk backup item. The ids name the configuration and
+     * user indices with their default names, whatever names are configured.
+     *
+     * @param index The ID of the backup item without its {@code .bulk} suffix.
+     * @return The configured name, or the given one if it is not a configuration or user item.
+     */
+    public static String resolveBackupIndex(final String index) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        if ("fess_config".equals(index)) {
+            return fessConfig.getIndexConfigIndex();
+        }
+        if ("fess_user".equals(index)) {
+            return fessConfig.getIndexUserIndex();
+        }
+        if ("fess_basic_config".equals(index) && !"fess_config".equals(fessConfig.getIndexConfigIndex())) {
+            return "basic_" + fessConfig.getIndexConfigIndex();
+        }
+        return index;
     }
 
     /**
