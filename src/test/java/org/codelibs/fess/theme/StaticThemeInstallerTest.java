@@ -89,6 +89,45 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_install_rejectsDirectoryEntryWithData() throws Exception {
+        final Path themesDir = Files.createTempDirectory("themes-installer-");
+        try {
+            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final byte[] zip = buildZipWithDirectoryEntry("alpha", "x".getBytes(StandardCharsets.UTF_8));
+            final StaticThemeInstaller.InstallException ex =
+                    assertThrows(StaticThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(zip)));
+            assertEquals(StaticThemeInstaller.InstallException.Code.EXTRACT_FAILED, ex.code());
+            assertFalse(Files.exists(themesDir.resolve("alpha")));
+        } finally {
+            deleteRecursively(themesDir);
+        }
+    }
+
+    @Test
+    public void test_install_acceptsEmptyDirectoryEntry() throws Exception {
+        final Path themesDir = Files.createTempDirectory("themes-installer-");
+        try {
+            final StaticThemeInstaller installer = newInstaller(themesDir);
+            installer.installZip(new ByteArrayInputStream(buildZipWithDirectoryEntry("alpha", new byte[0])));
+            assertTrue(Files.isDirectory(themesDir.resolve("alpha/assets")));
+        } finally {
+            deleteRecursively(themesDir);
+        }
+    }
+
+    private byte[] buildZipWithDirectoryEntry(final String name, final byte[] directoryData) throws IOException {
+        final ByteArrayOutputStream bao = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(bao)) {
+            final String yml = String.join("\n", "apiVersion: fess.codelibs.org/v1", "kind: StaticTheme", "name: " + name,
+                    "displayName: \"" + name + "\"", "version: 1.0.0");
+            putEntry(zos, "theme.yml", yml.getBytes(StandardCharsets.UTF_8));
+            putEntry(zos, "index.html", "<html></html>".getBytes(StandardCharsets.UTF_8));
+            putEntry(zos, "assets/", directoryData);
+        }
+        return bao.toByteArray();
+    }
+
+    @Test
     public void test_install_rejectsTooManyEntries() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
