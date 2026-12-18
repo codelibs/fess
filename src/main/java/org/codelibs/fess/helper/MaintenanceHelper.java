@@ -39,6 +39,8 @@ import org.codelibs.core.io.CopyUtil;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.curl.CurlResponse;
 import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthResponse;
+import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequestBuilder;
+import org.codelibs.fesen.opensearch.action.support.IndicesOptions;
 import org.codelibs.fesen.opensearch.core.action.ActionListener;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
@@ -233,16 +235,18 @@ public class MaintenanceHelper {
         }
         try {
             final String crawlerIndex = fessConfig().getIndexDocumentCrawlerIndex();
-            searchEngineClient().admin()
+            final DeleteIndexRequestBuilder deletion = searchEngineClient().admin()
                     .indices()
-                    .prepareDelete(crawlerIndex + ".queue", crawlerIndex + ".data", crawlerIndex + ".filter")
-                    .execute(ActionListener.wrap(res -> {
-                        logger.info("Deleted .crawler indices.");
-                        coordinator.completeOperation(CLEAR_CRAWLER_INDEX);
-                    }, e -> {
-                        logger.warn("Failed to delete .crawler.* indices.", e);
-                        coordinator.completeOperation(CLEAR_CRAWLER_INDEX);
-                    }));
+                    .prepareDelete(crawlerIndex + ".queue", crawlerIndex + ".data", crawlerIndex + ".filter");
+            // the crawler creates them on its first run, and one missing index would fail the whole request
+            deletion.request().indicesOptions(IndicesOptions.lenientExpandOpen());
+            deletion.execute(ActionListener.wrap(res -> {
+                logger.info("Deleted the crawler indices.");
+                coordinator.completeOperation(CLEAR_CRAWLER_INDEX);
+            }, e -> {
+                logger.warn("Failed to delete the crawler indices.", e);
+                coordinator.completeOperation(CLEAR_CRAWLER_INDEX);
+            }));
         } catch (final Exception e) {
             coordinator.completeOperation(CLEAR_CRAWLER_INDEX);
             throw e;
