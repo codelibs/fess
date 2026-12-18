@@ -34,6 +34,7 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -317,6 +318,32 @@ public class ThemeInstallerTest {
         assertEquals(List.of("docuforge"), ThemeInstaller.installed(tempDir));
         assertEquals("15.9.0", ThemeInstaller.installedVersion(tempDir, "docuforge"));
         assertNull(ThemeInstaller.installedVersion(tempDir, "notatheme"));
+    }
+
+    @Test
+    public void test_install_archiveWithTooManyEntries_leavesTheInstalledThemeAlone() throws Exception {
+        publish("docuforge", "15.9.0", themeZip());
+        install("docuforge", "15.9.0");
+        final Map<String, String> entries = new LinkedHashMap<>();
+        entries.put(ThemeInstaller.MANIFEST, MANIFEST);
+        for (int i = 0; i < 1000; i++) {
+            entries.put("assets/" + i + ".txt", "");
+        }
+        publish("docuforge", "15.9.1", zipOf(entries));
+
+        final SetupException e = assertThrows(SetupException.class, () -> install("docuforge", "15.9.1"));
+
+        assertTrue(e.getMessage().contains("docuforge-15.9.1.zip"), e.getMessage());
+        assertEquals("<html></html>", Files.readString(tempDir.resolve("docuforge/index.html")));
+        assertTrue(dotDirs(tempDir, ".staging-").isEmpty(), "staging directory was left behind");
+    }
+
+    @Test
+    public void test_readField_replacesControlCharacters() throws Exception {
+        final Path manifest = tempDir.resolve("theme.yml");
+        Files.writeString(manifest, "version: 15.9.0\u001b[2J\u009b31m\u2028x\n");
+
+        assertEquals("15.9.0?[2J?31m?x", ThemeInstaller.readField(manifest, "version"));
     }
 
     @Test

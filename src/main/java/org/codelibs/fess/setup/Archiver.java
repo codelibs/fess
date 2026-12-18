@@ -17,10 +17,11 @@ package org.codelibs.fess.setup;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -69,10 +70,30 @@ public final class Archiver {
      * @throws SetupException if an entry escapes the destination or extraction fails
      */
     static void extractZip(final Path archive, final Path destDir) throws SetupException {
+        extractZip(archive, destDir, Integer.MAX_VALUE, Long.MAX_VALUE);
+    }
+
+    /**
+     * Extracts a zip archive within the given limits, rejecting entries that would land outside
+     * {@code destDir}.
+     *
+     * @param archive the zip file
+     * @param destDir the destination directory
+     * @param maxEntries the most entries the archive may hold, directories included
+     * @param maxBytes the most the files may add up to once expanded
+     * @throws SetupException if an entry escapes the destination, a limit is exceeded or extraction fails
+     */
+    static void extractZip(final Path archive, final Path destDir, final int maxEntries, final long maxBytes) throws SetupException {
         final Path root = destDir.toAbsolutePath().normalize();
         try (InputStream in = Files.newInputStream(archive); ZipInputStream zis = new ZipInputStream(in)) {
+            final byte[] buffer = new byte[8192];
+            int entries = 0;
+            long total = 0;
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
+                if (++entries > maxEntries) {
+                    throw new SetupException(archive.getFileName() + " has more than " + maxEntries + " entries.");
+                }
                 final Path target = resolveEntry(root, entry.getName());
                 if (entry.isDirectory()) {
                     Files.createDirectories(target);
@@ -81,7 +102,17 @@ public final class Archiver {
                     if (parent != null) {
                         Files.createDirectories(parent);
                     }
-                    Files.copy(zis, target, StandardCopyOption.REPLACE_EXISTING);
+                    // replace what is there, a link included, rather than writing through it
+                    Files.deleteIfExists(target);
+                    try (OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW)) {
+                        for (int read = zis.read(buffer); read >= 0; read = zis.read(buffer)) {
+                            total += read;
+                            if (total > maxBytes) {
+                                throw new SetupException(archive.getFileName() + " expands to more than " + maxBytes + " bytes.");
+                            }
+                            out.write(buffer, 0, read);
+                        }
+                    }
                 }
                 zis.closeEntry();
             }
