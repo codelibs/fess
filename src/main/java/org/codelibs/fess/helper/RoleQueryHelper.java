@@ -186,7 +186,9 @@ public class RoleQueryHelper {
 
             final RequestManager requestManager = ComponentUtil.getRequestManager();
             try {
-                findUserBean(requestManager).ifPresent(fessUserBean -> {
+                // A session that must change its password first has no roles yet: it is answered as an anonymous caller,
+                // so that no page or endpoint that stays open to it shows what the roles of the user would open.
+                findUserBean(requestManager).filter(user -> !user.isPasswordChangeRequired()).ifPresent(fessUserBean -> {
                     loggedIn[0] = true;
                     // Read before the permissions: a user that reports RESOLVED here has its whole set when
                     // getPermissions() is read next, one that reports PENDING may not have it yet, and one that
