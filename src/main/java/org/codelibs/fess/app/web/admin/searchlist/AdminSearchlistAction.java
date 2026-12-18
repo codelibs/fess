@@ -429,6 +429,7 @@ public class AdminSearchlistAction extends FessAdminAction {
             try {
                 stripSystemManagedFields(entity, form.doc);
                 entity.putAll(fessConfig.convertToStorableDoc(form.doc));
+                ComponentUtil.getCrawlingInfoHelper().setHostIfBlank(entity);
 
                 final String newId = ComponentUtil.getCrawlingInfoHelper().generateId(entity);
                 entity.put(fessConfig.getIndexFieldId(), newId);
