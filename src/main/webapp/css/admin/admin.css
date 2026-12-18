@@ -33,8 +33,10 @@
   --accent-soft: #e9efff;
   --ok: #067647;
   --ok-soft: #e7f6ee;
+  --ok-dot: #0e9f47;
   --bad: #b42318;
   --bad-soft: #fdecea;
+  --bad-dot: var(--bad);
   --warn: #b54708;
   --warn-soft: #fff4e0;
   --info: #0e7490;
@@ -67,8 +69,10 @@
     --accent-soft: #1a2a4a;
     --ok: #4ade80;
     --ok-soft: #12261b;
+    --ok-dot: var(--ok);
     --bad: #ff8a80;
     --bad-soft: #2e1819;
+    --bad-dot: #f04438;
     --warn: #f5b552;
     --warn-soft: #2f2410;
     --info: #5bd0e8;
@@ -94,8 +98,10 @@
   --accent-soft: #1a2a4a;
   --ok: #4ade80;
   --ok-soft: #12261b;
+  --ok-dot: var(--ok);
   --bad: #ff8a80;
   --bad-soft: #2e1819;
+  --bad-dot: #f04438;
   --warn: #f5b552;
   --warn-soft: #2f2410;
   --info: #5bd0e8;
@@ -597,11 +603,13 @@ ul.has-error li { display: flex; gap: 0.4rem; align-items: baseline; }
   white-space: nowrap;
   color: var(--ink);
 }
-.badge::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--dot); flex: none; }
-.badge.bg-primary, .badge.bg-success { --dot: var(--ok); }
-.badge.bg-danger { --dot: var(--bad); }
+.badge::before { content: ""; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--dot); flex: none; }
+.badge.bg-primary, .badge.bg-success { --dot: var(--ok-dot); }
+.badge.bg-danger { --dot: var(--bad-dot); }
 .badge.bg-warning { --dot: var(--warn); }
 .badge.bg-gray, .badge.badge-secondary { --dot: var(--ink-3); }
+/* off is a ring, so it does not rely on color */
+.badge.bg-gray::before, .badge.badge-secondary::before { border: 2px solid var(--dot); background: transparent; }
 
 .alert {
   margin-bottom: 1rem;
