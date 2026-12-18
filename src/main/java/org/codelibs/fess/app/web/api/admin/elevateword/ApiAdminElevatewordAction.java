@@ -152,7 +152,7 @@ public class ApiAdminElevatewordAction extends FessApiAdminAction {
         });
         try {
             elevateWordService.store(entity);
-            suggestHelper.addElevateWord(entity.getSuggestWord(), entity.getReading(), entity.getLabelTypeValues(), entity.getPermissions(),
+            suggestHelper.addElevateWord(entity.getSuggestWord(), entity.getReading(), entity.getSuggestTags(), entity.getPermissions(),
                     entity.getBoost(), false);
         } catch (final Exception e) {
             logger.warn("Failed to process a request.", e);

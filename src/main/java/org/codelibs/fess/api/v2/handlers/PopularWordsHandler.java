@@ -20,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -72,16 +71,15 @@ public class PopularWordsHandler {
             final int maxArraySize = fessConfig.getApiParamMaxArraySizeOrDefault();
             final String seed = V2ParamValidator.checkMaxLength(request.getParameter("seed"), maxLength, "seed");
             V2ParamValidator.checkArray(request.getParameterValues("label"), maxArraySize, maxLength, "label");
-            String[] tags = SearchRequestParams.getParamValueArray(request, "label");
+            final String[] tags = SearchRequestParams.getParamValueArray(request, "label");
             final String virtualHostKey = ComponentUtil.getVirtualHostHelper().getVirtualHostKey();
-            if (StringUtil.isNotBlank(virtualHostKey)) {
-                tags = ArrayUtils.addAll(tags, virtualHostKey);
-            }
             final String[] fields = V2ParamValidator.checkArray(request.getParameterValues("field"), maxArraySize, maxLength, "field");
             final PopularWordHelper popularWordHelper = ComponentUtil.getPopularWordHelper();
-            // null lets PopularWordHelper apply suggest.popular.word.tags and suggest.popular.word.excludes
+            // null lets PopularWordHelper apply suggest.popular.word.tags and suggest.popular.word.excludes. A virtual host
+            // has not used the configured tags, and its key is required beside the labels rather than being one of them.
+            final String[] labels = tags.length == 0 && StringUtil.isBlank(virtualHostKey) ? null : tags;
             final List<String> words =
-                    popularWordHelper.getWordList(SearchRequestType.JSON, seed, tags.length == 0 ? null : tags, null, fields, null);
+                    popularWordHelper.getWordList(SearchRequestType.JSON, seed, labels, null, fields, null, virtualHostKey);
             final Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("record_count", words.size());
             payload.put("popular_words", words);

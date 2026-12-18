@@ -528,7 +528,7 @@ public class SuggestHelper {
         deleteAllElevateWord(apply);
 
         for (final ElevateWord elevateWord : loadAllElevateWords()) {
-            addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getLabelTypeValues(),
+            addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getSuggestTags(),
                     elevateWord.getPermissions(), elevateWord.getBoost(), apply);
         }
         refresh();

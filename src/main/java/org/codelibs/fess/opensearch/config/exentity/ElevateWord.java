@@ -18,7 +18,9 @@ package org.codelibs.fess.opensearch.config.exentity;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -78,6 +80,24 @@ public class ElevateWord extends BsElevateWord {
             }
         }
         return labelTypeList;
+    }
+
+    /**
+     * Returns the tags of this word in the suggest index: the values of its labels and the virtual hosts of those
+     * labels. A virtual host is offered only the words that carry its key, as the words from documents and search
+     * logs do.
+     *
+     * @return the tags
+     */
+    public String[] getSuggestTags() {
+        final Set<String> tags = new LinkedHashSet<>();
+        for (final LabelType labelType : getLabelTypeList()) {
+            tags.add(labelType.getValue());
+            if (StringUtil.isNotBlank(labelType.getVirtualHost())) {
+                tags.add(labelType.getVirtualHost());
+            }
+        }
+        return tags.toArray(new String[tags.size()]);
     }
 
     public String[] getLabelTypeValues() {

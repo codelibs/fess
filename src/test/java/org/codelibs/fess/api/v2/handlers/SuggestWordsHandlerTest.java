@@ -15,6 +15,9 @@
  */
 package org.codelibs.fess.api.v2.handlers;
 
+import java.util.ArrayList;
+import java.util.List;
+import org.codelibs.fess.suggest.request.suggest.SuggestRequestBuilder;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -139,6 +142,42 @@ public class SuggestWordsHandlerTest extends UnitFessTestCase {
             values[i] = prefix + i;
         }
         return values;
+    }
+
+    @Test
+    public void test_addTagFilters_virtualHostIsRequiredBesideTheLabels() {
+        final List<String> filters = new ArrayList<>();
+
+        new SuggestWordsHandler().addTagFilters(recordingBuilder(filters), new String[] { "label1", "label2" }, "vhost1");
+
+        assertEquals(List.of("any:label1", "any:label2", "required:vhost1"), filters);
+    }
+
+    @Test
+    public void test_addTagFilters_withoutVirtualHost() {
+        final List<String> filters = new ArrayList<>();
+
+        new SuggestWordsHandler().addTagFilters(recordingBuilder(filters), new String[] { "label1" }, "");
+
+        assertEquals(List.of("any:label1"), filters);
+    }
+
+    private static SuggestRequestBuilder recordingBuilder(final List<String> filters) {
+        return new SuggestRequestBuilder(null, null, null) {
+            @Override
+            public SuggestRequestBuilder addTag(final String tag) {
+                filters.add("any:" + tag);
+                return this;
+            }
+
+            @Override
+            public SuggestRequestBuilder addRequiredTag(final String tag) {
+                if (!tag.isEmpty()) {
+                    filters.add("required:" + tag);
+                }
+                return this;
+            }
+        };
     }
 
     @Test
