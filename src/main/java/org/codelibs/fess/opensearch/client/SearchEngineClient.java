@@ -1163,11 +1163,15 @@ public class SearchEngineClient implements Client {
     }
 
     /**
-     * Rebuilds configuration indices with the latest mappings using atomic alias switching.
+     * Rebuilds configuration indices with the latest mappings.
      * Only indices matching the specified target prefixes are rebuilt.
-     * For each index: creates a backup, reindexes data, creates a new index, reindexes from backup,
-     * atomically switches aliases, then cleans up old and backup indices.
+     * For each index: copies it to a backup index, deletes it, creates it again under the same name,
+     * copies the documents back, recreates its aliases, then deletes the backup.
      * A backup index is kept when its documents cannot be confirmed to be back in the recreated index.
+     * <p>A user index rejects writes from before it is copied until it is deleted, so a change to a user,
+     * role, group or passkey fails instead of being lost. Writes made while the recreated index is being
+     * filled from the backup are not covered. The configuration and log indices stay writable, because
+     * the system writes to them all the time.</p>
      *
      * @param loadBulkData    whether to load default bulk data after rebuilding (using OpType.CREATE to skip existing documents)
      * @param targetPrefixes  the set of index prefixes to rebuild (e.g., "fess_config", "fess_user", "fess_log")
@@ -1231,9 +1235,15 @@ public class SearchEngineClient implements Client {
             }
 
             final String backupIndex = indexName + ".backup." + timestamp;
+            final boolean userIndex = configIndex.startsWith(USER_INDEX_PREFIX);
             logger.info("[Rebuild] Starting rebuild for {}", indexName);
 
             try {
+                if (userIndex && !blockWrites(indexName)) {
+                    logger.warn("[Rebuild] Failed to block writes to {}. Skipping the rebuild.", indexName);
+                    success = false;
+                    continue;
+                }
                 final long sourceCount = getDocumentCount(indexName);
                 if (sourceCount < 0) {
                     // neither the backup nor the restore could be verified, so the index must not be deleted
@@ -1362,9 +1372,55 @@ public class SearchEngineClient implements Client {
                     logger.warn("[Rebuild] Failed to check the backup index: {}", backupIndex, ex);
                 }
                 success = false;
+            } finally {
+                // the index is still the original one after an early exit; a recreated one has no block
+                if (userIndex) {
+                    unblockWrites(indexName);
+                }
             }
         }
         return success;
+    }
+
+    /**
+     * Makes an index reject writes. The add block API is used rather than the index setting, because it
+     * returns only after the writes that are already in progress have finished.
+     *
+     * @param indexName the name of the index
+     * @return true if every shard of the index rejects writes now
+     */
+    protected boolean blockWrites(final String indexName) {
+        try (CurlResponse response = ComponentUtil.getCurlHelper().put("/" + indexName + "/_block/write").execute()) {
+            if (response.getHttpStatusCode() == 200) {
+                final Map<String, Object> contentMap = response.getContent(SearchEngineCurl.jsonParser());
+                if (Boolean.TRUE.equals(contentMap.get("shards_acknowledged"))) {
+                    return true;
+                }
+            }
+            logger.warn("Failed to block writes: indexName={}, response={}", indexName, response.getContentAsString());
+        } catch (final Exception e) {
+            logger.warn("Failed to block writes: indexName={}", indexName, e);
+        }
+        return false;
+    }
+
+    /**
+     * Lets an index accept writes again.
+     *
+     * @param indexName the name of the index
+     */
+    protected void unblockWrites(final String indexName) {
+        try {
+            client.admin()
+                    .indices()
+                    .prepareUpdateSettings(indexName)
+                    .setSettings(Settings.builder().put("index.blocks.write", false))
+                    .execute()
+                    .actionGet(ComponentUtil.getFessConfig().getIndexIndicesTimeout());
+        } catch (final Exception e) {
+            logger.error("Failed to unblock writes: indexName={}. If writes to it keep failing, set index.blocks.write to false.",
+                    indexName, e);
+        }
     }
 
     /**

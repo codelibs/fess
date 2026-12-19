@@ -254,6 +254,11 @@ long on a page is skipped there with a warning in `fess.log`.
 **The storage screen and `/api/admin/storage` refuse object names with control characters.** Fess can no longer
 upload, download, tag or delete an object with, for example, a tab or a line break in its name.
 
+**Users, roles, groups and passkeys cannot be changed while the user indices are rebuilt.** Admin > Maintenance >
+"Rebuild Config Index" now blocks writes to each `fess_user.*` index while it is copied, so a change made then is no longer
+lost: saving it fails, and so does a passkey sign-in. A part of the change, such as the LDAP entry, may already be
+written when it fails. If Fess stops during a rebuild and saving keeps failing, run the rebuild again.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

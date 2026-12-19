@@ -648,6 +648,79 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
     }
 
     // ==========================================================================
+    // reindexConfigIndices - writes to the user indices while they are rebuilt
+    // ==========================================================================
+
+    @Test
+    public void test_reindexConfigIndices_blocksWritesToUserIndexWhileRebuilding() {
+        testClient.documentCount = 10;
+        testClient.addIndexConfig("fess_user.role/role");
+        testClient.addIndexConfig("fess_user.group/group");
+        testClient.addIndexConfig("fess_user.passkey/passkey");
+
+        assertTrue(testClient.reindexConfigIndices(false, allTargetPrefixes()));
+
+        // only the user indices: the system itself writes to the configuration and log indices all the time
+        final List<String> userIndices = List.of("fess_user.user", "fess_user.role", "fess_user.group", "fess_user.passkey");
+        assertEquals(userIndices, testClient.blockedIndices);
+        assertEquals(userIndices, testClient.unblockedIndices);
+        final List<String> operations = testClient.operations;
+        final int blocked = operations.indexOf("block:fess_user.user");
+        // blocked before the count and the copy, so what they see cannot change afterwards
+        assertTrue(blocked < operations.indexOf("count:fess_user.user"), operations.toString());
+        final int unblocked = operations.indexOf("unblock:fess_user.user");
+        assertTrue(operations.lastIndexOf("count:fess_user.user") < unblocked, operations.toString());
+    }
+
+    @Test
+    public void test_reindexConfigIndices_keepsUserIndexWhenWritesCannotBeBlocked() {
+        testClient.documentCount = 10;
+        testClient.blockWritesResult = false;
+
+        assertFalse(testClient.reindexConfigIndices(false, allTargetPrefixes()));
+
+        assertFalse(testClient.deletedIndices.contains("fess_user.user"), testClient.deletedIndices.toString());
+        assertTrue(testClient.createdIndices.stream().noneMatch(name -> name.startsWith("fess_user.")),
+                testClient.createdIndices.toString());
+        // a refused request may still have left the block on some shards
+        assertEquals(List.of("fess_user.user"), testClient.unblockedIndices);
+        // the other indices are rebuilt as usual
+        assertEquals(6, testClient.reindexPairs.size());
+    }
+
+    @Test
+    public void test_reindexConfigIndices_unblocksUserIndexWhenCopyThrows() {
+        testClient.documentCount = 10;
+        testClient.reindexThrowOnNth = 1;
+
+        assertFalse(testClient.reindexConfigIndices(false, allTargetPrefixes()));
+
+        assertEquals(List.of("fess_user.user"), testClient.unblockedIndices);
+    }
+
+    @Test
+    public void test_reindexConfigIndices_unblocksUserIndexWhenCopyFails() {
+        testClient.documentCount = 10;
+        testClient.reindexResult = false;
+
+        assertFalse(testClient.reindexConfigIndices(false, allTargetPrefixes()));
+
+        assertEquals(List.of("fess_user.user"), testClient.unblockedIndices);
+    }
+
+    @Test
+    public void test_reindexConfigIndices_unblocksUserIndexWhenItCannotBeDeleted() {
+        testClient.documentCount = 10;
+        testClient.deleteIndexResult = false;
+        // creating an index that still exists fails
+        testClient.createIndexFailOnNth = 2;
+
+        assertFalse(testClient.reindexConfigIndices(false, allTargetPrefixes()));
+
+        assertEquals(List.of("fess_user.user"), testClient.unblockedIndices);
+    }
+
+    // ==========================================================================
     // getDocumentCount and getAliasCount edge cases
     // ==========================================================================
 
@@ -675,6 +748,12 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
 
         // Track method calls
         List<String> calledMethods = new ArrayList<>();
+
+        // Index operations in call order, as "operation:index"
+        List<String> operations = new ArrayList<>();
+        List<String> blockedIndices = new ArrayList<>();
+        List<String> unblockedIndices = new ArrayList<>();
+        boolean blockWritesResult = true;
 
         // Control behavior
         boolean createIndexResult = true;
@@ -802,6 +881,7 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         @Override
         public long getDocumentCount(final String indexName) {
             calledMethods.add("getDocumentCount");
+            operations.add("count:" + indexName);
             if (documentCountError) {
                 return -1;
             }
@@ -813,6 +893,19 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
                 return restoredDocumentCount;
             }
             return documentCount;
+        }
+
+        @Override
+        protected boolean blockWrites(final String indexName) {
+            operations.add("block:" + indexName);
+            blockedIndices.add(indexName);
+            return blockWritesResult;
+        }
+
+        @Override
+        protected void unblockWrites(final String indexName) {
+            operations.add("unblock:" + indexName);
+            unblockedIndices.add(indexName);
         }
 
         @Override
