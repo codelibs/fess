@@ -174,7 +174,8 @@ monitor or client that expects `400`. An over-long request header is still answe
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
 `rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
-`bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
+`bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception` and the
+`crawler.document.tika.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
 **Korean suggest words leave out particles, endings and predicates.** Until 15.10 the suggest words taken from
@@ -207,11 +208,14 @@ value wins over `-Dfess.system.rag.chat.permissions` and `FESS_SYSTEM_RAG_CHAT_P
 labels. If you set one of these options and `system.properties` has the empty line, remove the line while Fess is
 stopped. 15.11 no longer writes it.
 
-**A crawl whose indexer stops on an error now fails.** When `IndexUpdater`, which adds the documents of a web or file
-crawl to the index, ended on an error such as `OutOfMemoryError`, or after repeated errors of the search engine, the
-crawler still ended normally: the job was recorded as successful although documents had not been indexed. Now the
-crawler exits with status 1, so the job is recorded as failed, and the crawling session has a failed status. Stopping a
-job and the `QueueTimeout` of the indexer are reported as before.
+**A crawl that loses documents on an error of the indexer now fails.** `IndexUpdater` adds the documents of a web or
+file crawl to the index. When it ended on an error such as `OutOfMemoryError` or after repeated errors of the search
+engine, or when a request that sends documents to the search engine failed, the crawler still ended normally: the job
+was recorded as successful although documents had not been indexed. Now the crawler exits with status 1, so the job is
+recorded as failed, and the crawling session has a failed status. After a failed request, the indexer goes on with the
+other documents. Documents that the search engine rejects in a request that it answers are not counted as such a failure,
+and a data store crawl is not affected. Errors that repeat still end the indexer, as before. Stopping a job and the
+`QueueTimeout` of the indexer are reported as before.
 
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
@@ -260,6 +264,17 @@ lost: saving it fails, and so does a passkey sign-in. A part of the change, such
 written when it fails. If Fess stops during a rebuild and saving keeps failing, run the rebuild again.
 Run it only while no one is changing users or registering them in bulk: a write that arrives while an index is being
 recreated can stop the rebuild, with its documents left only in the backup index.
+
+**A document that is taken for a zip bomb is indexed without its content, and the ratio is 2.** 15.10 rejected a text
+of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it as a
+failure URL. 15.11 rejects it from 2 times and indexes the document without its content, with a WARN `Could not extract
+a text` in the crawler log. So an ordinary archive or office document that large is found by its name, not by its text.
+In `fess_config.properties`, set `crawler.document.tika.max.compression.ratio=100` to take its text as 15.10 did (this
+needs more crawler heap), or `crawler.ignore.zip.bomb.exception=false` to record it as a failure URL again. After a
+change, a document without content is read again only when the file changes: run a crawl once with "Check Last
+Modified" of the General screen turned off. A data store crawl handles such a document as its plugin handles a failed
+extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11 file and set the limits
+with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits and ignores these keys.
 
 ## Upgrading to 15.10
 
@@ -430,14 +445,15 @@ creates a new document index with the 15.10 settings and copies the documents in
 default search engine type is not affected.
 
 **A document that the extractor takes for a zip bomb is now recorded as a failure URL.** Until 15.9 such a
-document was indexed without its content and nothing was recorded (fess#3757). The extractor takes a document
-for a zip bomb when its extracted text is longer than `maxUncompressionSize` (10,000,000 characters) and also
-more than `maxCompressionRatio` times longer than the bytes it was read from. Both are set in
-`crawler/extractor+tikaExtractor.xml`. The ratio is 100 (extracted characters per input byte, the default of
-Tika): an ordinary archive or office document of text, which expands by a factor of a few to a few tens, is
-indexed whatever its size, and only a document that expands by more than that is rejected. Look under Admin >
-Failure URL for `Suspected zip bomb`. Raise `maxCompressionRatio` in that file if you have to index a more
-compressible document, or lower it to be stricter.
+document was indexed without its text and nothing was recorded (fess#3757). For an `.xlsx` or `.zip` file, the content
+that 15.9 indexed is the raw bytes of the file (it starts with `PK`), and a later crawl replaces it only if it reads
+the file again: run such a crawl once with "Check Last Modified" of the General screen turned off. The extractor takes
+a document for a zip bomb when its extracted text is longer than `maxUncompressionSize` (10,000,000 characters) and
+also more than `maxCompressionRatio` times longer than the bytes it was read from. Both are set in
+`crawler/extractor+tikaExtractor.xml`. The ratio is 100 (extracted characters per input byte): an ordinary archive or
+office document of text, which expands by a factor of a few to a few tens, is indexed, and only a document that
+expands by more than that is rejected. Look under Admin > Failure URL for `Suspected zip bomb`. Raise
+`maxCompressionRatio` in that file if you have to index a more compressible document, or lower it to be stricter.
 
 **A document that the search engine rejects during a data store crawl gets a failure URL of its own.** Until 15.9
 the data store recorded the failure for the row that happened to send the batch, which need not be the rejected one,
