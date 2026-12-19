@@ -38,7 +38,10 @@ import javax.naming.directory.ModificationItem;
 
 import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.helper.SystemHelper;
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Assertions;
@@ -116,6 +119,41 @@ public class LdapManagerDnNameTest extends UnitFessTestCase {
 
             Assertions.assertThrows(LdapOperationException.class, () -> ldapManager.changePassword("taro", "secret"));
             assertEquals(List.of("search uid=taro,ou=People,dc=example,dc=com"), server.requests);
+        }
+    }
+
+    @Test
+    public void test_delete_warnsOfAnEntryThatStays() throws Exception {
+        final String dn = "uid=taro,ou=Sales,ou=People,dc=example,dc=com";
+
+        final List<String> warnings = deleteUser(dn);
+
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).contains(dn), warnings.get(0));
+    }
+
+    @Test
+    public void test_delete_doesNotWarnWhenTheEntryIsDeleted() throws Exception {
+        assertEquals(List.of(), deleteUser("uid=taro,ou=People,dc=example,dc=com"));
+    }
+
+    /** Deletes the user "taro", whose entry is at {@code entryDn}, and returns the warnings. */
+    private List<String> deleteUser(final String entryDn) throws IOException {
+        final User user = new User();
+        user.setName("taro");
+        user.setGroups(new String[0]);
+        user.setRoles(new String[0]);
+        final LogCapturingAppender logs = LogCapturingAppender.attach(LdapManager.class);
+        try (RecordingLdapServer server = new RecordingLdapServer()) {
+            server.entryDn = entryDn;
+
+            newAdminLdapManager(server).delete(user);
+
+            assertEquals(List.of("search ou=People,dc=example,dc=com", "delete uid=taro,ou=People,dc=example,dc=com",
+                    "search ou=People,dc=example,dc=com"), server.requests);
+            return logs.messagesOnThisThreadAt(Level.WARN);
+        } finally {
+            logs.detach();
         }
     }
 
@@ -259,7 +297,11 @@ public class LdapManagerDnNameTest extends UnitFessTestCase {
                     respond(out, messageId, 0x69);
                 }
                 case 0x4a -> { // delete: the body is the DN itself
-                    requests.add("delete " + new String(body, StandardCharsets.UTF_8));
+                    final String dn = new String(body, StandardCharsets.UTF_8);
+                    requests.add("delete " + dn);
+                    if (dn.equals(entryDn)) {
+                        entryDn = null;
+                    }
                     respond(out, messageId, 0x6b);
                 }
                 case 0x42 -> {
