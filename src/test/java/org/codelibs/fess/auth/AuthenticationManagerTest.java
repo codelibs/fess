@@ -15,10 +15,14 @@
  */
 package org.codelibs.fess.auth;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.util.ArrayList;
 import java.util.List;
 
 import org.codelibs.fess.auth.chain.AuthenticationChain;
+import org.codelibs.fess.auth.chain.CommandChain;
+import org.codelibs.fess.exception.CommandExecutionException;
 import org.codelibs.fess.opensearch.user.exentity.User;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
@@ -39,6 +43,29 @@ public class AuthenticationManagerTest extends UnitFessTestCase {
     public void test_constructor() {
         AuthenticationManager manager = new AuthenticationManager();
         assertNotNull(manager);
+    }
+
+    // A failed command must reach the caller, so that the operation is not reported as done
+    @Test
+    public void test_failedCommandChain() {
+        authenticationManager.addChain(new CommandChain() {
+            @Override
+            protected int executeCommand(final String[] commands, final String username, final String password) {
+                return 1;
+            }
+        });
+        final TestAuthenticationChain nextChain = new TestAuthenticationChain();
+        authenticationManager.addChain(nextChain);
+        final User user = createTestUser("testuser");
+        user.setOriginalPassword("password");
+
+        assertThrows(CommandExecutionException.class, () -> authenticationManager.insert(user));
+        assertThrows(CommandExecutionException.class, () -> authenticationManager.changePassword("testuser", "password"));
+        assertThrows(CommandExecutionException.class, () -> authenticationManager.delete(user));
+
+        assertEquals(0, nextChain.updateCallCount);
+        assertEquals(0, nextChain.changePasswordCallCount);
+        assertEquals(0, nextChain.deleteCallCount);
     }
 
     // Test insert with no chains

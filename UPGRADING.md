@@ -280,6 +280,13 @@ Modified" of the General screen turned off. A data store crawl handles such a do
 extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11 file and set the limits
 with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits and ignores these keys.
 
+**A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
+`authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported
+that the user was saved or deleted or that the password was changed. Now the operation fails. Your commands have to exit
+with 0 on success, and the delete command also when there is nothing to delete, or the user cannot be deleted in Fess.
+A failed delete, or a failed save that renames a user and sets a password, leaves the user in Fess without their
+passkeys.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
