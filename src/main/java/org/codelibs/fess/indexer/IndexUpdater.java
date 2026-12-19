@@ -26,6 +26,7 @@ import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.lang.ThreadUtil;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.app.service.FailureUrlService;
 import org.codelibs.fess.crawler.Crawler;
 import org.codelibs.fess.crawler.entity.AccessResult;
 import org.codelibs.fess.crawler.entity.AccessResultData;
@@ -492,14 +493,17 @@ public class IndexUpdater extends Thread {
 
     /**
      * Sends the documents. A failed request loses all of them, so it is kept as the failure of the indexer, which
-     * goes on with the next documents. Rejected documents are not: the search engine indexed the others.
+     * goes on with the next documents. Rejected documents are not: the search engine indexed the others, so a
+     * failure URL is stored for each rejected one.
      *
      * @param docList the documents to send
      */
-    private void sendDocuments(final DocList docList) {
+    protected void sendDocuments(final DocList docList) {
         try {
             indexingHelper.sendDocuments(searchEngineClient, docList);
         } catch (final BulkRejectedException e) {
+            // the access results are already marked as done, so nothing else remembers these documents
+            ComponentUtil.getComponent(FailureUrlService.class).storeRejectedDocuments(e, BulkRejectedException.class.getCanonicalName());
             throw e;
         } catch (final RuntimeException e) {
             failure = e;

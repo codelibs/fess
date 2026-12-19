@@ -33,9 +33,11 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.pager.FailureUrlPager;
 import org.codelibs.fess.entity.FailureUrlDetails;
 import org.codelibs.fess.exception.ContainerNotAvailableException;
+import org.codelibs.fess.helper.CrawlingConfigHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.BulkRejectedException;
+import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.opensearch.config.cbean.FailureUrlCB;
 import org.codelibs.fess.opensearch.config.exbhv.FailureUrlBhv;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
@@ -310,6 +312,31 @@ public class FailureUrlService {
             op.setRefreshPolicy(Constants.TRUE);
         });
         return failureUrl;
+    }
+
+    /**
+     * Stores a failure URL for each rejected document, under its own URL and crawling configuration,
+     * and marks the exception so that nothing else is stored for it. If one of them cannot be stored,
+     * the exception is left unmarked and the caller records it as any other failure.
+     *
+     * @param e the exception that has the rejected documents
+     * @param errorName the error name of the failure URLs
+     */
+    public void storeRejectedDocuments(final BulkRejectedException e, final String errorName) {
+        final List<BulkRejectedException.RejectedDocument> rejectedDocuments = e.getRejectedDocuments();
+        if (rejectedDocuments.isEmpty() || rejectedDocuments.stream().anyMatch(d -> d.url() == null)) {
+            return;
+        }
+        try {
+            final CrawlingConfigHelper crawlingConfigHelper = ComponentUtil.getCrawlingConfigHelper();
+            for (final BulkRejectedException.RejectedDocument document : rejectedDocuments) {
+                store(crawlingConfigHelper.getCrawlingConfig(document.configId()), errorName, document.url(),
+                        new SearchEngineClientException("Failed to index a document: " + document.reason()));
+            }
+            e.setRecorded();
+        } catch (final Exception ex) {
+            logger.warn("Failed to store the failure URLs of {} rejected documents.", rejectedDocuments.size(), ex);
+        }
     }
 
     /**

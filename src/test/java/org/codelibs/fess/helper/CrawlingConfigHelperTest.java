@@ -26,6 +26,7 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.service.DataConfigService;
 import org.codelibs.fess.app.service.FileConfigService;
 import org.codelibs.fess.app.service.WebConfigService;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
 import org.codelibs.fess.opensearch.config.cbean.DataConfigCB;
 import org.codelibs.fess.opensearch.config.cbean.FailureUrlCB;
 import org.codelibs.fess.opensearch.config.cbean.FileConfigCB;
@@ -625,6 +626,26 @@ public class CrawlingConfigHelperTest extends UnitFessTestCase {
         assertTrue(excludedUrls.contains("http://test.com/1.html"));
         assertTrue(excludedUrls.contains("http://test.com/2.html"));
         assertFalse(excludedUrls.contains("http://test.com/0.html"));
+    }
+
+    @Test
+    public void test_getExcludedUrlList_doesNotExcludeRejectedDocuments() {
+        final DynamicProperties systemProperties = ComponentUtil.getSystemProperties();
+        final FailureUrlCB cb = new FailureUrlCB();
+        ComponentUtil.register(new FailureUrlBhv() {
+            @Override
+            public ListResultBean<FailureUrl> selectList(final CBCall<FailureUrlCB> cbLambda) {
+                cbLambda.callback(cb);
+                return new ListResultBean<>();
+            }
+        }, FailureUrlBhv.class.getCanonicalName());
+        systemProperties.setProperty(Constants.FAILURE_COUNT_THRESHOLD_PROPERTY, "0");
+
+        crawlingConfigHelper.getExcludedUrlList("123");
+
+        final String query = cb.query().getQuery().toString().replaceAll("\\s", "");
+        assertTrue(query, query
+                .contains("\"must_not\":[{\"term\":{\"errorName\":{\"value\":\"" + BulkRejectedException.class.getCanonicalName() + "\""));
     }
 
     @Test

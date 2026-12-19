@@ -30,7 +30,6 @@ import org.codelibs.core.stream.StreamUtil;
 import org.codelibs.fess.app.service.FailureUrlService;
 import org.codelibs.fess.entity.DataStoreParams;
 import org.codelibs.fess.exception.DataStoreException;
-import org.codelibs.fess.helper.CrawlingConfigHelper;
 import org.codelibs.fess.helper.CrawlingInfoHelper;
 import org.codelibs.fess.helper.IndexingHelper;
 import org.codelibs.fess.helper.SearchLogHelper;
@@ -39,7 +38,6 @@ import org.codelibs.fess.ingest.IngestFactory;
 import org.codelibs.fess.ingest.Ingester;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.BulkRejectedException;
-import org.codelibs.fess.opensearch.client.BulkRejectedException.RejectedDocument;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.util.ComponentUtil;
@@ -290,22 +288,7 @@ public class IndexUpdateCallbackImpl implements IndexUpdateCallback {
      * @param e the exception that has the rejected documents
      */
     protected void storeFailureUrls(final BulkRejectedException e) {
-        final List<RejectedDocument> rejectedDocuments = e.getRejectedDocuments();
-        if (rejectedDocuments.isEmpty() || rejectedDocuments.stream().anyMatch(d -> d.url() == null)) {
-            return;
-        }
-        try {
-            final FailureUrlService failureUrlService = ComponentUtil.getComponent(FailureUrlService.class);
-            final CrawlingConfigHelper crawlingConfigHelper = ComponentUtil.getCrawlingConfigHelper();
-            for (final RejectedDocument document : rejectedDocuments) {
-                failureUrlService.store(crawlingConfigHelper.getCrawlingConfig(document.configId()),
-                        SearchEngineClientException.class.getCanonicalName(), document.url(),
-                        new SearchEngineClientException("Failed to index a document: " + document.reason()));
-            }
-            e.setRecorded();
-        } catch (final Exception ex) {
-            logger.warn("Failed to store the failure URLs of {} rejected documents.", rejectedDocuments.size(), ex);
-        }
+        ComponentUtil.getComponent(FailureUrlService.class).storeRejectedDocuments(e, SearchEngineClientException.class.getCanonicalName());
     }
 
     /**

@@ -31,6 +31,7 @@ import org.codelibs.fess.app.service.DataConfigService;
 import org.codelibs.fess.app.service.FileConfigService;
 import org.codelibs.fess.app.service.WebConfigService;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
 import org.codelibs.fess.opensearch.config.exbhv.DataConfigBhv;
 import org.codelibs.fess.opensearch.config.exbhv.FailureUrlBhv;
 import org.codelibs.fess.opensearch.config.exbhv.FileConfigBhv;
@@ -437,6 +438,8 @@ public class CrawlingConfigHelper {
         final ListResultBean<FailureUrl> list = ComponentUtil.getComponent(FailureUrlBhv.class).selectList(cb -> {
             cb.query().setConfigId_Equal(configId);
             cb.query().setErrorCount_GreaterEqual(count);
+            // a document that the search engine rejected was fetched: only crawling it again can index it
+            cb.query().setErrorName_NotEqual(BulkRejectedException.class.getCanonicalName());
             cb.fetchFirst(fessConfig.getPageFailureUrlMaxFetchSizeAsInteger());
         });
         if (list.isEmpty()) {
