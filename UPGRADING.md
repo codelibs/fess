@@ -258,6 +258,8 @@ upload, download, tag or delete an object with, for example, a tab or a line bre
 "Rebuild Config Index" now blocks writes to each `fess_user.*` index while it is copied, so a change made then is no longer
 lost: saving it fails, and so does a passkey sign-in. A part of the change, such as the LDAP entry, may already be
 written when it fails. If Fess stops during a rebuild and saving keeps failing, run the rebuild again.
+Run it only while no one is changing users or registering them in bulk: a write that arrives while an index is being
+recreated can stop the rebuild, with its documents left only in the backup index.
 
 ## Upgrading to 15.10
 
