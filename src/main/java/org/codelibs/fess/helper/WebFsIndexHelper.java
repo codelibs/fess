@@ -370,6 +370,7 @@ public class WebFsIndexHelper {
                     if (logger.isInfoEnabled()) {
                         logger.info("Target Path: {}", CredentialUrlUtil.removeUserInfo(u));
                     }
+                    warnUserInfoInPath(u);
                 }
             }));
 
@@ -769,6 +770,23 @@ public class WebFsIndexHelper {
             logger.warn(
                     "The crawling URL {} has a user name and password. The default HTTP client (HC5) refuses such a URL, and the URL is kept as it is in the index when the crawl succeeds with another client. Register them in Web Authentication of the crawl configuration instead.",
                     CredentialUrlUtil.removeUserInfo(url));
+        }
+    }
+
+    /**
+     * Warns that a crawling path carries a user name or password in front of the host. The path is stored as it
+     * is in the url field of the documents, so the userinfo can be shown in search results. The credentials of
+     * a file server belong in the File Authentication of the crawl configuration.
+     *
+     * @param path the crawling path
+     */
+    protected void warnUserInfoInPath(final String path) {
+        final String safePath = CredentialUrlUtil.removeUserInfo(path);
+        // only a userinfo that can be removed is reported, so that the warning never repeats it
+        if (!safePath.equals(path)) {
+            logger.warn(
+                    "The crawling path {} has a user name or password, which can be kept in the index and shown in search results. Register them in File Authentication of the crawl configuration instead.",
+                    safePath);
         }
     }
 
