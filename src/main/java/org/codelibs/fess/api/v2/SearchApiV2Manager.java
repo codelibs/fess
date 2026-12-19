@@ -333,6 +333,13 @@ public class SearchApiV2Manager extends BaseApiManager {
         }
 
         try {
+            // The chat answers from what it retrieves, and a retrieval with an unusable access token
+            // fails without an error to the caller, so such a token is refused here. The result is not
+            // needed: the refusal is thrown and answered below.
+            if ("/chat".equals(sub) || "/chat/stream".equals(sub) || sub.startsWith("/chat/sessions/")) {
+                hasValidAccessToken(request);
+            }
+
             // Path components that vary (docId) are matched before the static switch so the
             // exhaustive switch below can keep its readable shape. Order is important:
             // /documents/all takes precedence over the generic /documents/{id}/favorite
