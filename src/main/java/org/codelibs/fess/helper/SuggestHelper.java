@@ -536,7 +536,7 @@ public class SuggestHelper {
                     throw e;
                 }
                 // A word stored before its length was limited: skip it so that the other words are still written.
-                logger.warn("Skipped an elevate word that is too long for the suggest index: length={}",
+                logger.warn("Skipped an elevate word that is too long for the suggest index: id={}, length={}", elevateWord.getId(),
                         elevateWord.getSuggestWord().length());
             }
         }
@@ -558,7 +558,7 @@ public class SuggestHelper {
      */
     public void deleteAllElevateWord(final boolean apply) {
         for (final ElevateWord elevateWord : loadAllElevateWords()) {
-            suggester.indexer().deleteElevateWord(elevateWord.getSuggestWord(), apply);
+            deleteIndexedElevateWord(elevateWord.getSuggestWord(), apply);
         }
         refresh();
     }
@@ -570,8 +570,30 @@ public class SuggestHelper {
      * @param apply true to apply the changes immediately.
      */
     public void deleteElevateWord(final String word, final boolean apply) {
-        suggester.indexer().deleteElevateWord(word, apply);
+        deleteIndexedElevateWord(word, apply);
         refresh();
+    }
+
+    private void deleteIndexedElevateWord(final String word, final boolean apply) {
+        try {
+            unindexElevateWord(word, apply);
+        } catch (final SuggestSettingsException e) {
+            if (!isTooLongForSuggestIndex(e)) {
+                throw e;
+            }
+            // A word this long was never written, so there is nothing to delete.
+            logger.debug("No elevate word to delete from the suggest index: length={}", word.length(), e);
+        }
+    }
+
+    /**
+     * Removes one elevate word from the suggest index.
+     *
+     * @param word the elevate word
+     * @param apply true to apply the change immediately.
+     */
+    protected void unindexElevateWord(final String word, final boolean apply) {
+        suggester.indexer().deleteElevateWord(word, apply);
     }
 
     /**
@@ -671,11 +693,13 @@ public class SuggestHelper {
         suggester.indexer().addBadWord(word, apply);
     }
 
-    // the search engine refuses a document ID of more than 512 bytes, and the suggest index builds the ID from the word
+    // the search engine refuses a document ID of more than 512 bytes, and the suggest index builds the ID from the word.
+    // A much longer ID does not fit in the request line, which the search engine refuses before it reads the ID.
     private static boolean isTooLongForSuggestIndex(final Throwable t) {
         for (Throwable cause = t; cause != null; cause = cause.getCause()) {
             final String message = cause.getMessage();
-            if (message != null && message.contains("is too long, must be no longer than")) {
+            if (message != null
+                    && (message.contains("is too long, must be no longer than") || message.contains("too_long_http_line_exception"))) {
                 return true;
             }
         }

@@ -683,6 +683,58 @@ public class SuggestHelperTest extends UnitFessTestCase {
         assertEquals(List.of("first"), stored);
     }
 
+    @Test
+    public void test_deleteAllElevateWord_skipsWordTooLongForTheRequestLine() {
+        final List<String> deleted = new ArrayList<>();
+        final SuggestHelper helper = unindexingElevateWordHelper(deleted, new IllegalStateException(
+                "OpenSearch exception [type=too_long_http_line_exception, reason=An HTTP line is larger than 4096 bytes.]"));
+
+        helper.deleteAllElevateWord(false);
+        helper.deleteElevateWord("broken", false);
+
+        assertEquals(List.of("first", "last"), deleted);
+    }
+
+    @Test
+    public void test_deleteElevateWord_reportsOtherFailures() {
+        final SuggestHelper helper = unindexingElevateWordHelper(new ArrayList<>(), new IllegalStateException("connection refused"));
+
+        try {
+            helper.deleteElevateWord("broken", false);
+            fail();
+        } catch (final SuggestSettingsException e) {
+            assertEquals("connection refused", e.getCause().getMessage());
+        }
+    }
+
+    // a helper whose stored elevate words are "first", "broken" and "last", and whose suggest index cannot delete "broken"
+    private SuggestHelper unindexingElevateWordHelper(final List<String> deleted, final Exception failure) {
+        ComponentUtil.register(new ElevateWordBhv() {
+            @Override
+            public void selectCursor(final CBCall<ElevateWordCB> cbLambda, final EntityRowHandler<ElevateWord> entityLambda) {
+                for (final String word : List.of("first", "broken", "last")) {
+                    final ElevateWord elevateWord = new ElevateWord();
+                    elevateWord.setSuggestWord(word);
+                    entityLambda.handle(elevateWord);
+                }
+            }
+        }, ElevateWordBhv.class.getCanonicalName());
+        return new SuggestHelper() {
+            @Override
+            protected void unindexElevateWord(final String word, final boolean apply) {
+                if ("broken".equals(word)) {
+                    throw new SuggestSettingsException("Failed to delete from array.", failure);
+                }
+                deleted.add(word);
+            }
+
+            @Override
+            public synchronized void refresh() {
+                // no suggest index
+            }
+        };
+    }
+
     // a helper whose stored elevate words are "first", "broken" and "last", and whose suggest index refuses "broken"
     private SuggestHelper elevateWordHelper(final List<String> stored, final Exception failure) {
         ComponentUtil.register(new ElevateWordBhv() {
