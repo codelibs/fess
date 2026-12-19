@@ -242,7 +242,7 @@ public class UserService {
             });
         } catch (final RuntimeException e) {
             if (isVersionConflict(e)) {
-                throw new UserConflictException("A user named " + user.getName() + " already exists");
+                throw new UserConflictException("A user named " + LogUtil.sanitize(user.getName()) + " already exists");
             }
             throw e;
         }
@@ -301,10 +301,10 @@ public class UserService {
         } else if (!hasVersion(user)) {
             // A user that was not read is a new one, and its ID is made from its name, so the stored row is
             // that name's current holder: writing it would replace its password and roles.
-            throw new UserConflictException("A user named " + username + " already exists");
+            throw new UserConflictException("A user named " + LogUtil.sanitize(username) + " already exists");
         } else if (!previousName.equals(username)) {
             if (getUserByName(username).filter(other -> !user.getId().equals(other.getId())).isPresent()) {
-                throw new UserConflictException("A user named " + username + " already exists");
+                throw new UserConflictException("A user named " + LogUtil.sanitize(username) + " already exists");
             }
             refuseMappedNameConflict(user);
             passkeyService.deleteByUserName(previousName);
@@ -335,7 +335,7 @@ public class UserService {
         final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
         final String username = user.getName();
         if (systemHelper.isAdminUserNameVariant(username)) {
-            throw new UserConflictException("The name " + username
+            throw new UserConflictException("The name " + LogUtil.sanitize(username)
                     + " is a variant of a name in authentication.admin.users (compared without regard to case and width)"
                     + " by authentication.local.username.policy=mapped");
         }
@@ -357,7 +357,8 @@ public class UserService {
             }
         });
         if (!collidingNames.isEmpty()) {
-            throw new UserConflictException("A user named " + username + " already exists as " + collidingNames.get(0)
+            throw new UserConflictException("A user named " + LogUtil.sanitize(username) + " already exists as "
+                    + LogUtil.sanitize(collidingNames.get(0))
                     + ", and the names are compared without regard to case and width by authentication.local.username.policy=mapped");
         }
     }
@@ -459,16 +460,18 @@ public class UserService {
         if (user instanceof LdapUser) {
             if (!ComponentUtil.getFessConfig().isLdapAdminEnabled(username)) {
                 throw new LdapOperationException(
-                        "The password of a directory user cannot be changed: ldap.admin.enabled is off for " + username);
+                        "The password of a directory user cannot be changed: ldap.admin.enabled is off for " + LogUtil.sanitize(username));
             }
             if (!userBhv.selectEntity(cb -> cb.query().setName_Equal(username)).isPresent()) {
                 // no local user follows the directory: the LDAP chain reports success even when the directory was not
                 // changed, so it is asked directly
                 if (!ComponentUtil.getLdapManager().changePassword(username, password)) {
-                    throw new LdapOperationException("The password was not changed in the directory: username=" + username);
+                    throw new LdapOperationException(
+                            "The password was not changed in the directory: username=" + LogUtil.sanitize(username));
                 }
                 if (logger.isInfoEnabled()) {
-                    logger.info("Password changed in the directory for a user that is not stored locally: username={}", username);
+                    logger.info("Password changed in the directory for a user that is not stored locally: username={}",
+                            LogUtil.sanitize(username));
                 }
                 return;
             }
@@ -540,7 +543,7 @@ public class UserService {
                         if (logger.isDebugEnabled()) {
                             logger.debug("Failed to change password - user not found: username={}", username);
                         }
-                        throw new FessUserNotFoundException(username);
+                        throw new FessUserNotFoundException(LogUtil.sanitize(username));
                     }
                     final User entity = found.get();
                     if (currentPassword != null) {
@@ -556,18 +559,20 @@ public class UserService {
                     acceptPasswordChange(username, previousChangedAt, passwordChangedAt);
 
                     if (logger.isInfoEnabled()) {
-                        logger.info("Password changed successfully for user: username={}, id={}", username, entity.getId());
+                        logger.info("Password changed successfully for user: username={}, id={}", LogUtil.sanitize(username),
+                                entity.getId());
                     }
                     return;
                 }
-                throw new UserConflictException("The user was changed concurrently, so its password was not changed: username=" + username);
+                throw new UserConflictException(
+                        "The user was changed concurrently, so its password was not changed: username=" + LogUtil.sanitize(username));
             } else {
-                logger.warn("Password change not applied by authentication manager: username={}", username);
+                logger.warn("Password change not applied by authentication manager: username={}", LogUtil.sanitize(username));
             }
         } catch (final FessUserNotFoundException e) {
             throw e;
         } catch (final Exception e) {
-            logger.warn("Failed to change password for user: username={}, error={}", username, e.getMessage(), e);
+            logger.warn("Failed to change password for user: username={}, error={}", LogUtil.sanitize(username), e.getMessage(), e);
             throw e;
         }
     }
@@ -582,8 +587,8 @@ public class UserService {
      */
     private void verifyCurrentPassword(final String username, final String currentPassword, final User stored) {
         if (!ComponentUtil.getPasswordHashHelper().matches(currentPassword, stored.getPassword())) {
-            throw new UserConflictException(
-                    "The password of the user was changed concurrently, so it was not changed again: username=" + username);
+            throw new UserConflictException("The password of the user was changed concurrently, so it was not changed again: username="
+                    + LogUtil.sanitize(username));
         }
     }
 
@@ -620,7 +625,8 @@ public class UserService {
             }
             return;
         }
-        throw new UserConflictException("The user was changed concurrently, so its sessions were not ended: username=" + username);
+        throw new UserConflictException(
+                "The user was changed concurrently, so its sessions were not ended: username=" + LogUtil.sanitize(username));
     }
 
     /**
@@ -788,7 +794,7 @@ public class UserService {
                 }
                 return false;
             }
-            logger.warn("Failed to upgrade password hash for user. username={}", username, e);
+            logger.warn("Failed to upgrade password hash for user. username={}", LogUtil.sanitize(username), e);
             return false;
         }
     }

@@ -2482,4 +2482,32 @@ public class LdapManagerTest extends UnitFessTestCase {
         assertEquals("1001", userEntry.get("uidNumber").get());
         assertEquals("1002", userEntry.get("gidNumber").get());
     }
+
+    @Test
+    public void test_changePassword_lineBreakInTheName_isReplacedInTheWarningAndTheMessage() {
+        recordingLdapManager("ou=Old"); // for the configuration that lets Fess change the directory
+        final LdapManager ldapManager = new LdapManager() {
+            @Override
+            protected void search(final String baseDn, final String filter, final String[] returningAttrs,
+                    final Supplier<Hashtable<String, String>> envSupplier, final SearchConsumer consumer) {
+                try {
+                    consumer.accept(new ArrayList<>());
+                } catch (final NamingException e) {
+                    throw new LdapOperationException(e.getMessage(), e);
+                }
+            }
+        };
+        ldapManager.init();
+        final LogCapturingAppender appender = LogCapturingAppender.attach(LdapManager.class);
+        try {
+            ldapManager.changePassword("al\nice", "new-password");
+            fail();
+        } catch (final LdapOperationException e) {
+            assertEquals("User is not found: al?ice", e.getMessage());
+            assertEquals(List.of("Failed to change password for user: al?ice"),
+                    appender.eventsOnThisThreadAt(Level.WARN).stream().map(ev -> ev.getMessage().getFormattedMessage()).toList());
+        } finally {
+            appender.detach();
+        }
+    }
 }

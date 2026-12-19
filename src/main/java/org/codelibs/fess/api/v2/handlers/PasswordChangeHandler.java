@@ -33,6 +33,7 @@ import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.exentity.User;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
 
@@ -286,8 +287,8 @@ public class PasswordChangeHandler {
             // request during the same lockout reaches this branch too, so logging them all at
             // WARN would let a stolen-session attacker pump the log without bound.
             if (rate.lockOut(LoginRateLimiter.Scope.USER, userId, lockoutSec)) {
-                logger.warn("/api/v2/auth/password: rate limit exceeded; locking out for {}s: userId={}, limit={}/min", lockoutSec, userId,
-                        userLimit);
+                logger.warn("/api/v2/auth/password: rate limit exceeded; locking out for {}s: userId={}, limit={}/min", lockoutSec,
+                        LogUtil.sanitize(userId), userLimit);
             } else if (logger.isDebugEnabled()) {
                 logger.debug("/api/v2/auth/password: refused a retry during the active lockout: userId={}", userId);
             }
@@ -319,7 +320,7 @@ public class PasswordChangeHandler {
             if (rate != null && userLimit > 0 && !rate.allow(LoginRateLimiter.Scope.USER, userId, userLimit, 60)) {
                 if (rate.lockOut(LoginRateLimiter.Scope.USER, userId, lockoutSec)) {
                     logger.warn("/api/v2/auth/password: rate limit exhausted; locking out for {}s: userId={}, limit={}/min", lockoutSec,
-                            userId, userLimit);
+                            LogUtil.sanitize(userId), userLimit);
                 } else if (logger.isDebugEnabled()) {
                     // The peek() gate above admitted this request, so an active lockout here
                     // means a concurrent request armed it in between — already reported.
@@ -358,7 +359,7 @@ public class PasswordChangeHandler {
         } catch (final UserConflictException e) {
             // the stored password is no longer current_password (another request changed it), or the user was changed by someone
             // else on each of the attempts of changePassword: the local hash was not written
-            logger.warn("[v2/password] the user was changed concurrently: userId={}", userId);
+            logger.warn("[v2/password] the user was changed concurrently: userId={}", LogUtil.sanitize(userId));
             ComponentUtil.getV2EnvelopeWriter()
                     .writeError(res, V2ErrorCode.CONFLICT,
                             "the password or the user was changed concurrently; check the current password and retry");
@@ -415,7 +416,8 @@ public class PasswordChangeHandler {
                 sessionInvalidated = true;
             }
         }
-        logger.info("/api/v2/auth/password: password changed; userId={}, sessionInvalidated={}", userId, sessionInvalidated);
+        logger.info("/api/v2/auth/password: password changed; userId={}, sessionInvalidated={}", LogUtil.sanitize(userId),
+                sessionInvalidated);
         final Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("ok", true);
         payload.put("re_login_required", true);

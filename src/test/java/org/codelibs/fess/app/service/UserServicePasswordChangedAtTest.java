@@ -20,9 +20,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.auth.AuthenticationManager;
 import org.codelibs.fess.entity.FessUser;
+import org.codelibs.fess.exception.FessUserNotFoundException;
 import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.exception.UserConflictException;
 import org.codelibs.fess.helper.PasswordHashHelper;
@@ -33,6 +35,7 @@ import org.codelibs.fess.opensearch.user.allcommon.EsAbstractEntity.RequestOptio
 import org.codelibs.fess.opensearch.user.cbean.UserCB;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
@@ -927,5 +930,41 @@ public class UserServicePasswordChangedAtTest extends UnitFessTestCase {
         assertEquals(List.of("alice"), ldapChanged);
         assertEquals(1, written.size());
         assertEquals("{bcrypt}new-password", written.get(0).getPassword());
+    }
+
+    // ---- a name with a line break in logs and messages ----
+
+    @Test
+    public void test_changePassword_lineBreakInTheName_isReplacedInTheWarning() {
+        ComponentUtil.register(new AuthenticationManager() {
+            @Override
+            public boolean changePassword(final String username, final String password) {
+                ldapChanged.add(username);
+                return false;
+            }
+        }, "authenticationManager");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(UserService.class);
+        try {
+            userService.changePassword("al\nice", "new-password");
+
+            assertEquals(List.of("Password change not applied by authentication manager: username=al?ice"),
+                    appender.eventsOnThisThreadAt(Level.WARN).stream().map(e -> e.getMessage().getFormattedMessage()).toList());
+        } finally {
+            appender.detach();
+        }
+        // the name itself is passed on as it is
+        assertEquals(List.of("al\nice"), ldapChanged);
+    }
+
+    @Test
+    public void test_changePassword_lineBreakInTheName_isReplacedInTheExceptionMessage() {
+        removeLocalUser();
+
+        try {
+            userService.changePassword("al\nice", "new-password");
+            fail();
+        } catch (final FessUserNotFoundException e) {
+            assertEquals("User is not found: al?ice", e.getMessage());
+        }
     }
 }
