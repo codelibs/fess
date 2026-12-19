@@ -25,7 +25,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -155,6 +157,31 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
         assertEquals(cap + 5, entryCount(rl));
         for (int i = 0; i < cap; i++) {
             assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "locked" + i, 5, 60), "locked" + i + " must stay locked out");
+        }
+    }
+
+    @Test
+    public void test_memoryCap_warnsAgainOnceTheSweepHasShrunkTheMap() {
+        final long[] now = { 1_000_000L };
+        final int cap = 10;
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> now[0], cap);
+        final LogCapturingAppender capture = LogCapturingAppender.attach(LoginRateLimiter.class);
+        try {
+            for (int i = 0; i < cap + 2; i++) {
+                rl.allow(LoginRateLimiter.Scope.USER, "first" + i, 5, 60);
+            }
+            rl.sweep(); // removes nothing: every entry has a recent hit
+            rl.allow(LoginRateLimiter.Scope.USER, "still-full", 5, 60);
+            assertEquals(1, capture.messagesOnThisThreadAt(Level.WARN).size(), "one WARN while the map stays full");
+
+            now[0] += 6L * 60L * 1_000L;
+            rl.sweep();
+            for (int i = 0; i < cap + 2; i++) {
+                rl.allow(LoginRateLimiter.Scope.USER, "second" + i, 5, 60);
+            }
+            assertEquals(2, capture.messagesOnThisThreadAt(Level.WARN).size(), "the next time the cap is reached must be reported");
+        } finally {
+            capture.detach();
         }
     }
 

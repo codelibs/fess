@@ -141,7 +141,10 @@ public class LoginRateLimiter {
     /** Prefix length of the IPv6 addresses that share a {@link Scope#IP} bucket; {@link #init()} may override it. */
     private volatile int ipv6PrefixLength = IpAddressUtil.DEFAULT_IPV6_PREFIX_LENGTH;
 
-    /** Set to true once the map reaches effectiveCap to avoid flooding the log. */
+    /**
+     * Set when the cap WARN is logged, to avoid flooding the log; {@link #sweep} clears it once the map
+     * is below half of {@link #effectiveCap}.
+     */
     private volatile boolean capWarnLogged = false;
 
     /**
@@ -196,22 +199,16 @@ public class LoginRateLimiter {
      * @return the Entry now associated with {@code mapKey}
      */
     private Entry insertWithEviction(final String mapKey, final long now) {
-        if (entries.size() >= effectiveCap) {
-            if (evictIdleEntry(now)) {
-                if (capWarnLogged && entries.size() < effectiveCap / 2) {
-                    capWarnLogged = false;
-                }
-            } else if (!capWarnLogged) {
-                // Every entry examined is locked-out or has a recent hit. Best-effort policy:
-                // allow the map to grow by one rather than evicting a locked entry, and log
-                // WARN so operators see the cap-pressure signal.
-                logger.warn("""
-                        LoginRateLimiter entries map at cap={} but no idle entry among the {} examined \
-                        (all locked or active); growing temporarily. \
-                        Consider increasing theme.api.login.rate.limit.max.entries or investigating traffic anomaly.""", effectiveCap,
-                        EVICTION_SCAN_LIMIT);
-                capWarnLogged = true;
-            }
+        if (entries.size() >= effectiveCap && !evictIdleEntry(now) && !capWarnLogged) {
+            // Every entry examined is locked-out or has a recent hit. Best-effort policy:
+            // allow the map to grow by one rather than evicting a locked entry, and log
+            // WARN so operators see the cap-pressure signal.
+            logger.warn("""
+                    LoginRateLimiter entries map at cap={} but no idle entry among the {} examined \
+                    (all locked or active); growing temporarily. \
+                    Consider increasing theme.api.login.rate.limit.max.entries or investigating traffic anomaly.""", effectiveCap,
+                    EVICTION_SCAN_LIMIT);
+            capWarnLogged = true;
         }
         final Entry e = new Entry();
         entries.put(mapKey, e);
@@ -640,6 +637,10 @@ public class LoginRateLimiter {
                         it.remove();
                     }
                 }
+            }
+            // The pressure is over: report the next time the cap is reached.
+            if (entries.size() < effectiveCap / 2) {
+                capWarnLogged = false;
             }
         }
         if (logger.isDebugEnabled()) {
