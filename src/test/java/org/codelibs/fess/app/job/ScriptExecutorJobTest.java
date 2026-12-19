@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.app.job;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -44,8 +45,10 @@ import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.lastaflute.job.LaJob;
+import org.lastaflute.job.LaJobRuntime;
 import org.lastaflute.job.LaScheduledJob;
 import org.lastaflute.job.JobManager;
+import org.lastaflute.job.exception.JobStoppedException;
 import org.lastaflute.job.key.LaJobUnique;
 import org.lastaflute.job.mock.MockJobRuntime;
 
@@ -101,7 +104,7 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_process_withoutJobLogId_idRemainsNull() {
+    public void test_process_withoutJobLogId_assignsOne() {
         final ScheduledJob scheduledJob = createTestScheduledJob("proc-2", true);
         final AtomicReference<JobLog> storedJobLog = new AtomicReference<>();
 
@@ -116,14 +119,14 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
         final TestableScriptExecutorJob job = new TestableScriptExecutorJob();
         job.process(runtime);
 
-        // Verify the JobLog was stored without a pre-set ID
+        // Verify the JobLog was stored with an ID of its own
         assertNotNull(storedJobLog.get());
-        assertNull(storedJobLog.get().getId());
+        assertNotNull(storedJobLog.get().getId());
         assertEquals(Constants.OK, storedJobLog.get().getJobStatus());
     }
 
     @Test
-    public void test_process_withNullJobLogId_idRemainsNull() {
+    public void test_process_withNullJobLogId_assignsOne() {
         final ScheduledJob scheduledJob = createTestScheduledJob("proc-3", true);
         final AtomicReference<JobLog> storedJobLog = new AtomicReference<>();
 
@@ -139,7 +142,7 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
         job.process(runtime);
 
         assertNotNull(storedJobLog.get());
-        assertNull(storedJobLog.get().getId());
+        assertNotNull(storedJobLog.get().getId());
     }
 
     @Test
@@ -362,6 +365,111 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
         final String message = warnings.get(0).getMessage().getFormattedMessage();
         assertTrue(message, message.contains("stopped-job-1"));
         assertTrue(message, message.contains("Crawler Process terminated."));
+    }
+
+    @Test
+    public void test_process_stoppedBeforeTheScriptStarts_storesAFailedJobLog() {
+        final ScheduledJob scheduledJob = createTestScheduledJob("early-stop-1", true);
+        final AtomicReference<JobLog> storedJobLog = new AtomicReference<>();
+        final AtomicReference<String> executed = new AtomicReference<>();
+        registerComponents(scheduledJob, storedJobLog, new JobExecutor() {
+            @Override
+            public Object execute(final String scriptType, final String script) {
+                executed.set(script);
+                return "OK";
+            }
+        });
+
+        new TestableScriptExecutorJob().process(stoppedRuntime(scheduledJob));
+
+        assertNull(executed.get());
+        assertNotNull(storedJobLog.get());
+        assertEquals(Constants.FAIL, storedJobLog.get().getJobStatus());
+        assertNotNull(storedJobLog.get().getEndTime());
+        assertEquals("The job was stopped before it started.", storedJobLog.get().getScriptResult());
+    }
+
+    @Test
+    public void test_process_stoppedBeforeTheScriptStarts_writesTheJobLogWithoutTheInterrupt() {
+        final ScheduledJob scheduledJob = createTestScheduledJob("early-stop-2", true);
+        final AtomicReference<JobLog> storedJobLog = new AtomicReference<>();
+        final List<Boolean> interruptedAtStore = new ArrayList<>();
+        registerComponents(scheduledJob, storedJobLog);
+        ComponentUtil.register(new JobHelper() {
+            @Override
+            public boolean isAvailable(final String id) {
+                interruptedAtStore.add(Thread.currentThread().isInterrupted());
+                return true;
+            }
+
+            @Override
+            public void store(final JobLog jobLog) {
+                interruptedAtStore.add(Thread.currentThread().isInterrupted());
+                storedJobLog.set(jobLog);
+            }
+
+            @Override
+            public TimeoutTask startMonitorTask(final JobLog jobLog) {
+                return null;
+            }
+        }, "jobHelper");
+
+        try {
+            // stopping a job interrupts its thread as well as requesting the stop
+            Thread.currentThread().interrupt();
+            new TestableScriptExecutorJob().process(stoppedRuntime(scheduledJob));
+        } finally {
+            Thread.interrupted();
+        }
+
+        assertEquals(Constants.FAIL, storedJobLog.get().getJobStatus());
+        assertFalse(interruptedAtStore.contains(Boolean.TRUE));
+    }
+
+    @Test
+    public void test_process_theFirstWriteIsInterrupted_theResultGoesToTheSameJobLog() {
+        final ScheduledJob scheduledJob = createTestScheduledJob("early-stop-3", true);
+        final List<String> storedIds = new ArrayList<>();
+        registerComponents(scheduledJob, new AtomicReference<>());
+        ComponentUtil.register(new JobHelper() {
+            @Override
+            public boolean isAvailable(final String id) {
+                return true;
+            }
+
+            @Override
+            public void store(final JobLog jobLog) {
+                storedIds.add(jobLog.getId());
+                if (storedIds.size() == 1) {
+                    // the engine may have applied a write whose answer was interrupted by a stop
+                    throw new IllegalStateException(new InterruptedException());
+                }
+            }
+
+            @Override
+            public TimeoutTask startMonitorTask(final JobLog jobLog) {
+                return null;
+            }
+        }, "jobHelper");
+
+        final Map<String, Object> params = new HashMap<>();
+        params.put(Constants.SCHEDULED_JOB, scheduledJob);
+        new TestableScriptExecutorJob().process(MockJobRuntime.of(ScriptExecutorJob.class, op -> op.params(() -> params)));
+
+        assertEquals(2, storedIds.size());
+        assertNotNull(storedIds.get(0));
+        assertEquals(storedIds.get(0), storedIds.get(1));
+    }
+
+    private LaJobRuntime stoppedRuntime(final ScheduledJob scheduledJob) {
+        final Map<String, Object> params = new HashMap<>();
+        params.put(Constants.SCHEDULED_JOB, scheduledJob);
+        return (LaJobRuntime) Proxy.newProxyInstance(LaJobRuntime.class.getClassLoader(), new Class<?>[] { LaJobRuntime.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                case "getParameterMap" -> params;
+                case "stopIfNeeds" -> throw new JobStoppedException("stop requested");
+                default -> null;
+                });
     }
 
     private ScheduledJob createTestScheduledJob(final String id, final boolean loggingEnabled) {
