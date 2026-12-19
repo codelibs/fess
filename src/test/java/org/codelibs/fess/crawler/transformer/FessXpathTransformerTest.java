@@ -180,6 +180,29 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
         return sessionId;
     }
 
+    /** A page over the size limit comes without its content, and is titled by its name so that it can be found. */
+    @Test
+    public void test_transform_overMaxContentLength_isTitledByItsName() throws Exception {
+        final String sessionId = registerCrawlingHelpers();
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        transformer.init();
+        transformer.addFieldRule("title", "//TITLE", true);
+
+        final Map<?, ?> file = transformOverMaxContentLength(transformer, sessionId, "http://example.com/docs/big.html");
+        final Map<?, ?> directory = transformOverMaxContentLength(transformer, sessionId, "http://example.com/");
+
+        assertEquals("big.html", file.get("title"));
+        assertEquals("http://example.com/", directory.get("title"));
+        assertEquals("3000000", file.get("content_length"));
+    }
+
+    private Map<?, ?> transformOverMaxContentLength(final FessXpathTransformer transformer, final String sessionId, final String url) {
+        final ResponseData responseData = createHtmlResponseData(sessionId, url, "");
+        responseData.setContentLength(3_000_000L);
+        responseData.setOverMaxContentLength(true);
+        return (Map<?, ?>) transformer.transform(responseData).getRawData();
+    }
+
     private ResponseData createHtmlResponseData(final String sessionId, final String url, final String html) {
         final ResponseData responseData = new ResponseData();
         responseData.setCharSet("UTF-8");

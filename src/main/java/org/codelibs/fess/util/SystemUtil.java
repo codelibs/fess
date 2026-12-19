@@ -55,6 +55,15 @@ public class SystemUtil extends org.codelibs.core.lang.SystemUtil {
     }
 
     /**
+     * Determines whether this JVM is the crawler process.
+     *
+     * @return {@code true} when it was started to run a crawl
+     */
+    public static boolean isCrawlerProcess() {
+        return Constants.TRUE.equalsIgnoreCase(System.getProperty("fess." + Constants.EXECUTE_TYPE_CRAWLER + ".process"));
+    }
+
+    /**
      * Determines whether this JVM is the main webapp process, as opposed to one of the short-lived
      * child processes (crawler, thumbnail, suggest and chunk) that also boot the same container to
      * run a single job and exit. Each child process is started with its own

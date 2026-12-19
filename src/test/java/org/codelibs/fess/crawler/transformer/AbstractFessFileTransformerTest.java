@@ -71,6 +71,9 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
 
     private TestableAbstractFessFileTransformer transformer;
 
+    /** Whether the next generated response is one over the size limit. */
+    private boolean overMaxContentLength;
+
     @Override
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
@@ -420,6 +423,25 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         return generateDataWith("application/pdf", headers, configParameter, extractedMetadata, fessConfig);
     }
 
+    /** A file over the size limit comes without its content: it is indexed by its name, and nothing is extracted. */
+    @Test
+    public void test_generateData_overMaxContentLength() {
+        overMaxContentLength = true;
+        final LogCapturingAppender capture = LogCapturingAppender.attach(AbstractFessFileTransformer.class);
+        try {
+            final Map<String, Object> dataMap = generateDataWith("application/pdf", new HashMap<>(), "", new HashMap<>(), null);
+
+            assertFalse(String.valueOf(dataMap.get("content")).contains("body text"), "nothing is extracted");
+            assertEquals("doc.pdf", dataMap.get("title"));
+            assertEquals("http://example.com/doc.pdf", dataMap.get("url"));
+            assertEquals("9", dataMap.get("content_length"));
+            assertTrue(capture.warnings().stream().anyMatch(m -> m.contains("http://example.com/doc.pdf") && m.contains("size=9")),
+                    "the document that is indexed without its content must be named: " + capture.warnings());
+        } finally {
+            capture.detach();
+        }
+    }
+
     private Map<String, Object> generateDataWith(final String mimeType, final Map<String, Object> headers, final String configParameter,
             final Map<String, String[]> extractedMetadata, final FessConfig fessConfig) {
         ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
@@ -472,6 +494,7 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         responseData.setContentLength(9L);
         responseData.setSessionId(sessionId);
         responseData.setResponseBody("body text".getBytes());
+        responseData.setOverMaxContentLength(overMaxContentLength);
         addHeaders(responseData, headers);
         return extracting.generateData(responseData);
     }
