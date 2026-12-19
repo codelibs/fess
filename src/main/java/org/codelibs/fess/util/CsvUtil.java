@@ -79,7 +79,7 @@ public final class CsvUtil {
     /**
      * Converts a value to a cell of a CSV that Fess imports again. It is {@link #toCell(Object)}, except that a text
      * which already has single quotes before a trigger gets one more, so that {@link #fromRoundTripCell(String)}
-     * restores exactly what was stored.
+     * returns the original text.
      *
      * @param value the cell value, may be null
      * @return the cell text

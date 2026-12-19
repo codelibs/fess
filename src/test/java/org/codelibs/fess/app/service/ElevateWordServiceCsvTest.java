@@ -91,6 +91,12 @@ public class ElevateWordServiceCsvTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_getValue_removesTheAddedQuoteFromAListCell() {
+        // the permissions and labels cells hold a comma separated list
+        assertEquals("@zsgbelv,{role}guest", ElevateWordService.getValue(List.of("'@zsgbelv,{role}guest"), 0));
+    }
+
+    @Test
     public void test_exportThenImport_keepsAFormulaLikeValueAsText() {
         final SystemHelper sysHelper = new SystemHelper();
         ComponentUtil.register(sysHelper, "systemHelper");
