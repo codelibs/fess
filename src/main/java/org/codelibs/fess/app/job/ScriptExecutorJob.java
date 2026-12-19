@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.app.job;
 
+import java.util.UUID;
+
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.timer.TimeoutTask;
@@ -31,6 +33,7 @@ import org.codelibs.fess.util.LogUtil;
 import org.lastaflute.job.JobManager;
 import org.lastaflute.job.LaJob;
 import org.lastaflute.job.LaJobRuntime;
+import org.lastaflute.job.exception.JobStoppedException;
 import org.lastaflute.job.key.LaJobUnique;
 
 /**
@@ -65,7 +68,9 @@ public class ScriptExecutorJob implements LaJob {
             logger.warn("Scheduled job is empty: key={}", Constants.SCHEDULED_JOB);
             return;
         }
-        runtime.stopIfNeeds();
+        // Stopping a job also interrupts its thread, and an interrupted thread cannot read or write the job log.
+        // The stop stays requested, so it is checked again just before the script runs.
+        Thread.interrupted();
 
         final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
         final JobManager jobManager = ComponentUtil.getJobManager();
@@ -86,9 +91,9 @@ public class ScriptExecutorJob implements LaJob {
 
         final JobLog jobLog = new JobLog(scheduledJob);
         final String jobLogId = (String) runtime.getParameterMap().get(Constants.JOB_LOG_ID);
-        if (jobLogId != null) {
-            jobLog.setId(jobLogId);
-        }
+        // The id is fixed before the first write: a stop can interrupt that write after the engine has applied it,
+        // and the result has to go to the same job log.
+        jobLog.setId(jobLogId != null ? jobLogId : UUID.randomUUID().toString().replace("-", ""));
         final String scriptType = scheduledJob.getScriptType();
         final String script = scheduledJob.getScriptData();
 
@@ -109,6 +114,13 @@ public class ScriptExecutorJob implements LaJob {
             if (scheduledJob.isLoggingEnabled()) {
                 jobHelper.store(jobLog);
                 task = jobHelper.startMonitorTask(jobLog);
+            }
+
+            if (isStopRequested(runtime)) {
+                logger.warn("Job was stopped before it started: id={}", id);
+                jobLog.setJobStatus(Constants.FAIL);
+                jobLog.setScriptResult("The job was stopped before it started.");
+                return;
             }
 
             if (logger.isDebugEnabled()) {
@@ -148,6 +160,8 @@ public class ScriptExecutorJob implements LaJob {
             }
             try {
                 if (scheduledJob.isLoggingEnabled()) {
+                    // a stop that arrived meanwhile must not keep the result from being written
+                    Thread.interrupted();
                     jobHelper.store(jobLog);
                 }
             } finally {
@@ -159,6 +173,24 @@ public class ScriptExecutorJob implements LaJob {
                     task.cancel();
                 }
             }
+        }
+    }
+
+    /**
+     * Tells whether a stop of the job has been requested.
+     *
+     * @param runtime the job runtime
+     * @return true if the job has been asked to stop
+     */
+    protected boolean isStopRequested(final LaJobRuntime runtime) {
+        try {
+            runtime.stopIfNeeds();
+            return false;
+        } catch (final JobStoppedException e) {
+            if (logger.isDebugEnabled()) {
+                logger.debug("Stop is requested.", e);
+            }
+            return true;
         }
     }
 
