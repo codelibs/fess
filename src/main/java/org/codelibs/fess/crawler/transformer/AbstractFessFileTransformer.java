@@ -800,7 +800,7 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             return abbreviateSite(value);
         }
         if (url.startsWith("smb:") || url.startsWith("smb1:")) {
-            final String value = SMB_SCHEME_PREFIX_PATTERN.matcher(url).replaceFirst(StringUtil.EMPTY);
+            final String value = SMB_SCHEME_PREFIX_PATTERN.matcher(CredentialUrlUtil.removeUserInfo(url)).replaceFirst(StringUtil.EMPTY);
             return abbreviateSite("\\\\" + value.replace('/', '\\'));
         }
 
