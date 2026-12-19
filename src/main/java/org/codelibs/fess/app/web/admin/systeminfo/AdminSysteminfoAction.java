@@ -65,7 +65,8 @@ public class AdminSysteminfoAction extends FessAdminAction {
     private static final Pattern JVM_OPTION_PATTERN = Pattern.compile("(?<![^\\s\"'])([\"']?)-D([^\\s=\"']+)=");
 
     /** A line of a {@code key=value} text: the key and "=", then the value. */
-    private static final Pattern PROPERTY_LINE_PATTERN = Pattern.compile("([^=\\r\\n]+=)([^\\r\\n]+)");
+    // matched only from the start of a line, so that a long line without "=" costs linear time
+    private static final Pattern PROPERTY_LINE_PATTERN = Pattern.compile("(?<![^\\r\\n])([^=\\r\\n]+=)([^\\r\\n]+)");
 
     // ===================================================================================
     //                                                                           Attribute
