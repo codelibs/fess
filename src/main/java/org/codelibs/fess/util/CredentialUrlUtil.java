@@ -46,7 +46,7 @@ public final class CredentialUrlUtil {
 
     /**
      * The same parameters inside a free text, where a value also ends at {@code #}, a quote or whitespace, so
-     * that nothing outside the URL is taken for a part of the value.
+     * that a mask never runs on into the next word or line.
      */
     private static final Pattern CREDENTIAL_QUERY_PARAM_IN_TEXT_PATTERN = Pattern.compile(QUERY_PARAM_NAME + "[^&#\"'\\s]+");
 
