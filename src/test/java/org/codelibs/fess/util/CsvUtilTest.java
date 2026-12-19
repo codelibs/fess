@@ -67,6 +67,29 @@ public class CsvUtilTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_toRoundTripCell() {
+        assertEquals("", CsvUtil.toRoundTripCell(null));
+        assertEquals("-5.0", CsvUtil.toRoundTripCell(-5.0f));
+        assertEquals("foo", CsvUtil.toRoundTripCell("foo"));
+        assertEquals("'foo", CsvUtil.toRoundTripCell("'foo"));
+        assertEquals("'=1", CsvUtil.toRoundTripCell("=1"));
+        assertEquals("''=1", CsvUtil.toRoundTripCell("'=1"));
+    }
+
+    @Test
+    public void test_fromRoundTripCell() {
+        assertNull(CsvUtil.fromRoundTripCell(null));
+        for (final String text : new String[] { "", "'", "''", "foo", "'foo", "=1", "-foo", "+a", "@a", "\tb", "\rc", "--d", "'=1",
+                "''=1" }) {
+            assertEquals(text, CsvUtil.fromRoundTripCell(CsvUtil.toRoundTripCell(text)));
+        }
+        // a hand-written cell
+        assertEquals("=1", CsvUtil.fromRoundTripCell("=1"));
+        assertEquals("=1", CsvUtil.fromRoundTripCell("'=1"));
+        assertEquals("'foo", CsvUtil.fromRoundTripCell("'foo"));
+    }
+
+    @Test
     public void test_createCsvConfig() throws IOException {
         final CsvConfig cfg = CsvUtil.createCsvConfig();
         assertEquals(',', cfg.getSeparator());

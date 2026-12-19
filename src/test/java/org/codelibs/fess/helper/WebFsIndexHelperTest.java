@@ -29,6 +29,7 @@ import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.crawler.Crawler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
@@ -60,15 +61,58 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
         createHelperWithoutBoostRules().doCrawl("sessionId", Collections.emptyList(), Collections.emptyList());
     }
 
+    /** A failed request to send documents does not stop the crawl, so its crawl data is removed as after a success. */
+    @Test
+    public void test_doCrawl_indexUpdaterFailureWithoutStop_removesCrawlData() {
+        final RuntimeException error = new RuntimeException("bulk");
+        registerIndexUpdater(error, false);
+        ComponentUtil.register(new CrawlingConfigHelper(), "crawlingConfigHelper");
+        ComponentUtil.register(new Crawler() {
+            @Override
+            public void setSessionId(final String sessionId) {
+                // this crawler is not run
+            }
+        }, Crawler.class.getCanonicalName());
+        final List<String> deletedList = new ArrayList<>();
+        final WebFsIndexHelper helper = new WebFsIndexHelper() {
+            @Override
+            protected List<BoostDocumentRule> getAvailableBoostDocumentRuleList() {
+                return Collections.emptyList();
+            }
+
+            @Override
+            protected void deleteCrawlData(final String sid) {
+                deletedList.add(sid);
+            }
+        };
+        // a configuration without URLs has a session, and nothing to crawl
+        final WebConfig webConfig = new WebConfig();
+        webConfig.setId("1");
+        webConfig.setName("test");
+
+        try {
+            helper.doCrawl("sessionId", List.of(webConfig), Collections.emptyList());
+            fail();
+        } catch (final FessSystemException e) {
+            assertSame(error, e.getCause());
+        }
+        assertEquals(1, deletedList.size());
+    }
+
     private void registerIndexUpdater(final Throwable failure) {
+        // as the real indexer does, one that ends on an error stops the crawl
+        registerIndexUpdater(failure, failure != null);
+    }
+
+    private void registerIndexUpdater(final Throwable failure, final boolean stopsCrawl) {
         ComponentUtil.register(new SystemHelper(), "systemHelper");
         ComponentUtil.register(new ProtocolHelper(), "protocolHelper");
         ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
         ComponentUtil.register(new IndexUpdater() {
             @Override
             public void run() {
-                // nothing to index. As the real indexer does, an error stops the crawl
-                if (failure != null) {
+                // nothing to index
+                if (stopsCrawl) {
                     ComponentUtil.getSystemHelper().setForceStop(true);
                 }
             }

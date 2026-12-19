@@ -4,8 +4,7 @@
 <components namespace="fessCrawler">
 	<include path="crawler/container.xml" />
 	<component name="tikaExtractor"
-		class="org.codelibs.fess.crawler.extractor.impl.TikaExtractor">
-		<property name="maxCompressionRatio">100</property>
-		<property name="maxUncompressionSize">10000000</property>
+		class="org.codelibs.fess.crawler.extractor.FessTikaExtractor">
+		<!-- The limits are set by crawler.document.tika.* of fess_config.properties. -->
 	</component>
 </components>
