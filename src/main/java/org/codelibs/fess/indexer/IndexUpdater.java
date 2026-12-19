@@ -275,7 +275,9 @@ public class IndexUpdater extends Thread {
             int errorCount = 0;
             int emptyListCount = 0;
             long cleanupTime = -1;
-            while (!finishCrawling || !accessResultList.isEmpty()) {
+            // a read that failed is tried again after the crawl has finished too: the documents that were not read
+            // would be left out of the index. The retries end with the exception when they are used up
+            while (!finishCrawling || !accessResultList.isEmpty() || (errorCount > 0 && !systemHelper.isForceStop())) {
                 try {
                     final int sessionIdListSize = finishedSessionIdList.size();
                     intervalControlHelper.setCrawlerRunning(true);
