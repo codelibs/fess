@@ -43,6 +43,7 @@ import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
 import org.codelibs.fess.entity.FacetQueryView;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
+import org.codelibs.fess.exception.InvalidAccessTokenException;
 import org.codelibs.fess.llm.LlmException;
 import org.codelibs.fess.llm.LlmUsageCollector;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -146,11 +147,16 @@ public class ChatApiHelper {
         // Validate against the configured label type allowlist (same logic v1 uses).
         final Set<String> allowed = new HashSet<>();
         try {
+            // JSON, not SEARCH: the roles are resolved once per request and the chat retrieval reuses
+            // them, so they must include the permissions of an access token.
             ComponentUtil.getLabelTypeHelper()
-                    .getLabelTypeItemList(SearchRequestType.SEARCH, Locale.ROOT)
+                    .getLabelTypeItemList(SearchRequestType.JSON, Locale.ROOT)
                     .stream()
                     .map(m -> m.get("value"))
                     .forEach(allowed::add);
+        } catch (final InvalidAccessTokenException e) {
+            // Not a failure of the label list: the request is refused like any other with such a token.
+            throw e;
         } catch (final Exception e) {
             // Helper unavailable in unit tests — degrade to empty allowlist.
             logger.warn("chat allowlist load failed for labels", e);
@@ -271,6 +277,10 @@ public class ChatApiHelper {
      * least one of the listed permissions among the roles {@code RoleQueryHelper} resolves for
      * this request; those include the guest roles for an anonymous user, so {@code {role}guest}
      * opens the chat to anonymous use.</p>
+     *
+     * <p>Those roles also include the permissions a caller names in the request parameter of an
+     * access token. That parameter is how an embedding application passes the permissions of its
+     * end user, so they decide who may chat as well as which documents come back.</p>
      *
      * @return true if the current user may use the chat
      */

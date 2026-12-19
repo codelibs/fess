@@ -34,6 +34,7 @@ import org.codelibs.fess.opensearch.config.cbean.BadWordCB;
 import org.codelibs.fess.opensearch.config.exbhv.BadWordBhv;
 import org.codelibs.fess.opensearch.config.exentity.BadWord;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CsvUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.bhv.readable.EntityRowHandler;
 import org.dbflute.cbean.result.PagingResultBean;
@@ -176,6 +177,8 @@ public class BadWordService extends FessAppService {
                         isDelete = true;
                         targetWord = targetWord.substring(2);
                     }
+                    // after the prefix: an exported cell starts with a quote where the word starts with "-"
+                    targetWord = CsvUtil.fromRoundTripCell(targetWord);
                     if (!isDelete && targetWord.length() > MAX_WORD_LENGTH) {
                         logger.warn("Skipped a suggest bad word longer than {} characters: length={}", MAX_WORD_LENGTH,
                                 targetWord.length());
@@ -230,19 +233,11 @@ public class BadWordService extends FessAppService {
                 @Override
                 public void handle(final BadWord entity) {
                     final List<String> list = new ArrayList<>();
-                    addToList(list, entity.getSuggestWord());
+                    list.add(CsvUtil.toRoundTripCell(entity.getSuggestWord()));
                     try {
                         csvWriter.writeValues(list);
                     } catch (final IOException e) {
                         logger.warn("Failed to write a suggest bad word: {}", entity, e);
-                    }
-                }
-
-                private void addToList(final List<String> list, final Object value) {
-                    if (value == null) {
-                        list.add(StringUtil.EMPTY);
-                    } else {
-                        list.add(value.toString());
                     }
                 }
             });

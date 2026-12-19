@@ -140,7 +140,8 @@ public class AccessTokenService extends FessAppService {
      * exists for -- an application that embeds Fess passes the end user's permissions per request
      * rather than issuing a token each. Anything that decides what the CALLER may do, rather than
      * which documents it may see, has to read {@link #getTokenPermissions(HttpServletRequest)}
-     * instead.
+     * instead. The RAG chat permission ({@code rag.chat.permissions}) is deliberately checked
+     * against these permissions, so that such an application can decide it for each end user.
      *
      * @param request The request.
      * @return The permissions.

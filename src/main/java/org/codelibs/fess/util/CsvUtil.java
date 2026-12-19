@@ -75,4 +75,41 @@ public final class CsvUtil {
         }
         return value.toString();
     }
+
+    /**
+     * Converts a value to a cell of a CSV that Fess imports again. It is {@link #toCell(Object)}, except that a text
+     * which already has single quotes before a trigger gets one more, so that {@link #fromRoundTripCell(String)}
+     * returns the original text.
+     *
+     * @param value the cell value, may be null
+     * @return the cell text
+     */
+    public static String toRoundTripCell(final Object value) {
+        if (value instanceof final String text && isTriggerAfterQuotes(text)) {
+            return "'" + text;
+        }
+        return toCell(value);
+    }
+
+    /**
+     * Reverses {@link #toRoundTripCell(Object)}: removes one leading single quote from a text that has a trigger after
+     * its quotes. Any other text is returned as is.
+     *
+     * @param text the cell text, may be null
+     * @return the value of the cell; null is returned as is
+     */
+    public static String fromRoundTripCell(final String text) {
+        if (text != null && text.startsWith("'") && isTriggerAfterQuotes(text)) {
+            return text.substring(1);
+        }
+        return text;
+    }
+
+    private static boolean isTriggerAfterQuotes(final String text) {
+        int index = 0;
+        while (index < text.length() && text.charAt(index) == '\'') {
+            index++;
+        }
+        return index < text.length() && FORMULA_TRIGGERS.indexOf(text.charAt(index)) >= 0;
+    }
 }

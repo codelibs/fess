@@ -67,4 +67,39 @@ public class WebFsIndexHelperUserInfoTest extends UnitFessTestCase {
             appender.detach();
         }
     }
+
+    @Test
+    public void test_warnUserInfoInPath_warnsWithoutTheCredentials() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(WebFsIndexHelper.class);
+        try {
+            final WebFsIndexHelper helper = new WebFsIndexHelper();
+            helper.warnUserInfoInPath("smb://user:s3cret@server/share/");
+            helper.warnUserInfoInPath("smb1://domain;user:p@ss:s3cret@server/share/");
+            final List<String> warnings = appender.warnings();
+            assertEquals(2, warnings.size());
+            assertTrue(warnings.get(0).contains("smb://server/share/"));
+            assertTrue(warnings.get(1).contains("smb1://server/share/"));
+            assertTrue(warnings.stream().allMatch(s -> s.contains("File Authentication")));
+            assertFalse(warnings.stream().anyMatch(s -> s.contains("s3cret")));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_warnUserInfoInPath_silentForOtherPaths() {
+        final LogCapturingAppender appender = LogCapturingAppender.attach(WebFsIndexHelper.class);
+        try {
+            final WebFsIndexHelper helper = new WebFsIndexHelper();
+            helper.warnUserInfoInPath("smb://server/share/");
+            // an "@" in a directory name is not a credential
+            helper.warnUserInfoInPath("smb://server/share/a@b/");
+            helper.warnUserInfoInPath("file:/data/a@b/");
+            // without "://" there is nothing to remove, so the path must not be quoted in a warning
+            helper.warnUserInfoInPath("smb:user:s3cret@server/share/");
+            assertTrue(appender.warnings().isEmpty());
+        } finally {
+            appender.detach();
+        }
+    }
 }

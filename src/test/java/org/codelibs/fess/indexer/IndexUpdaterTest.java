@@ -18,6 +18,7 @@ package org.codelibs.fess.indexer;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,7 @@ import org.codelibs.fess.crawler.entity.AccessResult;
 import org.codelibs.fess.crawler.entity.AccessResultData;
 import org.codelibs.fess.crawler.entity.OpenSearchAccessResult;
 import org.codelibs.fess.crawler.entity.OpenSearchUrlQueue;
+import org.codelibs.fess.crawler.entity.AccessResultDataImpl;
 import org.codelibs.fess.crawler.service.DataService;
 import org.codelibs.fess.crawler.service.UrlFilterService;
 import org.codelibs.fess.crawler.service.UrlQueueService;
@@ -49,6 +51,7 @@ import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.ingest.IngestFactory;
 import org.codelibs.fess.ingest.Ingester;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.client.BulkRejectedException;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.log.exbhv.ClickLogBhv;
 import org.codelibs.fess.opensearch.log.exbhv.FavoriteLogBhv;
@@ -657,6 +660,112 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         final Field field = org.codelibs.fess.exec.Crawler.class.getDeclaredField("errors");
         field.setAccessible(true);
         return (Queue<String>) field.get(null);
+    }
+
+    /** The documents of a request are sent after the last page, or while a page is processed when the request is full. */
+    @Test
+    public void test_run_failedSendAtEndOfPagesIsKeptAsFailure() throws Exception {
+        final RuntimeException error = new RuntimeException("bulk");
+
+        final FailingIndexingHelper helper = runIndexer(error, 100L, 1);
+
+        assertEquals(1, helper.calls.get());
+        assertSame(error, indexUpdater.getFailure());
+    }
+
+    @Test
+    public void test_run_failedSendOfFullRequestIsKeptAsFailure() throws Exception {
+        final RuntimeException error = new RuntimeException("bulk");
+
+        final FailingIndexingHelper helper = runIndexer(error, 1000L, 1);
+
+        assertEquals(1, helper.calls.get());
+        assertSame(error, indexUpdater.getFailure());
+    }
+
+    /** The indexer goes on after a failed request, and one that succeeds later does not clear the failure. */
+    @Test
+    public void test_run_failureIsKeptAfterLaterSend() throws Exception {
+        final RuntimeException error = new RuntimeException("bulk");
+
+        final FailingIndexingHelper helper = runIndexer(error, 1000L, 2);
+
+        assertEquals(2, helper.calls.get());
+        assertSame(error, indexUpdater.getFailure());
+    }
+
+    /** The search engine indexed the other documents of the request. */
+    @Test
+    public void test_run_rejectedDocumentsAtEndOfPagesAreNotAFailure() throws Exception {
+        final FailingIndexingHelper helper = runIndexer(new BulkRejectedException("rejected", Collections.emptyList()), 100L, 1);
+
+        assertEquals(1, helper.calls.get());
+        assertNull(indexUpdater.getFailure());
+    }
+
+    @Test
+    public void test_run_rejectedDocumentsOfFullRequestAreNotAFailure() throws Exception {
+        final FailingIndexingHelper helper = runIndexer(new BulkRejectedException("rejected", Collections.emptyList()), 1000L, 1);
+
+        assertEquals(1, helper.calls.get());
+        assertNull(indexUpdater.getFailure());
+    }
+
+    /**
+     * Runs the indexer over access results whose first request cannot be sent. A request is full at 1000 bytes.
+     */
+    private FailingIndexingHelper runIndexer(final RuntimeException error, final long documentSize, final int documentCount)
+            throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        ComponentUtil.register(new TestTransformer(), "testTransformer");
+        final FailingIndexingHelper helper = new FailingIndexingHelper(error, documentSize);
+        indexUpdater.indexingHelper = helper;
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+
+        final OpenSearchResultList<OpenSearchAccessResult> page = newPage(documentCount);
+        for (int i = 0; i < documentCount; i++) {
+            final AccessResultDataImpl<String> data = new AccessResultDataImpl<>();
+            data.setTransformerName("testTransformer");
+            final OpenSearchAccessResult accessResult = new OpenSearchAccessResult();
+            accessResult.setUrl("file:/test.txt");
+            accessResult.setHttpStatusCode(200);
+            accessResult.setCreateTime(0L);
+            accessResult.setAccessResultData(data);
+            page.add(accessResult);
+        }
+        ((TestDataService) dataService).accessResultQueue.add(page);
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        return helper;
+    }
+
+    /** Fails to send the first request, and ends the indexer after the documents at hand. */
+    private class FailingIndexingHelper extends TestIndexingHelper {
+        private final RuntimeException error;
+        private final long documentSize;
+        private final AtomicInteger calls = new AtomicInteger();
+
+        FailingIndexingHelper(final RuntimeException error, final long documentSize) {
+            this.error = error;
+            this.documentSize = documentSize;
+        }
+
+        @Override
+        public void sendDocuments(final SearchEngineClient client, final DocList docList) {
+            docList.clear();
+            indexUpdater.setFinishCrawling(true);
+            if (calls.incrementAndGet() == 1) {
+                throw error;
+            }
+        }
+
+        @Override
+        public long calculateDocumentSize(final Map<String, Object> map) {
+            return documentSize;
+        }
     }
 
     // Test run with component not available
