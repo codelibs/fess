@@ -40,7 +40,8 @@ import org.w3c.dom.NodeList;
 /**
  * Checks the shipped {@code log4j2.xml} files: the levels and the masking that keep credentials and request bodies out
  * of the application log and the
- * logs of the crawler, suggest, thumbnail and chunk processes however verbose the log level is set.
+ * logs of the crawler, suggest, thumbnail and chunk processes however verbose the log level is set, and the line format
+ * of the chat and LLM log.
  */
 public class ShippedLog4j2ConfigTest {
 
@@ -143,6 +144,30 @@ public class ShippedLog4j2ConfigTest {
                 assertFalse(log.contains("secret"), config + "\n" + log);
             });
         }
+    }
+
+    @Test
+    public void test_llmLogKeepsOneMessageOnOneLine() throws Exception {
+        // a chat or LLM message holds text from a user or a provider, whose line breaks must not start new log lines
+        runAtDebug(new File("src/main/resources/log4j2.xml"), (context, logDir) -> {
+            final String[] names = { "org.codelibs.fess.chat.ChatClient", "org.codelibs.fess.llm.AbstractLlmClient",
+                    "org.codelibs.fess.app.web.chat.ChatAction" };
+            for (final String name : names) {
+                context.getLogger(name).warn("userMessage={}", "first\r\nsecond\nthird\rfourth");
+            }
+            context.getLogger(names[0]).warn("failed", new IllegalStateException("cause"));
+
+            context.stop();
+            final List<String> lines = Files.readAllLines(logDir.resolve("fess-llm.log"));
+            final String log = String.join("\n", lines);
+            for (int i = 0; i < names.length; i++) {
+                assertTrue(lines.get(i).endsWith(" userMessage=first\\r\\nsecond\\nthird\\rfourth"), log);
+            }
+            // the stack trace still follows its message on lines of its own
+            assertTrue(lines.get(names.length).endsWith(" failed"), log);
+            assertEquals("java.lang.IllegalStateException: cause", lines.get(names.length + 1), log);
+            assertTrue(lines.get(names.length + 2).startsWith("\tat "), log);
+        });
     }
 
     private static File childConfig(final String process) {
