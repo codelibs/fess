@@ -264,7 +264,13 @@ ${fe:html(true)}
                                     <label for="doc.config_id" class="col-sm-3 text-sm-right col-form-label">config_id</label>
                                     <div class="col-sm-9">
                                         <la:errors property="doc.config_id"/>
-                                        <la:text styleId="doc.config_id" property="doc.config_id" styleClass="form-control"/>
+                                        <c:if test="${crudMode==2}">
+                                            ${f:h(doc.config_id)}
+                                            <la:hidden styleId="doc.config_id" property="doc.config_id"/>
+                                        </c:if>
+                                        <c:if test="${crudMode!=2}">
+                                            <la:text styleId="doc.config_id" property="doc.config_id" styleClass="form-control"/>
+                                        </c:if>
                                     </div>
                                 </div>
                                 <div class="form-group row">

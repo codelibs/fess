@@ -99,6 +99,16 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
         }
 
         @Override
+        public String getIndexFieldThumbnail() {
+            return "thumbnail";
+        }
+
+        @Override
+        public String getIndexFieldConfigId() {
+            return "config_id";
+        }
+
+        @Override
         public Integer getPageSearchlistContentMaxLengthAsInteger() {
             // SimpleImpl's ObjectiveConfig backing is never initialized in unit tests (a plain
             // getAsInteger would NPE), so resolve from the generated default map -- which also
@@ -1526,6 +1536,10 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
                 }
             }, "tagTypeHelper");
         }
+        if (!ComponentUtil.hasComponent("pathMappingHelper")) {
+            ComponentUtil.register(new org.codelibs.fess.helper.PathMappingHelper(), "pathMappingHelper");
+        }
+        ComponentUtil.register(new org.codelibs.fess.helper.ProtocolHelper(), "protocolHelper");
         final AdminSearchlistAction action = new AdminSearchlistAction();
         inject(action);
 
@@ -1565,12 +1579,16 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
      * those production code paths read.
      */
     private FessConfig buildFullFessConfig() {
+        return buildFullFessConfig("url,title,role,boost");
+    }
+
+    private FessConfig buildFullFessConfig(final String requiredFields) {
         return new TestFessConfig() {
             private static final long serialVersionUID = 1L;
 
             @Override
             public String getIndexAdminRequiredFields() {
-                return "url,title,role,boost";
+                return requiredFields;
             }
 
             @Override
@@ -1690,6 +1708,187 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
             deleteCallCount++;
             return true;
         }
+    }
+
+    // ===================================================================================
+    //                                                        Fields that decide a fetch
+    //                                                                           =========
+
+    @Test
+    public void test_update_ignoresPostedThumbnailAndConfigId() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = storedDocument("https://example.com/a");
+        final AdminSearchlistAction action = prepareAction(client);
+
+        final EditForm form = editForm("https://example.com/a");
+        form.doc.put("thumbnail", "https://other.example.com/t.png");
+        form.doc.put("config_id", "W2");
+        action.update(form);
+
+        assertEquals("https://example.com/t.png", client.lastStoredDoc.get("thumbnail"));
+        assertEquals("W1", client.lastStoredDoc.get("config_id"));
+    }
+
+    @Test
+    public void test_update_dropsThumbnailWhenUrlChanges() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = storedDocument("https://example.com/a");
+        final AdminSearchlistAction action = prepareAction(client);
+
+        action.update(editForm("https://moved.example.com/a"));
+
+        assertEquals("https://moved.example.com/a", client.lastStoredDoc.get("url"));
+        assertFalse(client.lastStoredDoc.containsKey("thumbnail"));
+        assertEquals("W1", client.lastStoredDoc.get("config_id"));
+    }
+
+    @Test
+    public void test_update_savesOtherFieldsOfFileDocument() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = storedDocument("file:///data/a.txt");
+        final AdminSearchlistAction action = prepareAction(client);
+
+        action.update(editForm("file:///data/a.txt"));
+
+        assertEquals("Title", client.lastStoredDoc.get("title"));
+        assertEquals("file:///data/a.txt", client.lastStoredDoc.get("url"));
+        assertEquals("https://example.com/t.png", client.lastStoredDoc.get("thumbnail"));
+    }
+
+    @Test
+    public void test_update_refusesNewFileSystemUrl() throws Exception {
+        for (final String stored : List.of("https://example.com/a", "file:///data/a.txt")) {
+            final FakeSearchEngineClient client = new FakeSearchEngineClient();
+            client.documentToReturn = storedDocument(stored);
+            final AdminSearchlistAction action = prepareAction(client);
+
+            assertUrlRefused(client, () -> action.update(editForm("file:///data/b.txt")));
+        }
+    }
+
+    @Test
+    public void test_update_refusesUrlThatPathMappingTurnsIntoFile() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = storedDocument("https://example.com/a");
+        final AdminSearchlistAction action = prepareAction(client);
+
+        assertUrlRefused(client, () -> action.update(editForm("http://files.example.com/a.txt")));
+    }
+
+    @Test
+    public void test_update_refusesUrlWithSeveralValues() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = storedDocument("https://example.com/a");
+        final AdminSearchlistAction action = prepareAction(client);
+
+        // with url among the required fields, validateFields() refuses the array before the URL check does
+        ComponentUtil.setFessConfig(buildFullFessConfig("title,role,boost"));
+
+        final EditForm form = editForm("https://example.com/a");
+        form.doc.put("url", new String[] { "https://example.com/a", "file:///data/b.txt" });
+
+        assertUrlRefused(client, () -> action.update(form));
+    }
+
+    @Test
+    public void test_create_refusesFileSystemUrl() throws Exception {
+        for (final String url : List.of("file:///data/a.txt", "smb://host/a.txt", "smb1://host/a.txt", "ftp://host/a.txt",
+                "s3://bucket/a.txt", "gcs://bucket/a.txt")) {
+            final FakeSearchEngineClient client = new FakeSearchEngineClient();
+            final AdminSearchlistAction action = prepareAction(client);
+
+            assertUrlRefused(client, () -> action.create(createForm(url)));
+        }
+    }
+
+    @Test
+    public void test_create_ignoresPostedThumbnail() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        final AdminSearchlistAction action = prepareAction(client);
+
+        final CreateForm form = createForm("https://example.com/new");
+        form.doc.put("thumbnail", "https://other.example.com/t.png");
+        form.doc.put("config_id", "W2");
+        action.create(form);
+
+        assertFalse(client.lastStoredDoc.containsKey("thumbnail"));
+        assertEquals("W2", client.lastStoredDoc.get("config_id"));
+    }
+
+    @Test
+    public void test_registerExtraFields_excludesThumbnail() throws Exception {
+        final AdminSearchlistAction action = createInjectedAction(new FakeSearchEngineClient(), buildFullFessConfig());
+        final EditForm form = editForm("https://example.com/a");
+        form.doc.put("thumbnail", "https://example.com/t.png");
+        form.doc.put("custom", "value");
+        setCurrentFormAndConfig(action, form);
+
+        final RenderData renderData = invokeRegisterExtraFields(action);
+
+        @SuppressWarnings("unchecked")
+        final List<String> names = (List<String>) renderData.getDataMap().get("extraFieldNames");
+        assertTrue(names.contains("custom"));
+        assertFalse(names.contains("thumbnail"));
+    }
+
+    private AdminSearchlistAction prepareAction(final FakeSearchEngineClient client) throws Exception {
+        ComponentUtil.register(new org.codelibs.fess.helper.PathMappingHelper() {
+            @Override
+            public String replaceUrl(final String url) {
+                return url.replace("http://files.example.com/", "file:///srv/");
+            }
+        }, "pathMappingHelper");
+        final AdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+        mockTokenRequested(action.getClass());
+        return action;
+    }
+
+    private static Map<String, Object> storedDocument(final String url) {
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("doc_id", "d1");
+        doc.put("_id", "d1-id");
+        doc.put("url", url);
+        doc.put("config_id", "W1");
+        doc.put("thumbnail", "https://example.com/t.png");
+        doc.put("_seq_no", 5L);
+        doc.put("_primary_term", 1L);
+        return doc;
+    }
+
+    private static EditForm editForm(final String url) {
+        final EditForm form = new EditForm();
+        form.crudMode = CrudMode.EDIT;
+        form.doc = postedDocument(url);
+        form.doc.put("doc_id", "d1");
+        form.q = "test-query";
+        return form;
+    }
+
+    private static CreateForm createForm(final String url) {
+        final CreateForm form = new CreateForm();
+        form.crudMode = CrudMode.CREATE;
+        form.doc = postedDocument(url);
+        return form;
+    }
+
+    private static Map<String, Object> postedDocument(final String url) {
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("url", url);
+        doc.put("title", "Title");
+        doc.put("role", "Rguest");
+        doc.put("boost", "1.0");
+        return doc;
+    }
+
+    private void assertUrlRefused(final FakeSearchEngineClient client, final Runnable request) {
+        try {
+            request.run();
+            fail("the URL must be refused");
+        } catch (final ValidationErrorException e) {
+            assertTrue(e.getMessages().hasMessageOf("doc.url", "{errors.file_url_not_editable}"), e.getMessages().toString());
+        }
+        assertNull(client.lastStoredDoc);
+        assertEquals(0, client.deleteCallCount);
     }
 
     // ===================================================================================

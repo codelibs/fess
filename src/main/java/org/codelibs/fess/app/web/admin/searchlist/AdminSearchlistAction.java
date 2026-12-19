@@ -34,6 +34,7 @@ import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.entity.SearchRenderData;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.exception.ResultOffsetExceededException;
+import org.codelibs.fess.helper.ProtocolHelper;
 import org.codelibs.fess.helper.QueryHelper;
 import org.codelibs.fess.helper.SearchHelper;
 import org.codelibs.fess.helper.SystemHelper;
@@ -424,11 +425,14 @@ public class AdminSearchlistAction extends FessAdminAction {
         verifyCrudMode(form.crudMode, CrudMode.CREATE, this::asListHtml);
         validate(form, messages -> {}, this::asEditHtml);
         validateFields(form.doc, v -> throwValidationError(v, this::asEditHtml));
+        validateFileUrl(form.doc, null);
         verifyToken(this::asEditHtml);
         getDoc(form).ifPresent(entity -> {
             try {
                 stripSystemManagedFields(entity, form.doc);
-                entity.putAll(fessConfig.convertToStorableDoc(form.doc));
+                final Map<String, Object> doc = fessConfig.convertToStorableDoc(form.doc);
+                doc.remove(fessConfig.getIndexFieldThumbnail());
+                entity.putAll(doc);
                 ComponentUtil.getCrawlingInfoHelper().setHostIfBlank(entity);
 
                 final String newId = ComponentUtil.getCrawlingInfoHelper().generateId(entity);
@@ -464,12 +468,14 @@ public class AdminSearchlistAction extends FessAdminAction {
         verifyCrudMode(form.crudMode, CrudMode.EDIT, this::asListHtml);
         validate(form, messages -> {}, this::asEditHtml);
         validateFields(form.doc, v -> throwValidationError(v, this::asEditHtml));
+        final OptionalEntity<Map<String, Object>> target = getDoc(form);
+        validateFileUrl(form.doc, target.map(entity -> entity.get(fessConfig.getIndexFieldUrl())).orElse(null));
         verifyToken(this::asEditHtml);
-        getDoc(form).ifPresent(entity -> {
+        target.ifPresent(entity -> {
             final String index = fessConfig.getIndexDocumentUpdateIndex();
             try {
                 stripSystemManagedFields(entity, form.doc);
-                entity.putAll(fessConfig.convertToStorableDoc(form.doc));
+                overlayOnStoredDoc(entity, fessConfig.convertToStorableDoc(form.doc));
 
                 final String newId = ComponentUtil.getCrawlingInfoHelper().generateId(entity);
                 final String oldId = (String) entity.get(fessConfig.getIndexFieldId());
@@ -497,6 +503,22 @@ public class AdminSearchlistAction extends FessAdminAction {
             throwValidationError(messages -> messages.addErrorsCrudCouldNotFindCrudTable(GLOBAL, form.id), this::asEditHtml);
         });
         return redirectWith(getClass(), moreUrl("search").params("q", URLUtil.encode(form.q, Constants.UTF_8)));
+    }
+
+    /**
+     * Overlays the values of the edit screen on a stored document. The thumbnail and the crawl configuration decide
+     * what Fess fetches with the settings of a crawl, so this screen changes neither of them, and a stored thumbnail
+     * is dropped when the URL changes.
+     */
+    private void overlayOnStoredDoc(final Map<String, Object> entity, final Map<String, Object> doc) {
+        final String thumbnailField = fessConfig.getIndexFieldThumbnail();
+        final String urlField = fessConfig.getIndexFieldUrl();
+        doc.remove(thumbnailField);
+        doc.remove(fessConfig.getIndexFieldConfigId());
+        if (doc.containsKey(urlField) && !doc.get(urlField).equals(entity.get(urlField))) {
+            entity.remove(thumbnailField);
+        }
+        entity.putAll(doc);
     }
 
     // ===================================================================================
@@ -550,6 +572,24 @@ public class AdminSearchlistAction extends FessAdminAction {
             }
         } catch (final Exception e) {
             throwError.accept(messages -> messages.addErrorsCrudFailedToUpdateCrudTable(GLOBAL, e.getMessage()));
+        }
+    }
+
+    /**
+     * Refuses a URL of a file system that differs from the stored one. {@code /go/} reads such a file on the server,
+     * so only a crawl decides which files those are. The path-mapped URL is checked as well, because {@code /go/}
+     * decides on it and reads the stored one.
+     */
+    private void validateFileUrl(final Map<String, Object> doc, final Object storedUrl) {
+        final String urlField = fessConfig.getIndexFieldUrl();
+        final Object url = doc.get(urlField);
+        if (url == null || url.equals(storedUrl)) {
+            return;
+        }
+        final ProtocolHelper protocolHelper = ComponentUtil.getProtocolHelper();
+        if (!(url instanceof final String value) || protocolHelper.isFileSystemPath(value)
+                || protocolHelper.isFileSystemPath(ComponentUtil.getPathMappingHelper().replaceUrl(value))) {
+            throwValidationError(messages -> messages.addErrorsFileUrlNotEditable("doc." + urlField), this::asEditHtml);
         }
     }
 
@@ -627,10 +667,12 @@ public class AdminSearchlistAction extends FessAdminAction {
         registerContentReadOnly(data, doc);
 
         final Set<String> systemManagedFields = systemManagedFields();
+        final String thumbnailField = fessConfig.getIndexFieldThumbnail();
         final List<String> extraFieldNames = new ArrayList<>();
         final Map<String, String> extraFieldTypes = new TreeMap<>();
         candidateFields.stream()
-                .filter(key -> !STANDARD_EDIT_FIELDS.contains(key) && !reservedFields.contains(key) && !systemManagedFields.contains(key))
+                .filter(key -> !STANDARD_EDIT_FIELDS.contains(key) && !reservedFields.contains(key) && !systemManagedFields.contains(key)
+                        && !thumbnailField.equals(key))
                 .forEach(key -> {
                     final String type;
                     if (arrayFieldSet.contains(key)) {
