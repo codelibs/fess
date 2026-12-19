@@ -3018,7 +3018,7 @@ public class FessLabels extends UserMessages {
     /** The key of the message: The system you are using is no longer supported. Please refer to the product support lifecycle page and upgrade. */
     public static final String LABELS_eol_error = "{labels.eol_error}";
 
-    /** The key of the message: app.cipher.key still has the shipped value, which is public. Set your own key (fess_config.properties or FESS_CONFIG_APP_CIPHER_KEY) before saving passwords: after the key changes, values already saved cannot be read and must be entered again. */
+    /** The key of the message: app.cipher.key still has the shipped value, which is public. Set your own key (fess_config.properties or FESS_CONFIG_APP_CIPHER_KEY) before saving passwords or tokens in crawl, data store or LDAP settings. After the key changes, those saved values cannot be read and must be entered again, and signed-in users no longer see their earlier favorites. */
     public static final String LABELS_default_cipher_key_warning = "{labels.default_cipher_key_warning}";
 
     /** The key of the message: Search Screen */
