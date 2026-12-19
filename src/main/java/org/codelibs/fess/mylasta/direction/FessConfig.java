@@ -428,6 +428,15 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. kryo */
     String CRAWLER_DATA_SERIALIZER = "crawler.data.serializer";
 
+    /** The key of the configuration. e.g.  */
+    String CRAWLER_DATA_MAX_BYTES = "crawler.data.max.bytes";
+
+    /** The key of the configuration. e.g.  */
+    String CRAWLER_DOCUMENT_MAX_CONTENT_LENGTH = "crawler.document.max.content.length";
+
+    /** The key of the configuration. e.g.  */
+    String CRAWLER_DOCUMENT_MAX_CONTENT_LENGTH_MIMETYPES = "crawler.document.max.content.length.mimetypes";
+
     /** The key of the configuration. e.g. 100 */
     String CRAWLER_DOCUMENT_MAX_SITE_LENGTH = "crawler.document.max.site.length";
 
@@ -3804,6 +3813,57 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getCrawlerDataSerializer();
+
+    /**
+     * Get the value for the key 'crawler.data.max.bytes'. <br>
+     * The value is, e.g.  <br>
+     * comment: Maximum size in bytes of the data kept for a document until it is indexed. Blank means 37000000. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerDataMaxBytes();
+
+    /**
+     * Get the value for the key 'crawler.data.max.bytes' as {@link Integer}. <br>
+     * The value is, e.g.  <br>
+     * comment: Maximum size in bytes of the data kept for a document until it is indexed. Blank means 37000000. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getCrawlerDataMaxBytesAsInteger();
+
+    /**
+     * Get the value for the key 'crawler.document.max.content.length'. <br>
+     * The value is, e.g.  <br>
+     * comment: Maximum size in bytes of a file or page that the crawler reads. Blank keeps crawler/contentlength.xml. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerDocumentMaxContentLength();
+
+    /**
+     * Get the value for the key 'crawler.document.max.content.length' as {@link Integer}. <br>
+     * The value is, e.g.  <br>
+     * comment: Maximum size in bytes of a file or page that the crawler reads. Blank keeps crawler/contentlength.xml. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getCrawlerDocumentMaxContentLengthAsInteger();
+
+    /**
+     * Get the value for the key 'crawler.document.max.content.length.mimetypes'. <br>
+     * The value is, e.g.  <br>
+     * comment: Maximum size in bytes for MIME types, one mimetype=bytes per line. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerDocumentMaxContentLengthMimetypes();
+
+    /**
+     * Get the value for the key 'crawler.document.max.content.length.mimetypes' as {@link Integer}. <br>
+     * The value is, e.g.  <br>
+     * comment: Maximum size in bytes for MIME types, one mimetype=bytes per line. <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getCrawlerDocumentMaxContentLengthMimetypesAsInteger();
 
     /**
      * Get the value for the key 'crawler.document.max.site.length'. <br>
@@ -12695,6 +12755,30 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return get(FessConfig.CRAWLER_DATA_SERIALIZER);
         }
 
+        public String getCrawlerDataMaxBytes() {
+            return get(FessConfig.CRAWLER_DATA_MAX_BYTES);
+        }
+
+        public Integer getCrawlerDataMaxBytesAsInteger() {
+            return getAsInteger(FessConfig.CRAWLER_DATA_MAX_BYTES);
+        }
+
+        public String getCrawlerDocumentMaxContentLength() {
+            return get(FessConfig.CRAWLER_DOCUMENT_MAX_CONTENT_LENGTH);
+        }
+
+        public Integer getCrawlerDocumentMaxContentLengthAsInteger() {
+            return getAsInteger(FessConfig.CRAWLER_DOCUMENT_MAX_CONTENT_LENGTH);
+        }
+
+        public String getCrawlerDocumentMaxContentLengthMimetypes() {
+            return get(FessConfig.CRAWLER_DOCUMENT_MAX_CONTENT_LENGTH_MIMETYPES);
+        }
+
+        public Integer getCrawlerDocumentMaxContentLengthMimetypesAsInteger() {
+            return getAsInteger(FessConfig.CRAWLER_DOCUMENT_MAX_CONTENT_LENGTH_MIMETYPES);
+        }
+
         public String getCrawlerDocumentMaxSiteLength() {
             return get(FessConfig.CRAWLER_DOCUMENT_MAX_SITE_LENGTH);
         }
@@ -16684,6 +16768,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.HTTP_FILEUPLOAD_MAX_FILE_COUNT, "10");
             defaultMap.put(FessConfig.CRAWLER_HTTP_thread_pool_SIZE, "0");
             defaultMap.put(FessConfig.CRAWLER_DATA_SERIALIZER, "kryo");
+            defaultMap.put(FessConfig.CRAWLER_DATA_MAX_BYTES, "");
+            defaultMap.put(FessConfig.CRAWLER_DOCUMENT_MAX_CONTENT_LENGTH, "");
+            defaultMap.put(FessConfig.CRAWLER_DOCUMENT_MAX_CONTENT_LENGTH_MIMETYPES, "");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_MAX_SITE_LENGTH, "100");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_SITE_ENCODING, "UTF-8");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_UNKNOWN_HOSTNAME, "unknown");
