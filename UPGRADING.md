@@ -252,11 +252,13 @@ change. `--old-key <key>` converts from another key than the shipped one. A back
 change holds values under the old key; run the command again after restoring one.
 
 * The command reads the key and the search engine settings from `fess_config.properties` and from their `FESS_CONFIG_*`
-  variables in the shell it runs in. It does not read `/etc/sysconfig/fess` or `/etc/default/fess`, so export what you set
-  there first. The RPM and DEB packages have it at `/usr/share/fess/bin/fess-setup`.
+  variables in the shell it runs in. It does not read `/etc/sysconfig/fess`, `/etc/default/fess` or `bin/fess.in.sh`, so
+  export what you set there first, or give the search engine with `--url`. The RPM and DEB packages have it at
+  `/usr/share/fess/bin/fess-setup`.
 * `system.properties` belongs to each server: run the command on every server that keeps a password there.
 * With Docker, add `FESS_CONFIG_APP_CIPHER_KEY` to the environment of the Fess service and run the command in a new
-  container while Fess is stopped. Pass `--config` if you override `fess_config.properties`.
+  container while Fess is stopped. As the image does, the command reads `fess_config.properties` and `system.properties`
+  from `/opt/fess` when they are there.
 
   ```bash
   docker compose stop fess01

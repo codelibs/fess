@@ -217,7 +217,8 @@ final class EngineClient implements Engine {
             }
             throw new SetupException("The search engine answered HTTP " + response.statusCode() + " to " + method + " " + path);
         } catch (final IOException e) {
-            throw new SetupException("Failed to reach the search engine at " + url, e);
+            throw new SetupException(
+                    "Failed to reach the search engine at " + url + ". Give its address with --url or SEARCH_ENGINE_HTTP_URL.", e);
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new SetupException("Interrupted while calling " + url, e);

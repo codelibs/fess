@@ -73,11 +73,33 @@ public class RekeyCommandTest {
 
     @Test
     public void test_systemPropertiesOfEachLayout() {
+        final Path override = tempDir.resolve("opt");
         final Path zip = tempDir.resolve("app/WEB-INF/classes/fess_config.properties");
-        assertEquals(tempDir.resolve("app/WEB-INF/conf/system.properties"), FessSetup.systemProperties(zip, null));
+        assertEquals(tempDir.resolve("app/WEB-INF/conf/system.properties"), FessSetup.systemProperties(zip, zip, name -> null, override));
         final Path packaged = tempDir.resolve("etc/fess/fess_config.properties");
-        assertEquals(tempDir.resolve("etc/fess/system.properties"), FessSetup.systemProperties(packaged, ""));
-        assertEquals(Path.of("/conf/system.properties"), FessSetup.systemProperties(zip, "/conf"));
+        assertEquals(tempDir.resolve("etc/fess/system.properties"),
+                FessSetup.systemProperties(packaged, packaged, Map.of("FESS_CONF_PATH", "")::get, override));
+        assertEquals(Path.of("/conf/system.properties"),
+                FessSetup.systemProperties(zip, zip, Map.of("FESS_CONF_PATH", "/conf")::get, override));
+    }
+
+    @Test
+    public void test_theDockerImageReadsItsOverrideDirectoryFirst() throws Exception {
+        final Path override = Files.createDirectory(tempDir.resolve("opt"));
+        final Path packaged = tempDir.resolve("etc/fess/fess_config.properties");
+        final Map<String, String> docker = Map.of("FESS_APP_TYPE", "docker");
+        assertEquals(packaged, FessSetup.rekeyConfig(packaged, docker::get, override));
+
+        final Path config = Files.createFile(override.resolve("fess_config.properties"));
+        assertEquals(config, FessSetup.rekeyConfig(packaged, docker::get, override));
+        // an override of fess_config.properties alone does not move system.properties
+        assertEquals(tempDir.resolve("etc/fess/system.properties"), FessSetup.systemProperties(config, packaged, docker::get, override));
+
+        final Path system = Files.createFile(override.resolve("system.properties"));
+        assertEquals(system, FessSetup.systemProperties(packaged, packaged, docker::get, override));
+        // outside the image the directory means nothing
+        assertEquals(packaged, FessSetup.rekeyConfig(packaged, name -> null, override));
+        assertEquals(tempDir.resolve("etc/fess/system.properties"), FessSetup.systemProperties(packaged, packaged, name -> null, override));
     }
 
     @Test

@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.Set;
 
 /**
@@ -157,6 +158,9 @@ public final class FessSetup {
             On a plugin or theme command, --dest names the plugins or themes directory to use
             in place of the one under this Fess.
             """;
+
+    /** The directory the container image reads settings from before its own. */
+    private static final Path DOCKER_OVERRIDE = Path.of("/opt/fess");
 
     private FessSetup() {
     }
@@ -311,8 +315,9 @@ public final class FessSetup {
             }
             }
         }
+        final Path standard = ConfigInitializer.defaultConfig(Path.of(fessHome()));
         if (config == null) {
-            config = ConfigInitializer.defaultConfig(Path.of(fessHome()));
+            config = rekeyConfig(standard, System::getenv, DOCKER_OVERRIDE);
         }
         final RekeySettings settings = RekeySettings.resolve(config, System::getenv, url);
         if (!"aes".equalsIgnoreCase(settings.algorithm())) {
@@ -323,7 +328,7 @@ public final class FessSetup {
                     + RekeySettings.envName("app.cipher.key") + " in this shell, as Fess gets it. Then run rekey.");
         }
         if (systemProperties == null) {
-            systemProperties = systemProperties(config, System.getenv("FESS_CONF_PATH"));
+            systemProperties = systemProperties(config, standard, System::getenv, DOCKER_OVERRIDE);
         }
         out.println("Engine             " + settings.engineUrl());
         out.println("Indices            " + settings.configIndex() + ".*, " + settings.logIndex() + ".*");
@@ -356,22 +361,55 @@ public final class FessSetup {
     }
 
     /**
-     * Returns the {@code system.properties} that goes with a configuration file.
+     * Returns the {@code fess_config.properties} Fess reads: the one of the override directory of
+     * the container image when there is one, else the one of the installation.
      *
-     * @param config the {@code fess_config.properties}
-     * @param confPath the value of {@code FESS_CONF_PATH}, or null
-     * @return {@code system.properties} in {@code FESS_CONF_PATH} when it is set, else in
-     *         {@code WEB-INF/conf} for the file of a ZIP package, else beside the file
+     * @param standard the file of the installation
+     * @param env the environment
+     * @param override the override directory of the image
+     * @return the file
      */
-    static Path systemProperties(final Path config, final String confPath) {
+    static Path rekeyConfig(final Path standard, final Function<String, String> env, final Path override) {
+        final String directory = env.apply("FESS_OVERRIDE_CONF_PATH");
+        final Path overridden =
+                (directory == null || directory.isBlank() ? override : Path.of(directory)).resolve("fess_config.properties");
+        return isDockerImage(env) && Files.isRegularFile(overridden) ? overridden : standard;
+    }
+
+    /**
+     * Returns the {@code system.properties} Fess reads, in the order of {@code ResourceUtil}.
+     *
+     * @param config the {@code fess_config.properties} in use
+     * @param standard the {@code fess_config.properties} of the installation
+     * @param env the environment
+     * @param override the override directory of the image
+     * @return in the container image, the file of the override directory when there is one; else
+     *         the one in {@code FESS_CONF_PATH} when it is set; else the one in
+     *         {@code WEB-INF/conf} for a ZIP package, or beside the configuration file
+     */
+    static Path systemProperties(final Path config, final Path standard, final Function<String, String> env, final Path override) {
+        Path base = config;
+        if (isDockerImage(env)) {
+            final Path overridden = override.resolve("system.properties");
+            if (Files.isRegularFile(overridden)) {
+                return overridden;
+            }
+            // the image keeps it in its own directory, wherever fess_config.properties comes from
+            base = standard;
+        }
+        final String confPath = env.apply("FESS_CONF_PATH");
         if (confPath != null && !confPath.isBlank()) {
             return Path.of(confPath, "system.properties");
         }
-        final Path directory = config.toAbsolutePath().getParent();
+        final Path directory = base.toAbsolutePath().getParent();
         if (directory.endsWith(Path.of("WEB-INF", "classes"))) {
             return directory.resolveSibling("conf").resolve("system.properties");
         }
         return directory.resolve("system.properties");
+    }
+
+    private static boolean isDockerImage(final Function<String, String> env) {
+        return "docker".equalsIgnoreCase(env.apply("FESS_APP_TYPE"));
     }
 
     /**
