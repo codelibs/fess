@@ -247,6 +247,11 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
      */
     @Override
     protected void storeData(final ResponseData responseData, final ResultData resultData) {
+        if (responseData.isOverMaxContentLength()) {
+            // the client did not read it: the empty page is indexed by its url
+            logger.warn("The content is over the maximum length, so the document is indexed without it: url={}, size={}",
+                    CredentialUrlUtil.removeUserInfo(responseData.getUrl()), responseData.getContentLength());
+        }
         final DOMParser parser = getDomParser();
         final CrawlingConfig prunedTagsConfig = getCrawlingConfig(responseData);
         try (final BufferedInputStream bis = new BufferedInputStream(responseData.getResponseBody())) {
@@ -571,6 +576,10 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
                 prunedContent ? node -> pruneNode(node, crawlingConfig) : node -> node);
         final String fileName = getFileName(url, urlEncoding);
         putResultDataContent(dataMap, responseData, fessConfig, crawlingConfig, documentHelper, body, fileName);
+        if (responseData.isOverMaxContentLength()) {
+            // there is no title to read: the page is found by its name, as a file is
+            dataMap.put(fessConfig.getIndexFieldTitle(), StringUtil.isNotBlank(fileName) ? fileName : url);
+        }
         if ((fieldConfigs.getConfig(fessConfig.getIndexFieldCache())
                 .map(org.codelibs.fess.crawler.util.FieldConfigs.Config::isCache)
                 .orElse(false) || fessConfig.isCrawlerDocumentCacheEnabled()) && fessConfig.isSupportedDocumentCacheMimetypes(mimeType)) {

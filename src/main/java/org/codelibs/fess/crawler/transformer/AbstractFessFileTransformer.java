@@ -167,7 +167,15 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         String content;
         final String indexMimeType;
         try (final InputStream in = responseData.getResponseBody()) {
-            final ExtractData extractData = getExtractData(extractor, in, createExtractParams(responseData, crawlingConfig));
+            final ExtractData extractData;
+            if (responseData.isOverMaxContentLength()) {
+                // the client did not read it: there is nothing to extract, and the document is indexed by its name
+                logger.warn("The content is over the maximum length, so the document is indexed without it: url={}, size={}",
+                        CredentialUrlUtil.removeUserInfo(responseData.getUrl()), responseData.getContentLength());
+                extractData = new ExtractData();
+            } else {
+                extractData = getExtractData(extractor, in, createExtractParams(responseData, crawlingConfig));
+            }
             content = extractData.getContent();
             indexMimeType = getIndexMimeType(mimeType, extractData);
             if (fessConfig.isCrawlerDocumentFileIgnoreEmptyContent() && StringUtil.isBlank(content)) {

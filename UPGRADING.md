@@ -181,8 +181,8 @@ monitor or client that expects `400`. An over-long request header is still answe
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
 `rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
-`bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception`, the
-`crawler.document.tika.*` keys, `crawler.data.max.bytes`, `crawler.document.max.content.length` and
+`bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception`,
+`crawler.ignore.max.content.length.exception`, the `crawler.document.tika.*` keys, `crawler.data.max.bytes`, `crawler.document.max.content.length` and
 `crawler.document.max.content.length.mimetypes`. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
@@ -339,6 +339,14 @@ passkeys.
 the largest data that a web or file crawl keeps for a document (37,000,000 bytes). Left blank, nothing changes. If you
 have your own copy of `crawler/contentlength.xml`, set the class of `contentLengthHelper` to
 `org.codelibs.fess.crawler.helper.FessContentLengthHelper` to use the first two keys.
+
+**A file or page over the maximum content length is indexed by its name.** Until 15.10 the crawler recorded it as a
+failure URL and did not index it. 15.11 indexes it without its content, with the permissions it has, and writes a WARN
+`The content is over the maximum length` to the crawler log. Set `crawler.ignore.max.content.length.exception=false` to
+record it as a failure URL again. A sitemap over the limit stays a failure, and data store crawls are not changed. If
+the General screen has a "Failure Count" of 0 or more, delete the failure URLs of such files, or the crawler keeps
+skipping them. A document without content is read again only when the file changes: after raising a limit, run a crawl
+once with "Check Last Modified" of the General screen turned off.
 
 ## Upgrading to 15.10
 

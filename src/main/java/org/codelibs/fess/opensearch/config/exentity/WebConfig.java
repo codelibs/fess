@@ -38,6 +38,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.bsentity.BsWebConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.Param.Client;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.SystemUtil;
 import org.codelibs.fess.util.ParameterUtil;
 
 /**
@@ -167,6 +168,8 @@ public class WebConfig extends BsWebConfig implements CrawlingConfig {
         // HttpClient Parameters
         final Map<String, Object> paramMap = new HashMap<>();
         factory.setInitParameterMap(paramMap);
+        // before the client parameters of the config, which can override it
+        CrawlingConfig.putCrawlerClientParameters(paramMap, SystemUtil.isCrawlerProcess());
 
         final Map<String, String> clientConfigMap = getConfigParameterMap(ConfigName.CLIENT);
         if (clientConfigMap != null) {
