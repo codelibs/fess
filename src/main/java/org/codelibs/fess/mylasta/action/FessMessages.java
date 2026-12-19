@@ -392,6 +392,9 @@ public class FessMessages extends FessLabels {
     /** The key of the message: The data {0} is not found. */
     public static final String ERRORS_crud_could_not_find_crud_table = "{errors.crud_could_not_find_crud_table}";
 
+    /** The key of the message: A file system URL cannot be set or changed on this screen. */
+    public static final String ERRORS_file_url_not_editable = "{errors.file_url_not_editable}";
+
     /** The key of the message: Could not find any backup index. */
     public static final String ERRORS_could_not_find_backup_index = "{errors.could_not_find_backup_index}";
 
@@ -2508,6 +2511,20 @@ public class FessMessages extends FessLabels {
     public FessMessages addErrorsCrudCouldNotFindCrudTable(String property, String arg0) {
         assertPropertyNotNull(property);
         add(property, new UserMessage(ERRORS_crud_could_not_find_crud_table, arg0));
+        return this;
+    }
+
+    /**
+     * Add the created action message for the key 'errors.file_url_not_editable' with parameters.
+     * <pre>
+     * message: A file system URL cannot be set or changed on this screen.
+     * </pre>
+     * @param property The property name for the message. (NotNull)
+     * @return this. (NotNull)
+     */
+    public FessMessages addErrorsFileUrlNotEditable(String property) {
+        assertPropertyNotNull(property);
+        add(property, new UserMessage(ERRORS_file_url_not_editable));
         return this;
     }
 
