@@ -20,12 +20,15 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.entity.ChatMessage;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
+import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
+import org.codelibs.fess.exception.InvalidAccessTokenException;
 import org.codelibs.fess.llm.ChatIntent;
 import org.codelibs.fess.llm.LlmChatResponse;
 import org.codelibs.fess.llm.LlmException;
@@ -448,6 +451,40 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         final Map<String, List<String>> warnings = new HashMap<>();
         Assertions.assertThrows(org.codelibs.fess.api.v2.handlers.ChatRequestBody.TooManyValuesException.class,
                 () -> chatApiHelper.parseExtraQueries(raw, warnings), "1001-char element must throw TooManyValuesException");
+    }
+
+    @Test
+    public void test_parseFieldFilters_labelAllowlist_resolvesRolesAsApiRequest() throws Exception {
+        // Roles are resolved once per request, so this lookup has to read them as the API request
+        // this is: otherwise the permissions of an access token are missing from the chat retrieval.
+        final List<SearchRequestType> requestTypes = new ArrayList<>();
+        ComponentUtil.register(new LabelTypeHelper() {
+            @Override
+            public List<Map<String, String>> getLabelTypeItemList(final SearchRequestType searchRequestType, final Locale requestLocale) {
+                requestTypes.add(searchRequestType);
+                return List.of(Map.of(Constants.ITEM_VALUE, "x"));
+            }
+        }, "labelTypeHelper");
+
+        final Map<String, List<String>> warnings = new HashMap<>();
+        final Map<String, String[]> result = chatApiHelper.parseFieldFilters(Map.of("fields", Map.of("label", "x")), warnings);
+
+        assertEquals(List.of(SearchRequestType.JSON), requestTypes);
+        assertEquals("x", result.get("label")[0]);
+    }
+
+    @Test
+    public void test_parseFieldFilters_labelAllowlist_invalidAccessToken_isNotSwallowed() {
+        ComponentUtil.register(new LabelTypeHelper() {
+            @Override
+            public List<Map<String, String>> getLabelTypeItemList(final SearchRequestType searchRequestType, final Locale requestLocale) {
+                throw new InvalidAccessTokenException("invalid_token", "The access token is not registered.");
+            }
+        }, "labelTypeHelper");
+
+        final Map<String, List<String>> warnings = new HashMap<>();
+        Assertions.assertThrows(InvalidAccessTokenException.class,
+                () -> chatApiHelper.parseFieldFilters(Map.of("fields", Map.of("label", "x")), warnings));
     }
 
     // ── parseFieldFilters: array size and element length validation ───────────
