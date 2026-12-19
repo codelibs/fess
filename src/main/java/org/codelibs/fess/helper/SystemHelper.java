@@ -795,7 +795,8 @@ public class SystemHelper {
      * Warns when {@code app.cipher.key} has not been changed from the shipped value. Only the webapp process warns.
      *
      * <p>Only warns: changing the key makes the values already encrypted with the old one
-     * undecryptable, so Fess does not replace it. The key itself is not logged.
+     * undecryptable until {@code fess-setup rekey} converts them, so Fess does not replace it.
+     * The key itself is not logged.
      *
      * @param fessConfig The configuration to check.
      */
@@ -805,8 +806,7 @@ public class SystemHelper {
         if (isWebappProcess() && isDefaultCipherKey(fessConfig)) {
             logger.warn("app.cipher.key is still the default value. It encrypts the passwords stored in the crawl and data store"
                     + " configurations, so anyone who can read the index or a backup can decrypt them. Set your own value in"
-                    + " fess_config.properties before you start using Fess. Changing it later makes the values encrypted with the old key"
-                    + " undecryptable.");
+                    + " fess_config.properties. After changing it, convert the values already saved with bin/fess-setup rekey.");
         }
     }
 
