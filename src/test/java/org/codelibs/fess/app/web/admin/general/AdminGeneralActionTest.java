@@ -211,6 +211,21 @@ public class AdminGeneralActionTest extends UnitFessTestCase {
     }
 
     @SuppressWarnings("unchecked")
+    @Test
+    public void test_asIndexHtml_appValue_secretValuesMaskedForViewer() throws Exception {
+        ComponentUtil.getFessConfig().setAppValue("http.proxyPassword=pw1\nfoo.token=tk1\nfoo.mode=fast");
+
+        assertEquals("http.proxyPassword=XXXXXXXX\nfoo.token=XXXXXXXX\nfoo.mode=fast", renderIndexForm(false).appValue);
+    }
+
+    @Test
+    public void test_asIndexHtml_appValue_shownToEditor() throws Exception {
+        final String appValue = "http.proxyPassword=pw1\nfoo.mode=fast";
+        ComponentUtil.getFessConfig().setAppValue(appValue);
+
+        assertEquals(appValue, renderIndexForm(true).appValue);
+    }
+
     private EditForm renderIndexForm(final boolean editable) throws Exception {
         suppressBindingOf(org.codelibs.fess.app.web.base.login.FessLoginAssist.class);
         final AdminGeneralAction action = new AdminGeneralAction() {
