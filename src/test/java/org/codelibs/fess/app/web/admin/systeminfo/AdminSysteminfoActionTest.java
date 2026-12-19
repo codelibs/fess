@@ -274,6 +274,22 @@ public class AdminSysteminfoActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_createMaskedItem_masksTheWholeValueOnALineOfChildJvmOptions() {
+        // a line of jvm.*.options is one argument of the command, so its value may hold spaces
+        assertEquals("-Djavax.net.ssl.trustStorePassword=" + MASKED_VALUE + "\n-Dfile.encoding=UTF-8",
+                AdminSysteminfoAction
+                        .createMaskedItem("jvm.crawler.options", "-Djavax.net.ssl.trustStorePassword=my pass phrase\n-Dfile.encoding=UTF-8")
+                        .get(Constants.ITEM_VALUE));
+        assertEquals("-Dfess.config.app.cipher.key=" + MASKED_VALUE + "\n-Xmx2g",
+                AdminSysteminfoAction.createMaskedItem("fess.config.jvm.suggest.options", "-Dfess.config.app.cipher.key=abc 123\n-Xmx2g")
+                        .get(Constants.ITEM_VALUE));
+        // a line may name the Java versions that it applies to
+        assertEquals("21-:-Djavax.net.ssl.trustStorePassword=" + MASKED_VALUE,
+                AdminSysteminfoAction.createMaskedItem("jvm.crawler.options", "21-:-Djavax.net.ssl.trustStorePassword=my pass phrase")
+                        .get(Constants.ITEM_VALUE));
+    }
+
+    @Test
     public void test_createMaskedItem_masksSensitiveLabelsOnly() {
         // The environment variable list builds its items the same way as the JVM property list.
         final Map<String, String> secret = AdminSysteminfoAction.createMaskedItem("app.cipher.key", "hunter2");

@@ -496,7 +496,7 @@ public class MaintenanceHelper {
      */
     protected static String maskIfSensitive(final String key, final String value) {
         return AdminSysteminfoAction.isMaskedValue(key) ? AdminSysteminfoAction.MASKED_VALUE
-                : CredentialUrlUtil.removeUserInfoInText(AdminSysteminfoAction.maskJvmOptions(value));
+                : CredentialUrlUtil.removeUserInfoInText(AdminSysteminfoAction.maskSettingValue(key, value));
     }
 
     /**

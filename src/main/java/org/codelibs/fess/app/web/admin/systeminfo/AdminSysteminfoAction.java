@@ -16,11 +16,14 @@
 package org.codelibs.fess.app.web.admin.systeminfo;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.misc.DynamicProperties;
@@ -62,6 +65,12 @@ public class AdminSysteminfoAction extends FessAdminAction {
 
     /** The start of a {@code -Dkey=} option: at the start of the text or after a space or a quote. */
     private static final Pattern JVM_OPTION_PATTERN = Pattern.compile("(?<![^\\s\"'])([\"']?)-D([^\\s=\"']+)=");
+
+    /** A setting that holds the options of a child JVM, one per line. */
+    private static final Pattern CHILD_JVM_OPTIONS_KEY = Pattern.compile("jvm\\.[a-z]+\\.options");
+
+    /** The start of a line of those options that sets a property, after the Java versions it applies to if any. */
+    private static final Pattern CHILD_JVM_PROPERTY_PATTERN = Pattern.compile("(?:[0-9]+-?:)?-D([^=]+)=");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -325,6 +334,7 @@ public class AdminSysteminfoAction extends FessAdminAction {
      * Creates a key-value item map for display, replacing the value with the masked
      * placeholder when the key is sensitive, and the value of each sensitive
      * {@code -Dkey=value} option inside a value that is an option string.
+     * See {@link #maskSettingValue(String, String)}.
      *
      * @param label the item label, which is the key checked by {@link #isMaskedValue(String)}
      * @param value the item value
@@ -334,7 +344,33 @@ public class AdminSysteminfoAction extends FessAdminAction {
         if (label != null && isMaskedValue(label.toString())) {
             return createItem(label, MASKED_VALUE);
         }
-        return createItem(label, value instanceof final String text ? maskJvmOptions(text) : value);
+        return createItem(label,
+                value instanceof final String text ? maskSettingValue(label == null ? null : label.toString(), text) : value);
+    }
+
+    /**
+     * Masks the secrets of the {@code -D} options in the value of a setting. A setting such as
+     * {@code jvm.crawler.options} holds the options of a child JVM, one per line, and each line is one
+     * argument of its command, so there the value of an option ends at the end of the line and may hold
+     * spaces. Any other value is masked by {@link #maskJvmOptions(String)}.
+     *
+     * @param key the key of the setting, which may be null
+     * @param value the value of the setting
+     * @return the value with the values of sensitive options replaced by the placeholder
+     */
+    public static String maskSettingValue(final String key, final String value) {
+        if (key != null && CHILD_JVM_OPTIONS_KEY.matcher(toSettingKey(key)).matches()) {
+            return Arrays.stream(value.split("\n", -1)).map(AdminSysteminfoAction::maskJvmOptionLine).collect(Collectors.joining("\n"));
+        }
+        return maskJvmOptions(value);
+    }
+
+    private static String maskJvmOptionLine(final String line) {
+        final Matcher matcher = CHILD_JVM_PROPERTY_PATTERN.matcher(line);
+        if (matcher.lookingAt() && (isMaskedValue(matcher.group(1)) || isPasswordProperty(matcher.group(1)))) {
+            return matcher.group() + MASKED_VALUE;
+        }
+        return maskJvmOptions(line);
     }
 
     /**
