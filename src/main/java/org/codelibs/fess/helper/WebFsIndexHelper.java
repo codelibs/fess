@@ -148,7 +148,7 @@ public class WebFsIndexHelper {
      * @param sessionId The session ID for this crawling operation
      * @param webConfigList List of web configurations to crawl
      * @param fileConfigList List of file configurations to crawl
-     * @throws FessSystemException if the indexer ended on an error
+     * @throws FessSystemException if an error left documents out of the index
      */
     protected void doCrawl(final String sessionId, final List<WebConfig> webConfigList, final List<FileConfig> fileConfigList) {
         final int multiprocessCrawlingCount = ComponentUtil.getFessConfig().getCrawlingThreadCount();
@@ -370,6 +370,7 @@ public class WebFsIndexHelper {
                     if (logger.isInfoEnabled()) {
                         logger.info("Target Path: {}", CredentialUrlUtil.removeUserInfo(u));
                     }
+                    warnUserInfoInPath(u);
                 }
             }));
 
@@ -524,20 +525,19 @@ public class WebFsIndexHelper {
         crawlingInfoHelper.putToInfoMap(Constants.WEB_FS_INDEX_EXEC_TIME, Long.toString(indexUpdater.getExecuteTime()));
         crawlingInfoHelper.putToInfoMap(Constants.WEB_FS_INDEX_SIZE, Long.toString(indexUpdater.getDocumentSize()));
 
-        // an indexer that ended on an error has left documents out of the index: the crawl is not a success
+        // a forced stop keeps the crawl data
+        if (!systemHelper.isForceStop()) {
+            for (final String sid : sessionIdList) {
+                // remove config
+                ComponentUtil.getCrawlingConfigHelper().remove(sid);
+                deleteCrawlData(sid);
+            }
+        }
+
+        // an error has left documents out of the index: the crawl is not a success
         final Throwable indexFailure = indexUpdater.getFailure();
         if (indexFailure != null) {
-            throw new FessSystemException("IndexUpdater was terminated by an error.", indexFailure);
-        }
-
-        if (systemHelper.isForceStop()) {
-            return;
-        }
-
-        for (final String sid : sessionIdList) {
-            // remove config
-            ComponentUtil.getCrawlingConfigHelper().remove(sid);
-            deleteCrawlData(sid);
+            throw new FessSystemException("IndexUpdater could not index all the documents.", indexFailure);
         }
     }
 
@@ -770,6 +770,23 @@ public class WebFsIndexHelper {
             logger.warn(
                     "The crawling URL {} has a user name and password. The default HTTP client (HC5) refuses such a URL, and the URL is kept as it is in the index when the crawl succeeds with another client. Register them in Web Authentication of the crawl configuration instead.",
                     CredentialUrlUtil.removeUserInfo(url));
+        }
+    }
+
+    /**
+     * Warns that a crawling path carries a user name or password in front of the host. The path is stored as it
+     * is in the url field of the documents, so the userinfo can be shown in search results. The credentials of
+     * a file server belong in the File Authentication of the crawl configuration.
+     *
+     * @param path the crawling path
+     */
+    protected void warnUserInfoInPath(final String path) {
+        final String safePath = CredentialUrlUtil.removeUserInfo(path);
+        // only a userinfo that can be removed is reported, so that the warning never repeats it
+        if (!safePath.equals(path)) {
+            logger.warn(
+                    "The crawling path {} has a user name or password, which can be kept in the index and shown in search results. Register them in File Authentication of the crawl configuration instead.",
+                    safePath);
         }
     }
 

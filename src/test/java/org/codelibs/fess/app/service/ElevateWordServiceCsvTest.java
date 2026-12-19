@@ -16,6 +16,7 @@
 package org.codelibs.fess.app.service;
 
 import java.io.StringReader;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,13 +25,18 @@ import org.apache.logging.log4j.Level;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.config.cbean.ElevateWordCB;
+import org.codelibs.fess.opensearch.config.cbean.ElevateWordToLabelCB;
 import org.codelibs.fess.opensearch.config.exbhv.ElevateWordBhv;
+import org.codelibs.fess.opensearch.config.exbhv.ElevateWordToLabelBhv;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
+import org.codelibs.fess.opensearch.config.exentity.ElevateWordToLabel;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fesen.opensearch.action.admin.indices.refresh.RefreshResponse;
 import org.dbflute.bhv.readable.CBCall;
+import org.dbflute.bhv.readable.EntityRowHandler;
+import org.dbflute.cbean.result.ListResultBean;
 import org.dbflute.optional.OptionalEntity;
 import org.junit.jupiter.api.Test;
 
@@ -82,5 +88,70 @@ public class ElevateWordServiceCsvTest extends UnitFessTestCase {
                 "Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord=zsgbelvdeny2",
                 "Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord=zsgbelv?secondline"),
                 warnings);
+    }
+
+    @Test
+    public void test_getValue_removesTheAddedQuoteFromAListCell() {
+        // the permissions and labels cells hold a comma separated list
+        assertEquals("@zsgbelv,{role}guest", ElevateWordService.getValue(List.of("'@zsgbelv,{role}guest"), 0));
+    }
+
+    @Test
+    public void test_exportThenImport_keepsAFormulaLikeValueAsText() {
+        final SystemHelper sysHelper = new SystemHelper();
+        ComponentUtil.register(sysHelper, "systemHelper");
+        ComponentUtil.register(new PermissionHelper() {
+            {
+                systemHelper = sysHelper;
+            }
+        }, "permissionHelper");
+        final ElevateWord stored = new ElevateWord();
+        stored.setId("e1");
+        stored.setSuggestWord("=zsgbelv");
+        stored.setReading("-zsgbelv");
+        stored.setPermissions(new String[0]);
+        stored.setBoost(-1.0f);
+        final List<ElevateWord> inserted = new ArrayList<>();
+        final ElevateWordService service = new ElevateWordService();
+        service.elevateWordBhv = new ElevateWordBhv() {
+            @Override
+            public void selectCursor(final CBCall<ElevateWordCB> cbLambda, final EntityRowHandler<ElevateWord> entityLambda) {
+                entityLambda.handle(stored);
+            }
+
+            @Override
+            public OptionalEntity<ElevateWord> selectEntity(final CBCall<ElevateWordCB> cbLambda) {
+                return OptionalEntity.empty();
+            }
+
+            @Override
+            public void insert(final ElevateWord entity) {
+                inserted.add(entity);
+            }
+
+            @Override
+            public RefreshResponse refresh() {
+                return null;
+            }
+        };
+        service.elevateWordToLabelBhv = new ElevateWordToLabelBhv() {
+            @Override
+            public ListResultBean<ElevateWordToLabel> selectList(final CBCall<ElevateWordToLabelCB> cbLambda) {
+                return new ListResultBean<>();
+            }
+        };
+
+        final StringWriter writer = new StringWriter();
+        service.exportCsv(writer);
+
+        // a number stays a number
+        assertEquals("\"'=zsgbelv\",\"'-zsgbelv\",\"\",\"\",\"-1.0\"", writer.toString().lines().toList().get(1));
+
+        service.importCsv(new StringReader(writer.toString()));
+
+        assertEquals(1, inserted.size());
+        assertEquals("=zsgbelv", inserted.get(0).getSuggestWord());
+        assertEquals("-zsgbelv", inserted.get(0).getReading());
+        assertEquals(Float.valueOf(-1.0f), inserted.get(0).getBoost());
     }
 }

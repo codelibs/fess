@@ -670,10 +670,10 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         try {
             return extractor.getText(in, params);
         } catch (final RuntimeException e) {
-            // A suspected zip bomb is a failure even when the content exceptions are ignored: the
-            // exception is rethrown, so the caller turns it into a CrawlingAccessException and the
-            // crawler records the url as a failure url and does not index the document.
-            if (!fessConfig.isCrawlerIgnoreContentException() || isZipBomb(e)) {
+            // A suspected zip bomb has a setting of its own: unless it is ignored too, the exception is
+            // rethrown, so the caller turns it into a CrawlingAccessException and the crawler records
+            // the url as a failure url and does not index the document.
+            if (!fessConfig.isCrawlerIgnoreContentException() || !fessConfig.isCrawlerIgnoreZipBombException() && isZipBomb(e)) {
                 throw e;
             }
             // The document is still indexed, with no text at all, and nothing downstream says

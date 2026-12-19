@@ -33,6 +33,7 @@ import org.codelibs.core.lang.ClassUtil;
 import org.codelibs.core.lang.FieldUtil;
 import org.codelibs.core.misc.Tuple3;
 import org.codelibs.fess.Constants;
+import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.crawler.client.fs.FileSystemClient;
 import org.codelibs.fess.crawler.client.ftp.FtpClient;
 import org.codelibs.fess.crawler.client.smb.SmbClient;
@@ -307,27 +308,58 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         assertEquals("java.lang.IllegalStateException", transformer.getExtractionFailureReason(new IllegalStateException()));
     }
 
-    /**
-     * A suspected zip bomb is a failure even when the content exceptions are ignored: the exception
-     * is rethrown, so that the crawler records the url as a failure url and the document is not
-     * indexed.
-     */
+    /** By default a suspected zip bomb is indexed without its content, as other failed extractions are. */
     @Test
-    public void test_getExtractData_rethrowsAZipBombEvenWhenContentExceptionsAreIgnored() {
-        final Map<String, String> params = new HashMap<>();
-        params.put(ExtractData.URL, "http://example.com/files/bomb.docx");
-        final ExtractException bomb =
-                new ExtractException("Failed to extract via Tika: reason=zipBombDetected", new IOException("Suspected zip bomb"));
-        final Extractor extractor = (in, p) -> {
-            throw bomb;
-        };
+    public void test_getExtractData_indexesAZipBombWithoutContentByDefault() {
         assertTrue(ComponentUtil.getFessConfig().isCrawlerIgnoreContentException());
+        assertTrue(ComponentUtil.getFessConfig().isCrawlerIgnoreZipBombException());
+
+        final ExtractData extractData = getExtractDataOfAZipBomb();
+
+        assertTrue(StringUtil.isBlank(extractData.getContent()));
+    }
+
+    /** The exception is rethrown, so that the crawler records the url as a failure url and does not index it. */
+    @Test
+    public void test_getExtractData_rethrowsAZipBombWhenZipBombsAreNotIgnored() {
+        transformer.fessConfig = configIgnoring(true, false);
         try {
-            transformer.getExtractData(extractor, new ByteArrayInputStream(new byte[0]), params);
+            getExtractDataOfAZipBomb();
             fail("Should rethrow the exception of a suspected zip bomb");
         } catch (final ExtractException e) {
-            assertSame(bomb, e);
+            assertTrue(e.getMessage().contains("reason=zipBombDetected"), e.getMessage());
         }
+    }
+
+    @Test
+    public void test_getExtractData_rethrowsAZipBombWhenContentExceptionsAreNotIgnored() {
+        transformer.fessConfig = configIgnoring(false, true);
+        try {
+            getExtractDataOfAZipBomb();
+            fail("Should rethrow the exception of a suspected zip bomb");
+        } catch (final ExtractException e) {
+            assertTrue(e.getMessage().contains("reason=zipBombDetected"), e.getMessage());
+        }
+    }
+
+    private ExtractData getExtractDataOfAZipBomb() {
+        final Map<String, String> params = new HashMap<>();
+        params.put(ExtractData.URL, "http://example.com/files/bomb.docx");
+        final Extractor extractor = (in, p) -> {
+            throw new ExtractException("Failed to extract via Tika: reason=zipBombDetected", new IOException("Suspected zip bomb"));
+        };
+        return transformer.getExtractData(extractor, new ByteArrayInputStream(new byte[0]), params);
+    }
+
+    /** The shipped configuration, with the two settings on ignored exceptions replaced. */
+    private static FessConfig configIgnoring(final boolean contentException, final boolean zipBombException) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        return (FessConfig) Proxy.newProxyInstance(FessConfig.class.getClassLoader(), new Class<?>[] { FessConfig.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                case "isCrawlerIgnoreContentException" -> contentException;
+                case "isCrawlerIgnoreZipBombException" -> zipBombException;
+                default -> method.invoke(fessConfig, args);
+                });
     }
 
     /**
@@ -337,6 +369,7 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
      */
     @Test
     public void test_transform_failureMessageNamesTheReasonOfAFailedExtraction() {
+        transformer.fessConfig = configIgnoring(true, false);
         final ExtractException bomb =
                 new ExtractException("Failed to extract via Tika: reason=zipBombDetected", new IOException("Suspected zip bomb"));
         try {
@@ -368,7 +401,7 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
                 return extractor;
             }
         };
-        failing.fessConfig = ComponentUtil.getFessConfig();
+        failing.fessConfig = transformer.fessConfig;
         final ResponseData responseData = new ResponseData();
         responseData.setUrl(url);
         responseData.setMimeType("application/zip");

@@ -18,27 +18,25 @@ package org.codelibs.fess.crawler.extractor;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.Random;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
-
-import org.codelibs.fess.crawler.container.StandardCrawlerContainer;
-import org.codelibs.fess.crawler.entity.ExtractData;
 import org.codelibs.fess.crawler.exception.ExtractException;
 import org.codelibs.fess.crawler.extractor.impl.TikaExtractor;
-import org.codelibs.fess.crawler.helper.impl.MimeTypeHelperImpl;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
+import org.lastaflute.di.core.LaContainer;
+import org.lastaflute.di.core.factory.LaContainerFactory;
 
 /**
- * Checks the zip bomb limits shipped in {@code crawler/extractor+tikaExtractor.xml}: an ordinary archive of text
- * is extracted even when it expands to more than {@code maxUncompressionSize}, and a real zip bomb is still rejected.
+ * Checks the zip bomb limits of the shipped tikaExtractor: a text longer than {@code maxUncompressionSize} is
+ * rejected when it is also more than {@code maxCompressionRatio} times longer than the file. The size limit is
+ * lowered here, so that the test data stays small.
  */
 public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
 
@@ -46,40 +44,18 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
 
     private static final String MARKER = "zipmarkerword";
 
-    private long maxCompressionRatio;
+    private static final int SIZE_LIMIT = 100_000;
 
-    private long maxUncompressionSize;
-
-    private TikaExtractor createExtractor() throws Exception {
-        readShippedLimits();
-        final StandardCrawlerContainer container = new StandardCrawlerContainer();
-        container.singleton("mimeTypeHelper", MimeTypeHelperImpl.class).singleton("tikaExtractor", TikaExtractor.class);
-        final TikaExtractor extractor = container.getComponent("tikaExtractor");
-        extractor.setMaxCompressionRatio(maxCompressionRatio);
-        extractor.setMaxUncompressionSize(maxUncompressionSize);
-        return extractor;
+    private FessTikaExtractor createShippedExtractor() {
+        final LaContainer container = LaContainerFactory.create(CONFIG_PATH);
+        container.init();
+        return (FessTikaExtractor) container.getComponent("tikaExtractor");
     }
 
-    private void readShippedLimits() throws Exception {
-        final DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        try (InputStream in = getClass().getClassLoader().getResourceAsStream(CONFIG_PATH)) {
-            assertNotNull(in);
-            final NodeList properties = factory.newDocumentBuilder().parse(in).getElementsByTagName("property");
-            for (int i = 0; i < properties.getLength(); i++) {
-                final Element property = (Element) properties.item(i);
-                final String value = property.getTextContent().trim();
-                switch (property.getAttribute("name")) {
-                case "maxCompressionRatio" -> maxCompressionRatio = Long.parseLong(value);
-                case "maxUncompressionSize" -> maxUncompressionSize = Long.parseLong(value);
-                default -> {
-                }
-                }
-            }
-        }
-        assertTrue(maxCompressionRatio > 0);
-        assertTrue(maxUncompressionSize > 0);
+    private FessTikaExtractor createExtractorWithSmallSizeLimit() {
+        final FessTikaExtractor extractor = createShippedExtractor();
+        extractor.setMaxUncompressionSize(SIZE_LIMIT);
+        return extractor;
     }
 
     /** Random words from a vocabulary of the given size: the smaller it is, the better the text compresses. */
@@ -97,12 +73,13 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
         while (text.length() < length) {
             text.append(words[random.nextInt(words.length)]).append(random.nextInt(5) == 0 ? ".\n" : " ");
         }
-        return text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return text.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static byte[] zip(final byte[] content) throws IOException {
+    private static byte[] zip(final byte[] content, final int level) throws IOException {
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream out = new ZipOutputStream(bytes)) {
+            out.setLevel(level);
             out.putNextEntry(new ZipEntry("data.txt"));
             out.write(content);
             out.closeEntry();
@@ -110,66 +87,57 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
         return bytes.toByteArray();
     }
 
-    private void assertTextZipIsExtracted(final int vocabularySize, final double minRatio, final double maxRatio) throws Exception {
-        final TikaExtractor extractor = createExtractor();
-        final byte[] text = createText(vocabularySize, (int) maxUncompressionSize + 2_000_000);
-        final byte[] zip = zip(text);
-        final double ratio = (double) text.length / zip.length;
-        assertTrue(text.length > maxUncompressionSize);
-        assertTrue(ratio >= minRatio && ratio <= maxRatio, "unexpected ratio of the test data: " + ratio);
-        assertTrue(ratio > 2, "the test data has to be above the old limit of 2: " + ratio);
+    private void assertExtracted(final byte[] zip) {
+        final FessTikaExtractor extractor = createExtractorWithSmallSizeLimit();
+        assertTrue(extractor.getText(new ByteArrayInputStream(zip), null).getContent().contains(MARKER));
+    }
 
-        final ExtractData data = extractor.getText(new ByteArrayInputStream(zip), null);
-        assertTrue(data.getContent().contains(MARKER));
+    private void assertRejected(final byte[] zip) {
+        final FessTikaExtractor extractor = createExtractorWithSmallSizeLimit();
+        try {
+            extractor.getText(new ByteArrayInputStream(zip), null);
+            fail("Should reject the archive");
+        } catch (final ExtractException e) {
+            assertTrue(e.getMessage().contains("reason=zipBombDetected"), e.getMessage());
+        }
     }
 
     @Test
-    public void test_shippedLimits_allowOrdinaryTextRatio() throws Exception {
-        readShippedLimits();
-        assertTrue(maxCompressionRatio >= 20, "ordinary text archives compress by tens: " + maxCompressionRatio);
+    public void test_shippedConfiguration() throws Exception {
+        assertEquals("2", ComponentUtil.getFessConfig().getCrawlerDocumentTikaMaxCompressionRatio());
+        assertEquals("10000000", ComponentUtil.getFessConfig().getCrawlerDocumentTikaMaxUncompressionSize());
+        assertEquals("", ComponentUtil.getFessConfig().getCrawlerDocumentTikaMaxTextBytes());
+        final FessTikaExtractor extractor = createShippedExtractor();
+        assertEquals(2L, limitOf(extractor, "maxCompressionRatio"));
+        assertEquals(10_000_000L, limitOf(extractor, "maxUncompressionSize"));
+        assertEquals(36_000_000L, limitOf(extractor, "maxTextBytes"));
+    }
+
+    private static long limitOf(final TikaExtractor extractor, final String name) throws Exception {
+        final Field field = TikaExtractor.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.getLong(extractor);
     }
 
     @Test
-    public void test_textZip_ratioAboutTwo_isExtracted() throws Exception {
-        assertTextZipIsExtracted(4_000, 2.0, 3.5);
+    public void test_compressibleTextBelowSizeLimit_isExtracted() throws Exception {
+        assertExtracted(zip(createText(20, SIZE_LIMIT / 2), Deflater.BEST_COMPRESSION));
     }
 
     @Test
-    public void test_textZip_ratioAboutTen_isExtracted() throws Exception {
-        assertTextZipIsExtracted(20, 6.0, 15.0);
+    public void test_textAboveSizeLimit_withinRatio_isExtracted() throws Exception {
+        assertExtracted(zip(createText(4_000, SIZE_LIMIT * 3), Deflater.NO_COMPRESSION));
+    }
+
+    @Test
+    public void test_textAboveSizeLimit_aboveRatio_isRejected() throws Exception {
+        assertRejected(zip(createText(20, SIZE_LIMIT * 3), Deflater.BEST_COMPRESSION));
     }
 
     @Test
     public void test_zipBomb_isRejected() throws Exception {
-        final TikaExtractor extractor = createExtractor();
-        // the entry is a text: Tika 4.3 no longer reads NUL bytes as one, and a zip bomb has to be read to be found
-        final byte[] text = new byte[(int) (maxUncompressionSize * 5)];
+        final byte[] text = new byte[SIZE_LIMIT * 5];
         java.util.Arrays.fill(text, (byte) 'a');
-        final byte[] zip = zip(text);
-        assertTrue((double) text.length / zip.length > maxCompressionRatio * 2);
-        try {
-            extractor.getText(new ByteArrayInputStream(zip), null);
-            fail();
-        } catch (final ExtractException e) {
-            assertTrue(e.getMessage().contains("reason=zipBombDetected"), e.getMessage());
-        }
-    }
-
-    @Test
-    public void test_zipBomb_withTextEntryAboveLimitIsRejected() throws Exception {
-        final TikaExtractor extractor = createExtractor();
-        // a highly repetitive text expands far beyond any ordinary ratio
-        final StringBuilder text = new StringBuilder();
-        while (text.length() < maxUncompressionSize * 5) {
-            text.append("all work and no play makes jack a dull boy\n");
-        }
-        final byte[] zip = zip(text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        assertTrue((double) text.length() / zip.length > maxCompressionRatio * 2);
-        try {
-            extractor.getText(new ByteArrayInputStream(zip), null);
-            fail();
-        } catch (final ExtractException e) {
-            assertTrue(e.getMessage().contains("reason=zipBombDetected"), e.getMessage());
-        }
+        assertRejected(zip(text, Deflater.BEST_COMPRESSION));
     }
 }

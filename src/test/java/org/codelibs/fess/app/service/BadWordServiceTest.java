@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.logging.log4j.Level;
+import org.codelibs.fesen.opensearch.index.query.TermQueryBuilder;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.cbean.BadWordCB;
@@ -85,7 +86,8 @@ public class BadWordServiceTest extends UnitFessTestCase {
 
     @Test
     public void test_exportThenImport_keepsTheWords() {
-        final List<String> original = List.of("plain", "with,comma", "\"leading-quote", "in\"the\"middle", "検索除外語");
+        final List<String> original = List.of("plain", "with,comma", "\"leading-quote", "in\"the\"middle", "検索除外語", "=zsg", "-zsg", "+zsg",
+                "@zsg", "--zsg", "'=zsg", "'zsg");
         for (final String word : original) {
             final BadWord badWord = new BadWord();
             badWord.setSuggestWord(word);
@@ -101,15 +103,58 @@ public class BadWordServiceTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_exportCsv_writesAFormulaLikeWordAsText() {
+        for (final String word : List.of("=zsg", "-zsg", "'=zsg", "'zsg", "zsg=")) {
+            final BadWord badWord = new BadWord();
+            badWord.setSuggestWord(word);
+            table.add(badWord);
+        }
+        final StringWriter writer = new StringWriter();
+        badWordService.exportCsv(writer);
+
+        assertEquals(List.of("\"BadWord\"", "\"'=zsg\"", "\"'-zsg\"", "\"''=zsg\"", "\"'zsg\"", "\"zsg=\""),
+                writer.toString().lines().toList());
+    }
+
+    @Test
+    public void test_importCsv_deletesTheWordNamedAfterTheDeletePrefix() {
+        final List<Object> searched = new ArrayList<>();
+        final List<BadWord> deleted = new ArrayList<>();
+        badWordService.badWordBhv = new BadWordBhv() {
+            @Override
+            public OptionalEntity<BadWord> selectEntity(final CBCall<BadWordCB> cbLambda) {
+                final BadWordCB cb = new BadWordCB();
+                cbLambda.callback(cb);
+                searched.add(((TermQueryBuilder) cb.query().getQuery()).value());
+                return OptionalEntity.of(new BadWord());
+            }
+
+            @Override
+            public void delete(final BadWord entity) {
+                deleted.add(entity);
+            }
+        };
+
+        // the word as typed, and as copied from a download
+        badWordService.importCsv(new StringReader("BadWord\n--zsg\n--=zsg\n\"--'=zsg\"\n"));
+
+        assertEquals(List.of("zsg", "=zsg", "=zsg"), searched);
+        assertEquals(3, deleted.size());
+    }
+
+    @Test
     public void test_importCsv_skipsAWordThatCannotBeIndexed() {
         final String longest = "w".repeat(BadWordService.MAX_WORD_LENGTH);
+        // the downloaded cell of this one is a character longer than the word
+        final String longestFormula = "=" + longest.substring(1);
         badWordService.importCsv(new StringReader("BadWord\n" //
                 + "zsgbcsvbefore\n" //
                 + longest + "\n" //
                 + longest + "w\n" //
+                + "'" + longestFormula + "\n" //
                 + "zsgbcsvafter\n"));
 
-        assertEquals(List.of("zsgbcsvbefore", longest, "zsgbcsvafter"), words());
+        assertEquals(List.of("zsgbcsvbefore", longest, longestFormula, "zsgbcsvafter"), words());
     }
 
     @Test
