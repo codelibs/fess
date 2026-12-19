@@ -117,6 +117,56 @@ public class LoginRateLimiterTest extends UnitFessTestCase {
         }
     }
 
+    @Test
+    public void test_memoryCap_examinesABoundedNumberOfEntriesPerInsert() throws Exception {
+        // One more busy entry than an insert examines, followed by an idle one.
+        final int busy = LoginRateLimiter.EVICTION_SCAN_LIMIT + 1;
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> 1_000_000L, busy + 1);
+        for (int i = 0; i < busy; i++) {
+            rl.allow(LoginRateLimiter.Scope.USER, "busy" + i, 1, 60);
+        }
+        rl.allow(LoginRateLimiter.Scope.USER, "idle", 1, 60);
+        rl.release(LoginRateLimiter.Scope.USER, "idle");
+
+        rl.allow(LoginRateLimiter.Scope.USER, "new1", 1, 60);
+        assertTrue(hasEntry(rl, "USER:idle"), "the first insert must stop before it reaches the idle entry");
+        assertEquals(busy + 2, entryCount(rl));
+
+        rl.allow(LoginRateLimiter.Scope.USER, "new2", 1, 60);
+        assertFalse(hasEntry(rl, "USER:idle"), "the next insert must continue behind the entries examined before");
+        assertEquals(busy + 2, entryCount(rl));
+
+        for (int i = 0; i < busy; i++) {
+            assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "busy" + i, 1, 60), "busy" + i + " must keep its earlier hit");
+        }
+    }
+
+    @Test
+    public void test_memoryCap_keepsLockoutsOfEntriesExaminedMoreThanOnce() throws Exception {
+        final int cap = LoginRateLimiter.EVICTION_SCAN_LIMIT * 2;
+        final LoginRateLimiter rl = new LoginRateLimiter(() -> 1_000_000L, cap);
+        for (int i = 0; i < cap; i++) {
+            rl.lockOut(LoginRateLimiter.Scope.USER, "locked" + i, 900);
+        }
+        for (int i = 0; i < 5; i++) {
+            rl.allow(LoginRateLimiter.Scope.USER, "new" + i, 5, 60);
+        }
+
+        assertEquals(cap + 5, entryCount(rl));
+        for (int i = 0; i < cap; i++) {
+            assertFalse(rl.allow(LoginRateLimiter.Scope.USER, "locked" + i, 5, 60), "locked" + i + " must stay locked out");
+        }
+    }
+
+    private static boolean hasEntry(final LoginRateLimiter rl, final String mapKey) throws Exception {
+        final java.lang.reflect.Field field = LoginRateLimiter.class.getDeclaredField("entries");
+        field.setAccessible(true);
+        final java.util.Map<?, ?> entries = (java.util.Map<?, ?>) field.get(rl);
+        synchronized (entries) {
+            return entries.containsKey(mapKey);
+        }
+    }
+
     // ── sweep() reclaims entries that were used once and abandoned ──────────────
 
     @SuppressWarnings("unchecked")
