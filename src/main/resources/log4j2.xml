@@ -6,6 +6,7 @@
 		<Property name="log.level" value="${sys:fess.log.level:-debug}" />
 		<Property name="root.log.level" value="${sys:fess.log.level:-info}" />
 		<Property name="log.pattern" value="%d [%t] %-5p %msg%n" />
+		<Property name="llm.log.pattern" value="%d [%t] %-5p %enc{%msg}{CRLF}%n" />
 		<Property name="log.file.basedir" value="${sys:fess.log.path:-target/logs}" />
 		<Property name="backup.date.suffix" value="_%d{yyyyMMdd}" />
 		<Property name="backup.max.history" value="10" />
@@ -69,7 +70,8 @@
 		</RollingFile>
 		<RollingFile name="LlmFile" fileName="${log.file.basedir}/fess-llm.log"
 			filePattern="${log.file.basedir}/fess-llm${backup.date.suffix}-%i.log.gz">
-			<PatternLayout><Pattern>${log.pattern}</Pattern></PatternLayout><!-- <EcsLayout serviceName="fess" eventDataset="app" /> -->
+			<!-- chat and LLM messages hold text from users and providers: CR and LF are written as \r and \n -->
+			<PatternLayout><Pattern>${llm.log.pattern}</Pattern></PatternLayout><!-- <EcsLayout serviceName="fess" eventDataset="app" /> -->
 			<Policies>
 				<TimeBasedTriggeringPolicy />
 				<SizeBasedTriggeringPolicy size="100 MB" />
