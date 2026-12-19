@@ -174,7 +174,8 @@ monitor or client that expects `400`. An over-long request header is still answe
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
 `rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
-`bot.challenge.*` keys and the `rag.summary.*` keys. Fess uses the value it ships for each of them and writes a warning
+`bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception` and the
+`crawler.document.tika.*` keys. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
 **Korean suggest words leave out particles, endings and predicates.** Until 15.10 the suggest words taken from
@@ -253,6 +254,17 @@ long on a page is skipped there with a warning in `fess.log`.
 
 **The storage screen and `/api/admin/storage` refuse object names with control characters.** Fess can no longer
 upload, download, tag or delete an object with, for example, a tab or a line break in its name.
+
+**A document that is taken for a zip bomb is indexed without its content, and the ratio is 2.** 15.10 rejected a text
+of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it as a
+failure URL. 15.11 rejects it from 2 times and indexes the document without its content, with a WARN `Could not extract
+a text` in the crawler log. So an ordinary archive or office document that large is found by its name, not by its text.
+In `fess_config.properties`, set `crawler.document.tika.max.compression.ratio=100` to take its text as 15.10 did (this
+needs more crawler heap), or `crawler.ignore.zip.bomb.exception=false` to record it as a failure URL again. After a
+change, a document without content is read again only when the file changes: run a crawl once with "Check Last
+Modified" of the General screen turned off. A data store crawl handles such a document as its plugin handles a failed
+extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11 file and set the limits
+with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits and ignores these keys.
 
 ## Upgrading to 15.10
 
@@ -423,14 +435,15 @@ creates a new document index with the 15.10 settings and copies the documents in
 default search engine type is not affected.
 
 **A document that the extractor takes for a zip bomb is now recorded as a failure URL.** Until 15.9 such a
-document was indexed without its content and nothing was recorded (fess#3757). The extractor takes a document
-for a zip bomb when its extracted text is longer than `maxUncompressionSize` (10,000,000 characters) and also
-more than `maxCompressionRatio` times longer than the bytes it was read from. Both are set in
-`crawler/extractor+tikaExtractor.xml`. The ratio is 100 (extracted characters per input byte, the default of
-Tika): an ordinary archive or office document of text, which expands by a factor of a few to a few tens, is
-indexed whatever its size, and only a document that expands by more than that is rejected. Look under Admin >
-Failure URL for `Suspected zip bomb`. Raise `maxCompressionRatio` in that file if you have to index a more
-compressible document, or lower it to be stricter.
+document was indexed without its text and nothing was recorded (fess#3757). For an `.xlsx` or `.zip` file, the content
+that 15.9 indexed is the raw bytes of the file (it starts with `PK`), and a later crawl replaces it only if it reads
+the file again: run such a crawl once with "Check Last Modified" of the General screen turned off. The extractor takes
+a document for a zip bomb when its extracted text is longer than `maxUncompressionSize` (10,000,000 characters) and
+also more than `maxCompressionRatio` times longer than the bytes it was read from. Both are set in
+`crawler/extractor+tikaExtractor.xml`. The ratio is 100 (extracted characters per input byte): an ordinary archive or
+office document of text, which expands by a factor of a few to a few tens, is indexed, and only a document that
+expands by more than that is rejected. Look under Admin > Failure URL for `Suspected zip bomb`. Raise
+`maxCompressionRatio` in that file if you have to index a more compressible document, or lower it to be stricter.
 
 **A document that the search engine rejects during a data store crawl gets a failure URL of its own.** Until 15.9
 the data store recorded the failure for the row that happened to send the batch, which need not be the rejected one,
