@@ -83,4 +83,48 @@ public class ElevateWordServiceCsvTest extends UnitFessTestCase {
                 "Skipped an elevate word with a (deny) permission entry, which suggest cannot apply: suggestWord=zsgbelv?secondline"),
                 warnings);
     }
+
+    @Test
+    public void test_importCsv_skipsAWordThatCannotBeIndexed() {
+        final SystemHelper sysHelper = new SystemHelper();
+        ComponentUtil.register(sysHelper, "systemHelper");
+        ComponentUtil.register(new PermissionHelper() {
+            {
+                systemHelper = sysHelper;
+            }
+        }, "permissionHelper");
+        final List<ElevateWord> inserted = new ArrayList<>();
+        final ElevateWordService service = new ElevateWordService();
+        service.elevateWordBhv = new ElevateWordBhv() {
+            @Override
+            public OptionalEntity<ElevateWord> selectEntity(final CBCall<ElevateWordCB> cbLambda) {
+                return OptionalEntity.empty();
+            }
+
+            @Override
+            public void insert(final ElevateWord entity) {
+                inserted.add(entity);
+            }
+
+            @Override
+            public RefreshResponse refresh() {
+                return null;
+            }
+        };
+
+        final String longest = "w".repeat(ElevateWordService.MAX_WORD_LENGTH);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ElevateWordService.class);
+        try {
+            service.importCsv(new StringReader("\"SuggestWord\",\"Reading\",\"Permissions\",\"Labels\",\"Boost\"\n" //
+                    + "\"" + longest + "\",\"\",\"{role}guest\",\"\",\"5\"\n" //
+                    + "\"" + longest + "w\",\"\",\"{role}guest\",\"\",\"5\"\n" //
+                    + "\"zsgbelvafter\",\"\",\"{role}guest\",\"\",\"5\"\n"));
+        } finally {
+            appender.detach();
+        }
+
+        assertEquals(List.of(longest, "zsgbelvafter"), inserted.stream().map(ElevateWord::getSuggestWord).toList());
+        assertEquals(List.of("Skipped an elevate word longer than 120 characters: length=121"),
+                appender.messagesOnThisThreadAt(Level.WARN));
+    }
 }

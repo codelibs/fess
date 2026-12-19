@@ -528,8 +528,17 @@ public class SuggestHelper {
         deleteAllElevateWord(apply);
 
         for (final ElevateWord elevateWord : loadAllElevateWords()) {
-            addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getSuggestTags(),
-                    elevateWord.getPermissions(), elevateWord.getBoost(), apply);
+            try {
+                addElevateWord(elevateWord.getSuggestWord(), elevateWord.getReading(), elevateWord.getSuggestTags(),
+                        elevateWord.getPermissions(), elevateWord.getBoost(), apply);
+            } catch (final SuggestSettingsException e) {
+                if (!isTooLongForSuggestIndex(e)) {
+                    throw e;
+                }
+                // A word stored before its length was limited: skip it so that the other words are still written.
+                logger.warn("Skipped an elevate word that is too long for the suggest index: length={}",
+                        elevateWord.getSuggestWord().length());
+            }
         }
         refresh();
     }

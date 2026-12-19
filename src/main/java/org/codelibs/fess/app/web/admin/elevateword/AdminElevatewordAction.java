@@ -406,7 +406,7 @@ public class AdminElevatewordAction extends FessAdminAction {
      */
     @Execute
     @Secured({ ROLE })
-    public HtmlResponse delete(final EditForm form) {
+    public HtmlResponse delete(final DeleteForm form) {
         verifyCrudMode(form.crudMode, CrudMode.DETAILS, this::asListHtml);
         validate(form, messages -> {}, this::asDetailsHtml);
         verifyToken(this::asDetailsHtml);

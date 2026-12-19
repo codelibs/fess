@@ -659,6 +659,71 @@ public class SuggestHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_storeAllElevateWords_skipsWordTooLongForTheSuggestIndex() {
+        final List<String> stored = new ArrayList<>();
+        final SuggestHelper helper = elevateWordHelper(stored,
+                new IllegalStateException("Validation Failed: 1: id [a2V5] is too long, must be no longer than 512 bytes but was: 548;"));
+
+        helper.storeAllElevateWords(false);
+
+        assertEquals(List.of("first", "last"), stored);
+    }
+
+    @Test
+    public void test_storeAllElevateWords_reportsOtherFailures() {
+        final List<String> stored = new ArrayList<>();
+        final SuggestHelper helper = elevateWordHelper(stored, new IllegalStateException("connection refused"));
+
+        try {
+            helper.storeAllElevateWords(false);
+            fail();
+        } catch (final SuggestSettingsException e) {
+            assertEquals("connection refused", e.getCause().getMessage());
+        }
+        assertEquals(List.of("first"), stored);
+    }
+
+    // a helper whose stored elevate words are "first", "broken" and "last", and whose suggest index refuses "broken"
+    private SuggestHelper elevateWordHelper(final List<String> stored, final Exception failure) {
+        ComponentUtil.register(new ElevateWordBhv() {
+            @Override
+            public void selectCursor(final CBCall<ElevateWordCB> cbLambda, final EntityRowHandler<ElevateWord> entityLambda) {
+                for (final String word : List.of("first", "broken", "last")) {
+                    final ElevateWord elevateWord = new ElevateWord() {
+                        @Override
+                        public List<LabelType> getLabelTypeList() {
+                            return List.of();
+                        }
+                    };
+                    elevateWord.setSuggestWord(word);
+                    elevateWord.setBoost(1.0f);
+                    entityLambda.handle(elevateWord);
+                }
+            }
+        }, ElevateWordBhv.class.getCanonicalName());
+        return new SuggestHelper() {
+            @Override
+            public void deleteAllElevateWord(final boolean apply) {
+                // no suggest index
+            }
+
+            @Override
+            public void addElevateWord(final String word, final String reading, final String[] tags, final String[] permissions,
+                    final Float boost, final boolean apply) {
+                if ("broken".equals(word)) {
+                    throw new SuggestSettingsException("Failed to add to array.", failure);
+                }
+                stored.add(word);
+            }
+
+            @Override
+            public synchronized void refresh() {
+                // no suggest index
+            }
+        };
+    }
+
+    @Test
     public void test_storeAllElevateWords_writesTheVirtualHostsOfTheLabels() {
         final ElevateWord stored = new ElevateWord() {
             @Override
