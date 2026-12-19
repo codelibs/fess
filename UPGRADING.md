@@ -34,6 +34,12 @@ rewrote every rule and dropped everything from a `#`: the bundled `＃=>#` of th
 and a rule with a `#` before `=>`, such as `c#=>csharp`, was commented out. Restore those lines. An entry registered with several inputs was saved as `a,b=>c`, which the search engine reads as the single
 input `a,b`: register it again.
 
+**`(deny)` now hides labels and tags.** Until 15.10 the label list and the user tags ignored `(deny)` entries in their
+permissions. A denied user, group or role no longer gets the label, or a tag that another user owns (the owner still
+sees it). Denying the sharing role (`{role}guest` by default) hides a tag from everyone but its owner. While the groups
+of a directory user are not resolved, labels and tags with any `(deny)` entry are not shown. Remove the entry where the
+label or tag should still be shown.
+
 **A plugin catalog cannot point to local files.** In a YAML plugin catalog (an entry of `plugin.repositories` that
 ends in `.yaml`), the `url` of each artifact must start with `http://` or `https://`. Until 15.10 any other value was
 read as the path of a file on the Fess server. 15.11 refuses such a URL, but the Plugin screen and

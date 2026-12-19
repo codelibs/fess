@@ -102,6 +102,11 @@ public abstract class QueryTestBase extends UnitFessTestCase {
             }
 
             @Override
+            public String getRoleSearchDeniedPrefix() {
+                return "D";
+            }
+
+            @Override
             public String getIndexFieldSite() {
                 return "site";
             }
