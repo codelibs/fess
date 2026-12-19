@@ -61,9 +61,12 @@ public class EngineClientTest {
                     + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             final Answer answer = answers.removeFirst();
             final byte[] body = answer.body().getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(answer.status(), body.length);
+            final boolean head = "HEAD".equals(exchange.getRequestMethod());
+            exchange.sendResponseHeaders(answer.status(), head ? -1 : body.length);
             try (OutputStream out = exchange.getResponseBody()) {
-                out.write(body);
+                if (!head) {
+                    out.write(body);
+                }
             }
         });
         server.start();
@@ -92,6 +95,15 @@ public class EngineClientTest {
         assertEquals("Basic " + Base64.getEncoder().encodeToString("admin:pa:ss".getBytes(StandardCharsets.UTF_8)), authorization);
         assertTrue(requests.get(0).startsWith("POST /fess_config.web_config/_search?scroll=5m "), requests.get(0));
         assertTrue(requests.get(3).startsWith("DELETE /_search/scroll "), requests.get(3));
+    }
+
+    @Test
+    public void test_tellsWhetherAnIndexExists() throws Exception {
+        answers.add(new Answer(200, ""));
+        answers.add(new Answer(404, ""));
+        assertTrue(client.exists("fess_config.web_config"));
+        assertFalse(client.exists("my_config.web_config"));
+        assertTrue(requests.get(0).startsWith("HEAD /fess_config.web_config "), requests.get(0));
     }
 
     @Test

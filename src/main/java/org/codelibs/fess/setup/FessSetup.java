@@ -146,10 +146,10 @@ public final class FessSetup {
               rekey [--apply] [--old-key <key>] [--config <file>] [--system-properties <file>] [--url <engine url>]
                   Convert what Fess saved under the old cipher key to the app.cipher.key in use now:
                   the passwords and parameters of the crawl settings, the values in system.properties
-                  and the favorites of signed-in users. Set the new key, then run it while Fess is
-                  stopped, or running with the new key and no job; the search engine has to be up.
-                  Without --apply it only reports what it would do.
-                  --old-key is the key the values were saved under, ___change__me___ by default.
+                  and the favorites of signed-in users. Stop Fess, set the new key and run it; the
+                  search engine has to be up. Without --apply it only reports what it would do.
+                  --old-key is the key the values were saved under, ___change__me___ by default;
+                  a key given on the command line is visible to other users of the machine.
                   The key and the engine settings are read from fess_config.properties and from
                   their FESS_CONFIG_* variables in this shell. system.properties is per server, so
                   run it on every server that keeps a password there.
@@ -350,7 +350,7 @@ public final class FessSetup {
             report.changed().forEach(name -> out.println("  " + name));
         }
         if (!apply) {
-            out.println("Nothing was written. Run again with --apply, while Fess is stopped or runs the new key with no job.");
+            out.println("Nothing was written. With Fess stopped, run again with --apply.");
         }
         return report.unreadable().isEmpty() && report.changed().isEmpty() ? EXIT_OK : EXIT_FAILED;
     }

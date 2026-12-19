@@ -36,6 +36,8 @@ interface Engine {
     record Document(String id, String seqNo, String primaryTerm, Map<String, Object> source) {
     }
 
+    boolean exists(String index) throws SetupException;
+
     List<Document> documents(String index) throws SetupException;
 
     List<Document> documents(String index, String field, String value) throws SetupException;

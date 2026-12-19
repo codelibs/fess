@@ -249,10 +249,17 @@ change holds values under the old key; run the command again after restoring one
   variables in the shell it runs in. It does not read `/etc/sysconfig/fess` or `/etc/default/fess`, so export what you set
   there first. The RPM and DEB packages have it at `/usr/share/fess/bin/fess-setup`.
 * `system.properties` belongs to each server: run the command on every server that keeps a password there.
-* With Docker, set `FESS_CONFIG_APP_CIPHER_KEY`, recreate the container, and run
-  `docker compose exec fess01 /usr/share/fess/bin/fess-setup rekey --apply` before any job runs. Pass `--config` if you
-  override `fess_config.properties`. A `system.properties` that is not on a volume does not survive the recreation, so
-  enter the LDAP admin password again.
+* With Docker, add `FESS_CONFIG_APP_CIPHER_KEY` to the environment of the Fess service and run the command in a new
+  container while Fess is stopped. Pass `--config` if you override `fess_config.properties`.
+
+  ```bash
+  docker compose stop fess01
+  docker compose run --rm --entrypoint /usr/share/fess/bin/fess-setup fess01 rekey --apply
+  docker compose up -d
+  ```
+
+  The new container does not see a `system.properties` that is not on a volume, and recreating the container loses that
+  file, so enter the LDAP admin password again afterwards.
 
 **The RPM and DEB packages install `fess_config.properties` with mode `0640`.** The file holds `app.cipher.key` and
 the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade does not change the mode of a

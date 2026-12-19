@@ -104,6 +104,11 @@ final class EngineClient implements Engine {
     }
 
     @Override
+    public boolean exists(final String index) throws SetupException {
+        return send("HEAD", "/" + index, null, 200, 404).status() == 200;
+    }
+
+    @Override
     public List<Document> documents(final String index) throws SetupException {
         return search(index, Map.of("match_all", Map.of()));
     }

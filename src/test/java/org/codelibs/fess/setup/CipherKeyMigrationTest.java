@@ -20,6 +20,7 @@ import static org.codelibs.fess.setup.KeyConverterTest.OLD;
 import static org.codelibs.fess.setup.KeyConverterTest.stored;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -124,13 +125,22 @@ public class CipherKeyMigrationTest {
     }
 
     @Test
-    public void test_noIndexAndNoFileIsNothingToDo() throws Exception {
+    public void test_noConfigIndexIsAnErrorAndNothingIsWritten() throws Exception {
+        // another index prefix or another engine: "nothing to convert" would be a false success
         engine.indices.clear();
+        final String file = Files.readString(systemProperties);
+        final SetupException e = assertThrows(SetupException.class, () -> run(true));
+        assertTrue(e.getMessage().contains("FESS_CONFIG_INDEX_CONFIG_INDEX"), e.getMessage());
+        assertEquals(file, Files.readString(systemProperties));
+    }
+
+    @Test
+    public void test_noLogIndexAndNoFileIsNothingToDoForThem() throws Exception {
+        engine.indices.keySet().removeIf(index -> index.startsWith("fess_log."));
         Files.delete(systemProperties);
         final CipherKeyMigration.Report report = run(true);
-        assertEquals(0, report.values());
+        assertEquals(2, report.values());
         assertEquals(0, report.users());
-        assertTrue(report.unreadable().isEmpty());
         assertFalse(Files.exists(systemProperties));
     }
 
@@ -147,6 +157,11 @@ public class CipherKeyMigrationTest {
 
         private Document document(final String index, final String id) {
             return new Document(id, "1", "1", new LinkedHashMap<>(source(index, id)));
+        }
+
+        @Override
+        public boolean exists(final String index) {
+            return indices.containsKey(index);
         }
 
         @Override

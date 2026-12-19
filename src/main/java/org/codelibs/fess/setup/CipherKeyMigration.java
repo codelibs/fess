@@ -108,6 +108,7 @@ final class CipherKeyMigration {
      * @throws SetupException if the engine or the file cannot be used
      */
     Report run(final Path systemProperties, final boolean apply) throws SetupException {
+        requireConfigIndices();
         final Tally tally = new Tally();
         for (final Map.Entry<String, List<String>> entry : CONFIG_FIELDS.entrySet()) {
             convertIndex(configIndex + "." + entry.getKey(), entry.getValue(), apply, tally);
@@ -115,6 +116,17 @@ final class CipherKeyMigration {
         convertFile(systemProperties, apply, tally);
         moveFavorites(apply, tally);
         return new Report(tally.places, tally.current, tally.unreadable, tally.changed, tally.users, tally.favorites);
+    }
+
+    /** An engine without them is not the one Fess uses, and would look like one with nothing to convert. */
+    private void requireConfigIndices() throws SetupException {
+        for (final String name : CONFIG_FIELDS.keySet()) {
+            if (engine.exists(configIndex + "." + name)) {
+                return;
+            }
+        }
+        throw new SetupException("The search engine has no " + configIndex + ".* index. If Fess uses another engine or index prefix, give"
+                + " --url or set " + RekeySettings.envName("index.config.index") + ".");
     }
 
     private void convertIndex(final String index, final List<String> fields, final boolean apply, final Tally tally) throws SetupException {
