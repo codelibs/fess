@@ -139,6 +139,34 @@ public class CredentialUrlUtilTest extends UnitFessTestCase {
         assertEquals(manySeparators, CredentialUrlUtil.maskCredentialInUrl(manySeparators));
     }
 
+    // ========== maskCredentialQueryInText() ==========
+
+    @Test
+    public void test_maskCredentialQueryInText_masksValuesUpToTheEndOfTheParameter() {
+        assertEquals("https://host/v1?key=MASK&alt=json",
+                CredentialUrlUtil.maskCredentialQueryInText("https://host/v1?key=abc123&alt=json", "MASK"));
+        assertEquals("https://host/v1?alt=json&Access_Token=MASK#top",
+                CredentialUrlUtil.maskCredentialQueryInText("https://host/v1?alt=json&Access_Token=abc123#top", "MASK"));
+        // the rest of a text stays: the next line, the words after a space, a closing quote
+        assertEquals("a=https://host/?token=MASK\nb=https://host/?api_key=MASK\nc=1",
+                CredentialUrlUtil.maskCredentialQueryInText("a=https://host/?token=abc\nb=https://host/?api_key=def\nc=1", "MASK"));
+        assertEquals("see https://host/?api-key=MASK for details",
+                CredentialUrlUtil.maskCredentialQueryInText("see https://host/?api-key=abc for details", "MASK"));
+        assertEquals("url=\"https://host/?apikey=MASK\",next",
+                CredentialUrlUtil.maskCredentialQueryInText("url=\"https://host/?apikey=abc\",next", "MASK"));
+    }
+
+    @Test
+    public void test_maskCredentialQueryInText_leavesOtherTextAlone() {
+        assertNull(CredentialUrlUtil.maskCredentialQueryInText(null, "MASK"));
+        assertEquals("", CredentialUrlUtil.maskCredentialQueryInText("", "MASK"));
+        assertEquals("https://host/?monkey=1&keyword=2",
+                CredentialUrlUtil.maskCredentialQueryInText("https://host/?monkey=1&keyword=2", "MASK"));
+        // an empty value tells that the setting is not set, and key=value is not a query parameter
+        assertEquals("https://host/?key=&alt=json", CredentialUrlUtil.maskCredentialQueryInText("https://host/?key=&alt=json", "MASK"));
+        assertEquals("key=abc", CredentialUrlUtil.maskCredentialQueryInText("key=abc", "MASK"));
+    }
+
     // ========== invalidUrlException() ==========
 
     @Test
