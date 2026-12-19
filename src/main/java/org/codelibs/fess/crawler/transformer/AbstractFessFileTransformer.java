@@ -299,7 +299,7 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             }
             buf.append(contentMeta);
         }
-        final String fileName = getFileName(url, urlEncoding);
+        final String fileName = getFileName(responseData, url, urlEncoding);
         if (StringUtil.isNotBlank(fileName) && fessConfig.isCrawlerDocumentAppendFilename()) {
             buf.append(' ').append(fileName);
         }
@@ -327,17 +327,17 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         if (!hasTitle(dataMap)) {
             final String titleField = fessConfig.getIndexFieldTitle();
             dataMap.remove(titleField);
-            if (url.endsWith("/")) {
+            if (StringUtil.isNotBlank(fileName)) {
+                putResultDataBody(dataMap, titleField, fileName);
+            } else if (url.endsWith("/")) {
                 if (StringUtil.isNotBlank(content)) {
                     putResultDataBody(dataMap, titleField, documentHelper.getDigest(responseData, body, dataMap,
                             fessConfig.getCrawlerDocumentFileMaxTitleLengthAsInteger()));
                 } else {
                     putResultDataBody(dataMap, titleField, fessConfig.getCrawlerDocumentFileNoTitleLabel());
                 }
-            } else if (StringUtil.isBlank(fileName)) {
-                putResultDataBody(dataMap, titleField, decodeUrlAsName(url, url.startsWith("file:")));
             } else {
-                putResultDataBody(dataMap, titleField, fileName);
+                putResultDataBody(dataMap, titleField, decodeUrlAsName(url, url.startsWith("file:")));
             }
         }
         // host
@@ -740,6 +740,9 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
      * @return The resource name.
      */
     protected String getResourceName(final ResponseData responseData) {
+        if (StringUtil.isNotBlank(responseData.getFileName())) {
+            return responseData.getFileName();
+        }
         String name = responseData.getUrl();
         final String enc = responseData.getCharSet();
 

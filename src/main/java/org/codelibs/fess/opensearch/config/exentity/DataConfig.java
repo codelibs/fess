@@ -145,6 +145,8 @@ public class DataConfig extends BsDataConfig implements CrawlingConfig {
 
         final Map<String, Object> factoryParamMap = new HashMap<>();
         factory.setInitParameterMap(factoryParamMap);
+        // before the parameters of the config, which can override it
+        CrawlingConfig.putFileNameEncodingParameter(factoryParamMap);
 
         // parameters
         for (final Map.Entry<String, String> entry : paramMap.entrySet()) {

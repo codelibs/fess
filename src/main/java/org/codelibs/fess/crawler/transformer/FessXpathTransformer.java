@@ -574,7 +574,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
         // content
         final String body = getSingleNodeValue(document, getContentXpath(fessConfig, xpathConfigMap),
                 prunedContent ? node -> pruneNode(node, crawlingConfig) : node -> node);
-        final String fileName = getFileName(url, urlEncoding);
+        final String fileName = getFileName(responseData, url, urlEncoding);
         putResultDataContent(dataMap, responseData, fessConfig, crawlingConfig, documentHelper, body, fileName);
         if (responseData.isOverMaxContentLength()) {
             // there is no title to read: the page is found by its name, as a file is

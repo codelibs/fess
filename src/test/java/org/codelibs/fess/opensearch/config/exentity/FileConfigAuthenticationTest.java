@@ -53,6 +53,11 @@ public class FileConfigAuthenticationTest extends UnitFessTestCase {
             public String getAppEncryptPropertyPattern() {
                 return ".*password|.*key|.*secret";
             }
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return "";
+            }
         });
     }
 

@@ -908,11 +908,13 @@ public class ViewHelper {
         if (charset == null) {
             charset = Constants.UTF_8;
         }
-        final String name;
         final String url = responseData.getUrl();
         final int pos = url.lastIndexOf('/');
         try {
-            if (pos >= 0 && pos + 1 < url.length()) {
+            final String name;
+            if (StringUtil.isNotBlank(responseData.getFileName())) {
+                name = responseData.getFileName();
+            } else if (pos >= 0 && pos + 1 < url.length()) {
                 name = URLDecoder.decode(url.substring(pos + 1), charset);
             } else {
                 name = URLDecoder.decode(url, charset);

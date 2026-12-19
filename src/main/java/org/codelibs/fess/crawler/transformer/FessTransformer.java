@@ -31,6 +31,7 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.crawler.entity.AccessResult;
 import org.codelibs.fess.crawler.entity.AccessResultData;
+import org.codelibs.fess.crawler.entity.ResponseData;
 import org.codelibs.fess.crawler.entity.UrlQueue;
 import org.codelibs.fess.crawler.util.CrawlingParameterUtil;
 import org.codelibs.fess.crawler.util.FieldConfigs;
@@ -315,6 +316,19 @@ public interface FessTransformer {
             }
         }
         return u;
+    }
+
+    /**
+     * Returns the file name of a response: the one that the crawler client tells, or else that of the URL.
+     *
+     * @param responseData the response
+     * @param url the URL of the document
+     * @param encoding the character encoding of the URL
+     * @return the file name, or empty string if there is none
+     */
+    default String getFileName(final ResponseData responseData, final String url, final String encoding) {
+        final String fileName = responseData.getFileName();
+        return StringUtil.isNotBlank(fileName) ? fileName : getFileName(url, encoding);
     }
 
     /**

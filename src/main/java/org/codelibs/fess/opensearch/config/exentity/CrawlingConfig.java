@@ -64,6 +64,19 @@ public interface CrawlingConfig {
         if (crawlerProcess && ComponentUtil.getFessConfig().isCrawlerIgnoreMaxContentLengthException()) {
             paramMap.put(AbstractCrawlerClient.SKIP_CONTENT_OVER_MAX_LENGTH, Constants.TRUE);
         }
+        putFileNameEncodingParameter(paramMap);
+    }
+
+    /**
+     * Gives the clients the charset of the file name in a URL, when one is configured.
+     *
+     * @param paramMap the initialization parameters of the clients
+     */
+    static void putFileNameEncodingParameter(final Map<String, Object> paramMap) {
+        final String fileNameEncoding = ComponentUtil.getFessConfig().getCrawlerDocumentFileNameEncoding();
+        if (StringUtil.isNotBlank(fileNameEncoding)) {
+            paramMap.put(AbstractCrawlerClient.FILE_NAME_ENCODING, fileNameEncoding);
+        }
     }
 
     /**

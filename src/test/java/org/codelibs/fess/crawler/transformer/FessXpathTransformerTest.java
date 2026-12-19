@@ -203,6 +203,20 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
         return (Map<?, ?>) transformer.transform(responseData).getRawData();
     }
 
+    @Test
+    public void test_transform_fileNameOfClient() throws Exception {
+        final String sessionId = registerCrawlingHelpers();
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        transformer.init();
+
+        final ResponseData responseData =
+                createHtmlResponseData(sessionId, "http://example.com/view?id=1", "<html><body>text</body></html>");
+        responseData.setFileName("report.html");
+        final Map<?, ?> dataMap = (Map<?, ?>) transformer.transform(responseData).getRawData();
+
+        assertEquals("report.html", dataMap.get("filename"));
+    }
+
     private ResponseData createHtmlResponseData(final String sessionId, final String url, final String html) {
         final ResponseData responseData = new ResponseData();
         responseData.setCharSet("UTF-8");
