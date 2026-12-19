@@ -272,6 +272,10 @@ public class ChatApiHelper {
      * this request; those include the guest roles for an anonymous user, so {@code {role}guest}
      * opens the chat to anonymous use.</p>
      *
+     * <p>Those roles also include the permissions a caller names in the request parameter of an
+     * access token. That parameter is how an embedding application passes the permissions of its
+     * end user, so they decide who may chat as well as which documents come back.</p>
+     *
      * @return true if the current user may use the chat
      */
     public boolean isChatPermitted() {
