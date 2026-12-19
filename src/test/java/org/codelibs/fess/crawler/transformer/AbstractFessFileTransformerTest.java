@@ -422,6 +422,11 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
 
     private Map<String, Object> generateDataWith(final String mimeType, final Map<String, Object> headers, final String configParameter,
             final Map<String, String[]> extractedMetadata, final FessConfig fessConfig) {
+        return generateDataWith("http://example.com/doc.pdf", mimeType, headers, configParameter, extractedMetadata, fessConfig);
+    }
+
+    private Map<String, Object> generateDataWith(final String url, final String mimeType, final Map<String, Object> headers,
+            final String configParameter, final Map<String, String[]> extractedMetadata, final FessConfig fessConfig) {
         ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
         ComponentUtil.register(new PathMappingHelper(), "pathMappingHelper");
         ComponentUtil.register(new CrawlingConfigHelper(), "crawlingConfigHelper");
@@ -466,7 +471,7 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         extracting.fessConfig = fessConfig != null ? fessConfig : ComponentUtil.getFessConfig();
 
         final ResponseData responseData = new ResponseData();
-        responseData.setUrl("http://example.com/doc.pdf");
+        responseData.setUrl(url);
         responseData.setMimeType(mimeType);
         responseData.setCharSet("UTF-8");
         responseData.setContentLength(9L);
@@ -488,6 +493,53 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
                 responseData.addMetaData(name, value);
             }
         });
+    }
+
+    @Test
+    public void test_generateData_downloadTitleDoesNotChangeUrlOrFilename() {
+        final String url = "https://example.com/download?id=123";
+        final Map<String, Object> data = generateDataWith(url, "application/pdf",
+                Map.of("Content-Disposition", "attachment; filename=\"Annual Report.pdf\""), null, Map.of(), null);
+        assertEquals("Annual Report.pdf", data.get("title"));
+        assertEquals(url, data.get("url"));
+        assertEquals("download", data.get("filename"));
+    }
+
+    private Object titleWithDisposition(final String disposition) {
+        return generateDataWithHeaders(Map.of("content-disposition", disposition)).get("title");
+    }
+
+    @Test
+    public void test_generateData_contentDispositionFileName() {
+        assertEquals("report.pdf", titleWithDisposition("attachment; filename=report.pdf"));
+        assertEquals("Annual; Report.pdf", titleWithDisposition("attachment; filename=\"Annual; Report.pdf\""));
+        assertEquals("report.pdf", titleWithDisposition("inline; filename=\"../folder\\report.pdf\""));
+        assertEquals("Résumé +1.pdf", titleWithDisposition("attachment; filename=report.pdf; filename*=UTF-8''R%C3%A9sum%C3%A9%20+1.pdf"));
+        assertEquals("report.pdf", titleWithDisposition("attachment; filename*=UTF-8''bad%ZZ; filename=report.pdf"));
+    }
+
+    @Test
+    public void test_generateData_contentDispositionKeepsExtractedTitle() {
+        final FessConfig config = createFessConfig(true, true, Map.of("dc:title", new Tuple3<>("title", Constants.MAPPING_TYPE_STRING, null)));
+        final Map<String, Object> data = generateDataWith(Map.of("Content-Disposition", "attachment; filename=report.pdf"), null,
+                Map.of("dc:title", new String[] { "Original title" }), config);
+        assertEquals("Original title", data.get("title"));
+    }
+
+    @Test
+    public void test_generateData_unusableContentDispositionKeepsUrlTitle() {
+        assertEquals("doc.pdf", generateDataWithHeaders(Map.of()).get("title"));
+        for (final String header : List.of("", "attachment; filename=\"  \"", "attachment; filename=\"unterminated", "attachment; filename=..",
+                "attachment; filename*=UTF-8''bad%ZZ", "attachment; filename*=UTF-8''bad%FF", "attachment; filename*=UTF-8''bad%0Aname")) {
+            assertEquals("doc.pdf", titleWithDisposition(header));
+        }
+    }
+
+    @Test
+    public void test_generateData_fileUrlIgnoresContentDisposition() {
+        final Map<String, Object> data = generateDataWith("file:///folder/local.pdf", "application/pdf",
+                Map.of("Content-Disposition", "attachment; filename=report.pdf"), null, Map.of(), null);
+        assertEquals("local.pdf", data.get("title"));
     }
 
     @Test

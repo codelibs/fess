@@ -19,6 +19,7 @@ import static org.codelibs.core.stream.StreamUtil.stream;
 
 import java.io.InputStream;
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -92,6 +93,13 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
 
     /** The extracted metadata name holding the last author of a document (Tika's Office.LAST_AUTHOR). */
     protected static final String LAST_AUTHOR_METADATA_NAME = "meta:last-author";
+
+    private static final String HTTP_TOKEN = "[a-zA-Z0-9!#$%&'*+.^_`|~-]+";
+
+    private static final Pattern DISPOSITION_PARAMETER = Pattern.compile(
+            ";[ \\t]*(" + HTTP_TOKEN + ")[ \\t]*=[ \\t]*(?:\"([^\"\\r\\n]*)\"|(" + HTTP_TOKEN + "))[ \\t]*");
+
+    private static final Pattern UTF8_FILENAME = Pattern.compile("(?i)UTF-8'[a-z0-9-]*'([a-z0-9!#$%&+.^_`|~-]+)");
 
     /** Matches a leading "botname:" of an X-Robots-Tag value. */
     private static final Pattern ROBOTS_BOT_PREFIX_PATTERN = Pattern.compile("^\\s*([a-z0-9_-]+)\\s*:");
@@ -319,7 +327,10 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         if (!hasTitle(dataMap)) {
             final String titleField = fessConfig.getIndexFieldTitle();
             dataMap.remove(titleField);
-            if (url.endsWith("/")) {
+            final String dispositionFileName = getContentDispositionFileName(responseData);
+            if (dispositionFileName != null) {
+                putResultDataBody(dataMap, titleField, dispositionFileName);
+            } else if (url.endsWith("/")) {
                 if (StringUtil.isNotBlank(content)) {
                     putResultDataBody(dataMap, titleField, documentHelper.getDigest(responseData, body, dataMap,
                             fessConfig.getCrawlerDocumentFileMaxTitleLengthAsInteger()));
@@ -601,6 +612,54 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             }
         }
         return owner;
+    }
+
+    private String getContentDispositionFileName(final ResponseData responseData) {
+        final String url = responseData.getUrl();
+        if (!url.regionMatches(true, 0, "http://", 0, 7) && !url.regionMatches(true, 0, "https://", 0, 8)) {
+            return null;
+        }
+        final String header = DocumentUtil.getHeaderValue(responseData, "Content-Disposition");
+        if (StringUtil.isBlank(header)) {
+            return null;
+        }
+        int offset = header.indexOf(';');
+        if (offset < 0 || !header.substring(0, offset).strip().matches(HTTP_TOKEN)) {
+            return null;
+        }
+        String fileName = null;
+        String extendedFileName = null;
+        final Matcher parameter = DISPOSITION_PARAMETER.matcher(header);
+        while (offset < header.length()) {
+            if (!parameter.region(offset, header.length()).lookingAt()) {
+                return null;
+            }
+            offset = parameter.end();
+            final String name = parameter.group(1);
+            final String token = parameter.group(3);
+            if ("filename".equalsIgnoreCase(name)) {
+                fileName = safeBaseName(token != null ? token : parameter.group(2));
+            } else if ("filename*".equalsIgnoreCase(name) && token != null) {
+                final Matcher encoded = UTF8_FILENAME.matcher(token);
+                if (encoded.matches()) {
+                    try {
+                        // A literal plus in an extended parameter is not a form-encoded space.
+                        extendedFileName = safeBaseName(URLDecoder.decode(encoded.group(1).replace("+", "%2B"), StandardCharsets.UTF_8));
+                    } catch (final IllegalArgumentException e) {
+                        // Keep the ordinary filename when a percent escape is malformed.
+                    }
+                }
+            }
+        }
+        return extendedFileName != null ? extendedFileName : fileName;
+    }
+
+    private String safeBaseName(final String value) {
+        if (value.indexOf('\uFFFD') >= 0 || value.chars().anyMatch(Character::isISOControl)) {
+            return null;
+        }
+        final String name = value.substring(Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\')) + 1).strip();
+        return name.isEmpty() || ".".equals(name) || "..".equals(name) ? null : name;
     }
 
     /**
