@@ -24,7 +24,9 @@ import org.apache.logging.log4j.Level;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.config.cbean.ElevateWordCB;
+import org.codelibs.fess.opensearch.config.cbean.ElevateWordToLabelCB;
 import org.codelibs.fess.opensearch.config.exbhv.ElevateWordBhv;
+import org.codelibs.fess.opensearch.config.exbhv.ElevateWordToLabelBhv;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -126,5 +128,76 @@ public class ElevateWordServiceCsvTest extends UnitFessTestCase {
         assertEquals(List.of(longest, "zsgbelvafter"), inserted.stream().map(ElevateWord::getSuggestWord).toList());
         assertEquals(List.of("Skipped an elevate word longer than 120 characters: length=121"),
                 appender.messagesOnThisThreadAt(Level.WARN));
+    }
+
+    @Test
+    public void test_importCsv_deletesAStoredWordThatIsTooLong() {
+        final List<String> calls = new ArrayList<>();
+
+        final List<String> warnings = importOverStoredWord("w".repeat(400), "", calls);
+
+        assertEquals(List.of("delete", "deleteLabels"), calls);
+        assertEquals(List.of(), warnings);
+    }
+
+    @Test
+    public void test_importCsv_doesNotUpdateAStoredWordThatIsTooLong() {
+        final List<String> calls = new ArrayList<>();
+
+        final List<String> warnings = importOverStoredWord("w".repeat(400), "5", calls);
+
+        assertEquals(List.of(), calls);
+        assertEquals(List.of("Skipped an elevate word longer than 120 characters: length=400"), warnings);
+    }
+
+    // imports one row for a word that is already stored, records the writes and returns the warnings
+    private List<String> importOverStoredWord(final String word, final String boost, final List<String> calls) {
+        final SystemHelper sysHelper = new SystemHelper();
+        ComponentUtil.register(sysHelper, "systemHelper");
+        ComponentUtil.register(new PermissionHelper() {
+            {
+                systemHelper = sysHelper;
+            }
+        }, "permissionHelper");
+        final ElevateWord stored = new ElevateWord();
+        stored.setSuggestWord(word);
+        final ElevateWordService service = new ElevateWordService();
+        service.elevateWordBhv = new ElevateWordBhv() {
+            @Override
+            public OptionalEntity<ElevateWord> selectEntity(final CBCall<ElevateWordCB> cbLambda) {
+                return OptionalEntity.of(stored);
+            }
+
+            @Override
+            public void update(final ElevateWord entity) {
+                calls.add("update");
+            }
+
+            @Override
+            public void delete(final ElevateWord entity) {
+                calls.add("delete");
+            }
+
+            @Override
+            public RefreshResponse refresh() {
+                return null;
+            }
+        };
+        service.elevateWordToLabelBhv = new ElevateWordToLabelBhv() {
+            @Override
+            public int queryDelete(final CBCall<ElevateWordToLabelCB> cbLambda) {
+                calls.add("deleteLabels");
+                return 0;
+            }
+        };
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ElevateWordService.class);
+        try {
+            service.importCsv(new StringReader("\"SuggestWord\",\"Reading\",\"Permissions\",\"Labels\",\"Boost\"\n" //
+                    + "\"" + word + "\",\"\",\"{role}guest\",\"\",\"" + boost + "\"\n"));
+        } finally {
+            appender.detach();
+        }
+        return appender.messagesOnThisThreadAt(Level.WARN);
     }
 }
