@@ -259,6 +259,23 @@ public class SearchApiV2ManagerLoginRequiredTest extends UnitFessTestCase {
         assertFalse(res.body().contains("\"code\":\"auth_required\""), res.body());
     }
 
+    @Test
+    public void test_chat_isRejectedWithUnusableAccessToken() throws Exception {
+        // The chat answers from what it retrieves, so a token the retrieval cannot use is refused first
+        setLoginRequired(false);
+        for (final String path : new String[] { "/api/v2/chat", "/api/v2/chat/stream", "/api/v2/chat/sessions/abc123" }) {
+            for (final String token : new String[] { "unregistered-token", EXPIRED_TOKEN }) {
+                final CapturingResponse res = processWithTokens(path, "Bearer " + token);
+                assertEquals(401, res.status, path);
+                assertTrue(res.body().contains("invalid access token"), path + " -> " + res.body());
+            }
+            for (final String authorization : new String[] { null, "Bearer " + VALID_TOKEN }) {
+                final CapturingResponse res = processWithTokens(path, authorization);
+                assertTrue(res.status != 401, path + " -> " + res.body());
+            }
+        }
+    }
+
     private static final String VALID_TOKEN = "valid-token";
 
     private static final String EXPIRED_TOKEN = "expired-token";

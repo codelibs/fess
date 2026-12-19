@@ -25,6 +25,7 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.codelibs.fess.helper.AccessTokenHelper;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +66,8 @@ public class SearchApiV2ManagerChatTest extends UnitFessTestCase {
         final SessionCsrfTokenManager manager = new SessionCsrfTokenManager();
         ComponentUtil.register(manager, "sessionCsrfTokenManager");
         ComponentUtil.register(manager, SessionCsrfTokenManager.class.getCanonicalName());
+        // The manager reads the access token of a chat request.
+        ComponentUtil.register(new AccessTokenHelper(), "accessTokenHelper");
     }
 
     @Test
