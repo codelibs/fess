@@ -136,8 +136,9 @@ upgrade so that the additional words get the key of their host.
 A valid access token still works for search, scroll, labels, popular words and suggest, and the favorites need a
 logged-in user. Update the plugin to its 15.11 version to get this.
 
-**Bad words are limited to 120 characters.** The Bad Word screen and the admin API refuse a longer word, and a CSV
-upload skips it with a warning.
+**Bad words and elevate words are limited to 120 characters.** The Bad Word and Elevate Word screens and the admin API
+refuse a longer word, and a CSV upload skips it with a warning. A longer elevate word saved earlier can be deleted but
+not edited.
 
 **Every bad word and additional word is applied.** Until 15.10 only the first 1,000 of each were written to the suggest
 index, as `page.bad.word.max.fetch.size` and `page.elevate.word.max.fetch.size` set, and the rest were ignored without a

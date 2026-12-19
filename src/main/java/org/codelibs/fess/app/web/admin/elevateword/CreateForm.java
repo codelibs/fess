@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.app.web.admin.elevateword;
 
+import org.codelibs.fess.app.service.ElevateWordService;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.validation.CustomSize;
 import org.lastaflute.web.validation.Required;
@@ -45,6 +46,7 @@ public class CreateForm {
 
     /** The word that should trigger document elevation in search results */
     @Required
+    @Size(max = ElevateWordService.MAX_WORD_LENGTH)
     public String suggestWord;
 
     /** The reading/pronunciation of the suggest word for language analysis */

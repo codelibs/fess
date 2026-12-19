@@ -63,6 +63,12 @@ import jakarta.annotation.Resource;
  */
 public class ElevateWordService extends FessAppService {
 
+    /**
+     * The longest elevate word, in characters. An elevate word is part of the ID of its document in the suggest index, and the
+     * search engine refuses an ID of more than 512 bytes; 120 characters are at most 360 bytes in UTF-8.
+     */
+    public static final int MAX_WORD_LENGTH = 120;
+
     /** Logger instance for this class */
     private static final Logger logger = LogManager.getLogger(ElevateWordService.class);
 
@@ -298,6 +304,12 @@ public class ElevateWordService extends FessAppService {
                     }).orElse(null);
                     final String reading = getValue(list, 1);
                     final String boost = getValue(list, 4);
+                    // a row without reading and boost deletes a stored word, which may be one stored before the length was limited
+                    final boolean isDelete = elevateWord != null && StringUtil.isBlank(reading) && StringUtil.isBlank(boost);
+                    if (!isDelete && suggestWord.length() > MAX_WORD_LENGTH) {
+                        logger.warn("Skipped an elevate word longer than {} characters: length={}", MAX_WORD_LENGTH, suggestWord.length());
+                        continue;
+                    }
                     final long now = ComponentUtil.getSystemHelper().getCurrentTimeAsLong();
                     if (elevateWord == null) {
                         elevateWord = new ElevateWord();
