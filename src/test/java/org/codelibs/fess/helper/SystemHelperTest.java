@@ -1203,6 +1203,40 @@ public class SystemHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_setupAdminHtmlData_defaultCipherKey() {
+        assertEquals(Boolean.TRUE, adminHtmlData("___change__me___").get("defaultCipherKey"));
+        assertEquals(Boolean.FALSE, adminHtmlData("my-own-secret").get("defaultCipherKey"));
+    }
+
+    private Map<String, Object> adminHtmlData(final String cipherKey) {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            @Override
+            public String getAppCipherKey() {
+                return cipherKey;
+            }
+
+            @Override
+            public String getStorageBucket() {
+                return "";
+            }
+        });
+        final SystemHelper helper = new SystemHelper() {
+            @Override
+            public boolean isEoled() {
+                return false;
+            }
+        };
+        final Map<String, Object> data = new HashMap<>();
+        helper.setupAdminHtmlData(null, new org.lastaflute.web.ruts.process.ActionRuntime("test", null, null) {
+            @Override
+            public void registerData(final String key, final Object value) {
+                data.put(key, value);
+            }
+        });
+        return data;
+    }
+
+    @Test
     public void test_reloadConfiguration() {
         try {
             systemHelper.reloadConfiguration();

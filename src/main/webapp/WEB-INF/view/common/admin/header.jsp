@@ -16,6 +16,10 @@
 		<li class="nav-item">
 			<a class="nav-link active" href="${eolLink}" target="_olh" title="<la:message key="labels.eol_error" />" aria-label="<la:message key="labels.eol_error" />"><i class="fas fa-times-circle text-danger" aria-hidden="true"></i></a></li>
 		</c:if>
+		<c:if test="${defaultCipherKey and fe:permission('admin-general')}">
+		<li class="nav-item">
+			<span class="nav-link" title="<la:message key="labels.default_cipher_key_warning" />"><i class="fas fa-exclamation-triangle text-warning" aria-hidden="true"></i><span class="sr-only"><la:message key="labels.default_cipher_key_warning" /></span></span></li>
+		</c:if>
 		<li class="nav-item"><a class="nav-link" href="${contextPath}/" title="<la:message key="labels.tooltip_search_view" />" aria-label="<la:message key="labels.tooltip_search_view" />"><i class="fa fa-list-alt" aria-hidden="true"></i></a></li>
 		<c:if test="${fe:permission('admin-scheduler')}">
 			<li class="nav-item"><a class="nav-link"

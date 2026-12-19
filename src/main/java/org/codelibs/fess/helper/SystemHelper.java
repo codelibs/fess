@@ -631,6 +631,7 @@ public class SystemHelper {
     public void setupAdminHtmlData(final TypicalAction action, final ActionRuntime runtime) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         runtime.registerData("storageEnabled", isStorageEnabled(fessConfig));
+        runtime.registerData("defaultCipherKey", isDefaultCipherKey(fessConfig));
         final boolean eoled = isEoled();
         runtime.registerData("eoled", eoled);
         if (eoled) {
