@@ -70,7 +70,7 @@
 		</RollingFile>
 		<RollingFile name="LlmFile" fileName="${log.file.basedir}/fess-llm.log"
 			filePattern="${log.file.basedir}/fess-llm${backup.date.suffix}-%i.log.gz">
-			<!-- chat and LLM messages hold text from users and providers: CR and LF are written as \r and \n -->
+			<!-- with PatternLayout, CR and LF in a chat or LLM message are written as \r and \n; exception text is written as it is -->
 			<PatternLayout><Pattern>${llm.log.pattern}</Pattern></PatternLayout><!-- <EcsLayout serviceName="fess" eventDataset="app" /> -->
 			<Policies>
 				<TimeBasedTriggeringPolicy />
