@@ -15,12 +15,16 @@
  */
 package org.codelibs.fess.helper;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.crawler.Crawler;
+import org.codelibs.fess.crawler.filter.LowerCaseUrlFilter;
+import org.codelibs.fess.crawler.filter.UrlFilter;
 import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.indexer.IndexUpdater;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -53,6 +57,43 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
         } catch (final FessSystemException e) {
             assertSame(error, e.getCause());
         }
+    }
+
+    @Test
+    public void test_setUpUrlFilter_urlIgnoreCase_matchesTheLowerCasedUrl() {
+        final Crawler crawler = new Crawler();
+        final List<String> matchedUrls = new ArrayList<>();
+        crawler.setUrlFilter(recordingUrlFilter(matchedUrls));
+        final WebConfig webConfig = new WebConfig();
+        webConfig.setConfigParameter("config.url.ignore.case=true");
+
+        webFsIndexHelper.setUpUrlFilter(crawler, webConfig);
+        crawler.getUrlFilter().match("http://example.com/Dir/Page.html");
+
+        assertTrue(crawler.getUrlFilter() instanceof LowerCaseUrlFilter);
+        assertEquals(List.of("http://example.com/dir/page.html"), matchedUrls);
+    }
+
+    @Test
+    public void test_setUpUrlFilter_default_keepsTheFilter() {
+        final Crawler crawler = new Crawler();
+        final UrlFilter urlFilter = recordingUrlFilter(new ArrayList<>());
+        crawler.setUrlFilter(urlFilter);
+
+        webFsIndexHelper.setUpUrlFilter(crawler, new WebConfig());
+
+        assertSame(urlFilter, crawler.getUrlFilter());
+    }
+
+    private static UrlFilter recordingUrlFilter(final List<String> matchedUrls) {
+        return (UrlFilter) Proxy.newProxyInstance(UrlFilter.class.getClassLoader(), new Class<?>[] { UrlFilter.class },
+                (proxy, method, args) -> {
+                    if ("match".equals(method.getName())) {
+                        matchedUrls.add((String) args[0]);
+                        return Boolean.TRUE;
+                    }
+                    return null;
+                });
     }
 
     @Test
