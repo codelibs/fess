@@ -1169,8 +1169,8 @@ public class SearchEngineClient implements Client {
      * copies the documents back, recreates its aliases, then deletes the backup.
      * A backup index is kept when its documents cannot be confirmed to be back in the recreated index.
      * <p>A user index rejects writes from before it is copied until it is deleted, so a change to a user,
-     * role, group or passkey fails instead of being lost. Writes made while the recreated index is being
-     * filled from the backup are not covered. The configuration and log indices stay writable, because
+     * role, group or passkey fails instead of being lost. Writes made after the index is deleted and before
+     * its documents are back are not covered. The configuration and log indices stay writable, because
      * the system writes to them all the time.</p>
      *
      * @param loadBulkData    whether to load default bulk data after rebuilding (using OpType.CREATE to skip existing documents)
@@ -1235,11 +1235,12 @@ public class SearchEngineClient implements Client {
             }
 
             final String backupIndex = indexName + ".backup." + timestamp;
-            final boolean userIndex = configIndex.startsWith(USER_INDEX_PREFIX);
+            // true while this run has to lift a write block from indexName
+            boolean writeBlocked = configIndex.startsWith(USER_INDEX_PREFIX);
             logger.info("[Rebuild] Starting rebuild for {}", indexName);
 
             try {
-                if (userIndex && !blockWrites(indexName)) {
+                if (writeBlocked && !blockWrites(indexName)) {
                     logger.warn("[Rebuild] Failed to block writes to {}. Skipping the rebuild.", indexName);
                     success = false;
                     continue;
@@ -1284,7 +1285,10 @@ public class SearchEngineClient implements Client {
                 }
 
                 // 3. Delete old index and recreate with the same name (Bhv layer caches concrete index names)
-                deleteIndex(indexName);
+                if (deleteIndex(indexName)) {
+                    // the block went with the index
+                    writeBlocked = false;
+                }
                 boolean recreated = false;
                 try {
                     recreated = createIndex(configIndex, indexName);
@@ -1373,8 +1377,8 @@ public class SearchEngineClient implements Client {
                 }
                 success = false;
             } finally {
-                // the index is still the original one after an early exit; a recreated one has no block
-                if (userIndex) {
+                // the original index is still there after an early exit
+                if (writeBlocked) {
                     unblockWrites(indexName);
                 }
             }
@@ -1387,21 +1391,33 @@ public class SearchEngineClient implements Client {
      * returns only after the writes that are already in progress have finished.
      *
      * @param indexName the name of the index
-     * @return true if every shard of the index rejects writes now
+     * @return true if the index rejects writes now
      */
     protected boolean blockWrites(final String indexName) {
         try (CurlResponse response = ComponentUtil.getCurlHelper().put("/" + indexName + "/_block/write").execute()) {
-            if (response.getHttpStatusCode() == 200) {
-                final Map<String, Object> contentMap = response.getContent(SearchEngineCurl.jsonParser());
-                if (Boolean.TRUE.equals(contentMap.get("shards_acknowledged"))) {
-                    return true;
-                }
+            if (response.getHttpStatusCode() == 200 && isWriteBlockAdded(response.getContent(SearchEngineCurl.jsonParser()))) {
+                return true;
             }
             logger.warn("Failed to block writes: indexName={}, response={}", indexName, response.getContentAsString());
         } catch (final Exception e) {
             logger.warn("Failed to block writes: indexName={}", indexName, e);
         }
         return false;
+    }
+
+    /**
+     * Tells whether the response to an add block request means that the index rejects writes. An index that
+     * had the block already is acknowledged with no shards to confirm and an empty list of indices.
+     *
+     * @param content the body of the response
+     * @return true if the index rejects writes
+     */
+    protected static boolean isWriteBlockAdded(final Map<String, Object> content) {
+        if (Boolean.TRUE.equals(content.get("shards_acknowledged"))) {
+            return true;
+        }
+        return Boolean.TRUE.equals(content.get("acknowledged")) && content.get("indices") instanceof final List<?> indices
+                && indices.isEmpty();
     }
 
     /**
@@ -1418,8 +1434,13 @@ public class SearchEngineClient implements Client {
                     .execute()
                     .actionGet(ComponentUtil.getFessConfig().getIndexIndicesTimeout());
         } catch (final Exception e) {
-            logger.error("Failed to unblock writes: indexName={}. If writes to it keep failing, set index.blocks.write to false.",
-                    indexName, e);
+            if (e instanceof final OpenSearchException ose && ose.status() == RestStatus.NOT_FOUND) {
+                // the delete went through although it was not reported, and the block went with it
+                logger.debug("No index to unblock: indexName={}", indexName, e);
+            } else {
+                logger.error("Failed to unblock writes: indexName={}. If writes to it keep failing, set index.blocks.write to false.",
+                        indexName, e);
+            }
         }
     }
 
