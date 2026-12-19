@@ -25,8 +25,12 @@ import org.apache.logging.log4j.Level;
 import org.codelibs.fess.crawler.client.CrawlerClient;
 import org.codelibs.fess.crawler.client.CrawlerClientFactory;
 import org.codelibs.fess.crawler.client.fs.FileSystemClient;
+import org.codelibs.fess.crawler.entity.RequestData;
+import org.codelibs.fess.crawler.entity.ResponseData;
+import org.codelibs.fess.crawler.exception.CrawlingAccessException;
 import org.codelibs.fess.entity.DataStoreParams;
 import org.codelibs.fess.helper.CrawlerStatsHelper;
+import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -640,6 +644,34 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
             final String logged = String.join("\n", appender.messagesAt(Level.WARN));
             assertTrue(logged, logged.contains("CrawlerClient not available"));
             assertTrue(logged, logged.contains("smb://host/share/file.txt"));
+            assertFalse(logged, logged.contains("pw-sample"));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_addDocument_failedFetchLogsNoUserInfoInTheStackTrace() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.register(new CrawlerStatsHelper(), "crawlerStatsHelper");
+        final CrawlerClientFactory factory = new CrawlerClientFactory();
+        factory.addClient("smb:.*", new FileSystemClient() {
+            @Override
+            public ResponseData execute(final RequestData request) {
+                throw new CrawlingAccessException("Connection refused");
+            }
+        });
+        final FileListIndexUpdateCallbackImpl callback = new FileListIndexUpdateCallbackImpl(noopCallback(), factory, 1);
+        final Map<String, Object> dataMap = new HashMap<>();
+        dataMap.put("url", "smb://user:pw-sample@host/share/file.txt");
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(FileListIndexUpdateCallbackImpl.class.getName(), Level.WARN);
+        try {
+            callback.addDocument(new DataStoreParams(), dataMap);
+            // the message and the stack trace of the attached exception
+            final String logged = String.join("\n", appender.renderedEvents());
+            assertTrue(logged, logged.contains("Failed to access url"));
+            assertTrue(logged, logged.contains("Failed to add document. url: smb://host/share/file.txt"));
             assertFalse(logged, logged.contains("pw-sample"));
         } finally {
             appender.detach();
