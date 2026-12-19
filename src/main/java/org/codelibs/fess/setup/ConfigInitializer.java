@@ -156,7 +156,7 @@ public final class ConfigInitializer {
             final boolean changed = current != null && !current.isEmpty() && !DEFAULT_CIPHER_KEY.equals(current);
             if (!force && changed) {
                 throw new SetupException(CIPHER_KEY + " in " + config + " has already been changed. Values Fess saved with it could not"
-                        + " be read under a new key. Pass --force to replace it anyway.");
+                        + " be read under a new key. Pass --force to replace it anyway, then convert them with rekey --old-key.");
             }
             set(lines, PASSWORD_KEY, adminPassword, "Initial password of the admin user, read when Fess first starts.");
             set(lines, CIPHER_KEY, cipherKey, "Secret key for encryption.");

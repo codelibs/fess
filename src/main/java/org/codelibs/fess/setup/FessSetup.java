@@ -141,7 +141,18 @@ public final class FessSetup {
                   --config names the file, by default app/WEB-INF/classes/fess_config.properties
                   under this Fess (/etc/fess/fess_config.properties for an RPM or DEB package).
                   A cipher key that is no longer the shipped one is replaced only with --force:
-                  values Fess saved under the old key could not be read afterwards.
+                  values Fess saved under the old key cannot be read until rekey converts them.
+
+              rekey [--apply] [--old-key <key>] [--config <file>] [--system-properties <file>] [--url <engine url>]
+                  Convert what Fess saved under the old cipher key to the app.cipher.key in use now:
+                  the passwords and parameters of the crawl settings, the values in system.properties
+                  and the favorites of signed-in users. Set the new key, then run it while Fess is
+                  stopped, or running with the new key and no job; the search engine has to be up.
+                  Without --apply it only reports what it would do.
+                  --old-key is the key the values were saved under, ___change__me___ by default.
+                  The key and the engine settings are read from fess_config.properties and from
+                  their FESS_CONFIG_* variables in this shell. system.properties is per server, so
+                  run it on every server that keeps a password there.
 
             On a plugin or theme command, --dest names the plugins or themes directory to use
             in place of the one under this Fess.
@@ -181,6 +192,7 @@ public final class FessSetup {
             case "upgrade" -> upgrade(args, definitions, out, err);
             case "check" -> check(parseOptions(args, 1), definitions, out, err);
             case "init" -> init(args, out, err);
+            case "rekey" -> rekey(args, out, err);
             default -> {
                 err.println(USAGE);
                 yield EXIT_USAGE;
@@ -253,11 +265,113 @@ public final class FessSetup {
         if (keyReplaced) {
             out.println("warning: --force replaced the " + ConfigInitializer.CIPHER_KEY + " that was set before"
                     + (keyGenerated ? " with a generated one" : "")
-                    + ". Passwords and other values Fess encrypted under the old key can no longer be read; enter them again.");
+                    + ". What Fess encrypted under the old key cannot be read until bin/fess-setup rekey --old-key <old key>"
+                    + " converts it; without the old key, enter the passwords again.");
         }
         out.println("The password is read when Fess creates the user index, at its first start; it changes nothing afterwards.");
         out.println("Keep the cipher key: values Fess saves under it cannot be read under another one.");
         return EXIT_OK;
+    }
+
+    /**
+     * Converts what was saved under another cipher key to the one in use now.
+     *
+     * @param args the command line
+     * @param out the stream for normal output
+     * @param err the stream for errors
+     * @return 0 on success, 1 if something was left unconverted, 2 on a usage error
+     * @throws SetupException if the settings or the engine cannot be used
+     */
+    private static int rekey(final String[] args, final PrintStream out, final PrintStream err) throws SetupException {
+        String oldKey = ConfigInitializer.DEFAULT_CIPHER_KEY;
+        String url = null;
+        Path config = null;
+        Path systemProperties = null;
+        boolean apply = false;
+        for (int i = 1; i < args.length; i++) {
+            switch (args[i]) {
+            case "--old-key", "--config", "--system-properties", "--url" -> {
+                if (i + 1 >= args.length) {
+                    err.println("error: " + args[i] + " needs a value");
+                    return EXIT_USAGE;
+                }
+                final String value = args[++i];
+                switch (args[i - 1]) {
+                case "--old-key" -> oldKey = value;
+                case "--config" -> config = Path.of(value);
+                case "--system-properties" -> systemProperties = Path.of(value);
+                default -> url = value;
+                }
+            }
+            case "--apply" -> apply = true;
+            default -> {
+                err.println("error: unexpected argument " + args[i]);
+                err.println(USAGE);
+                return EXIT_USAGE;
+            }
+            }
+        }
+        if (config == null) {
+            config = ConfigInitializer.defaultConfig(Path.of(fessHome()));
+        }
+        final RekeySettings settings = RekeySettings.resolve(config, System::getenv, url);
+        if (!"aes".equalsIgnoreCase(settings.algorithm())) {
+            throw new SetupException("app.cipher.algorithm is " + settings.algorithm() + ". rekey converts aes only.");
+        }
+        if (settings.key().isEmpty() || settings.key().equals(oldKey)) {
+            throw new SetupException("app.cipher.key is the old key. Set the new key first, in " + config + " or as "
+                    + RekeySettings.envName("app.cipher.key") + " in this shell, as Fess gets it. Then run rekey.");
+        }
+        if (systemProperties == null) {
+            systemProperties = systemProperties(config, System.getenv("FESS_CONF_PATH"));
+        }
+        out.println("Engine             " + settings.engineUrl());
+        out.println("Indices            " + settings.configIndex() + ".*, " + settings.logIndex() + ".*");
+        out.println("Config             " + config + " (app.cipher.key from "
+                + (settings.keyFromEnvironment() ? "the environment)" : "this file)"));
+        out.println("System properties  " + systemProperties + (Files.isRegularFile(systemProperties) ? "" : " (not found)"));
+        final EngineClient engine =
+                new EngineClient(settings.engineUrl(), settings.username(), settings.password(), settings.certificateAuthorities());
+        engine.ping();
+        final CipherKeyMigration.Report report =
+                new CipherKeyMigration(engine, new KeyConverter(new StoredValueCipher(oldKey), new StoredValueCipher(settings.key())),
+                        settings.configIndex(), settings.logIndex()).run(systemProperties, apply);
+        out.println();
+        out.println(apply ? "Converted:" : "To convert:");
+        report.places().forEach((place, count) -> out.printf("  %-40s %d value(s)%n", place, count));
+        out.printf("  %-40s %d user(s), %d favorite(s)%n", "favorites of signed-in users", report.users(), report.favorites());
+        out.println("Already under the new key: " + report.current() + " value(s)");
+        if (!report.unreadable().isEmpty()) {
+            out.println("Left as they are, because neither key reads them:");
+            report.unreadable().forEach(name -> out.println("  " + name));
+        }
+        if (!report.changed().isEmpty()) {
+            out.println("Changed while being converted (stop Fess, then run rekey again):");
+            report.changed().forEach(name -> out.println("  " + name));
+        }
+        if (!apply) {
+            out.println("Nothing was written. Run again with --apply, while Fess is stopped or runs the new key with no job.");
+        }
+        return report.unreadable().isEmpty() && report.changed().isEmpty() ? EXIT_OK : EXIT_FAILED;
+    }
+
+    /**
+     * Returns the {@code system.properties} that goes with a configuration file.
+     *
+     * @param config the {@code fess_config.properties}
+     * @param confPath the value of {@code FESS_CONF_PATH}, or null
+     * @return {@code system.properties} in {@code FESS_CONF_PATH} when it is set, else in
+     *         {@code WEB-INF/conf} for the file of a ZIP package, else beside the file
+     */
+    static Path systemProperties(final Path config, final String confPath) {
+        if (confPath != null && !confPath.isBlank()) {
+            return Path.of(confPath, "system.properties");
+        }
+        final Path directory = config.toAbsolutePath().getParent();
+        if (directory.endsWith(Path.of("WEB-INF", "classes"))) {
+            return directory.resolveSibling("conf").resolve("system.properties");
+        }
+        return directory.resolve("system.properties");
     }
 
     /**

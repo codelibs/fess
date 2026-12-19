@@ -229,6 +229,31 @@ lets a web crawl configuration use it in its start URLs. If you removed `file` f
 gave both a role whatever the mode of the file, for example `0600`. Run the file crawls again to apply this to documents
 that are already indexed.
 
+**`bin/fess-setup rekey` moves an installation to its own `app.cipher.key`.** An installation that runs on the shipped key
+`___change__me___` (the admin screens show a warning icon for it) can change the key without entering its passwords again:
+
+1. Back up the search engine data and `system.properties`.
+2. Stop Fess.
+3. Set a new key of 16, 24 or 32 ASCII characters as `app.cipher.key`, in `fess_config.properties` or as
+   `FESS_CONFIG_APP_CIPHER_KEY`.
+4. Run `bin/fess-setup rekey` to see what would be converted, then `bin/fess-setup rekey --apply`.
+5. Start Fess.
+
+It converts the passwords and `{cipher}` parameters of web, file and data store configurations and of web and file
+authentications, the `{cipher}` values in `system.properties` such as the LDAP admin password, and the favorites of
+logged-in users. Search, click and chat logs keep the earlier user codes, so analytics count a user twice across the
+change. `--old-key <key>` converts from another key than the shipped one. A backup or configuration export made before the
+change holds values under the old key; run the command again after restoring one.
+
+* The command reads the key and the search engine settings from `fess_config.properties` and from their `FESS_CONFIG_*`
+  variables in the shell it runs in. It does not read `/etc/sysconfig/fess` or `/etc/default/fess`, so export what you set
+  there first. The RPM and DEB packages have it at `/usr/share/fess/bin/fess-setup`.
+* `system.properties` belongs to each server: run the command on every server that keeps a password there.
+* With Docker, set `FESS_CONFIG_APP_CIPHER_KEY`, recreate the container, and run
+  `docker compose exec fess01 /usr/share/fess/bin/fess-setup rekey --apply` before any job runs. Pass `--config` if you
+  override `fess_config.properties`. A `system.properties` that is not on a volume does not survive the recreation, so
+  enter the LDAP admin password again.
+
 **The RPM and DEB packages install `fess_config.properties` with mode `0640`.** The file holds `app.cipher.key` and
 the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade does not change the mode of a
 file that you or `fess-setup init` edited, and a DEB upgrade does not change it at all, so run this after the upgrade:
