@@ -25,8 +25,8 @@ import java.nio.file.attribute.GroupPrincipal;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
-import java.util.EnumSet;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
@@ -761,6 +761,10 @@ public class PermissionHelperTest extends UnitFessTestCase {
     }
 
     private static PosixFileAttributeView posixView(final UserPrincipal owner, final GroupPrincipal group) {
+        return posixView(owner, group, "rw-r-----");
+    }
+
+    private static PosixFileAttributeView posixView(final UserPrincipal owner, final GroupPrincipal group, final String mode) {
         return new PosixFileAttributeView() {
             @Override
             public String name() {
@@ -782,7 +786,7 @@ public class PermissionHelperTest extends UnitFessTestCase {
 
                     @Override
                     public Set<PosixFilePermission> permissions() {
-                        return EnumSet.noneOf(PosixFilePermission.class);
+                        return PosixFilePermissions.fromString(mode);
                     }
 
                     @Override
@@ -916,6 +920,27 @@ public class PermissionHelperTest extends UnitFessTestCase {
     @Test
     public void test_getFileRoleTypeList_posixOwnerAndGroup() {
         assertEquals(List.of("1bob", "2staff"), permissionHelper.getFileRoleTypeList(fileResponse(posixView(user("bob"), group("staff")))));
+    }
+
+    @Test
+    public void test_getFileRoleTypeList_posixGroupCannotRead() {
+        assertEquals(List.of("1bob"), posixRoleTypeList("rw-------"));
+        // others are not turned into a role, and they do not give the group its role back
+        assertEquals(List.of("1bob"), posixRoleTypeList("rw----r--"));
+    }
+
+    @Test
+    public void test_getFileRoleTypeList_posixOwnerCannotRead() {
+        assertEquals(List.of("2staff"), posixRoleTypeList("-w-r-----"));
+    }
+
+    @Test
+    public void test_getFileRoleTypeList_posixNeitherCanRead() {
+        assertTrue(posixRoleTypeList("-wx-wxrwx").isEmpty());
+    }
+
+    private List<String> posixRoleTypeList(final String mode) {
+        return permissionHelper.getFileRoleTypeList(fileResponse(posixView(user("bob"), group("staff"), mode)));
     }
 
     @Test

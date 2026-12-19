@@ -24,12 +24,14 @@ import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.GroupPrincipal;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.UserPrincipal;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -570,6 +572,8 @@ public class PermissionHelper {
     /**
      * Extracts role type information from file system response data.
      * Processes ACL (Access Control List) or POSIX file attributes to extract user and group information.
+     * Only those who can read the file get a role: an ACL entry must cover READ_DATA, and the POSIX owner
+     * and group need the read bit of their own class. The POSIX permission of others is not turned into a role.
      *
      * @param responseData the response data containing file system metadata
      * @return a list of role type strings extracted from the file permissions
@@ -603,15 +607,16 @@ public class PermissionHelper {
                     });
                 } else if (fileAttributeView instanceof final PosixFileAttributeView posixFileAttributeView) {
                     final PosixFileAttributes attributes = posixFileAttributeView.readAttributes();
+                    final Set<PosixFilePermission> permissions = attributes.permissions();
                     final UserPrincipal userPrincipal = attributes.owner();
-                    if (userPrincipal != null) {
+                    if (userPrincipal != null && permissions.contains(PosixFilePermission.OWNER_READ)) {
                         if (logger.isDebugEnabled()) {
                             logger.debug("Principal: [{}] {}", userPrincipal.getClass().getName(), userPrincipal);
                         }
                         roleTypeList.add(systemHelper.getSearchRoleByUser(userPrincipal.getName()));
                     }
                     final GroupPrincipal groupPrincipal = attributes.group();
-                    if (groupPrincipal != null) {
+                    if (groupPrincipal != null && permissions.contains(PosixFilePermission.GROUP_READ)) {
                         if (logger.isDebugEnabled()) {
                             logger.debug("Principal: [{}] {}", groupPrincipal.getClass().getName(), groupPrincipal);
                         }
