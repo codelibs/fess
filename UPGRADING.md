@@ -174,8 +174,9 @@ monitor or client that expects `400`. An over-long request header is still answe
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
 `rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
-`bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception` and the
-`crawler.document.tika.*` keys. Fess uses the value it ships for each of them and writes a warning
+`bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception`, the
+`crawler.document.tika.*` keys, `crawler.data.max.bytes`, `crawler.document.max.content.length` and
+`crawler.document.max.content.length.mimetypes`. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
 **Korean suggest words leave out particles, endings and predicates.** Until 15.10 the suggest words taken from
@@ -286,6 +287,12 @@ that the user was saved or deleted or that the password was changed. Now the ope
 with 0 on success, and the delete command also when there is nothing to delete, or the user cannot be deleted in Fess.
 A failed delete, or a failed save that renames a user and sets a password, leaves the user in Fess without their
 passkeys.
+
+**The maximum sizes of the crawler can be set in `fess_config.properties`.** `crawler.document.max.content.length` and
+`crawler.document.max.content.length.mimetypes` override `crawler/contentlength.xml`, and `crawler.data.max.bytes` sets
+the largest data that a web or file crawl keeps for a document (37,000,000 bytes). Left blank, nothing changes. If you
+have your own copy of `crawler/contentlength.xml`, set the class of `contentLengthHelper` to
+`org.codelibs.fess.crawler.helper.FessContentLengthHelper` to use the first two keys.
 
 ## Upgrading to 15.10
 

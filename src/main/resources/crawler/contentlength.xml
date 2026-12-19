@@ -4,8 +4,9 @@
 <components namespace="fessCrawler">
 	<include path="crawler/container.xml" />
 
+	<!-- crawler.document.max.content.length* of fess_config.properties take precedence over these values. -->
 	<component name="contentLengthHelper"
-		class="org.codelibs.fess.crawler.helper.ContentLengthHelper" instance="singleton">
+		class="org.codelibs.fess.crawler.helper.FessContentLengthHelper" instance="singleton">
 		<property name="defaultMaxLength">10485760</property><!-- 10M -->
 		<postConstruct name="addMaxLength">
 			<arg>"text/html"</arg>
