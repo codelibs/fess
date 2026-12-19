@@ -158,6 +158,21 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_writeSystemProperties_masksTheSystemPropertyTextPerLine() throws Exception {
+        final String key = "system.properties";
+        ComponentUtil.getSystemProperties().setProperty(key, "foo.token=tk1\nfoo.mode=fast");
+
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(out)) {
+            new MaintenanceHelper().writeSystemProperties(zos, "diag");
+        } finally {
+            ComponentUtil.getSystemProperties().remove(key);
+        }
+
+        assertEquals("foo.token=XXXXXXXX\nfoo.mode=fast", readEntry(out.toByteArray(), "diag/system.properties").getProperty(key));
+    }
+
+    @Test
     public void test_writeSystemProperties_removesUrlUserInfoFromAnOrdinaryValue() throws Exception {
         final String key = "content_chunker.embedding.opensearch.api.url";
         ComponentUtil.getSystemProperties().setProperty(key, "http://" + "embed-user:embed-pass" + "@search.example.com:9200/path");

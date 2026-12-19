@@ -129,6 +129,32 @@ public class AdminSysteminfoActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_maskPropertyLines_masksSecretValuesAndKeepsTheRest() {
+        assertEquals(
+                "javax.net.ssl.trustStorePassword=XXXXXXXX\r\n fess.config.ldap.admin.security.credentials =XXXXXXXX\n"
+                        + "foo.apikey=XXXXXXXX\nfoo.mode=a=b\nfoo.url=http://host/\nfoo.password=\nflag\n# x.secret=XXXXXXXX",
+                AdminSysteminfoAction.maskPropertyLines("javax.net.ssl.trustStorePassword=pw$1\r\n"
+                        + " fess.config.ldap.admin.security.credentials =pw2\nfoo.apikey={cipher}abc\nfoo.mode=a=b\n"
+                        + "foo.url=http://user:pw@host/\nfoo.password=\nflag\n# x.secret=s3"));
+        assertEquals("", AdminSysteminfoAction.maskPropertyLines(""));
+        assertNull(AdminSysteminfoAction.maskPropertyLines(null));
+    }
+
+    @Test
+    public void test_systemPropertyText_isMaskedPerLineInFessPropAndBugReportItems() {
+        ComponentUtil.getSystemProperties().setProperty(Constants.APP_VALUE_PROPERTY, "foo.password=pw1\nfoo.mode=fast");
+        try {
+            final String expected = "foo.password=XXXXXXXX\nfoo.mode=fast";
+
+            assertEquals(expected,
+                    findValue(AdminSysteminfoAction.getFessPropItems(ComponentUtil.getFessConfig()), Constants.APP_VALUE_PROPERTY));
+            assertEquals(expected, findValue(AdminSysteminfoAction.getBugReportItems(), Constants.APP_VALUE_PROPERTY));
+        } finally {
+            ComponentUtil.getSystemProperties().remove(Constants.APP_VALUE_PROPERTY);
+        }
+    }
+
+    @Test
     public void test_getFessPropItems_masksTheStorageSecretKey() {
         ComponentUtil.getSystemProperties().setProperty(Constants.STORAGE_SECRET_KEY, "s3-secret-value");
         ComponentUtil.getSystemProperties().setProperty(Constants.STORAGE_BUCKET, "fess-bucket");
