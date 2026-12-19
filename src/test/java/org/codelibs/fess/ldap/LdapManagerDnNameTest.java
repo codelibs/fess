@@ -151,7 +151,7 @@ public class LdapManagerDnNameTest extends UnitFessTestCase {
 
             assertEquals(List.of("search ou=People,dc=example,dc=com", "delete uid=taro,ou=People,dc=example,dc=com",
                     "search ou=People,dc=example,dc=com"), server.requests);
-            return logs.messagesAt(Level.WARN);
+            return logs.messagesOnThisThreadAt(Level.WARN);
         } finally {
             logs.detach();
         }
