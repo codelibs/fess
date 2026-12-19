@@ -37,6 +37,7 @@ import org.codelibs.fess.entity.FessUser;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.entity.TagChange;
 import org.codelibs.fess.exception.TagTypeConflictException;
+import org.codelibs.fess.helper.RoleQueryHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.helper.TagTypeHelper;
 import org.codelibs.fess.helper.VirtualHostHelper;
@@ -83,6 +84,7 @@ final class TagHandlerTestSupport {
         Env() {
             ComponentUtil.setFessConfig(fessConfig);
             ComponentUtil.register(new SystemHelper(), "systemHelper");
+            ComponentUtil.register(new RoleQueryHelper(), "roleQueryHelper");
             ComponentUtil.register(new VirtualHostHelper() {
                 @Override
                 public String getVirtualHostKey() {
@@ -441,6 +443,11 @@ final class TagHandlerTestSupport {
         @Override
         public List<String> getSearchGuestRoleList() {
             return List.of("Rguest", "1guest");
+        }
+
+        @Override
+        public String getRoleSearchDeniedPrefix() {
+            return "D";
         }
 
         @Override

@@ -27,6 +27,7 @@ import java.util.Set;
 import org.codelibs.core.misc.Pair;
 import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
+import org.codelibs.fess.helper.RoleQueryHelper;
 import org.codelibs.fess.helper.TagTypeHelper;
 import org.codelibs.fess.helper.VirtualHostHelper;
 import org.codelibs.fess.opensearch.config.exentity.TagType;
@@ -229,6 +230,7 @@ public class TagQueryRestrictionTest extends QueryTestBase {
                 return "";
             }
         }, "virtualHostHelper");
+        ComponentUtil.register(new RoleQueryHelper(), "roleQueryHelper");
         ComponentUtil.register(new TagTypeHelper() {
             // the mock request lives across the callers of a test: keep each caller's cache apart
             private final Map<String, Optional<TagType>> cache = new HashMap<>();

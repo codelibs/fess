@@ -117,7 +117,8 @@ public class LabelTypeHelper extends AbstractConfigHelper {
     }
 
     /**
-     * Returns a list of label type items.
+     * Returns a list of label type items. A label with a deny entry that applies to the caller is left out, even
+     * if the caller holds one of its other permissions.
      *
      * @param searchRequestType The search request type.
      * @param requestLocale The request locale.
@@ -152,6 +153,9 @@ public class LabelTypeHelper extends AbstractConfigHelper {
             }
         } else {
             for (final LabelTypeItem item : labelList) {
+                if (ComponentUtil.getRoleQueryHelper().isDenied(roleSet, item.getPermissions())) {
+                    continue;
+                }
                 final Set<String> permissions = stream(item.getPermissions()).get(stream -> stream.collect(Collectors.toSet()));
                 for (final String roleValue : roleSet) {
                     if (permissions.contains(roleValue)) {
