@@ -65,6 +65,13 @@ case "$1" in
 esac
 
 if [ "x$IS_UPGRADE" != "xtrue" ]; then
+    # fess-setup init is for a new installation only: a value saved under one cipher key cannot be
+    # read under another, so the package does not run it
+    echo "### Before the first start, set the admin password and the cipher key by executing"
+    echo " sudo ${packaging.fess.bin.dir}/fess-setup init"
+    echo "### Do not run it if the OpenSearch to use already holds Fess data, of another server or of an earlier"
+    echo "### installation: set the app.cipher.key it was saved with in ${packaging.fess.conf.dir}/fess_config.properties"
+
     if command -v systemctl >/dev/null; then
         echo "### NOT starting on installation, please execute the following statements to configure fess service to start automatically using systemd"
         echo " sudo systemctl daemon-reload"
