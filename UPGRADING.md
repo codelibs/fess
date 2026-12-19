@@ -258,6 +258,13 @@ long on a page is skipped there with a warning in `fess.log`.
 **The storage screen and `/api/admin/storage` refuse object names with control characters.** Fess can no longer
 upload, download, tag or delete an object with, for example, a tab or a line break in its name.
 
+**Users, roles, groups and passkeys cannot be changed while the user indices are rebuilt.** Admin > Maintenance >
+"Rebuild Config Index" now blocks writes to each `fess_user.*` index while it is copied, so a change made then is no longer
+lost: saving it fails, and so does a passkey sign-in. A part of the change, such as the LDAP entry, may already be
+written when it fails. If Fess stops during a rebuild and saving keeps failing, run the rebuild again.
+Run it only while no one is changing users or registering them in bulk: a write that arrives while an index is being
+recreated can stop the rebuild, with its documents left only in the backup index.
+
 **A document that is taken for a zip bomb is indexed without its content, and the ratio is 2.** 15.10 rejected a text
 of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it as a
 failure URL. 15.11 rejects it from 2 times and indexes the document without its content, with a WARN `Could not extract
