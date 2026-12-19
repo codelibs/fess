@@ -266,6 +266,30 @@ public class RoleQueryHelper {
     }
 
     /**
+     * Tells whether a deny entry of the given permissions applies to the caller. A deny entry wins over an allow
+     * entry, as in the role filter of the document search. While the permissions of the current request are not
+     * resolved (see {@link #isPermissionUnresolved()}), every deny entry applies, because the roles can be missing
+     * the denied group.
+     *
+     * @param roleSet the roles of the caller
+     * @param permissions the encoded permission entries, which may be null
+     * @return true if a deny entry applies
+     */
+    public boolean isDenied(final Set<String> roleSet, final String[] permissions) {
+        if (permissions == null) {
+            return false;
+        }
+        final String deniedPrefix = ComponentUtil.getFessConfig().getRoleSearchDeniedPrefix();
+        final boolean unresolved = isPermissionUnresolved();
+        for (final String permission : permissions) {
+            if (permission.startsWith(deniedPrefix) && (unresolved || roleSet.contains(permission.substring(deniedPrefix.length())))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Processes the access token.
      * @param request The HTTP request.
      * @param roleSet The set of roles.

@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.service.LabelTypeService;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.helper.LabelTypeHelper.LabelTypePattern;
@@ -35,6 +36,8 @@ public class LabelTypeHelperTest extends UnitFessTestCase {
 
     private LabelTypeHelper labelTypeHelper;
 
+    private MockRoleQueryHelper roleQueryHelper;
+
     @Override
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
@@ -42,7 +45,8 @@ public class LabelTypeHelperTest extends UnitFessTestCase {
         ComponentUtil.register(new SystemHelper(), "systemHelper");
         ComponentUtil.register(new MockLabelTypeService(), LabelTypeService.class.getCanonicalName());
         ComponentUtil.register(new MockVirtualHostHelper(), "virtualHostHelper");
-        ComponentUtil.register(new MockRoleQueryHelper(), "roleQueryHelper");
+        roleQueryHelper = new MockRoleQueryHelper();
+        ComponentUtil.register(roleQueryHelper, "roleQueryHelper");
     }
 
     @Test
@@ -142,6 +146,38 @@ public class LabelTypeHelperTest extends UnitFessTestCase {
         // Test when labelTypeItemList is null (triggers init)
         List<Map<String, String>> result = labelTypeHelper.getLabelTypeItemList(SearchRequestType.SEARCH, Locale.ROOT);
         assertNotNull(result);
+    }
+
+    @Test
+    public void test_getLabelTypeItemList_denyWinsOverAllow() {
+        labelTypeHelper.refresh(List.of(createLabelType("allowed", "Rguest"), createLabelType("denied", "Rguest", "D2dev"),
+                createLabelType("deniedOthers", "Rguest", "D2sales")));
+        roleQueryHelper.roleSet.add("Rguest");
+        roleQueryHelper.roleSet.add("2dev");
+
+        assertEquals(List.of("allowed", "deniedOthers"), getLabelValues());
+    }
+
+    @Test
+    public void test_getLabelTypeItemList_unresolvedPermissionsHideLabelsWithDenyEntries() {
+        labelTypeHelper.refresh(List.of(createLabelType("allowed", "Rguest"), createLabelType("deniedOthers", "Rguest", "D2sales")));
+        roleQueryHelper.roleSet.add("Rguest");
+        roleQueryHelper.unresolved = true;
+
+        assertEquals(List.of("allowed"), getLabelValues());
+    }
+
+    private List<String> getLabelValues() {
+        return labelTypeHelper.getLabelTypeItemList(SearchRequestType.SEARCH).stream().map(m -> m.get(Constants.ITEM_VALUE)).toList();
+    }
+
+    private static LabelType createLabelType(final String value, final String... permissions) {
+        final LabelType labelType = new LabelType();
+        labelType.setName(value);
+        labelType.setValue(value);
+        labelType.setPermissions(permissions);
+        labelType.setVirtualHost("");
+        return labelType;
     }
 
     @Test
@@ -374,10 +410,19 @@ public class LabelTypeHelperTest extends UnitFessTestCase {
     }
 
     private static class MockRoleQueryHelper extends RoleQueryHelper {
+        final Set<String> roleSet = new HashSet<>();
+
+        boolean unresolved;
+
         @Override
         public Set<String> build(SearchRequestType searchRequestType) {
-            // Return empty set for no roles
-            return new HashSet<>();
+            // no roles unless a test adds them
+            return new HashSet<>(roleSet);
+        }
+
+        @Override
+        public boolean isPermissionUnresolved() {
+            return unresolved;
         }
     }
 }

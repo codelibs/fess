@@ -63,6 +63,8 @@ public class TagTypeHelperTest extends UnitFessTestCase {
 
     private int visibleMaxSize;
 
+    private boolean permissionUnresolved;
+
     @Override
     protected void setUp(final TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
@@ -72,6 +74,7 @@ public class TagTypeHelperTest extends UnitFessTestCase {
         userTagEnabled = true;
         guestRoleList = new ArrayList<>(List.of("Rguest", "1guest"));
         visibleMaxSize = 1000;
+        permissionUnresolved = false;
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
 
@@ -116,6 +119,11 @@ public class TagTypeHelperTest extends UnitFessTestCase {
             }
 
             @Override
+            public String getRoleSearchDeniedPrefix() {
+                return "D";
+            }
+
+            @Override
             public List<String> getSearchGuestRoleList() {
                 return guestRoleList;
             }
@@ -131,6 +139,11 @@ public class TagTypeHelperTest extends UnitFessTestCase {
             @Override
             public Set<String> build(final SearchRequestType searchRequestType) {
                 return roleSet;
+            }
+
+            @Override
+            public boolean isPermissionUnresolved() {
+                return permissionUnresolved;
             }
         }, "roleQueryHelper");
         tagTypeBhv = new MockTagTypeBhv();
@@ -392,6 +405,78 @@ public class TagTypeHelperTest extends UnitFessTestCase {
         }
         assertTrue(values.contains(others.get(0).getTagValue()));
         assertEquals(1, tagTypeBhv.lastFetchSize);
+    }
+
+    @Test
+    public void test_visibility_denyWinsOverAllowForOthers() {
+        login("bob");
+        roleSet.add("1bob");
+        roleSet.add("2dev");
+        final TagType denied = store(createTagType("denied", "alice", "1alice", "Rguest", "D2dev"));
+        // a denied sharing role hides the tag from everyone but the owner
+        final TagType deniedSharing = store(createTagType("sharing", "alice", "1alice", "Rguest", "DRguest"));
+        final TagType deniedOthers = store(createTagType("others", "alice", "1alice", "Rguest", "D2sales"));
+
+        assertEquals(Set.of(deniedOthers.getTagValue()),
+                tagTypeHelper
+                        .getVisibleTagTypes(List.of(denied.getTagValue(), deniedSharing.getTagValue(), deniedOthers.getTagValue()),
+                                SearchRequestType.JSON)
+                        .keySet());
+    }
+
+    @Test
+    public void test_visibility_ownerSeesTagWithDenyEntry() {
+        login("alice");
+        roleSet.add("2dev");
+        permissionUnresolved = true;
+        final TagType tagType = store(createTagType("foo", "alice", "1alice", "D2dev"));
+
+        assertTrue(tagTypeHelper.getVisibleTagTypes(List.of(tagType.getTagValue()), SearchRequestType.JSON)
+                .containsKey(tagType.getTagValue()));
+    }
+
+    @Test
+    public void test_visibility_unresolvedPermissionsHideTagsWithDenyEntries() {
+        login("bob");
+        roleSet.add("1bob");
+        permissionUnresolved = true;
+        final TagType shared = store(createTagType("shared", "alice", "1alice", "Rguest"));
+        final TagType deniedOthers = store(createTagType("others", "alice", "1alice", "Rguest", "D2sales"));
+
+        assertEquals(Set.of(shared.getTagValue()),
+                tagTypeHelper.getVisibleTagTypes(List.of(shared.getTagValue(), deniedOthers.getTagValue()), SearchRequestType.JSON)
+                        .keySet());
+    }
+
+    @Test
+    public void test_getVisibleTagValues_excludesDenyEntries() {
+        login("alice");
+        roleSet.add("1alice");
+        roleSet.add("2dev");
+
+        tagTypeHelper.getVisibleTagValues(SearchRequestType.JSON);
+
+        final String ownQuery = tagTypeBhv.queries.get(0);
+        assertFalse(ownQuery.contains("\"permissions\""), ownQuery);
+        final String otherQuery = tagTypeBhv.queries.get(1);
+        assertTrue(otherQuery.contains("\"D1alice\""), otherQuery);
+        assertTrue(otherQuery.contains("\"D2dev\""), otherQuery);
+        assertTrue(otherQuery.contains("\"DRguest\""), otherQuery);
+        assertFalse(otherQuery.contains("\"prefix\""), otherQuery);
+    }
+
+    @Test
+    public void test_getVisibleTagValues_unresolvedPermissionsExcludeAnyDenyEntry() {
+        login("alice");
+        roleSet.add("1alice");
+        permissionUnresolved = true;
+
+        tagTypeHelper.getVisibleTagValues(SearchRequestType.JSON);
+
+        assertFalse(tagTypeBhv.queries.get(0).contains("\"prefix\""), tagTypeBhv.queries.get(0));
+        final String otherQuery = tagTypeBhv.queries.get(1);
+        assertTrue(otherQuery.contains("\"prefix\""), otherQuery);
+        assertTrue(otherQuery.contains("\"D\""), otherQuery);
     }
 
     @Test

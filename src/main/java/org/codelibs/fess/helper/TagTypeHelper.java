@@ -206,7 +206,7 @@ public class TagTypeHelper {
      * private tag of a user named {@code guest} is not shared.
      *
      * @param tagType the tag type
-     * @return true if every logged-in user may see the tag
+     * @return true if the tag is shared with every logged-in user; a deny entry can still hide it from some
      */
     public boolean isShared(final TagType tagType) {
         final String[] permissions = tagType.getPermissions();
@@ -247,7 +247,8 @@ public class TagTypeHelper {
     /**
      * Returns the tag types of the given values that the caller may see, without their paths.
      * Nothing is visible to a caller who is not logged in. Otherwise a tag is visible when the virtual host of the request is not set or is the tag's,
-     * and the caller owns the tag or holds one of its permissions, the sharing roles included.
+     * and the caller owns the tag, or holds one of its permissions, the sharing roles included, and no deny
+     * entry of the tag applies to the caller.
      * The result of each value is cached in the request. The admin search, which sees every tag,
      * is not handled here: the callers skip the tag restriction for it.
      *
@@ -293,10 +294,11 @@ public class TagTypeHelper {
 
     /**
      * Returns the values of the tags the caller may see: the caller's own tags and then those
-     * of others whose permissions the caller holds, limited to the virtual host of the request and to
-     * {@code user.tag.visible.max.size} tags. Empty for a caller who is not logged in. The result is
-     * cached in the request, so the tag facet and the tags of the hits share one lookup. The admin
-     * search, which sees every tag, is not handled here: the callers skip the tag restriction for it.
+     * of others whose permissions the caller holds and whose deny entries do not apply to the caller,
+     * limited to the virtual host of the request and to {@code user.tag.visible.max.size} tags. Empty
+     * for a caller who is not logged in. The result is cached in the request, so the tag facet and the
+     * tags of the hits share one lookup. The admin search, which sees every tag, is not handled here:
+     * the callers skip the tag restriction for it.
      *
      * @param type the search request type, never {@link SearchRequestType#ADMIN_SEARCH}
      * @return the visible tag values
@@ -338,10 +340,17 @@ public class TagTypeHelper {
         }));
         final int remaining = maxSize - tagTypeList.size();
         if (remaining > 0 && !roles.isEmpty()) {
+            final String deniedPrefix = ComponentUtil.getFessConfig().getRoleSearchDeniedPrefix();
+            final List<String> deniedRoles = roles.stream().map(role -> deniedPrefix + role).toList();
+            final boolean unresolved = ComponentUtil.getRoleQueryHelper().isPermissionUnresolved();
             tagTypeList.addAll(tagTypeBhv.selectList(cb -> {
                 cb.query().bool((must, should, mustNot, filter) -> {
                     filter.setPermissions_InScope(roles);
                     mustNot.setOwner_Term(userId);
+                    mustNot.setPermissions_InScope(deniedRoles);
+                    if (unresolved) {
+                        mustNot.setPermissions_Prefix(deniedPrefix);
+                    }
                     if (StringUtil.isNotBlank(virtualHostKey)) {
                         filter.setVirtualHost_Term(virtualHostKey);
                     }
@@ -800,7 +809,7 @@ public class TagTypeHelper {
             return true;
         }
         final String[] permissions = tagType.getPermissions();
-        if (permissions != null) {
+        if (permissions != null && !ComponentUtil.getRoleQueryHelper().isDenied(roles, permissions)) {
             for (final String permission : permissions) {
                 if (roles.contains(permission)) {
                     return true;
