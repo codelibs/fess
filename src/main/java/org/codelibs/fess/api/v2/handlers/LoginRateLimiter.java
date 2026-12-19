@@ -54,12 +54,15 @@ import jakarta.annotation.PreDestroy;
  * {@link #sweep} can be invoked periodically to evict empty entries.</p>
  *
  * <p>Memory cap: the entries map is bounded by {@link #effectiveCap}. When the cap
- * is reached, eviction picks the oldest <em>idle</em> entry (no in-window hits AND
+ * is reached, an insert examines up to {@link #EVICTION_SCAN_LIMIT} entries from the
+ * head of the map and evicts the first <em>idle</em> one (no in-window hits AND
  * no active lockout) — M-4: locked-out entries are never evicted, otherwise an
- * attacker could pump bogus usernames to silently release a victim's lockout. If
- * every entry is either locked or active the map is allowed to grow above cap by
- * one and a WARN is logged (best-effort policy: prefer correctness over a strict
- * cap). The cap defaults to {@link #DEFAULT_MAX_ENTRIES} (100,000) and can be
+ * attacker could pump bogus usernames to silently release a victim's lockout. The
+ * examined entries that are kept move to the tail, so later inserts reach the ones
+ * behind them and the time the map is locked does not grow with its size. If none of
+ * the examined entries is idle, the map is allowed to grow above cap by one and a
+ * WARN is logged (best-effort policy: prefer correctness over a strict cap). The cap
+ * defaults to {@link #DEFAULT_MAX_ENTRIES} (100,000) and can be
  * tuned via the {@code theme.api.login.rate.limit.max.entries} property.</p>
  *
  * <p>Sweep schedule: on DI init a {@link TimeoutManager} periodic task calls
@@ -90,6 +93,9 @@ public class LoginRateLimiter {
 
     /** Default maximum number of distinct (scope, key) entries in the map. */
     static final int DEFAULT_MAX_ENTRIES = 100_000;
+
+    /** Maximum number of entries that one insert at the cap examines to find an idle one. */
+    static final int EVICTION_SCAN_LIMIT = 100;
 
     /**
      * Rate-limit scope: distinguishes the bucket namespace so the same
@@ -139,13 +145,14 @@ public class LoginRateLimiter {
     private volatile boolean capWarnLogged = false;
 
     /**
-     * Insertion-ordered map capped at {@link #effectiveCap}. Access-order=false so the
-     * eldest-inserted entry is the natural FIFO candidate. Eviction is deliberately NOT
+     * Map capped at {@link #effectiveCap}. Access-order=false: the order is the order of insertion,
+     * changed only by {@link #evictIdleEntry}, so the head holds the next entries to examine.
+     * Eviction is deliberately NOT
      * delegated to {@link LinkedHashMap#removeEldestEntry} because that would happily
      * evict a locked-out entry — letting an attacker pump bogus usernames to silently
      * release a victim's lockout. Instead, all insertions go through
-     * {@link #insertWithEviction} which scans for an idle (no hits, no active lockout)
-     * eldest entry; if none exists the map grows by one and a WARN is logged. All
+     * {@link #insertWithEviction} which looks for an idle (no hits, no active lockout)
+     * entry near the head; if it finds none the map grows by one and a WARN is logged. All
      * mutations and removals are guarded by synchronized(entries).
      */
     private final Map<String, Entry> entries;
@@ -172,24 +179,17 @@ public class LoginRateLimiter {
     LoginRateLimiter(final LongSupplier clock, final int maxEntries) {
         this.clock = clock;
         this.effectiveCap = maxEntries;
-        // accessOrder=false: iteration order is insertion order, used by insertWithEviction
-        // to find the oldest idle entry. We do NOT override removeEldestEntry — eviction is
-        // performed explicitly in insertWithEviction so locked-out entries are never evicted.
+        // accessOrder=false: a lookup does not move an entry; only evictIdleEntry reorders. We do NOT
+        // override removeEldestEntry — eviction is performed explicitly in insertWithEviction so
+        // locked-out entries are never evicted.
         this.entries = new LinkedHashMap<>(16, 0.75f, false);
     }
 
     /**
      * Inserts a fresh Entry for {@code mapKey}, performing best-effort eviction to honour
-     * {@link #effectiveCap}. Locked-out entries (lockUntilEpochMs >= now) are NEVER evicted
-     * — M-4: otherwise an attacker could pump bogus usernames to silently release a victim's
-     * lockout. The eldest entry whose lockout has expired AND whose hit-deque contains no
-     * timestamp newer than the {@code idleWindowMs} threshold is chosen as the victim; if
-     * no such entry exists the map is allowed to grow above cap by one and a WARN is
-     * logged (best-effort policy: prefer correctness over a strict cap).
-     *
-     * <p>The {@code idleWindowMs} bound must not be shorter than any sliding window: the
-     * call sites use 60s, so it is at least {@link #MIN_IDLE_WINDOW_SECONDS} and defaults
-     * to {@link #DEFAULT_IDLE_WINDOW_SECONDS}.</p>
+     * {@link #effectiveCap}. If {@link #evictIdleEntry} finds nothing to remove, the map is
+     * allowed to grow above cap by one and a WARN is logged (best-effort policy: prefer
+     * correctness over a strict cap).
      *
      * <p>Must be called while holding {@code synchronized(entries)}.</p>
      *
@@ -197,45 +197,63 @@ public class LoginRateLimiter {
      */
     private Entry insertWithEviction(final String mapKey, final long now) {
         if (entries.size() >= effectiveCap) {
-            String victim = null;
-            for (final Map.Entry<String, Entry> en : entries.entrySet()) {
-                final Entry candidate = en.getValue();
-                synchronized (candidate) {
-                    // M-4: skip locked-out entries entirely. A locked-out entry must
-                    // survive cap pressure — otherwise an attacker could overflow the
-                    // map with bogus keys to release a victim's lockout.
-                    if (candidate.lockUntilEpochMs >= now) {
-                        continue;
-                    }
-                    // Idle = no hit within the idle window. We compare against peekLast()
-                    // because hits are appended in chronological order, so the newest hit
-                    // is at the tail. If even the newest hit is older than idleWindowMs, the
-                    // entry is stale and safe to evict.
-                    if (candidate.hits.isEmpty() || candidate.hits.peekLast() < now - idleWindowMs) {
-                        victim = en.getKey();
-                        break;
-                    }
-                }
-            }
-            if (victim != null) {
-                entries.remove(victim);
+            if (evictIdleEntry(now)) {
                 if (capWarnLogged && entries.size() < effectiveCap / 2) {
                     capWarnLogged = false;
                 }
-            } else // All entries are either locked-out or have a recent hit. Best-effort policy:
-            // allow the map to grow by one rather than evicting a locked entry, and log
-            // WARN so operators see the cap-pressure signal.
-            if (!capWarnLogged) {
+            } else if (!capWarnLogged) {
+                // Every entry examined is locked-out or has a recent hit. Best-effort policy:
+                // allow the map to grow by one rather than evicting a locked entry, and log
+                // WARN so operators see the cap-pressure signal.
                 logger.warn("""
-                        LoginRateLimiter entries map at cap={} but no idle entry to evict \
+                        LoginRateLimiter entries map at cap={} but no idle entry among the {} examined \
                         (all locked or active); growing temporarily. \
-                        Consider increasing theme.api.login.rate.limit.max.entries or investigating traffic anomaly.""", effectiveCap);
+                        Consider increasing theme.api.login.rate.limit.max.entries or investigating traffic anomaly.""", effectiveCap,
+                        EVICTION_SCAN_LIMIT);
                 capWarnLogged = true;
             }
         }
         final Entry e = new Entry();
         entries.put(mapKey, e);
         return e;
+    }
+
+    /**
+     * Examines up to {@link #EVICTION_SCAN_LIMIT} entries from the head of the map and removes the
+     * first one whose lockout has expired AND whose hit-deque contains no timestamp newer than the
+     * {@code idleWindowMs} threshold. Locked-out entries (lockUntilEpochMs >= now) are NEVER evicted
+     * — M-4: otherwise an attacker could pump bogus usernames to silently release a victim's
+     * lockout. The examined entries that are kept move to the tail, so the next call continues
+     * with the entries behind them.
+     *
+     * <p>The {@code idleWindowMs} bound must not be shorter than any sliding window: the
+     * call sites use 60s, so it is at least {@link #MIN_IDLE_WINDOW_SECONDS} and defaults
+     * to {@link #DEFAULT_IDLE_WINDOW_SECONDS}.</p>
+     *
+     * <p>Must be called while holding {@code synchronized(entries)}.</p>
+     *
+     * @return true if an entry was removed
+     */
+    private boolean evictIdleEntry(final long now) {
+        final Map<String, Entry> kept = new LinkedHashMap<>();
+        boolean evicted = false;
+        final Iterator<Map.Entry<String, Entry>> it = entries.entrySet().iterator();
+        while (!evicted && kept.size() < EVICTION_SCAN_LIMIT && it.hasNext()) {
+            final Map.Entry<String, Entry> en = it.next();
+            final Entry candidate = en.getValue();
+            synchronized (candidate) {
+                // Hits are appended in chronological order, so peekLast() is the newest one.
+                if (candidate.lockUntilEpochMs < now && (candidate.hits.isEmpty() || candidate.hits.peekLast() < now - idleWindowMs)) {
+                    evicted = true;
+                } else {
+                    kept.put(en.getKey(), candidate);
+                }
+            }
+            it.remove();
+        }
+        // The same Entry instances go back: a caller may already hold one of them.
+        entries.putAll(kept);
+        return evicted;
     }
 
     /**
