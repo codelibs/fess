@@ -238,6 +238,11 @@ user can write to. With a directory such as `/var/run`, `/etc/init.d/fess start`
 running, and `stop` and `status` do not find it. The default (`/var/run/fess`) and the systemd service need no change.
 On a DEB system where you edited `/etc/init.d/fess`, `dpkg` asks whether to keep your version.
 
+**Editing a document on the search screen of the administration pages is narrower.** The screen no longer sets
+`thumbnail`, the `config_id` of an existing document cannot be changed, changing its `url` removes its stored
+thumbnail, and a `file:`, `smb:`, `smb1:`, `ftp:`, `s3:` or `gcs:` URL cannot be added or changed. Crawling and the
+admin API are not affected.
+
 **The additional query is parsed on its own.** This matters only if you customized `QueryHelper`. A value of
 `additionalQuery` with `OR` can now return fewer results, one that starts with `AND` or `OR` makes every search fail,
 and a subclass has to override `applyAdditionalQuery`, not `appendAdditionalQuery`, to change the search condition.
@@ -253,11 +258,6 @@ long on a page is skipped there with a warning in `fess.log`.
 
 **The storage screen and `/api/admin/storage` refuse object names with control characters.** Fess can no longer
 upload, download, tag or delete an object with, for example, a tab or a line break in its name.
-
-**Editing a document on the search screen of the administration pages is narrower.** The screen no longer sets
-`thumbnail`, the `config_id` of an existing document cannot be changed, changing its `url` removes its stored
-thumbnail, and a `file:`, `smb:`, `smb1:`, `ftp:`, `s3:` or `gcs:` URL cannot be added or changed. Crawling and the
-admin API are not affected.
 
 ## Upgrading to 15.10
 
