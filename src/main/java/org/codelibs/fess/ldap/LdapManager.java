@@ -1857,7 +1857,8 @@ public class LdapManager {
         try {
             final Supplier<Hashtable<String, String>> adminEnv = this::createAdminEnv;
             final String userDN = fessConfig.getLdapAdminUserSecurityPrincipal(username);
-            search(fessConfig.getLdapAdminUserBaseDn(), fessConfig.getLdapAdminUserFilter(username), null, adminEnv, result -> {
+            // read the entry that is written: a search from the base DN also finds a user in an entry below it
+            search(userDN, fessConfig.getLdapAdminUserFilter(username), null, adminEnv, result -> {
                 if (result.isEmpty()) {
                     throw new LdapOperationException("User is not found: " + username);
                 }
@@ -2132,7 +2133,7 @@ public class LdapManager {
         try (DirContextHolder holder = getDirContext(envSupplier)) {
             holder.get().modifyAttributes(toJndiName(dn), modifyList.toArray(new ModificationItem[modifyList.size()]));
         } catch (final NamingException e) {
-            throw new LdapOperationException("Failed to search " + dn, e);
+            throw new LdapOperationException("Failed to modify " + dn, e);
         }
     }
 
