@@ -17,6 +17,7 @@ package org.codelibs.fess.app.service;
 
 import java.util.List;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.beans.util.BeanUtil;
@@ -209,7 +210,13 @@ public class JobLogService extends FessAppService {
             if (isVersionConflict(e)) {
                 logger.debug("The job log was written since it was read: id={}", jobLog.getId(), e);
             } else {
-                logger.warn("Failed to mark a job as failed: id={}", jobLog.getId(), e);
+                // While the engine refuses writes this repeats every minute: one line, the stack trace is at DEBUG.
+                final Throwable root = ExceptionUtils.getRootCause(e);
+                logger.warn("Failed to mark a job as failed: id={}, reason={}", jobLog.getId(),
+                        root == null || root == e ? e.toString() : e + " (cause: " + root + ")");
+                if (logger.isDebugEnabled()) {
+                    logger.debug("Failed to mark a job as failed: id={}", jobLog.getId(), e);
+                }
             }
         }
     }
