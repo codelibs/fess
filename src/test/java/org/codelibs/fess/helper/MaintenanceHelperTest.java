@@ -569,6 +569,12 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_maskIfSensitive_masksTheWholeValueOnALineOfChildJvmOptions() {
+        assertEquals("-Djavax.net.ssl.keyStorePassword=" + AdminSysteminfoAction.MASKED_VALUE + "\n-Dfile.encoding=UTF-8", MaintenanceHelper
+                .maskIfSensitive("jvm.thumbnail.options", "-Djavax.net.ssl.keyStorePassword=my pass phrase\n-Dfile.encoding=UTF-8"));
+    }
+
+    @Test
     public void test_maskIfSensitive_masksSecretOptionsInsideAValue() {
         assertEquals("-Xmx512m\n-Dfess.config.app.cipher.key=" + AdminSysteminfoAction.MASKED_VALUE + "\n-Dfile.encoding=UTF-8",
                 MaintenanceHelper.maskIfSensitive("jvm.crawler.options",
