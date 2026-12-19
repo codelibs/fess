@@ -36,9 +36,12 @@ import javax.naming.directory.BasicAttributes;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.ModificationItem;
 
+import org.codelibs.fess.exception.LdapOperationException;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
@@ -95,6 +98,66 @@ public class LdapManagerDnNameTest extends UnitFessTestCase {
         }
     }
 
+    @Test
+    public void test_changePassword_readsTheEntryThatItWrites() throws Exception {
+        final String dn = "uid=taro,ou=People,dc=example,dc=com";
+        try (RecordingLdapServer server = new RecordingLdapServer()) {
+            server.entryDn = dn;
+
+            assertTrue(newAdminLdapManager(server).changePassword("taro", "secret"));
+            assertEquals(List.of("search " + dn, "modify " + dn), server.requests);
+        }
+    }
+
+    @Test
+    public void test_changePassword_writesNothingWithoutThatEntry() throws Exception {
+        try (RecordingLdapServer server = new RecordingLdapServer()) {
+            final LdapManager ldapManager = newAdminLdapManager(server);
+
+            Assertions.assertThrows(LdapOperationException.class, () -> ldapManager.changePassword("taro", "secret"));
+            assertEquals(List.of("search uid=taro,ou=People,dc=example,dc=com"), server.requests);
+        }
+    }
+
+    private LdapManager newAdminLdapManager(final RecordingLdapServer server) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final LdapManager ldapManager = new LdapManager() {
+            @Override
+            protected Hashtable<String, String> createAdminEnv() {
+                return server.env();
+            }
+        };
+        ldapManager.fessConfig = new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String get(final String key) {
+                return fessConfig.get(key);
+            }
+
+            @Override
+            public Integer getAsInteger(final String key) {
+                return fessConfig.getAsInteger(key);
+            }
+
+            @Override
+            public boolean isLdapAdminEnabled(final String username) {
+                return true;
+            }
+
+            @Override
+            public String getLdapAdminUserFilter() {
+                return "uid=%s";
+            }
+
+            @Override
+            public String getLdapAdminUserBaseDn() {
+                return "ou=People,dc=example,dc=com";
+            }
+        };
+        return ldapManager;
+    }
+
     private interface Operation {
         void apply(LdapManager ldapManager, String dn, Supplier<Hashtable<String, String>> env);
     }
@@ -126,6 +189,9 @@ public class LdapManagerDnNameTest extends UnitFessTestCase {
      */
     private static final class RecordingLdapServer implements AutoCloseable {
         final List<String> requests = new CopyOnWriteArrayList<>();
+
+        /** The DN of the entry that a search finds; null when it finds none. */
+        volatile String entryDn;
 
         private final ServerSocket serverSocket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
 
@@ -177,8 +243,11 @@ public class LdapManagerDnNameTest extends UnitFessTestCase {
                 final byte[] body = message.readNBytes(readLength(message));
                 switch (operation) {
                 case 0x60 -> respond(out, messageId, 0x61); // bind
-                case 0x63 -> { // search: answered with no entry
+                case 0x63 -> { // search: answered with the entry, if one is set
                     requests.add("search " + firstString(body));
+                    if (entryDn != null) {
+                        respondEntry(out, messageId, entryDn);
+                    }
                     respond(out, messageId, 0x65);
                 }
                 case 0x66 -> {
@@ -217,6 +286,22 @@ public class LdapManagerDnNameTest extends UnitFessTestCase {
                 length = (length << 8) | in.readUnsignedByte();
             }
             return length;
+        }
+
+        /** Writes a SearchResultEntry without attributes. The DN is shorter than 100 bytes. */
+        private static void respondEntry(final OutputStream out, final byte[] messageId, final String dn) throws IOException {
+            final byte[] name = dn.getBytes(StandardCharsets.UTF_8);
+            final ByteArrayOutputStream message = new ByteArrayOutputStream();
+            message.write(0x02);
+            message.write(messageId.length);
+            message.write(messageId);
+            message.write(new byte[] { 0x64, (byte) (name.length + 4), 0x04, (byte) name.length });
+            message.write(name);
+            message.write(new byte[] { 0x30, 0 });
+            out.write(0x30);
+            out.write(message.size());
+            message.writeTo(out);
+            out.flush();
         }
 
         private static void respond(final OutputStream out, final byte[] messageId, final int operation) throws IOException {
