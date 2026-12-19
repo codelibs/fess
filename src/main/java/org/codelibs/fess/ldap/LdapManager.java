@@ -1636,6 +1636,11 @@ public class LdapManager {
         search(fessConfig.getLdapAdminUserBaseDn(), fessConfig.getLdapAdminUserFilter(user.getName()), null, adminEnv, result -> {
             if (!result.isEmpty()) {
                 delete(userDN, adminEnv);
+                // the delete also succeeds without an entry at userDN, so look for what the search still finds
+                search(fessConfig.getLdapAdminUserBaseDn(), fessConfig.getLdapAdminUserFilter(user.getName()), null, adminEnv,
+                        remaining -> remaining.forEach(entry -> logger.warn(
+                                "The deleted user still has an entry in LDAP server, which is not deleted: name={}, dn={}",
+                                LogUtil.sanitize(user.getName()), LogUtil.sanitize(entry.getNameInNamespace()))));
             } else {
                 logger.info("User does not exist in LDAP server: name={}", LogUtil.sanitize(user.getName()));
             }
