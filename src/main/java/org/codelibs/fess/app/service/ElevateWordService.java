@@ -44,6 +44,7 @@ import org.codelibs.fess.opensearch.config.exentity.ElevateWord;
 import org.codelibs.fess.opensearch.config.exentity.ElevateWordToLabel;
 import org.codelibs.fess.opensearch.config.exentity.LabelType;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CsvUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.bhv.readable.EntityRowHandler;
 import org.dbflute.cbean.result.PagingResultBean;
@@ -397,23 +398,15 @@ public class ElevateWordService extends FessAppService {
                             .distinct()
                             .sorted()
                             .collect(Collectors.joining(","));
-                    addToList(list, entity.getSuggestWord());
-                    addToList(list, entity.getReading());
-                    addToList(list, permissions);
-                    addToList(list, labels);
-                    addToList(list, entity.getBoost());
+                    list.add(CsvUtil.toRoundTripCell(entity.getSuggestWord()));
+                    list.add(CsvUtil.toRoundTripCell(entity.getReading()));
+                    list.add(CsvUtil.toRoundTripCell(permissions));
+                    list.add(CsvUtil.toRoundTripCell(labels));
+                    list.add(CsvUtil.toRoundTripCell(entity.getBoost()));
                     try {
                         csvWriter.writeValues(list);
                     } catch (final IOException e) {
                         logger.warn("Failed to write a suggest elevate word: {}", entity, e);
-                    }
-                }
-
-                private void addToList(final List<String> list, final Object value) {
-                    if (value == null) {
-                        list.add(StringUtil.EMPTY);
-                    } else {
-                        list.add(value.toString());
                     }
                 }
             });
@@ -425,8 +418,8 @@ public class ElevateWordService extends FessAppService {
     }
 
     /**
-     * Safely retrieves a value from a list at the specified index, handling bounds checking
-     * and cleaning up quoted strings.
+     * Safely retrieves a value from a list at the specified index, handling bounds checking,
+     * cleaning up quoted strings and removing the quote the export puts before a formula trigger.
      *
      * @param list the list to retrieve the value from
      * @param index the index of the value to retrieve
@@ -443,7 +436,7 @@ public class ElevateWordService extends FessAppService {
         if (item.length() > 1 && item.charAt(0) == '"' && item.charAt(item.length() - 1) == '"') {
             item = item.substring(1, item.length() - 1);
         }
-        return item;
+        return CsvUtil.fromRoundTripCell(item);
     }
 
 }
