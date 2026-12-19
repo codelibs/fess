@@ -222,11 +222,8 @@ lets a web crawl configuration use it in its start URLs. If you removed `file` f
 `file:` URLs, are now skipped.
 
 **A file crawl gives the POSIX owner and group a role only when they can read the file.** Until 15.10 a `file:` crawl
-with `file.role.from.file` (`true` by default) gave both a role whatever the mode of the file, so a member of the group
-could search a file such as one with mode `0600`. Now the owner needs the owner read permission and the group needs the
-group read permission; the permission for others still gives no role. Run the file crawls again to apply this to
-documents that are already indexed. A differential crawl fetches again each file whose roles change, so "Check Last
-Modified" can stay on.
+gave both a role whatever the mode of the file, for example `0600`. Run the file crawls again to apply this to documents
+that are already indexed.
 
 **The RPM and DEB packages install `fess_config.properties` with mode `0640`.** The file holds `app.cipher.key` and
 the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade does not change the mode of a
