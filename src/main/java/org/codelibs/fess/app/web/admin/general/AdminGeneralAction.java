@@ -29,6 +29,7 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.misc.DynamicProperties;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.annotation.Secured;
+import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.entity.CollapseType;
 import org.codelibs.fess.helper.SystemHelper;
@@ -135,6 +136,7 @@ public class AdminGeneralAction extends FessAdminAction {
                     // posting to a webhook needs nothing but its URL, so the view role does not get it
                     form.slackWebhookUrls = StringUtil.isNotBlank(form.slackWebhookUrls) ? DUMMY_PASSWORD : StringUtil.EMPTY;
                     form.googleChatWebhookUrls = StringUtil.isNotBlank(form.googleChatWebhookUrls) ? DUMMY_PASSWORD : StringUtil.EMPTY;
+                    form.appValue = AdminSysteminfoAction.maskPropertyLines(form.appValue);
                 }
             });
         });
