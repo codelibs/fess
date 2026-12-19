@@ -16,6 +16,7 @@
 package org.codelibs.fess.util;
 
 import java.net.URISyntaxException;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -33,13 +34,21 @@ import java.util.regex.Pattern;
  */
 public final class CredentialUrlUtil {
 
+    /** The separator, the name and the {@code =} of a credential-bearing query parameter. */
+    private static final String QUERY_PARAM_NAME = "(?i)([?&](?:api[-_]?key|key|token|access[-_]?token)=)";
+
     /**
      * Matches a credential-bearing query parameter. Names cover the spellings the supported
      * providers document ({@code api_key}, {@code apikey}, {@code api-key}, {@code key},
      * {@code token}, {@code access_token}, {@code access-token}), case-insensitively.
      */
-    private static final Pattern CREDENTIAL_QUERY_PARAM_PATTERN =
-            Pattern.compile("(?i)([?&](?:api[-_]?key|key|token|access[-_]?token)=)[^&]*");
+    private static final Pattern CREDENTIAL_QUERY_PARAM_PATTERN = Pattern.compile(QUERY_PARAM_NAME + "[^&]*");
+
+    /**
+     * The same parameters inside a free text, where a value also ends at {@code #}, a quote or whitespace, so
+     * that nothing outside the URL is taken for a part of the value.
+     */
+    private static final Pattern CREDENTIAL_QUERY_PARAM_IN_TEXT_PATTERN = Pattern.compile(QUERY_PARAM_NAME + "[^&#\"'\\s]+");
 
     /**
      * Matches RFC 3986 userinfo in a URL authority ({@code scheme://user:pass@host}). Neither
@@ -86,6 +95,24 @@ public final class CredentialUrlUtil {
         }
         final String withoutUserInfo = CREDENTIAL_USER_INFO_PATTERN.matcher(url).replaceAll("$1***:***@");
         return CREDENTIAL_QUERY_PARAM_PATTERN.matcher(withoutUserInfo).replaceAll("$1***");
+    }
+
+    /**
+     * Replaces the value of every credential-bearing query parameter in a free text, such as the value of a
+     * setting, which can hold several lines. The parameter names are those of
+     * {@link #maskCredentialInUrl(String)}. Unlike that method, which takes a single URL, a value ends at
+     * {@code &}, {@code #}, a quote or whitespace, and the userinfo of a URL is left as it is (see
+     * {@link #removeUserInfoInText(String)}). An empty value stays empty.
+     *
+     * @param text the text (may be {@code null})
+     * @param mask the text that replaces a value
+     * @return the text with those values replaced, or {@code null} for {@code null}
+     */
+    public static String maskCredentialQueryInText(final String text, final String mask) {
+        if (text == null) {
+            return null;
+        }
+        return CREDENTIAL_QUERY_PARAM_IN_TEXT_PATTERN.matcher(text).replaceAll("$1" + Matcher.quoteReplacement(mask));
     }
 
     /**

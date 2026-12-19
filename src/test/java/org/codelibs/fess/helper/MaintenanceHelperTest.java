@@ -574,4 +574,12 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
                 MaintenanceHelper.maskIfSensitive("jvm.crawler.options",
                         "-Xmx512m\n-Dfess.config.app.cipher.key=abc123\n-Dfile.encoding=UTF-8"));
     }
+
+    @Test
+    public void test_maskIfSensitive_masksCredentialQueryParametersInsideAValue() {
+        assertEquals("https://host/v1?key=" + AdminSysteminfoAction.MASKED_VALUE + "&alt=json",
+                MaintenanceHelper.maskIfSensitive("rag.llm.api.url", "https://user:pass@host/v1?key=abc123&alt=json"));
+        assertEquals("-Dendpoint=https://host/?token=" + AdminSysteminfoAction.MASKED_VALUE + "\n-Dfile.encoding=UTF-8",
+                MaintenanceHelper.maskIfSensitive("jvm.crawler.options", "-Dendpoint=https://host/?token=abc123\n-Dfile.encoding=UTF-8"));
+    }
 }
