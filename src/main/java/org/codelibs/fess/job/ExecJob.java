@@ -81,7 +81,7 @@ public abstract class ExecJob {
     protected int timeout = -1; // sec
 
     /** Flag indicating whether the process has timed out */
-    protected boolean processTimeout = false;
+    protected volatile boolean processTimeout = false;
 
     /**
      * Default constructor for ExecJob.
@@ -403,8 +403,9 @@ public abstract class ExecJob {
         }
         return TimeoutManager.getInstance().addTimeoutTarget(() -> {
             logger.warn("Process terminated: timeout={}s exceeded", timeout);
-            ComponentUtil.getProcessHelper().destroyProcess(sessionId);
+            // set first: the job thread wakes up as soon as the process ends and reads this flag
             processTimeout = true;
+            ComponentUtil.getProcessHelper().destroyProcess(sessionId);
         }, timeout, false);
     }
 
