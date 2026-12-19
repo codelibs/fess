@@ -1636,16 +1636,31 @@ public class LdapManager {
         search(fessConfig.getLdapAdminUserBaseDn(), fessConfig.getLdapAdminUserFilter(user.getName()), null, adminEnv, result -> {
             if (!result.isEmpty()) {
                 delete(userDN, adminEnv);
-                // the delete also succeeds without an entry at userDN, so look for what the search still finds
-                search(fessConfig.getLdapAdminUserBaseDn(), fessConfig.getLdapAdminUserFilter(user.getName()), null, adminEnv,
-                        remaining -> remaining.forEach(entry -> logger.warn(
-                                "The deleted user still has an entry in LDAP server, which is not deleted: name={}, dn={}",
-                                LogUtil.sanitize(user.getName()), LogUtil.sanitize(entry.getNameInNamespace()))));
+                warnRemainingEntries(user.getName(), adminEnv);
             } else {
                 logger.info("User does not exist in LDAP server: name={}", LogUtil.sanitize(user.getName()));
             }
         });
 
+    }
+
+    /**
+     * Warns of the entries of a deleted user that are still in the directory. Deleting a DN also succeeds when
+     * there is no entry at it, so the entry of the user may be elsewhere below the base DN. A failure to look
+     * is only logged, as the deletion is already done.
+     *
+     * @param username the name of the deleted user
+     * @param adminEnv the supplier for admin environment
+     */
+    private void warnRemainingEntries(final String username, final Supplier<Hashtable<String, String>> adminEnv) {
+        try {
+            search(fessConfig.getLdapAdminUserBaseDn(), fessConfig.getLdapAdminUserFilter(username), null, adminEnv,
+                    result -> result.forEach(
+                            entry -> logger.warn("The deleted user still has an entry in LDAP server, which is not deleted: name={}, dn={}",
+                                    LogUtil.sanitize(username), LogUtil.sanitize(entry.getNameInNamespace()))));
+        } catch (final LdapOperationException e) {
+            logger.warn("Failed to check for remaining entries of the deleted user: name={}", LogUtil.sanitize(username), e);
+        }
     }
 
     /**
