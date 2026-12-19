@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.codelibs.core.lang.StringUtil;
@@ -62,6 +63,9 @@ public class AdminSysteminfoAction extends FessAdminAction {
 
     /** The start of a {@code -Dkey=} option: at the start of the text or after a space or a quote. */
     private static final Pattern JVM_OPTION_PATTERN = Pattern.compile("(?<![^\\s\"'])([\"']?)-D([^\\s=\"']+)=");
+
+    /** A line of a {@code key=value} text: the key and "=", then the value. */
+    private static final Pattern PROPERTY_LINE_PATTERN = Pattern.compile("([^=\\r\\n]+=)([^\\r\\n]+)");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -334,7 +338,33 @@ public class AdminSysteminfoAction extends FessAdminAction {
         if (label != null && isMaskedValue(label.toString())) {
             return createItem(label, MASKED_VALUE);
         }
+        if (label != null && value instanceof final String text && Constants.APP_VALUE_PROPERTY.equals(label.toString())) {
+            return createItem(label, maskPropertyLines(text));
+        }
         return createItem(label, value instanceof final String text ? maskJvmOptions(text) : value);
+    }
+
+    /**
+     * Masks a {@code key=value} text, one property per line, such as the System Property field of the
+     * General page. The value of a line is replaced when its key is one whose value this page masks, or
+     * one whose value is encrypted when the text is applied ({@code app.encrypt.property.pattern}). The
+     * keys and the other lines are kept, except that sensitive {@code -Dkey=value} options and the
+     * userinfo of URLs are removed from them too.
+     *
+     * @param text the text, which may be null
+     * @return the masked text
+     */
+    public static String maskPropertyLines(final String text) {
+        if (text == null) {
+            return null;
+        }
+        final Pattern encryptedKeyPattern = Pattern.compile(ComponentUtil.getFessConfig().getAppEncryptPropertyPattern());
+        final String masked = PROPERTY_LINE_PATTERN.matcher(text).replaceAll(result -> {
+            final String key = result.group(1).substring(0, result.group(1).length() - 1).trim();
+            final boolean secret = isMaskedValue(key) || isPasswordProperty(key) || encryptedKeyPattern.matcher(key).matches();
+            return Matcher.quoteReplacement(secret && !result.group(2).isBlank() ? result.group(1) + MASKED_VALUE : result.group());
+        });
+        return CredentialUrlUtil.removeUserInfoInText(maskJvmOptions(masked));
     }
 
     /**
