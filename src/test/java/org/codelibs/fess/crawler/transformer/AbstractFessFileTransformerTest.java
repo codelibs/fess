@@ -74,6 +74,10 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
     /** Whether the next generated response is one over the size limit. */
     private boolean overMaxContentLength;
 
+    private String responseUrl = "http://example.com/doc.pdf";
+
+    private String responseFileName;
+
     @Override
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
@@ -488,7 +492,8 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         extracting.fessConfig = fessConfig != null ? fessConfig : ComponentUtil.getFessConfig();
 
         final ResponseData responseData = new ResponseData();
-        responseData.setUrl("http://example.com/doc.pdf");
+        responseData.setUrl(responseUrl);
+        responseData.setFileName(responseFileName);
         responseData.setMimeType(mimeType);
         responseData.setCharSet("UTF-8");
         responseData.setContentLength(9L);
@@ -500,6 +505,50 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
     }
 
     /** Adds the headers as a crawler client does; a List value is a header that the response repeats, one line per element. */
+    /** The name that the client tells is the file name of the document, and its title when it has none. */
+    @Test
+    public void test_generateData_fileNameOfClient() {
+        responseUrl = "http://example.com/download?id=123";
+        responseFileName = "Annual Report.pdf";
+        final Map<String, Object> dataMap = generateDataWithHeaders(Map.of());
+        assertEquals("Annual Report.pdf", dataMap.get("title"));
+        assertEquals("Annual Report.pdf", dataMap.get("filename"));
+        assertEquals(responseUrl, dataMap.get("url"));
+    }
+
+    @Test
+    public void test_generateData_fileNameOfUrlWhenClientTellsNone() {
+        responseUrl = "http://example.com/download?id=123";
+        final Map<String, Object> dataMap = generateDataWithHeaders(Map.of());
+        assertEquals("download", dataMap.get("title"));
+        assertEquals("download", dataMap.get("filename"));
+    }
+
+    @Test
+    public void test_generateData_fileNameOfClientForUrlWithTrailingSlash() {
+        responseUrl = "http://example.com/dir/";
+        responseFileName = "report.pdf";
+        assertEquals("report.pdf", generateDataWithHeaders(Map.of()).get("title"));
+    }
+
+    @Test
+    public void test_generateData_extractedTitleBeforeFileName() {
+        responseFileName = "report.pdf";
+        final FessConfig config =
+                createFessConfig(true, true, Map.of("dc:title", new Tuple3<>("title", Constants.MAPPING_TYPE_STRING, null)));
+        final Map<String, Object> dataMap = generateDataWith(Map.of(), null, Map.of("dc:title", new String[] { "Original title" }), config);
+        assertEquals("Original title", dataMap.get("title"));
+        assertEquals("report.pdf", dataMap.get("filename"));
+    }
+
+    @Test
+    public void test_getResourceName_fileNameOfClient() {
+        final ResponseData responseData = new ResponseData();
+        responseData.setUrl("http://example.com/download?id=123");
+        responseData.setFileName("report.pdf");
+        assertEquals("report.pdf", new TestableAbstractFessFileTransformer().getResourceName(responseData));
+    }
+
     private static void addHeaders(final ResponseData responseData, final Map<String, Object> headers) {
         headers.forEach((name, value) -> {
             if (value instanceof final List<?> lines) {

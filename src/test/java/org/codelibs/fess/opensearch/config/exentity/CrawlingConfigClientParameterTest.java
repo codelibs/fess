@@ -17,8 +17,10 @@ package org.codelibs.fess.opensearch.config.exentity;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.codelibs.fess.crawler.client.AbstractCrawlerClient;
+import org.codelibs.fess.crawler.client.CrawlerClientFactory;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -33,6 +35,11 @@ public class CrawlingConfigClientParameterTest extends UnitFessTestCase {
             @Override
             public boolean isCrawlerIgnoreMaxContentLengthException() {
                 return ignoreOverLength;
+            }
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return "";
             }
         });
         final Map<String, Object> paramMap = new HashMap<>();
@@ -50,5 +57,60 @@ public class CrawlingConfigClientParameterTest extends UnitFessTestCase {
     @Test
     public void test_putCrawlerClientParameters_outsideTheCrawler() {
         assertNull(parameterFor(false, true));
+    }
+
+    private void setFileNameEncoding(final String encoding) {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return encoding;
+            }
+
+            @Override
+            public boolean isCrawlerIgnoreMaxContentLengthException() {
+                return false;
+            }
+
+            // a data config without a proxy of its own reads the default one
+            @Override
+            public String getHttpProxyHost() {
+                return "";
+            }
+
+            @Override
+            public String getHttpProxyPort() {
+                return "";
+            }
+        });
+    }
+
+    /** The clients decode the file name of a URL, so they have the charset that is configured for it. */
+    @Test
+    public void test_putCrawlerClientParameters_fileNameEncoding() {
+        setFileNameEncoding("Shift_JIS");
+        for (final boolean crawlerProcess : new boolean[] { true, false }) {
+            final Map<String, Object> paramMap = new HashMap<>();
+            CrawlingConfig.putCrawlerClientParameters(paramMap, crawlerProcess);
+            assertEquals("Shift_JIS", paramMap.get(AbstractCrawlerClient.FILE_NAME_ENCODING));
+        }
+        setFileNameEncoding("");
+        final Map<String, Object> paramMap = new HashMap<>();
+        CrawlingConfig.putCrawlerClientParameters(paramMap, true);
+        assertFalse(paramMap.containsKey(AbstractCrawlerClient.FILE_NAME_ENCODING));
+    }
+
+    @Test
+    public void test_initializeClientFactory_dataConfig() {
+        setFileNameEncoding("Shift_JIS");
+        final AtomicReference<Map<String, Object>> params = new AtomicReference<>();
+        new DataConfig().initializeClientFactory(() -> new CrawlerClientFactory() {
+            @Override
+            public void setInitParameterMap(final Map<String, Object> paramMap) {
+                params.set(paramMap);
+            }
+        });
+        assertEquals("Shift_JIS", params.get().get(AbstractCrawlerClient.FILE_NAME_ENCODING));
     }
 }

@@ -348,6 +348,14 @@ the General screen has a "Failure Count" of 0 or more, delete the failure URLs o
 skipping them. A document without content is read again only when the file changes: after raising a limit, run a crawl
 once with "Check Last Modified" of the General screen turned off.
 
+**The crawler client decides the file name of a document.** The `filename` field, the title of a document without
+one, the name of a download and the resource name given to the text extractor come from it. A web server that sends
+`Content-Disposition` gives that name instead of the last segment of the URL, as does an S3 or GCS object that has
+it. A download of the Playwright crawler has the name that the browser gives it (for example `get.pdf` for a PDF at
+`/get.php`). The name is taken before path mapping, so a mapping that changes the last segment of a URL no longer
+changes it. To apply this to documents that are already indexed, run a crawl once with "Check Last Modified" of the
+General screen turned off.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

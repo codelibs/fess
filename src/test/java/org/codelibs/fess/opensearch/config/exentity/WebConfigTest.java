@@ -70,6 +70,11 @@ public class WebConfigTest extends UnitFessTestCase {
             public String getHttpProxyPort() {
                 return StringUtil.EMPTY;
             }
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return "";
+            }
         };
         ComponentUtil.setFessConfig(fessConfig);
         SystemHelper systemHelper = new SystemHelper() {
@@ -139,6 +144,11 @@ public class WebConfigTest extends UnitFessTestCase {
             @Override
             public String getHttpProxyPort() {
                 return "8080";
+            }
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return "";
             }
 
             @Override
@@ -217,6 +227,11 @@ public class WebConfigTest extends UnitFessTestCase {
             @Override
             public String getHttpProxyPort() {
                 return StringUtil.EMPTY;
+            }
+
+            @Override
+            public String getCrawlerDocumentFileNameEncoding() {
+                return "";
             }
 
             @Override
