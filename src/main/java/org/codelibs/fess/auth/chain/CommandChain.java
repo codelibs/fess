@@ -77,14 +77,14 @@ public class CommandChain implements AuthenticationChain {
     public void delete(final User user) {
         final String username = user.getName();
         if (isTargetUser(username)) {
-            executeCommand(deleteCommand, username, StringUtil.EMPTY);
+            checkExitCode(executeCommand(deleteCommand, username, StringUtil.EMPTY));
         }
     }
 
     @Override
     public boolean changePassword(final String username, final String password) {
         if (isTargetUser(username) && StringUtil.isNotBlank(password)) {
-            return executeCommand(updateCommand, username, password) == 0;
+            checkExitCode(executeCommand(updateCommand, username, password));
         }
         return true;
     }
@@ -111,6 +111,17 @@ public class CommandChain implements AuthenticationChain {
             return true;
         }
         return stream(targetUsers).get(stream -> stream.anyMatch(s -> s.equals(username)));
+    }
+
+    /**
+     * Fails the user operation when the command did not succeed, so that it is not reported as done.
+     * @param exitCode The exit code of the command.
+     * @throws CommandExecutionException If the exit code is not 0.
+     */
+    private void checkExitCode(final int exitCode) {
+        if (exitCode != 0) {
+            throw new CommandExecutionException("The command exited with code " + exitCode + ".");
+        }
     }
 
     /**
