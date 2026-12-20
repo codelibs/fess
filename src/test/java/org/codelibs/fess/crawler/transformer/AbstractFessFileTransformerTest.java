@@ -71,6 +71,13 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
 
     private TestableAbstractFessFileTransformer transformer;
 
+    /** Whether the next generated response is one over the size limit. */
+    private boolean overMaxContentLength;
+
+    private String responseUrl = "http://example.com/doc.pdf";
+
+    private String responseFileName;
+
     @Override
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
@@ -420,6 +427,25 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         return generateDataWith("application/pdf", headers, configParameter, extractedMetadata, fessConfig);
     }
 
+    /** A file over the size limit comes without its content: it is indexed by its name, and nothing is extracted. */
+    @Test
+    public void test_generateData_overMaxContentLength() {
+        overMaxContentLength = true;
+        final LogCapturingAppender capture = LogCapturingAppender.attach(AbstractFessFileTransformer.class);
+        try {
+            final Map<String, Object> dataMap = generateDataWith("application/pdf", new HashMap<>(), "", new HashMap<>(), null);
+
+            assertFalse(String.valueOf(dataMap.get("content")).contains("body text"), "nothing is extracted");
+            assertEquals("doc.pdf", dataMap.get("title"));
+            assertEquals("http://example.com/doc.pdf", dataMap.get("url"));
+            assertEquals("9", dataMap.get("content_length"));
+            assertTrue(capture.warnings().stream().anyMatch(m -> m.contains("http://example.com/doc.pdf") && m.contains("size=9")),
+                    "the document that is indexed without its content must be named: " + capture.warnings());
+        } finally {
+            capture.detach();
+        }
+    }
+
     private Map<String, Object> generateDataWith(final String mimeType, final Map<String, Object> headers, final String configParameter,
             final Map<String, String[]> extractedMetadata, final FessConfig fessConfig) {
         ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
@@ -466,17 +492,63 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         extracting.fessConfig = fessConfig != null ? fessConfig : ComponentUtil.getFessConfig();
 
         final ResponseData responseData = new ResponseData();
-        responseData.setUrl("http://example.com/doc.pdf");
+        responseData.setUrl(responseUrl);
+        responseData.setFileName(responseFileName);
         responseData.setMimeType(mimeType);
         responseData.setCharSet("UTF-8");
         responseData.setContentLength(9L);
         responseData.setSessionId(sessionId);
         responseData.setResponseBody("body text".getBytes());
+        responseData.setOverMaxContentLength(overMaxContentLength);
         addHeaders(responseData, headers);
         return extracting.generateData(responseData);
     }
 
     /** Adds the headers as a crawler client does; a List value is a header that the response repeats, one line per element. */
+    /** The name that the client tells is the file name of the document, and its title when it has none. */
+    @Test
+    public void test_generateData_fileNameOfClient() {
+        responseUrl = "http://example.com/download?id=123";
+        responseFileName = "Annual Report.pdf";
+        final Map<String, Object> dataMap = generateDataWithHeaders(Map.of());
+        assertEquals("Annual Report.pdf", dataMap.get("title"));
+        assertEquals("Annual Report.pdf", dataMap.get("filename"));
+        assertEquals(responseUrl, dataMap.get("url"));
+    }
+
+    @Test
+    public void test_generateData_fileNameOfUrlWhenClientTellsNone() {
+        responseUrl = "http://example.com/download?id=123";
+        final Map<String, Object> dataMap = generateDataWithHeaders(Map.of());
+        assertEquals("download", dataMap.get("title"));
+        assertEquals("download", dataMap.get("filename"));
+    }
+
+    @Test
+    public void test_generateData_fileNameOfClientForUrlWithTrailingSlash() {
+        responseUrl = "http://example.com/dir/";
+        responseFileName = "report.pdf";
+        assertEquals("report.pdf", generateDataWithHeaders(Map.of()).get("title"));
+    }
+
+    @Test
+    public void test_generateData_extractedTitleBeforeFileName() {
+        responseFileName = "report.pdf";
+        final FessConfig config =
+                createFessConfig(true, true, Map.of("dc:title", new Tuple3<>("title", Constants.MAPPING_TYPE_STRING, null)));
+        final Map<String, Object> dataMap = generateDataWith(Map.of(), null, Map.of("dc:title", new String[] { "Original title" }), config);
+        assertEquals("Original title", dataMap.get("title"));
+        assertEquals("report.pdf", dataMap.get("filename"));
+    }
+
+    @Test
+    public void test_getResourceName_fileNameOfClient() {
+        final ResponseData responseData = new ResponseData();
+        responseData.setUrl("http://example.com/download?id=123");
+        responseData.setFileName("report.pdf");
+        assertEquals("report.pdf", new TestableAbstractFessFileTransformer().getResourceName(responseData));
+    }
+
     private static void addHeaders(final ResponseData responseData, final Map<String, Object> headers) {
         headers.forEach((name, value) -> {
             if (value instanceof final List<?> lines) {
@@ -793,5 +865,12 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         public FessConfig getFessConfig() {
             return fessConfig;
         }
+    }
+
+    @Test
+    public void test_getSiteOnFile_omitsTheUserInfo() {
+        assertEquals("\\\\server\\share\\a.txt", transformer.getSiteOnFile("smb://user:secret@server/share/a.txt", "UTF-8"));
+        assertEquals("\\\\server\\share\\a.txt", transformer.getSiteOnFile("smb1://user:secret@server/share/a.txt", "UTF-8"));
+        assertEquals("server/a.txt", transformer.getSiteOnFile("ftp://user:secret@server/a.txt", "UTF-8"));
     }
 }

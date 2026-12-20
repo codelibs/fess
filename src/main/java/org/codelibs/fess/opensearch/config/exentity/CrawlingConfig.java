@@ -20,6 +20,7 @@ import java.util.function.Supplier;
 
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.crawler.client.AbstractCrawlerClient;
 import org.codelibs.fess.crawler.client.CrawlerClientFactory;
 import org.codelibs.fess.crawler.client.ftp.FtpClient;
 import org.codelibs.fess.crawler.client.http.HcHttpClient;
@@ -50,6 +51,33 @@ public interface CrawlingConfig {
     CrawlerClientFactory initializeClientFactory(Supplier<CrawlerClientFactory> creator);
 
     Map<String, String> getConfigParameterMap(ConfigName name);
+
+    /**
+     * Adds the parameters that the clients of a web or file crawl have. In the crawler, a file or page over the
+     * maximum content length is returned without its content, so that it can be indexed by its name. Elsewhere it
+     * stays rejected: the link of a search result and the thumbnail need the content or an error.
+     *
+     * @param paramMap the initialization parameters of the clients
+     * @param crawlerProcess whether this is the crawler process
+     */
+    static void putCrawlerClientParameters(final Map<String, Object> paramMap, final boolean crawlerProcess) {
+        if (crawlerProcess && ComponentUtil.getFessConfig().isCrawlerIgnoreMaxContentLengthException()) {
+            paramMap.put(AbstractCrawlerClient.SKIP_CONTENT_OVER_MAX_LENGTH, Constants.TRUE);
+        }
+        putFileNameEncodingParameter(paramMap);
+    }
+
+    /**
+     * Gives the clients the charset of the file name in a URL, when one is configured.
+     *
+     * @param paramMap the initialization parameters of the clients
+     */
+    static void putFileNameEncodingParameter(final Map<String, Object> paramMap) {
+        final String fileNameEncoding = ComponentUtil.getFessConfig().getCrawlerDocumentFileNameEncoding();
+        if (StringUtil.isNotBlank(fileNameEncoding)) {
+            paramMap.put(AbstractCrawlerClient.FILE_NAME_ENCODING, fileNameEncoding);
+        }
+    }
 
     /**
      * Creates the credentials to authenticate with the proxy, in the library-independent shape the

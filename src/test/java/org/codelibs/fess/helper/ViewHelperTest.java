@@ -714,6 +714,24 @@ public class ViewHelperTest extends UnitFessTestCase {
         return response.getContentType();
     }
 
+    private String writeFileName(final String url, final String fileName) {
+        final ResponseData responseData = new ResponseData();
+        responseData.setUrl(url);
+        responseData.setMimeType("application/zip");
+        responseData.setFileName(fileName);
+        final StreamResponse response = new StreamResponse("test");
+        viewHelper.writeFileName(response, responseData);
+        return response.getHeaderMap().get("Content-Disposition")[0];
+    }
+
+    /** The download is named as the indexed document is: by the name that the client tells. */
+    @Test
+    public void test_writeFileName() {
+        assertEquals("attachment; filename=\"report.pdf\"", writeFileName("s3://bucket/object", "report.pdf"));
+        assertEquals("attachment; filename*=utf-8''a%2Bb%20%2541.txt", writeFileName("smb://host/a+b %41.txt", "a+b %41.txt"));
+        assertEquals("attachment; filename=\"object\"", writeFileName("s3://bucket/object", null));
+    }
+
     @Test
     public void test_replaceHighlightQueries_blankQueriesAreIgnored() {
         final String text = "abc <b>def</b> ghi";

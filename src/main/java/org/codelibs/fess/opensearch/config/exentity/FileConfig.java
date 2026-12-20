@@ -35,6 +35,7 @@ import org.codelibs.fess.crawler.client.smb.SmbAuthentication;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.config.bsentity.BsFileConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.SystemUtil;
 import org.codelibs.fess.util.ParameterUtil;
 
 /**
@@ -163,6 +164,8 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
         //  Parameters
         final Map<String, Object> paramMap = new HashMap<>();
         factory.setInitParameterMap(paramMap);
+        // before the client parameters of the config, which can override it
+        CrawlingConfig.putCrawlerClientParameters(paramMap, SystemUtil.isCrawlerProcess());
 
         final Map<String, String> clientConfigMap = getConfigParameterMap(ConfigName.CLIENT);
         if (clientConfigMap != null) {

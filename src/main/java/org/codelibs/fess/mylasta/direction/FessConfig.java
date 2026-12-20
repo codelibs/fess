@@ -492,6 +492,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     String CRAWLER_IGNORE_CONTENT_EXCEPTION = "crawler.ignore.content.exception";
 
     /** The key of the configuration. e.g. true */
+    String CRAWLER_IGNORE_MAX_CONTENT_LENGTH_EXCEPTION = "crawler.ignore.max.content.length.exception";
+
+    /** The key of the configuration. e.g. true */
     String CRAWLER_IGNORE_ZIP_BOMB_EXCEPTION = "crawler.ignore.zip.bomb.exception";
 
     /** The key of the configuration. e.g. 2 */
@@ -4091,6 +4094,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isCrawlerIgnoreContentException();
+
+    /**
+     * Get the value for the key 'crawler.ignore.max.content.length.exception'. <br>
+     * The value is, e.g. true <br>
+     * comment: Whether a file or page over the maximum content length is indexed by its name (true) or recorded as a failure URL (false). <br>
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getCrawlerIgnoreMaxContentLengthException();
+
+    /**
+     * Is the property for the key 'crawler.ignore.max.content.length.exception' true? <br>
+     * The value is, e.g. true <br>
+     * comment: Whether a file or page over the maximum content length is indexed by its name (true) or recorded as a failure URL (false). <br>
+     * @return The determination, true or false. (if not found, exception but basically no way)
+     */
+    boolean isCrawlerIgnoreMaxContentLengthException();
 
     /**
      * Get the value for the key 'crawler.ignore.zip.bomb.exception'. <br>
@@ -12891,6 +12910,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return is(FessConfig.CRAWLER_IGNORE_CONTENT_EXCEPTION);
         }
 
+        public String getCrawlerIgnoreMaxContentLengthException() {
+            return get(FessConfig.CRAWLER_IGNORE_MAX_CONTENT_LENGTH_EXCEPTION);
+        }
+
+        public boolean isCrawlerIgnoreMaxContentLengthException() {
+            return is(FessConfig.CRAWLER_IGNORE_MAX_CONTENT_LENGTH_EXCEPTION);
+        }
+
         public String getCrawlerIgnoreZipBombException() {
             return get(FessConfig.CRAWLER_IGNORE_ZIP_BOMB_EXCEPTION);
         }
@@ -16790,6 +16817,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.CRAWLER_IGNORE_ROBOTS_TXT, "false");
             defaultMap.put(FessConfig.CRAWLER_IGNORE_ROBOTS_TAGS, "false");
             defaultMap.put(FessConfig.CRAWLER_IGNORE_CONTENT_EXCEPTION, "true");
+            defaultMap.put(FessConfig.CRAWLER_IGNORE_MAX_CONTENT_LENGTH_EXCEPTION, "true");
             defaultMap.put(FessConfig.CRAWLER_IGNORE_ZIP_BOMB_EXCEPTION, "true");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_COMPRESSION_RATIO, "2");
             defaultMap.put(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_UNCOMPRESSION_SIZE, "10000000");

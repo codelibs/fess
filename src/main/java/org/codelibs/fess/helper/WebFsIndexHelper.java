@@ -35,6 +35,7 @@ import org.codelibs.fess.app.service.CrawlStateService;
 import org.codelibs.fess.crawler.Crawler;
 import org.codelibs.fess.crawler.CrawlerContext;
 import org.codelibs.fess.crawler.CrawlerStatus;
+import org.codelibs.fess.crawler.filter.LowerCaseUrlFilter;
 import org.codelibs.fess.crawler.interval.FessIntervalController;
 import org.codelibs.fess.crawler.service.impl.OpenSearchDataService;
 import org.codelibs.fess.crawler.service.impl.OpenSearchUrlFilterService;
@@ -200,6 +201,7 @@ public class WebFsIndexHelper {
             final long maxCount = webConfig.getMaxAccessCount() != null ? webConfig.getMaxAccessCount() : maxAccessCount;
             crawlerContext.setMaxAccessCount(maxCount);
             crawlerContext.setRobotsTxtIgnoreCase(webConfig.isUrlIgnoreCase());
+            setUpUrlFilter(crawler, webConfig);
 
             webConfig.initializeClientFactory(() -> crawler.getClientFactory());
             final Map<String, String> configParamMap = webConfig.getConfigParameterMap(ConfigName.CONFIG);
@@ -605,6 +607,19 @@ public class WebFsIndexHelper {
      */
     protected long getProgressInterval() {
         return ComponentUtil.getFessConfig().getCrawlerProgressIntervalOrDefault();
+    }
+
+    /**
+     * Makes the include and exclude patterns of a web crawl with {@code config.url.ignore.case} see lower-cased
+     * URLs. Call it before the patterns are added.
+     *
+     * @param crawler the crawler of the configuration
+     * @param crawlingConfig the configuration
+     */
+    protected void setUpUrlFilter(final Crawler crawler, final CrawlingConfig crawlingConfig) {
+        if (crawlingConfig.isUrlIgnoreCase()) {
+            crawler.setUrlFilter(new LowerCaseUrlFilter(crawler.getUrlFilter()));
+        }
     }
 
     /**

@@ -167,7 +167,15 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         String content;
         final String indexMimeType;
         try (final InputStream in = responseData.getResponseBody()) {
-            final ExtractData extractData = getExtractData(extractor, in, createExtractParams(responseData, crawlingConfig));
+            final ExtractData extractData;
+            if (responseData.isOverMaxContentLength()) {
+                // the client did not read it: there is nothing to extract, and the document is indexed by its name
+                logger.warn("The content is over the maximum length, so the document is indexed without it: url={}, size={}",
+                        CredentialUrlUtil.removeUserInfo(responseData.getUrl()), responseData.getContentLength());
+                extractData = new ExtractData();
+            } else {
+                extractData = getExtractData(extractor, in, createExtractParams(responseData, crawlingConfig));
+            }
             content = extractData.getContent();
             indexMimeType = getIndexMimeType(mimeType, extractData);
             if (fessConfig.isCrawlerDocumentFileIgnoreEmptyContent() && StringUtil.isBlank(content)) {
@@ -291,7 +299,7 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             }
             buf.append(contentMeta);
         }
-        final String fileName = getFileName(url, urlEncoding);
+        final String fileName = getFileName(responseData, url, urlEncoding);
         if (StringUtil.isNotBlank(fileName) && fessConfig.isCrawlerDocumentAppendFilename()) {
             buf.append(' ').append(fileName);
         }
@@ -319,17 +327,17 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         if (!hasTitle(dataMap)) {
             final String titleField = fessConfig.getIndexFieldTitle();
             dataMap.remove(titleField);
-            if (url.endsWith("/")) {
+            if (StringUtil.isNotBlank(fileName)) {
+                putResultDataBody(dataMap, titleField, fileName);
+            } else if (url.endsWith("/")) {
                 if (StringUtil.isNotBlank(content)) {
                     putResultDataBody(dataMap, titleField, documentHelper.getDigest(responseData, body, dataMap,
                             fessConfig.getCrawlerDocumentFileMaxTitleLengthAsInteger()));
                 } else {
                     putResultDataBody(dataMap, titleField, fessConfig.getCrawlerDocumentFileNoTitleLabel());
                 }
-            } else if (StringUtil.isBlank(fileName)) {
-                putResultDataBody(dataMap, titleField, decodeUrlAsName(url, url.startsWith("file:")));
             } else {
-                putResultDataBody(dataMap, titleField, fileName);
+                putResultDataBody(dataMap, titleField, decodeUrlAsName(url, url.startsWith("file:")));
             }
         }
         // host
@@ -732,6 +740,9 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
      * @return The resource name.
      */
     protected String getResourceName(final ResponseData responseData) {
+        if (StringUtil.isNotBlank(responseData.getFileName())) {
+            return responseData.getFileName();
+        }
         String name = responseData.getUrl();
         final String enc = responseData.getCharSet();
 
@@ -792,7 +803,7 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             return abbreviateSite(value);
         }
         if (url.startsWith("smb:") || url.startsWith("smb1:")) {
-            final String value = SMB_SCHEME_PREFIX_PATTERN.matcher(url).replaceFirst(StringUtil.EMPTY);
+            final String value = SMB_SCHEME_PREFIX_PATTERN.matcher(CredentialUrlUtil.removeUserInfo(url)).replaceFirst(StringUtil.EMPTY);
             return abbreviateSite("\\\\" + value.replace('/', '\\'));
         }
 

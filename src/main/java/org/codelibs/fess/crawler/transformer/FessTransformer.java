@@ -31,10 +31,12 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.crawler.entity.AccessResult;
 import org.codelibs.fess.crawler.entity.AccessResultData;
+import org.codelibs.fess.crawler.entity.ResponseData;
 import org.codelibs.fess.crawler.entity.UrlQueue;
 import org.codelibs.fess.crawler.util.CrawlingParameterUtil;
 import org.codelibs.fess.crawler.util.FieldConfigs;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.ComponentUtil;
 
 /**
@@ -76,7 +78,8 @@ public interface FessTransformer {
             return StringUtil.EMPTY; // empty
         }
 
-        String url = u;
+        // the host is shown and searched, so it must not carry a user name or password
+        String url = CredentialUrlUtil.removeUserInfo(u);
         final String originalUrl = url;
 
         int idx = url.indexOf("://");
@@ -139,7 +142,7 @@ public interface FessTransformer {
             return StringUtil.EMPTY; // empty
         }
 
-        String url = u;
+        String url = CredentialUrlUtil.removeUserInfo(u);
         int idx = url.indexOf("://");
         if (idx >= 0) {
             url = url.substring(idx + 3);
@@ -315,6 +318,19 @@ public interface FessTransformer {
             }
         }
         return u;
+    }
+
+    /**
+     * Returns the file name of a response: the one that the crawler client tells, or else that of the URL.
+     *
+     * @param responseData the response
+     * @param url the URL of the document
+     * @param encoding the character encoding of the URL
+     * @return the file name, or empty string if there is none
+     */
+    default String getFileName(final ResponseData responseData, final String url, final String encoding) {
+        final String fileName = responseData.getFileName();
+        return StringUtil.isNotBlank(fileName) ? fileName : getFileName(url, encoding);
     }
 
     /**

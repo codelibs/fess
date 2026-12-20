@@ -119,6 +119,11 @@ of a document that is added without one on the search list screen or through the
 that way before gets the field when you add it again with the same URL, roles and virtual hosts, which replaces it.
 Updating a document does not fill the field.
 
+**The `host` and `site` fields no longer carry a user name or password.** A crawl configuration whose URL or
+path has one, such as `smb://user:password@server/share/`, used to put it into these fields, which search results
+return. Documents that are already in the index keep the old values until they are indexed again; an incremental crawl skips unchanged
+documents. The `url` field is unchanged.
+
 **Some `/api/v2` parameters are now limited.** `collapse_group` of the search and the text parameters of the
 suggest-words, popular-words, related-content and related-queries APIs are limited to `api.param.max.length` (default
 1000) characters and `api.param.max.array.size` values, `track_total_hits` to 100 characters, and a suggest-words `q`
@@ -181,8 +186,8 @@ monitor or client that expects `400`. An over-long request header is still answe
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
 `rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
-`bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception`, the
-`crawler.document.tika.*` keys, `crawler.data.max.bytes`, `crawler.document.max.content.length` and
+`bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception`,
+`crawler.ignore.max.content.length.exception`, the `crawler.document.tika.*` keys, `crawler.data.max.bytes`, `crawler.document.max.content.length` and
 `crawler.document.max.content.length.mimetypes`. Fess uses the value it ships for each of them and writes a warning
 to `fess.log` the first time it reads one. Add the keys from the 15.11 file to stop the warnings.
 
@@ -339,6 +344,22 @@ passkeys.
 the largest data that a web or file crawl keeps for a document (37,000,000 bytes). Left blank, nothing changes. If you
 have your own copy of `crawler/contentlength.xml`, set the class of `contentLengthHelper` to
 `org.codelibs.fess.crawler.helper.FessContentLengthHelper` to use the first two keys.
+
+**A file or page over the maximum content length is indexed by its name.** Until 15.10 the crawler recorded it as a
+failure URL and did not index it. 15.11 indexes it without its content, with the permissions it has, and writes a WARN
+`The content is over the maximum length` to the crawler log. Set `crawler.ignore.max.content.length.exception=false` to
+record it as a failure URL again. A sitemap over the limit stays a failure, and data store crawls are not changed. If
+the General screen has a "Failure Count" of 0 or more, delete the failure URLs of such files, or the crawler keeps
+skipping them. A document without content is read again only when the file changes: after raising a limit, run a crawl
+once with "Check Last Modified" of the General screen turned off.
+
+**The crawler client decides the file name of a document.** The `filename` field, the title of a document without
+one, the name of a download and the resource name given to the text extractor come from it. A web server that sends
+`Content-Disposition` gives that name instead of the last segment of the URL, as does an S3 or GCS object that has
+it. A download of the Playwright crawler has the name that the browser gives it (for example `get.pdf` for a PDF at
+`/get.php`). The name is taken before path mapping, so a mapping that changes the last segment of a URL no longer
+changes it. To apply this to documents that are already indexed, run a crawl once with "Check Last Modified" of the
+General screen turned off.
 
 ## Upgrading to 15.10
 

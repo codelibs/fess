@@ -37,6 +37,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.exentity.Passkey;
 import org.codelibs.fess.opensearch.user.exentity.User;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
 
@@ -209,8 +210,8 @@ public class PasskeyAccountHandler {
         }
         if (userLimit > 0 && !rate.peek(LoginRateLimiter.Scope.USER, userName, userLimit, 60)) {
             if (rate.lockOut(LoginRateLimiter.Scope.USER, userName, lockoutSec)) {
-                logger.warn("[v2/passkey] rate limit exceeded; locking out: userId={}, lockoutSec={}, limit={}/min", userName, lockoutSec,
-                        userLimit);
+                logger.warn("[v2/passkey] rate limit exceeded; locking out: userId={}, lockoutSec={}, limit={}/min",
+                        LogUtil.sanitize(userName), lockoutSec, userLimit);
             } else if (logger.isDebugEnabled()) {
                 logger.debug("[v2/passkey] refused a registration during the active lockout: userId={}", userName);
             }
@@ -232,14 +233,14 @@ public class PasskeyAccountHandler {
         if (user == null) {
             if (userLimit > 0 && !rate.allow(LoginRateLimiter.Scope.USER, userName, userLimit, 60)) {
                 if (rate.lockOut(LoginRateLimiter.Scope.USER, userName, lockoutSec)) {
-                    logger.warn("[v2/passkey] rate limit exhausted; locking out: userId={}, lockoutSec={}, limit={}/min", userName,
-                            lockoutSec, userLimit);
+                    logger.warn("[v2/passkey] rate limit exhausted; locking out: userId={}, lockoutSec={}, limit={}/min",
+                            LogUtil.sanitize(userName), lockoutSec, userLimit);
                 }
                 writeRateLimited(res, lockoutSec);
                 return;
             }
             if (logger.isInfoEnabled()) {
-                logger.info("[v2/passkey] registration refused: userId={}, reason=invalid_current_password", userName);
+                logger.info("[v2/passkey] registration refused: userId={}, reason=invalid_current_password", LogUtil.sanitize(userName));
             }
             ComponentUtil.getV2EnvelopeWriter()
                     .writeErrorWithDetails(res, V2ErrorCode.AUTH_REQUIRED, "invalid current password",
@@ -262,7 +263,7 @@ public class PasskeyAccountHandler {
                 return;
             }
             if (logger.isInfoEnabled()) {
-                logger.info("[v2/passkey] registration refused: userId={}, {}", userName, e.getMessage());
+                logger.info("[v2/passkey] registration refused: userId={}, {}", LogUtil.sanitize(userName), e.getMessage());
             }
             ComponentUtil.getV2EnvelopeWriter()
                     .writeErrorWithDetails(res, V2ErrorCode.INVALID_REQUEST,
@@ -350,12 +351,13 @@ public class PasskeyAccountHandler {
             passkey = passkeyService.verifyRegistration(session, user.get(), label, MAPPER.writeValueAsString(body.get("credential")));
         } catch (final PasskeyException e) {
             if (logger.isInfoEnabled()) {
-                logger.info("[v2/passkey] registration failed: userId={}, {}", userName, e.getMessage());
+                logger.info("[v2/passkey] registration failed: userId={}, {}", LogUtil.sanitize(userName), e.getMessage());
             }
             writeRegistrationFailed(res);
             return;
         } catch (final Exception e) {
-            logger.warn("[v2/passkey] registration failed unexpectedly: userId={}, error={}", userName, e.getClass().getSimpleName());
+            logger.warn("[v2/passkey] registration failed unexpectedly: userId={}, error={}", LogUtil.sanitize(userName),
+                    e.getClass().getSimpleName());
             writeRegistrationFailed(res);
             return;
         }
@@ -368,7 +370,8 @@ public class PasskeyAccountHandler {
             return;
         }
         if (logger.isInfoEnabled()) {
-            logger.info("[v2/passkey] registered a passkey: userId={}, credentialId={}", userName, abbreviate(passkey.getId()));
+            logger.info("[v2/passkey] registered a passkey: userId={}, credentialId={}", LogUtil.sanitize(userName),
+                    abbreviate(passkey.getId()));
         }
         ComponentUtil.getActivityHelper()
                 .passkeyRegistered(ComponentUtil.getFessLoginAssist().getSavedUserBean(), userName, abbreviate(passkey.getId()));
@@ -450,7 +453,7 @@ public class PasskeyAccountHandler {
             return;
         }
         if (logger.isInfoEnabled()) {
-            logger.info("[v2/passkey] deleted a passkey: userId={}, credentialId={}", userName, abbreviate(credentialId));
+            logger.info("[v2/passkey] deleted a passkey: userId={}, credentialId={}", LogUtil.sanitize(userName), abbreviate(credentialId));
         }
         ComponentUtil.getActivityHelper()
                 .passkeyDeleted(ComponentUtil.getFessLoginAssist().getSavedUserBean(), userName, abbreviate(credentialId));
@@ -536,7 +539,7 @@ public class PasskeyAccountHandler {
             final OptionalEntity<User> user = findLocalUser(userName);
             return user != null && user.isPresent() && isOpenedBeforePasswordChange(ComponentUtil.getFessLoginAssist(), user.get());
         } catch (final RuntimeException e) {
-            logger.warn("[v2/passkey] could not re-read the user after a registration: userId={}, error={}", userName,
+            logger.warn("[v2/passkey] could not re-read the user after a registration: userId={}, error={}", LogUtil.sanitize(userName),
                     e.getClass().getSimpleName());
             return false;
         }
@@ -544,7 +547,7 @@ public class PasskeyAccountHandler {
 
     private void logPasswordChangedAfterLogin(final String userName) {
         if (logger.isInfoEnabled()) {
-            logger.info("[v2/passkey] registration refused: userId={}, reason=password_changed_after_login", userName);
+            logger.info("[v2/passkey] registration refused: userId={}, reason=password_changed_after_login", LogUtil.sanitize(userName));
         }
     }
 

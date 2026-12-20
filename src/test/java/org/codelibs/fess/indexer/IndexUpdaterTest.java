@@ -61,6 +61,7 @@ import org.codelibs.fess.util.DocList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
+import org.lastaflute.di.core.factory.SingletonLaContainerFactory;
 
 public class IndexUpdaterTest extends UnitFessTestCase {
 
@@ -78,6 +79,12 @@ public class IndexUpdaterTest extends UnitFessTestCase {
     private ClickLogBhv clickLogBhv;
     private FavoriteLogBhv favoriteLogBhv;
     private IngestFactory ingestFactory;
+
+    // some tests register a component in the container, which would otherwise stay there for the later test classes
+    @Override
+    protected boolean isUseOneTimeContainer() {
+        return true;
+    }
 
     @Override
     protected void setUp(TestInfo testInfo) throws Exception {
@@ -299,6 +306,50 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         assertTrue(testDataService.deleteCalls.get() >= 2);
         assertTrue(testDataService.getCalls.get() >= 3);
         assertFalse(errorOccurred.get());
+    }
+
+    // the loop goes on only while the container is available, which it sees by the system helper
+    private void registerSystemHelperInContainer() {
+        if (!ComponentUtil.available()) {
+            SingletonLaContainerFactory.getContainer().register(systemHelper, "systemHelper");
+        }
+    }
+
+    // A read that fails when the crawl finishes is tried again: otherwise the documents that were not read yet
+    // would be left out of the index while the crawl is reported as successful
+    @Test
+    public void test_run_retriesAFailedReadWhenTheCrawlFinishes() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        registerSystemHelperInContainer();
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        final TestDataService testDataService = (TestDataService) dataService;
+        testDataService.failingReads.set(1);
+        testDataService.onFailingRead = () -> indexUpdater.setFinishCrawling(true);
+        testDataService.accessResultQueue.add(newPage(1, "session1.a"));
+        testDataService.accessResultQueue.add(newPage(0));
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        assertTrue(testDataService.getCalls.get() >= 2);
+        assertNull(indexUpdater.getFailure());
+    }
+
+    @Test
+    public void test_run_readFailuresWhenTheCrawlFinishes_areAFailure() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        registerSystemHelperInContainer();
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        final TestDataService testDataService = (TestDataService) dataService;
+        testDataService.failingReads.set(Integer.MAX_VALUE);
+        testDataService.onFailingRead = () -> indexUpdater.setFinishCrawling(true);
+
+        indexUpdater.start();
+        indexUpdater.join(5000);
+
+        assertFalse(indexUpdater.isAlive());
+        assertNotNull(indexUpdater.getFailure());
     }
 
     // Test updateDocument with boost matcher
@@ -993,6 +1044,8 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         private final AtomicInteger deleteCalls = new AtomicInteger();
         private final AtomicInteger getCalls = new AtomicInteger();
         private boolean throwOnDelete = false;
+        private final AtomicInteger failingReads = new AtomicInteger();
+        private Runnable onFailingRead = () -> {};
 
         @Override
         public void deleteAccessResults(List<OpenSearchAccessResult> accessResults) {
@@ -1006,6 +1059,10 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         @Override
         public List<OpenSearchAccessResult> getAccessResultList(Consumer<SearchRequestBuilder> cb) {
             getCalls.incrementAndGet();
+            if (failingReads.getAndDecrement() > 0) {
+                onFailingRead.run();
+                throw new RuntimeException("Test read exception");
+            }
             final OpenSearchResultList<OpenSearchAccessResult> next = accessResultQueue.poll();
             if (next != null) {
                 return next;
