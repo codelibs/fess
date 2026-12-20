@@ -5,13 +5,15 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.11
 
-**Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess does
-not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`), `fess-webapp-classic-api` (`/json`) or
-`fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their searches fail with `AbstractMethodError`,
-because `SearchRequestParams#getSimilarDocHash` is now `getCollapseGroup`: `/api/v1` and `/json` answer `500`, with the
-trace in `logs/server_0.log`. Run `bin/fess-setup upgrade plugins` after the upgrade (with Docker, change the versions
-listed in `FESS_PLUGINS`), and rebuild a plugin of your own that extends `SearchRequestParams`. `bin/fess-setup check`
-reports each JAR that was built for another release.
+**Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess
+does not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`),
+`fess-webapp-classic-api` (`/json`) or `fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their
+searches fail with `AbstractMethodError`, because `SearchRequestParams#getSimilarDocHash` is now `getCollapseGroup`:
+`/api/v1` and `/json` answer `500`, with the trace in `logs/server_0.log`. With the 15.10 JAR of `fess-storage-gcs`,
+`gcs://` crawls index nothing and record `NoSuchMethodError` as a failure URL, while the crawl job still ends
+successfully. Run `bin/fess-setup upgrade plugins` after the upgrade (with Docker, change the versions listed in
+`FESS_PLUGINS`), and rebuild a plugin of your own that extends `SearchRequestParams`. `bin/fess-setup check` reports
+each JAR that was built for another release.
 
 **Install the themes again.** Upgrading Fess does not update a theme that you installed, such as one of
 [fess-themes](https://github.com/codelibs/fess-themes); only the bundled `bootstrap` theme comes with the
