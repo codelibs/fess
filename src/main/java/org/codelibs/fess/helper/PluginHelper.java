@@ -25,6 +25,7 @@ import java.io.InputStream;
 import java.net.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -34,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.zip.ZipFile;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
@@ -400,10 +402,30 @@ public class PluginHelper {
                 throw new PluginException("HTTP Status " + response.getHttpStatusCode() + " : failed to get the artifact from " + url);
             }
             try (final InputStream in = response.getContentAsStream()) {
-                CopyUtil.copy(in, jarPath.toFile());
+                replaceJar(in, jarPath);
             }
         } catch (final Exception e) {
             throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
+        }
+    }
+
+    /**
+     * Writes a downloaded jar into the plugin directory. A connection closed early can end the stream
+     * without an error, so the download replaces the file only when it opens as a jar.
+     *
+     * @param in the downloaded content
+     * @param jarPath the file to write
+     * @throws IOException if the content cannot be written or is not a jar
+     */
+    private void replaceJar(final InputStream in, final Path jarPath) throws IOException {
+        final Path downloadPath = jarPath.resolveSibling(jarPath.getFileName() + ".download");
+        try {
+            Files.copy(in, downloadPath, StandardCopyOption.REPLACE_EXISTING);
+            // the directory of a zip is at its end, so a truncated one cannot be opened
+            new ZipFile(downloadPath.toFile()).close();
+            Files.move(downloadPath, jarPath, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(downloadPath);
         }
     }
 
