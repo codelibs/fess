@@ -24,6 +24,7 @@ import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.io.FileUtils;
 import org.codelibs.core.lang.StringUtil;
@@ -638,6 +639,30 @@ public class ExecJobTest extends UnitFessTestCase {
 
         // Clean up timeout task
         task.cancel();
+    }
+
+    // the job thread is released as soon as the process is destroyed and reads the flag at once, so the flag must be set before
+    @Test
+    public void test_createTimeoutTask_setsProcessTimeoutBeforeDestroyingProcess() throws Exception {
+        final CountDownLatch destroyed = new CountDownLatch(1);
+        final AtomicBoolean timedOutWhenDestroyed = new AtomicBoolean(false);
+        ComponentUtil.register(new ProcessHelper() {
+            @Override
+            public int destroyProcess(final String sessionId) {
+                timedOutWhenDestroyed.set(execJob.processTimeout);
+                destroyed.countDown();
+                return 0;
+            }
+        }, "processHelper");
+        execJob.timeout = 1;
+        execJob.sessionId = "test-session";
+        final TimeoutTask task = execJob.testCreateTimeoutTask();
+        try {
+            assertTrue(destroyed.await(10, TimeUnit.SECONDS));
+            assertTrue(timedOutWhenDestroyed.get());
+        } finally {
+            task.cancel();
+        }
     }
 
     // Test createSystemProperties method
