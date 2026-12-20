@@ -131,6 +131,13 @@ suggest-words, popular-words, related-content and related-queries APIs are limit
 1000) characters and `api.param.max.array.size` values, `track_total_hits` to 100 characters, and a suggest-words `q`
 to `api.suggest.max.terms` (default 20) terms. A request over a limit is answered `400 invalid_request`.
 
+**`/api/v1` and the classic API limit the search keyword and the chat.** With the 15.11 build of `fess-webapp-v1-api` and
+`fess-webapp-classic-api`, a `q` longer than `api.param.max.length` (default 1000) is refused: `/api/v1` answers `400`
+and `/json` answers with `status` 1 in the body. `/api/v1/chat` and `/api/v1/chat/stream` are counted with
+`/api/v2/chat` for the requests a caller may send in a minute (`api.chat.rate.limit.per.user.per.minute`, default 30)
+and for the requests it may have running at the same time (`api.chat.max.concurrent.requests.per.user`), and answer
+`429` over a limit. A client that sends longer keywords or more chats needs a higher limit.
+
 **A virtual host restricts suggest and popular words.** Until 15.10 `/api/v2/suggest-words` and
 `/api/v2/popular-words` treated the key of a virtual host as one more `label`, so a request with a `label` was also
 answered with the words of other virtual hosts that had that label, and with every word of its own host whatever the

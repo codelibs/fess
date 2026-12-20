@@ -8868,7 +8868,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'api.param.max.length'. <br>
      * The value is, e.g. 1000 <br>
-     * comment: Maximum length of a v2 API string query parameter (q, sort, collapse_group). OWASP API4:2023.
+     * comment: Maximum length of a v2 API string query parameter (q, sort, collapse_group) and of q of /api/v1 and the classic API. OWASP API4:2023.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getApiParamMaxLength();
@@ -8876,7 +8876,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'api.param.max.length' as {@link Integer}. <br>
      * The value is, e.g. 1000 <br>
-     * comment: Maximum length of a v2 API string query parameter (q, sort, collapse_group). OWASP API4:2023.
+     * comment: Maximum length of a v2 API string query parameter (q, sort, collapse_group) and of q of /api/v1 and the classic API. OWASP API4:2023.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
