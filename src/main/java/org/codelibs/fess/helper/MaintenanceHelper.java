@@ -488,7 +488,8 @@ public class MaintenanceHelper {
      * Replaces the value of a sensitive key with the placeholder shown on the system info screen.
      * The key stays so that the diagnostic still tells which settings exist. Any other value has the
      * secrets of its {@code -D} options masked and the userinfo of the URLs in it removed, as the system
-     * info screen shows it.
+     * info screen shows it. The diagnostic is sent to support, so the value of a query parameter that
+     * carries a credential, such as {@code ?key=}, is masked too.
      *
      * @param key the property key
      * @param value the property value
@@ -496,7 +497,9 @@ public class MaintenanceHelper {
      */
     protected static String maskIfSensitive(final String key, final String value) {
         return AdminSysteminfoAction.isMaskedValue(key) ? AdminSysteminfoAction.MASKED_VALUE
-                : CredentialUrlUtil.removeUserInfoInText(AdminSysteminfoAction.maskSettingValue(key, value));
+                : CredentialUrlUtil.maskCredentialQueryInText(
+                        CredentialUrlUtil.removeUserInfoInText(AdminSysteminfoAction.maskSettingValue(key, value)),
+                        AdminSysteminfoAction.MASKED_VALUE);
     }
 
     /**
