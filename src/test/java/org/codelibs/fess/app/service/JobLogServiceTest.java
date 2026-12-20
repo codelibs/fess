@@ -18,6 +18,8 @@ package org.codelibs.fess.app.service;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fesen.opensearch.action.index.IndexAction;
 import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
 import org.codelibs.fess.Constants;
@@ -26,6 +28,7 @@ import org.codelibs.fess.opensearch.config.allcommon.EsAbstractEntity.RequestOpt
 import org.codelibs.fess.opensearch.config.cbean.JobLogCB;
 import org.codelibs.fess.opensearch.config.exbhv.JobLogBhv;
 import org.codelibs.fess.opensearch.config.exentity.JobLog;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.bhv.readable.CBCall;
@@ -90,6 +93,25 @@ public class JobLogServiceTest extends UnitFessTestCase {
 
         assertEquals(1, jobLogBhv.updated.size());
         assertEquals("stale", jobLogBhv.updated.get(0).getId());
+    }
+
+    // while the engine refuses the write this happens every minute for every stale log: one line, the trace at DEBUG only
+    @Test
+    public void test_updateStatus_reportsAFailedWriteInOneLine() {
+        jobLogBhv.add("broken", 2L);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(JobLogService.class);
+        try {
+            jobLogService.updateStatus();
+
+            final List<LogEvent> warns = appender.events().stream().filter(e -> e.getLevel() == Level.WARN).toList();
+            assertEquals(1, warns.size());
+            assertNull(warns.get(0).getThrown());
+            final String message = warns.get(0).getMessage().getFormattedMessage();
+            assertEquals("Failed to mark a job as failed: id=broken, reason=java.lang.IllegalStateException: broken", message);
+            assertTrue(appender.events().stream().anyMatch(e -> e.getLevel() == Level.DEBUG && e.getThrown() != null));
+        } finally {
+            appender.detach();
+        }
     }
 
     private static class StaleJobLogBhv extends JobLogBhv {
