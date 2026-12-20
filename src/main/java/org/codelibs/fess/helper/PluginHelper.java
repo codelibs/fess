@@ -418,15 +418,38 @@ public class PluginHelper {
      * @throws IOException if the content cannot be written or is not a jar
      */
     private void replaceJar(final InputStream in, final Path jarPath) throws IOException {
-        final Path downloadPath = jarPath.resolveSibling(jarPath.getFileName() + ".download");
+        // the leading dot keeps the file out of the plugin lists, which match by name prefix
+        final Path downloadPath = jarPath.resolveSibling("." + jarPath.getFileName() + ".download");
         try {
             Files.copy(in, downloadPath, StandardCopyOption.REPLACE_EXISTING);
             // the directory of a zip is at its end, so a truncated one cannot be opened
             new ZipFile(downloadPath.toFile()).close();
-            Files.move(downloadPath, jarPath, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                moveJar(downloadPath, jarPath);
+            } catch (final IOException e) {
+                if (!Files.exists(jarPath)) {
+                    throw e;
+                }
+                // Windows cannot replace a jar that the class loader has open, but can write over it
+                if (logger.isDebugEnabled()) {
+                    logger.debug("Could not replace the jar, writing over it: path={}", jarPath, e);
+                }
+                CopyUtil.copy(downloadPath.toFile(), jarPath.toFile());
+            }
         } finally {
             Files.deleteIfExists(downloadPath);
         }
+    }
+
+    /**
+     * Moves a downloaded jar to its place, replacing the file there.
+     *
+     * @param source the downloaded file
+     * @param target the file to replace
+     * @throws IOException if the file cannot be moved
+     */
+    protected void moveJar(final Path source, final Path target) throws IOException {
+        Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
     }
 
     /**

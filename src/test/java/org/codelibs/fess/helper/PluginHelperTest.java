@@ -22,6 +22,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -584,7 +585,48 @@ public class PluginHelperTest extends UnitFessTestCase {
                 assertTrue(e.getMessage(), e.getMessage().contains("Failed to install the artifact"));
             }
             assertEquals("installed", Files.readString(jarPath));
-            assertFalse(Files.exists(pluginDir.resolve(artifact.getFileName() + ".download")));
+            assertFalse(Files.exists(pluginDir.resolve("." + artifact.getFileName() + ".download")));
+        } finally {
+            server.stop(0);
+            Files.deleteIfExists(jarPath);
+            cleanUpPluginDir(pluginDir, webInfExisted);
+        }
+    }
+
+    @Test
+    public void test_install_writesOverJarThatCannotBeReplaced() throws Exception {
+        final byte[] body = jarBytes("the new jar");
+        final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/fess-ds-locktest-1.0.0.jar", exchange -> {
+            exchange.sendResponseHeaders(200, body.length);
+            try (final OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.start();
+        final PluginHelper testHelper = new PluginHelper() {
+            @Override
+            protected CurlRequest createCurlRequest(final String url) {
+                return Curl.get(url);
+            }
+
+            @Override
+            protected void moveJar(final Path source, final Path target) throws IOException {
+                // as on Windows while the class loader has the target open
+                throw new AccessDeniedException(target.toString());
+            }
+        };
+        final Path pluginDir = org.codelibs.fess.util.ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final boolean webInfExisted = Files.exists(pluginDir.getParent());
+        final Artifact artifact = new Artifact("fess-ds-locktest", "1.0.0",
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/fess-ds-locktest-1.0.0.jar");
+        final Path jarPath = pluginDir.resolve(artifact.getFileName());
+        try {
+            Files.createDirectories(pluginDir);
+            Files.writeString(jarPath, "installed");
+            testHelper.install(artifact);
+            assertTrue(Arrays.equals(body, Files.readAllBytes(jarPath)));
+            assertFalse(Files.exists(pluginDir.resolve("." + artifact.getFileName() + ".download")));
         } finally {
             server.stop(0);
             Files.deleteIfExists(jarPath);
