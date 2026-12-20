@@ -2247,8 +2247,9 @@ public class LdapManagerTest extends UnitFessTestCase {
                 final Supplier<Hashtable<String, String>> envSupplier, final SearchConsumer consumer) {
             try {
                 // Roles and groups to be added are not there yet; everything else is.
-                consumer.accept(
-                        baseDn.startsWith("ou=New") ? new ArrayList<>() : List.of(new SearchResult(filter, null, new BasicAttributes())));
+                final SearchResult entry = new SearchResult(filter, null, new BasicAttributes());
+                entry.setNameInNamespace(filter + "," + baseDn);
+                consumer.accept(baseDn.startsWith("ou=New") ? new ArrayList<>() : List.of(entry));
             } catch (final NamingException e) {
                 throw new LdapOperationException(e.getMessage(), e);
             }
