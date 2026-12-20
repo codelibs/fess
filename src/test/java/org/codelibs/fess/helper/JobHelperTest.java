@@ -15,6 +15,9 @@
  */
 package org.codelibs.fess.helper;
 
+import org.dbflute.optional.OptionalEntity;
+import org.codelibs.fess.opensearch.config.exbhv.ScheduledJobBhv;
+import org.codelibs.core.exception.InterruptedRuntimeException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -44,6 +47,26 @@ public class JobHelperTest extends UnitFessTestCase {
         jobHelper = new JobHelper();
         ComponentUtil.register(new SystemHelper(), "systemHelper");
         ComponentUtil.register(new MockJobLogBhv(), JobLogBhv.class.getCanonicalName());
+    }
+
+    @Test
+    public void test_isAvailable_readsAgainWhenAStopInterruptsTheRead() {
+        final AtomicInteger reads = new AtomicInteger();
+        ComponentUtil.register(new ScheduledJobBhv() {
+            @Override
+            public OptionalEntity<ScheduledJob> selectByPK(final String id) {
+                if (reads.incrementAndGet() == 1) {
+                    // the wait between the retries of a read is what a stop interrupts
+                    throw new InterruptedRuntimeException(new InterruptedException());
+                }
+                final ScheduledJob scheduledJob = new ScheduledJob();
+                scheduledJob.setAvailable(Boolean.TRUE);
+                return OptionalEntity.of(scheduledJob);
+            }
+        }, ScheduledJobBhv.class.getCanonicalName());
+
+        assertTrue(new JobHelper().isAvailable("job-1"));
+        assertEquals(2, reads.get());
     }
 
     @Test

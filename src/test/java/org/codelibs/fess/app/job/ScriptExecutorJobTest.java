@@ -21,12 +21,10 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
-import org.codelibs.core.exception.InterruptedRuntimeException;
 import org.codelibs.core.timer.TimeoutManager;
 import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fess.Constants;
@@ -461,48 +459,6 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
         assertEquals(2, storedIds.size());
         assertNotNull(storedIds.get(0));
         assertEquals(storedIds.get(0), storedIds.get(1));
-    }
-
-    @Test
-    public void test_process_theAvailabilityReadIsInterrupted_storesAFailedJobLog() {
-        final ScheduledJob scheduledJob = createTestScheduledJob("early-stop-4", true);
-        final AtomicReference<JobLog> storedJobLog = new AtomicReference<>();
-        final AtomicReference<String> executed = new AtomicReference<>();
-        final AtomicInteger reads = new AtomicInteger();
-        registerComponents(scheduledJob, storedJobLog, new JobExecutor() {
-            @Override
-            public Object execute(final String scriptType, final String script) {
-                executed.set(script);
-                return "OK";
-            }
-        });
-        ComponentUtil.register(new JobHelper() {
-            @Override
-            public boolean isAvailable(final String id) {
-                if (reads.incrementAndGet() == 1) {
-                    // a stop can arrive while the scheduled job is being read
-                    throw new InterruptedRuntimeException(new InterruptedException());
-                }
-                return true;
-            }
-
-            @Override
-            public void store(final JobLog jobLog) {
-                storedJobLog.set(jobLog);
-            }
-
-            @Override
-            public TimeoutTask startMonitorTask(final JobLog jobLog) {
-                return null;
-            }
-        }, "jobHelper");
-
-        new TestableScriptExecutorJob().process(stoppedRuntime(scheduledJob));
-
-        assertEquals(2, reads.get());
-        assertNull(executed.get());
-        assertEquals(Constants.FAIL, storedJobLog.get().getJobStatus());
-        assertEquals("The job was stopped before it started.", storedJobLog.get().getScriptResult());
     }
 
     private LaJobRuntime stoppedRuntime(final ScheduledJob scheduledJob) {

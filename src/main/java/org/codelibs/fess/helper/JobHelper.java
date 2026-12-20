@@ -19,6 +19,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.dbflute.optional.OptionalEntity;
+import org.codelibs.core.exception.InterruptedRuntimeException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -102,12 +104,9 @@ public class JobHelper {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         final CronParamsSupplier paramsOp = () -> {
             final Map<String, Object> params = new HashMap<>();
-            ComponentUtil.getComponent(ScheduledJobBhv.class)
-                    .selectByPK(scheduledJob.getId())
-                    .ifPresent(e -> params.put(Constants.SCHEDULED_JOB, e))
-                    .orElse(() -> {
-                        logger.warn("Job {} is not found.", scheduledJob.getId());
-                    });
+            readScheduledJob(scheduledJob.getId()).ifPresent(e -> params.put(Constants.SCHEDULED_JOB, e)).orElse(() -> {
+                logger.warn("Job {} is not found.", scheduledJob.getId());
+            });
             return params;
         };
         findJobByUniqueOf(LaJobUnique.of(id)).ifPresent(job -> {
@@ -199,10 +198,28 @@ public class JobHelper {
      * @return true if the job is available, false otherwise
      */
     public boolean isAvailable(final String id) {
-        return ComponentUtil.getComponent(ScheduledJobBhv.class)
-                .selectByPK(id)
-                .filter(e -> Boolean.TRUE.equals(e.getAvailable()))
-                .isPresent();
+        return readScheduledJob(id).filter(e -> Boolean.TRUE.equals(e.getAvailable())).isPresent();
+    }
+
+    /**
+     * Reads a scheduled job when it is about to run. Stopping the job interrupts its thread, which breaks off the
+     * retries of the read, and the run would then end without a job log. The read is repeated, and the stop stays
+     * requested, so the job still sees it before its script starts.
+     *
+     * @param id the id of the scheduled job
+     * @return the scheduled job
+     */
+    private OptionalEntity<ScheduledJob> readScheduledJob(final String id) {
+        final ScheduledJobBhv scheduledJobBhv = ComponentUtil.getComponent(ScheduledJobBhv.class);
+        try {
+            return scheduledJobBhv.selectByPK(id);
+        } catch (final InterruptedRuntimeException e) {
+            if (logger.isDebugEnabled()) {
+                logger.debug("The read of a scheduled job was interrupted: id={}", id, e);
+            }
+            Thread.interrupted();
+            return scheduledJobBhv.selectByPK(id);
+        }
     }
 
     /**

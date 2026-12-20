@@ -83,7 +83,7 @@ public class ScriptExecutorJob implements LaJob {
         }
 
         final JobHelper jobHelper = ComponentUtil.getJobHelper();
-        if (!isAvailableJob(jobHelper, id, runtime)) {
+        if (!jobHelper.isAvailable(id)) {
             logger.info("Job is unavailable, unregistering: id={}", id);
             jobHelper.unregister(scheduledJob);
             return;
@@ -173,30 +173,6 @@ public class ScriptExecutorJob implements LaJob {
                     task.cancel();
                 }
             }
-        }
-    }
-
-    /**
-     * Tells whether the job is available. A stop that arrives during this read interrupts it, and the run would
-     * then end without a job log, so the read is repeated. The stop stays requested.
-     *
-     * @param jobHelper the job helper
-     * @param id the id of the scheduled job
-     * @param runtime the job runtime
-     * @return true if the job is available
-     */
-    private boolean isAvailableJob(final JobHelper jobHelper, final String id, final LaJobRuntime runtime) {
-        try {
-            return jobHelper.isAvailable(id);
-        } catch (final RuntimeException e) {
-            if (!isInterruptedJob(e) || !isStopRequested(runtime)) {
-                throw e;
-            }
-            if (logger.isDebugEnabled()) {
-                logger.debug("Stop interrupted the read of the scheduled job: id={}", id, e);
-            }
-            Thread.interrupted();
-            return jobHelper.isAvailable(id);
         }
     }
 
