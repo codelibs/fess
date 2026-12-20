@@ -866,4 +866,11 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
             return fessConfig;
         }
     }
+
+    @Test
+    public void test_getSiteOnFile_omitsTheUserInfo() {
+        assertEquals("\\\\server\\share\\a.txt", transformer.getSiteOnFile("smb://user:secret@server/share/a.txt", "UTF-8"));
+        assertEquals("\\\\server\\share\\a.txt", transformer.getSiteOnFile("smb1://user:secret@server/share/a.txt", "UTF-8"));
+        assertEquals("server/a.txt", transformer.getSiteOnFile("ftp://user:secret@server/a.txt", "UTF-8"));
+    }
 }

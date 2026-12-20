@@ -119,6 +119,11 @@ of a document that is added without one on the search list screen or through the
 that way before gets the field when you add it again with the same URL, roles and virtual hosts, which replaces it.
 Updating a document does not fill the field.
 
+**The `host` and `site` fields no longer carry a user name or password.** A crawl configuration whose URL or
+path has one, such as `smb://user:password@server/share/`, used to put it into these fields, which search results
+return. Documents that are already in the index keep the old values until they are indexed again; an incremental crawl skips unchanged
+documents. The `url` field is unchanged.
+
 **Some `/api/v2` parameters are now limited.** `collapse_group` of the search and the text parameters of the
 suggest-words, popular-words, related-content and related-queries APIs are limited to `api.param.max.length` (default
 1000) characters and `api.param.max.array.size` values, `track_total_hits` to 100 characters, and a suggest-words `q`

@@ -36,6 +36,7 @@ import org.codelibs.fess.crawler.entity.UrlQueue;
 import org.codelibs.fess.crawler.util.CrawlingParameterUtil;
 import org.codelibs.fess.crawler.util.FieldConfigs;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.ComponentUtil;
 
 /**
@@ -77,7 +78,8 @@ public interface FessTransformer {
             return StringUtil.EMPTY; // empty
         }
 
-        String url = u;
+        // the host is shown and searched, so it must not carry a user name or password
+        String url = CredentialUrlUtil.removeUserInfo(u);
         final String originalUrl = url;
 
         int idx = url.indexOf("://");
@@ -140,7 +142,7 @@ public interface FessTransformer {
             return StringUtil.EMPTY; // empty
         }
 
-        String url = u;
+        String url = CredentialUrlUtil.removeUserInfo(u);
         int idx = url.indexOf("://");
         if (idx >= 0) {
             url = url.substring(idx + 3);

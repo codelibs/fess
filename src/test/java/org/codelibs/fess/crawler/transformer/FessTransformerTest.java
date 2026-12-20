@@ -305,4 +305,21 @@ public class FessTransformerTest extends UnitFessTestCase {
         assertEquals("item4", resultArray[4]);
         assertEquals("item5", resultArray[5]);
     }
+
+    @Test
+    public void test_getHost_omitsTheUserInfo() {
+        final TestFessTransformer transformer = new TestFessTransformer();
+        assertEquals("example.com:8080", transformer.getHost("http://user:secret@example.com:8080/a"));
+        assertEquals("example.com", transformer.getHost("http://user@example.com/a"));
+        assertEquals("server", transformer.getHostOnFile("smb://domain;user:sec@ret@server/share/a.txt"));
+        assertEquals("server", transformer.getHostOnFile("ftp://user:secret@server"));
+        assertEquals("example.com", transformer.getHost("http://example.com/a@b"));
+    }
+
+    @Test
+    public void test_getSite_omitsTheUserInfo() {
+        final TestFessTransformer transformer = new TestFessTransformer();
+        assertEquals("example.com/a/b", transformer.getSite("http://user:secret@example.com/a/b?c=d", "UTF-8"));
+        assertEquals("example.com/a@b", transformer.getSite("http://example.com/a@b", "UTF-8"));
+    }
 }
