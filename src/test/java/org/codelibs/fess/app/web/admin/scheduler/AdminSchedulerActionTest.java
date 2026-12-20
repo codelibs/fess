@@ -108,4 +108,14 @@ public class AdminSchedulerActionTest extends UnitFessTestCase {
         });
         assertValidationError(() -> action.createnewjob(null, "W1a2b3", NAME));
     }
+
+    @Test
+    public void test_createnewjob_refusesANameThatIsNotBase64OrMissing() throws Exception {
+        mockTokenRequested(AdminSchedulerAction.class);
+        final AdminSchedulerAction action = schedulerAction();
+        assertValidationError(() -> action.createnewjob(Constants.WEB_CRAWLER_TYPE, "W1a2b3", "not base64!")).handle(data -> {
+            data.requiredMessageOf("_global", "errors.invalid_str_is_included");
+        });
+        assertValidationError(() -> action.createnewjob(Constants.WEB_CRAWLER_TYPE, "W1a2b3", null));
+    }
 }

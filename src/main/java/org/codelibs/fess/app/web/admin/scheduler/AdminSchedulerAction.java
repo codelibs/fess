@@ -195,6 +195,11 @@ public class AdminSchedulerAction extends FessAdminAction {
         if (id == null || !CONFIG_ID_PATTERN.matcher(id).matches()) {
             throwValidationError(messages -> messages.addErrorsInvalidStrIsIncluded(GLOBAL, "id", String.valueOf(id)), this::asListHtml);
         }
+        final String decodedName = decodeName(name);
+        if (decodedName == null) {
+            throwValidationError(messages -> messages.addErrorsInvalidStrIsIncluded(GLOBAL, "name", String.valueOf(name)),
+                    this::asListHtml);
+        }
         saveToken();
         return asHtml(path_AdminScheduler_AdminSchedulerEditJsp).useForm(CreateForm.class, op -> {
             op.setup(scheduledJobForm -> {
@@ -204,7 +209,6 @@ public class AdminSchedulerAction extends FessAdminAction {
                 scheduledJobForm.crawler = Constants.ON;
                 scheduledJobForm.available = Constants.ON;
                 scheduledJobForm.cronExpression = null;
-                final String decodedName = new String(Base64.getUrlDecoder().decode(name), Constants.CHARSET_UTF_8);
                 scheduledJobForm.name = MessageFormat.format(fessConfig.getJobTemplateTitle(type), decodedName);
                 final String[] ids = { "", "", "" };
                 switch (type) {
@@ -523,6 +527,24 @@ public class AdminSchedulerAction extends FessAdminAction {
             entity.setAvailable(isCheckboxEnabled(form.available) ? Constants.T : Constants.F);
             return entity;
         });
+    }
+
+    /**
+     * Decodes the name of a job given in a link.
+     *
+     * @param name the URL safe Base64 form of the name
+     * @return the name, or null if it is missing or is not in that form
+     */
+    private static String decodeName(final String name) {
+        if (name == null) {
+            return null;
+        }
+        try {
+            return new String(Base64.getUrlDecoder().decode(name), Constants.CHARSET_UTF_8);
+        } catch (final IllegalArgumentException e) {
+            logger.debug("Invalid job name.", e);
+            return null;
+        }
     }
 
     // ===================================================================================
