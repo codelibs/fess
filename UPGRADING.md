@@ -244,6 +244,16 @@ lets a web crawl configuration use it in its start URLs. If you removed `file` f
 gave both a role whatever the mode of the file, for example `0600`. Run the file crawls again to apply this to documents
 that are already indexed.
 
+**With `ldap.samaccountname.group=true`, a group no longer gives its role to the members of a group of the same name.**
+Until 15.10 the `sAMAccountName` of each group of a user was found by searching the base DN for the group's common name,
+so when groups in different organizational units shared a name, a user could get the role of another one of them. 15.11
+reads each group from its own entry, so a user sees the documents of the groups they belong to and no longer those that
+were allowed to a same-named group elsewhere. Check the permissions of documents that were found this way. A group
+outside the base DN, or whose name `ldap.group.name.with.underscores` rewrites, is now resolved too. If the account of
+`ldap.admin.security.principal` is not allowed to read a group entry, the user's group resolution now fails (see
+"A user whose LDAP groups are not all resolved" under 15.10) instead of the group being skipped silently, so give that
+account read access to the groups.
+
 **`bin/fess-setup rekey` moves an installation to its own `app.cipher.key`.** An installation that runs on the shipped key
 `___change__me___` (the admin screens show a warning icon for it) can change the key without entering its passwords again:
 
