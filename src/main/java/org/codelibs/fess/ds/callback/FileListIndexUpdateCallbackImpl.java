@@ -518,7 +518,8 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
         } catch (final Exception e) {
             final FessConfig fessConfig = ComponentUtil.getFessConfig();
             final Object configId = dataMap.get(fessConfig.getIndexFieldConfigId());
-            throw new DataStoreCrawlingException(url, "Failed to add document. url: " + url + ", configId: " + configId, e);
+            throw new DataStoreCrawlingException(url,
+                    "Failed to add document. url: " + CredentialUrlUtil.removeUserInfo(url) + ", configId: " + configId, e);
         }
     }
 
