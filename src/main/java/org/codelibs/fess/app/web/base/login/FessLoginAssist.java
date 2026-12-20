@@ -318,7 +318,7 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
         final OptionalThing<FessUserBean> saved = getSessionUserBeanUnchecked();
         if (saved.isPresent() && saved.get().getFessUser() != null && saved.get().getFessUser().isExpired()) {
             if (logger.isInfoEnabled()) {
-                logger.info("Ended a login session that ended where it was made. username={}", saved.get().getUserId());
+                logger.info("Ended a login session that ended where it was made. username={}", LogUtil.sanitize(saved.get().getUserId()));
             }
             endSession(saved.get(), SESSION_END_IDP_SESSION_ENDED);
             return getSessionUserBeanUnchecked();
@@ -328,7 +328,7 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
             if (logger.isInfoEnabled()) {
                 logger.info(
                         "Ended a login session opened before the password, the roles or the groups were changed, or of a user that no longer exists. username={}, reason={}",
-                        saved.get().getUserId(), reason);
+                        LogUtil.sanitize(saved.get().getUserId()), reason);
             }
             endSession(saved.get(), reason);
             return getSessionUserBeanUnchecked();
@@ -878,20 +878,20 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
                     ComponentUtil.getComponent(UserService.class).updateStoredPasswordHash(username, currentStored, newEncoded);
             if (updated) {
                 if (logger.isInfoEnabled()) {
-                    logger.info("Upgraded password hash. username={}", username);
+                    logger.info("Upgraded password hash. username={}", LogUtil.sanitize(username));
                 }
             } else if (logger.isWarnEnabled()) {
-                logger.warn("Failed to upgrade password hash (update returned false). username={}", username);
+                logger.warn("Failed to upgrade password hash (update returned false). username={}", LogUtil.sanitize(username));
             }
         } catch (final FessConfigurationException e) {
             // A configuration error that every login of a hashed user would repeat: report it once per configured value.
             LogUtil.warnOnce(logger, "password-algorithm:" + ComponentUtil.getFessConfig().getAppPasswordAlgorithm(),
                     "Skipped the upgrade of a password hash, the algorithm of app.password.algorithm cannot be resolved."
                             + " The stored hash is kept. username={}, reason={}",
-                    username, e.getMessage());
+                    LogUtil.sanitize(username), e.getMessage());
         } catch (final Exception e) {
             if (logger.isWarnEnabled()) {
-                logger.warn("Failed to upgrade password hash. username={}", username, e);
+                logger.warn("Failed to upgrade password hash. username={}", LogUtil.sanitize(username), e);
             }
         }
     }

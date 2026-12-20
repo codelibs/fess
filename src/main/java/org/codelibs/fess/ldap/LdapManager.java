@@ -569,7 +569,8 @@ public class LdapManager {
             lazyLoading.accept(roleSet.toArray(new String[roleSet.size()]));
             resolved = true;
         } catch (final Exception e) {
-            logger.warn("Failed to resolve the LDAP groups of {}. Keeping the groups resolved so far.", ldapUser.getName(), e);
+            logger.warn("Failed to resolve the LDAP groups of {}. Keeping the groups resolved so far.",
+                    LogUtil.sanitize(ldapUser.getName()), e);
         } finally {
             if (resolved) {
                 ldapUser.setPermissionState(PermissionState.RESOLVED);
@@ -606,7 +607,7 @@ public class LdapManager {
                                 && bean.getFessUser() instanceof final LdapUser held && held.takeResolutionOf(ldapUser));
             }
         } catch (final Exception e) {
-            logger.warn("Failed to write the session of {} to the session store.", ldapUser.getName(), e);
+            logger.warn("Failed to write the session of {} to the session store.", LogUtil.sanitize(ldapUser.getName()), e);
         }
     }
 
@@ -1859,7 +1860,7 @@ public class LdapManager {
             final String userDN = fessConfig.getLdapAdminUserSecurityPrincipal(username);
             search(fessConfig.getLdapAdminUserBaseDn(), fessConfig.getLdapAdminUserFilter(username), null, adminEnv, result -> {
                 if (result.isEmpty()) {
-                    throw new LdapOperationException("User is not found: " + username);
+                    throw new LdapOperationException("User is not found: " + LogUtil.sanitize(username));
                 }
                 final List<ModificationItem> modifyList = new ArrayList<>();
                 modifyReplaceEntry(modifyList, "userPassword", password);
@@ -1867,10 +1868,10 @@ public class LdapManager {
             });
             return true;
         } catch (final LdapOperationException e) {
-            logger.warn("Failed to change password for user: {}", username, e);
+            logger.warn("Failed to change password for user: {}", LogUtil.sanitize(username), e);
             throw e;
         } catch (final Exception e) {
-            logger.warn("Unexpected error while changing password for user: {}", username, e);
+            logger.warn("Unexpected error while changing password for user: {}", LogUtil.sanitize(username), e);
             return false;
         }
     }

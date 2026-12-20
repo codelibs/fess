@@ -36,6 +36,7 @@ import org.codelibs.fess.crawler.Constants;
 import org.codelibs.fess.crawler.exception.CrawlerSystemException;
 import org.codelibs.fess.exception.CommandExecutionException;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.util.LogUtil;
 
 /**
  * Authentication chain implementation that executes external commands for user operations.
@@ -184,13 +185,13 @@ public class CommandChain implements AuthenticationChain {
                 if (logger.isDebugEnabled()) {
                     logger.debug("Command execution timeout for user: username={}", username);
                 }
-                throw new CommandExecutionException("The command execution is timeout for user: " + username);
+                throw new CommandExecutionException("The command execution is timeout for user: " + LogUtil.sanitize(username));
             }
 
             final int exitValue = currentProcess.exitValue();
 
             if (logger.isInfoEnabled()) {
-                logger.info("Command execution completed for user: username={}, exitCode={}", username, exitValue);
+                logger.info("Command execution completed for user: username={}, exitCode={}", LogUtil.sanitize(username), exitValue);
             }
             if (logger.isDebugEnabled()) {
                 logger.debug("Process output:\n{}", it.getOutput());
@@ -199,7 +200,7 @@ public class CommandChain implements AuthenticationChain {
                 if (logger.isDebugEnabled()) {
                     logger.debug("Command execution timeout (exit 143) for user: username={}", username);
                 }
-                throw new CommandExecutionException("The command execution is timeout for user: " + username);
+                throw new CommandExecutionException("The command execution is timeout for user: " + LogUtil.sanitize(username));
             }
             return exitValue;
         } catch (final CrawlerSystemException e) {
@@ -209,14 +210,14 @@ public class CommandChain implements AuthenticationChain {
                 if (logger.isDebugEnabled()) {
                     logger.debug("Command execution interrupted due to timeout for user: username={}", username, e);
                 }
-                throw new CommandExecutionException("The command execution is timeout for user: " + username, e);
+                throw new CommandExecutionException("The command execution is timeout for user: " + LogUtil.sanitize(username), e);
             }
             throw new InterruptedRuntimeException(e);
         } catch (final Exception e) {
             if (logger.isDebugEnabled()) {
                 logger.debug("Command execution failed for user: username={}, error={}", username, e.getMessage(), e);
             }
-            throw new CommandExecutionException("Process terminated for user: " + username, e);
+            throw new CommandExecutionException("Process terminated for user: " + LogUtil.sanitize(username), e);
         } finally {
             if (mt != null) {
                 mt.setFinished(true);
