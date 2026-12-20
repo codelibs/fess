@@ -63,7 +63,8 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * <p>Only the fields listed in {@code api.search.export.fields} that are also
  * {@link QueryFieldConfig#isApiResponseField API response fields} are exported, so the export
- * never exposes a field the JSON API hides.</p>
+ * never exposes a field the JSON API hides. The raw tag field is never exported, even when both
+ * list it: its values decode to the name and the owner of every tag on the document.</p>
  *
  * <p><strong>Wire contract:</strong> the success response is the file itself, not an envelope.
  * The headers and the first byte are written only once the search has produced its first
@@ -132,9 +133,10 @@ public class ExportSearchHandler {
         try {
             final SearchHelper searchHelper = ComponentUtil.getSearchHelper();
             final QueryFieldConfig queryFieldConfig = ComponentUtil.getQueryFieldConfig();
+            final String tagField = fessConfig.getIndexFieldTag();
             final List<String> columns = Arrays.stream(fessConfig.getApiSearchExportFields().split(","))
                     .map(String::trim)
-                    .filter(name -> StringUtil.isNotBlank(name) && queryFieldConfig.isApiResponseField(name))
+                    .filter(name -> StringUtil.isNotBlank(name) && queryFieldConfig.isApiResponseField(name) && !tagField.equals(name))
                     .distinct()
                     .collect(Collectors.toList());
             if (columns.isEmpty()) {

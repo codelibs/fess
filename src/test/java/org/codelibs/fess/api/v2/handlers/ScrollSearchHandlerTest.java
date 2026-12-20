@@ -21,6 +21,7 @@ import java.io.StringWriter;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -51,6 +52,23 @@ import jakarta.servlet.http.HttpUpgradeHandler;
 import jakarta.servlet.http.Part;
 
 public class ScrollSearchHandlerTest extends UnitFessTestCase {
+
+    /** A configuration with the scroll enabled; the handler also reads the name of the tag field. */
+    private static FessConfig scrollEnabledConfig() {
+        return new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public boolean isApiSearchScroll() {
+                return true;
+            }
+
+            @Override
+            public String getIndexFieldTag() {
+                return "tag";
+            }
+        };
+    }
 
     @Test
     public void test_scroll_methodGate_rejectsPost() throws Exception {
@@ -178,14 +196,7 @@ public class ScrollSearchHandlerTest extends UnitFessTestCase {
         final int docCount = 3;
         try {
             // Reach the streaming branch (api.search.scroll defaults to false).
-            ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
-                private static final long serialVersionUID = 1L;
-
-                @Override
-                public boolean isApiSearchScroll() {
-                    return true;
-                }
-            });
+            ComponentUtil.setFessConfig(scrollEnabledConfig());
             // Keep every field so filterDoc does not strip the payload.
             ComponentUtil.register(new QueryFieldConfig() {
                 @Override
@@ -231,6 +242,51 @@ public class ScrollSearchHandlerTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * The tag field holds identifiers that decode to the name and the owner of every tag on a
+     * document, so it is never written, even when it is both fetched and listed as an API response
+     * field. The other fields still are.
+     */
+    @Test
+    public void test_scroll_neverWritesTheTagFieldEvenWhenItIsAnApiResponseField() throws Exception {
+        final FessConfig originalConfig = ComponentUtil.getFessConfig();
+        try {
+            ComponentUtil.setFessConfig(scrollEnabledConfig());
+            // The administrator allowed every field, the tag field included.
+            ComponentUtil.register(new QueryFieldConfig() {
+                @Override
+                public boolean isApiResponseField(final String field) {
+                    return true;
+                }
+            }, "queryFieldConfig");
+            ComponentUtil.register(new SearchHelper() {
+                @Override
+                public long scrollSearch(final SearchRequestParams params, final BooleanFunction<Map<String, Object>> cursor,
+                        final OptionalThing<FessUserBean> userBean) {
+                    final Map<String, Object> doc = new HashMap<>();
+                    doc.put("doc_id", "id-0");
+                    doc.put("title", "title-0");
+                    doc.put("tag", List.of("opaque-tag-value"));
+                    cursor.apply(doc);
+                    return 1;
+                }
+            }, "searchHelper");
+
+            final CapturingResponse res = new CapturingResponse();
+            final Map<String, String[]> params = new HashMap<>();
+            params.put("q", new String[] { "*" });
+            new ScrollSearchHandler().handle(new StubRequest("/api/v2/documents/all", params), res);
+
+            final String body = res.body();
+            assertEquals(body, "application/x-ndjson; charset=UTF-8", res.contentType);
+            assertTrue(body.contains("title-0"), body);
+            assertFalse(body.contains("opaque-tag-value"), body);
+            assertFalse(body.contains("\"tag\""), body);
+        } finally {
+            ComponentUtil.setFessConfig(originalConfig);
+        }
+    }
+
     /** Minimal HttpServletResponse stub. */
     /**
      * The scroll endpoint forwarded the exception message the same way {@code /search} did, so the
@@ -243,14 +299,7 @@ public class ScrollSearchHandlerTest extends UnitFessTestCase {
         final String builderDump = "{\"from\":0,\"size\":100,\"query\":{\"bool\":{\"filter\":"
                 + "[{\"terms\":{\"role\":[\"Rfilter-term\"]}}]}},\"_source\":{\"includes\":[\"content\"]}}";
         try {
-            ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
-                private static final long serialVersionUID = 1L;
-
-                @Override
-                public boolean isApiSearchScroll() {
-                    return true;
-                }
-            });
+            ComponentUtil.setFessConfig(scrollEnabledConfig());
             ComponentUtil.register(new SearchHelper() {
                 @Override
                 public long scrollSearch(final SearchRequestParams params, final BooleanFunction<Map<String, Object>> cursor,
@@ -290,14 +339,7 @@ public class ScrollSearchHandlerTest extends UnitFessTestCase {
     public void test_scroll_searchEngineOutOfReach_returns503() throws Exception {
         final FessConfig originalConfig = ComponentUtil.getFessConfig();
         try {
-            ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
-                private static final long serialVersionUID = 1L;
-
-                @Override
-                public boolean isApiSearchScroll() {
-                    return true;
-                }
-            });
+            ComponentUtil.setFessConfig(scrollEnabledConfig());
             ComponentUtil.register(new SearchHelper() {
                 @Override
                 public long scrollSearch(final SearchRequestParams params, final BooleanFunction<Map<String, Object>> cursor,

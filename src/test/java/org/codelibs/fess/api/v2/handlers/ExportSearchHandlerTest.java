@@ -104,6 +104,11 @@ public class ExportSearchHandlerTest extends UnitFessTestCase {
             public Integer getPagingSearchPageMaxSizeAsInteger() {
                 return settings.pageMaxSize;
             }
+
+            @Override
+            public String getIndexFieldTag() {
+                return "tag";
+            }
         });
     }
 
@@ -357,6 +362,39 @@ public class ExportSearchHandlerTest extends UnitFessTestCase {
         final CapturingResponse json = export("json", doc("a"));
         assertFalse(json.body(), json.body().contains("secret"));
         assertFalse(json.body(), json.body().contains("hidden"));
+    }
+
+    /**
+     * The tag field holds identifiers that decode to the name and the owner of every tag on a
+     * document, so it is never exported, even when it is listed in {@code api.search.export.fields}
+     * and is an API response field.
+     */
+    @Test
+    public void test_export_neverExportsTheTagField() throws Exception {
+        final Settings settings = new Settings();
+        settings.fields = "title,tag,url_link";
+        configure(settings);
+        final Map<String, Object> tagged = doc("a");
+        tagged.put("tag", List.of("opaque-tag-value"));
+        final CapturingResponse csv = export("csv", tagged);
+        assertEquals(csv.body(), BOM + row("title", "url_link"), lines(csv.body())[0]);
+        assertFalse(csv.body(), csv.body().contains("opaque-tag-value"));
+        final CapturingResponse json = export("json", tagged);
+        assertFalse(json.body(), json.body().contains("\"tag\""));
+        assertFalse(json.body(), json.body().contains("opaque-tag-value"));
+        assertEquals("a", new JsonMapper().readTree(json.body()).get("data").get(0).get("title").asString());
+    }
+
+    @Test
+    public void test_export_onlyTheTagFieldConfigured_isRejected() throws Exception {
+        final Settings settings = new Settings();
+        settings.fields = "tag";
+        configure(settings);
+        final Map<String, Object> tagged = doc("a");
+        tagged.put("tag", List.of("opaque-tag-value"));
+        final CapturingResponse res = export("csv", tagged);
+        assertEquals(res.body(), 400, res.status);
+        assertFalse(res.body(), res.body().contains("opaque-tag-value"));
     }
 
     @Test
