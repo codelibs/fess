@@ -72,6 +72,10 @@ public class AdminSysteminfoAction extends FessAdminAction {
     /** The start of a line of those options that sets a property, after the Java versions it applies to if any. */
     private static final Pattern CHILD_JVM_PROPERTY_PATTERN = Pattern.compile("(?:[0-9]+-?:)?-D([^=]+)=");
 
+    /** A line of a {@code key=value} text: the key and "=", then the value. */
+    // matched only from the start of a line, so that a long line without "=" costs linear time
+    private static final Pattern PROPERTY_LINE_PATTERN = Pattern.compile("(?<![^\\r\\n])([^=\\r\\n]+=)([^\\r\\n]+)");
+
     // ===================================================================================
     //                                                                           Attribute
     //                                                                           =========
@@ -352,13 +356,18 @@ public class AdminSysteminfoAction extends FessAdminAction {
      * Masks the secrets of the {@code -D} options in the value of a setting. A setting such as
      * {@code jvm.crawler.options} holds the options of a child JVM, one per line, and each line is one
      * argument of its command, so there the value of an option ends at the end of the line and may hold
-     * spaces. Any other value is masked by {@link #maskJvmOptions(String)}.
+     * spaces. The {@code system.properties} setting, the System Property field of the General page, is
+     * masked by {@link #maskPropertyLines(String)}. Any other value is masked by
+     * {@link #maskJvmOptions(String)}.
      *
      * @param key the key of the setting, which may be null
      * @param value the value of the setting
      * @return the value with the values of sensitive options replaced by the placeholder
      */
     public static String maskSettingValue(final String key, final String value) {
+        if (Constants.APP_VALUE_PROPERTY.equals(toSettingKey(key))) {
+            return maskPropertyLines(value);
+        }
         if (key != null && CHILD_JVM_OPTIONS_KEY.matcher(toSettingKey(key)).matches()) {
             return Arrays.stream(value.split("\n", -1)).map(AdminSysteminfoAction::maskJvmOptionLine).collect(Collectors.joining("\n"));
         }
@@ -371,6 +380,29 @@ public class AdminSysteminfoAction extends FessAdminAction {
             return matcher.group() + MASKED_VALUE;
         }
         return maskJvmOptions(line);
+    }
+
+    /**
+     * Masks a {@code key=value} text, one property per line, such as the System Property field of the
+     * General page. The value of a line is replaced when its key is one whose value this page masks, or
+     * one whose value is encrypted when the text is applied ({@code app.encrypt.property.pattern}). The
+     * keys and the other lines are kept, except that sensitive {@code -Dkey=value} options and the
+     * userinfo of URLs are removed from them too.
+     *
+     * @param text the text, which may be null
+     * @return the masked text
+     */
+    public static String maskPropertyLines(final String text) {
+        if (text == null) {
+            return null;
+        }
+        final Pattern encryptedKeyPattern = Pattern.compile(ComponentUtil.getFessConfig().getAppEncryptPropertyPattern());
+        final String masked = PROPERTY_LINE_PATTERN.matcher(text).replaceAll(result -> {
+            final String key = result.group(1).substring(0, result.group(1).length() - 1).trim();
+            final boolean secret = isMaskedValue(key) || isPasswordProperty(key) || encryptedKeyPattern.matcher(key).matches();
+            return Matcher.quoteReplacement(secret && !result.group(2).isBlank() ? result.group(1) + MASKED_VALUE : result.group());
+        });
+        return CredentialUrlUtil.removeUserInfoInText(maskJvmOptions(masked));
     }
 
     /**
