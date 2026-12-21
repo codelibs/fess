@@ -2,6 +2,7 @@ import * as api from "./api.js";
 import { t, languageLabel, getLocale } from "./i18n.js";
 import { escapeHtml, formatFileSize, formatDate, renderHighlightedSnippet, renderSnippetText, sanitizeAdminHtml } from "./format.js";
 import { historyState, navigate } from "./router.js";
+import { attachSuggest, isImeKey } from "./suggest.js";
 
 /** Guard: prevent duplicate event-listener registration on hot-reload. */
 let attached = false;
@@ -1502,81 +1503,16 @@ async function runSearch() {
   }
 }
 
-let suggestTimer = null;
-/**
- * Number of the header suggest request whose response may still be shown. Anything that makes a response
- * in flight unwanted (newer text, Escape, blur, the list closed) moves it on, and showSuggest() drops a
- * response that does not carry it: a transport may ignore an abort, so the number is checked after the await.
- */
-let suggestSeq = 0;
-/** Key handling of the header suggest (see bindSuggestKeys); set by attach(). */
-let headerSuggestKeys = null;
 /** Guard: prevent duplicate fess:route:change listener registration. */
 let routeListenerAttached = false;
+/** The header's suggest and recent-searches controllers (see attach()); closed on submit and route change. */
+let headerSuggest;
+let headerSearchHistory;
 
-function renderSuggestItems(items) {
-  const dropdown = document.getElementById("suggest-dropdown");
-  // Clear by removing child nodes — avoids innerHTML with any dynamic string.
-  while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
-  items.forEach((it, i) => {
-    const li = el("li", {
-      className: "list-group-item",
-      text: it.text || "",
-      attrs: { role: "option", id: "suggest-item-" + i, "aria-selected": "false" },
-      dataset: { idx: i, text: it.text || "" }
-    });
-    dropdown.appendChild(li);
-  });
-}
-
-/**
- * @param {string} q - the trimmed query
- * @param {() => boolean} [isCurrent] - asked once the response is in; false drops the response
- */
-async function showSuggest(q, isCurrent = () => true) {
-  const dropdown = document.getElementById("suggest-dropdown");
-  const inp = document.getElementById("query");
-  if (!q || q.length < 1) {
-    dropdown.classList.add("d-none");
-    while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
-    if (inp) inp.setAttribute("aria-expanded", "false");
-    return;
-  }
-  const seq = ++suggestSeq;
-  try {
-    const suggestParams = { q, num: 10, fn: ["_default", "content", "title"] };
-    if (Array.isArray(state.lang) && state.lang.length > 0) suggestParams.lang = state.lang;
-    const labelFilters = (state.fields && state.fields.label) || [];
-    if (labelFilters.length > 0) suggestParams.label = labelFilters;
-    const env = await api.get("/suggest-words", suggestParams);
-    if (seq !== suggestSeq || !isCurrent()) return;
-    const items = env.suggest_words || [];
-    // A new response replaces the list the arrow keys were walking: put the typed text back first.
-    if (headerSuggestKeys) headerSuggestKeys.restoreSelection();
-    if (items.length === 0) {
-      dropdown.classList.add("d-none");
-      if (inp) inp.setAttribute("aria-expanded", "false");
-      return;
-    }
-    renderSuggestItems(items);
-    dropdown.classList.remove("d-none");
-    if (inp) inp.setAttribute("aria-expanded", "true");
-  } catch { /* swallow — suggest is best-effort */ }
-}
-
-function hideSuggest() {
-  suggestSeq++; // a response in flight must not reopen the list
-  const dropdown = document.getElementById("suggest-dropdown");
-  const inp = document.getElementById("query");
-  dropdown.classList.add("d-none");
-  if (inp) { inp.setAttribute("aria-expanded", "false"); inp.removeAttribute("aria-activedescendant"); }
-  if (headerSuggestKeys) headerSuggestKeys.discardSelection();
-}
-
-/** Drop the header suggest that typing started: the debounce timer and the response of a request in flight. */
-function cancelHeaderSuggest() {
-  if (suggestTimer) { clearTimeout(suggestTimer); suggestTimer = null; }
-  suggestSeq++;
+/** Drop the header's suggest list, recent-searches list and every request still pending for them. */
+function closeHeaderSuggest() {
+  if (headerSuggest) headerSuggest.close();
+  if (headerSearchHistory) headerSearchHistory.close();
 }
 
 /** How long after a header search the same search submitted again counts as a double submit. */
@@ -1601,277 +1537,6 @@ export function isRepeatedSubmit(query) {
   if (now - lastSubmitAt < REPEAT_SUBMIT_MS && location.search === query) return true;
   lastSubmitAt = now;
   return false;
-}
-
-/**
- * Google-style arrow-key handling shared by the header suggest and attachSuggest():
- *  - ArrowDown/ArrowUp on a visible list moves the selection and writes the selected candidate
- *    into the box. Past the last (down) or before the first (up) candidate the selection goes
- *    back to "none" and the box gets the text the user had typed.
- *  - ArrowDown/ArrowUp on a hidden list opens the suggest for the text in the box (nothing is
- *    selected yet). An empty box is left to the recent-searches list.
- *  - Enter/Tab confirm the selected candidate, Escape closes the list and restores the typed text.
- *
- * The selected candidate is the `.active` item of the dropdown, whether the keys or the mouse
- * (mousemove over a candidate) selected it: whichever was used last wins. The mouse only selects;
- * it never writes into the box. `originalInput` is the box's value from before the keys first wrote
- * a candidate into it (null while they have not), and a selection that only the mouse made leaves
- * it null. Which operations put it back is decided per operation: the owner calls
- * restoreSelection() when a response replaces the list, and discardSelection() (no restore)
- * whenever the list goes away, so a hide function must call discardSelection(). Typing and blur
- * discard it here. Blur and Escape also cancel the pending suggest, so a fetch that typing started
- * does not open the list over a box that was left or for a list that was dismissed.
- *
- * @param {HTMLInputElement} input
- * @param {HTMLElement} dropdown - the list of `.list-group-item` candidates
- * @param {{
- *   open: (query: string, isCurrent: () => boolean) => Promise<void>,
- *   hide: () => void,
- *   choose: (text: string) => void,
- *   cancelPending: () => void
- * }} callbacks - open: fetch and show the suggest for `query` (drop the response when `isCurrent()` is
- *   false); hide: close the list and drop the response of a request in flight; choose: take `text` as the
- *   search; cancelPending: cancel the debounce timer and drop the response of a request in flight
- * @returns {{ restoreSelection: () => void, discardSelection: () => void }}
- */
-function bindSuggestKeys(input, dropdown, { open, hide, choose, cancelPending }) {
-  let originalInput = null;
-  // True while the selected candidate was selected by the mouse, not by a key: only that selection
-  // is dropped when the mouse leaves the list.
-  let selectedByMouse = false;
-  // True while a fetch started by an arrow key is in flight, so held or repeated keys do not pile up
-  // requests (the same idea as attachSearchHistory's `loading`).
-  let arrowFetching = false;
-
-  const isHidden = () => dropdown.classList.contains("d-none");
-  // The recent-searches entries are .list-group-item too, but their own handler owns them.
-  const CANDIDATE = ".list-group-item:not(.search-history-item)";
-  const items = () => Array.from(dropdown.querySelectorAll(CANDIDATE));
-  const selectedItem = () => dropdown.querySelector(CANDIDATE + ".active");
-  // The recent-searches list (attachSearchHistory) handles its own keys.
-  const isShowingHistory = () => !isHidden() && dropdown.querySelector(".search-history-item") !== null;
-
-  const writeInput = (value) => {
-    input.value = value;
-    input.setSelectionRange(value.length, value.length);
-  };
-  const highlight = (list, selectedIndex) => {
-    list.forEach((li, i) => {
-      li.classList.toggle("active", i === selectedIndex);
-      li.setAttribute("aria-selected", i === selectedIndex ? "true" : "false");
-    });
-    if (selectedIndex >= 0) input.setAttribute("aria-activedescendant", list[selectedIndex].id);
-    else input.removeAttribute("aria-activedescendant");
-  };
-  const discardSelection = () => {
-    originalInput = null;
-    selectedByMouse = false;
-    if (selectedItem()) highlight(items(), -1);
-  };
-  // A selection only the mouse made has nothing to put back: it is just dropped.
-  const restoreSelection = () => {
-    if (originalInput !== null) writeInput(originalInput);
-    discardSelection();
-  };
-
-  const moveSelection = (step) => {
-    const list = items();
-    const current = list.indexOf(selectedItem());
-    const lastIndex = list.length - 1;
-    const next = step > 0
-      ? (current >= lastIndex ? -1 : current + 1)
-      : (current === -1 ? lastIndex : current - 1);
-    if (next === -1) {
-      restoreSelection();
-      return;
-    }
-    if (originalInput === null) originalInput = input.value;
-    selectedByMouse = false;
-    highlight(list, next);
-    writeInput(list[next].textContent);
-  };
-
-  const openFromArrowKey = async (query) => {
-    arrowFetching = true;
-    try {
-      // The response is shown only while the box still holds the text it was fetched for;
-      // otherwise the debounced fetch of the newer text takes over.
-      await open(query, () => input.value.trim() === query);
-    } finally {
-      arrowFetching = false;
-    }
-  };
-
-  input.addEventListener("keydown", (ev) => {
-    if (ev.defaultPrevented || isImeKey(ev) || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-    if (isShowingHistory()) return;
-    const isListShown = !isHidden() && items().length > 0;
-    switch (ev.key) {
-      case "ArrowDown":
-      case "ArrowUp": {
-        if (isListShown) {
-          ev.preventDefault();
-          moveSelection(ev.key === "ArrowDown" ? 1 : -1);
-          return;
-        }
-        const query = input.value.trim();
-        if (query === "") return;
-        ev.preventDefault();
-        // Return before cancelling the debounce timer: a timer set by typing during the fetch must still run.
-        if (arrowFetching) return;
-        discardSelection();
-        cancelPending();
-        openFromArrowKey(query);
-        return;
-      }
-      case "Enter": {
-        if (!isListShown) return;
-        cancelPending();
-        const selected = selectedItem();
-        if (!selected) {
-          hide(); // the form's own submit goes on
-          return;
-        }
-        ev.preventDefault();
-        choose(selected.textContent);
-        return;
-      }
-      case "Tab": {
-        // Google-style Tab-to-accept: commit the highlighted candidate and keep the focus here.
-        const selected = isListShown ? selectedItem() : null;
-        if (!selected) return;
-        ev.preventDefault();
-        cancelPending();
-        choose(selected.textContent);
-        return;
-      }
-      case "Escape": {
-        // A fetch scheduled by typing, or one already on the wire, would open the list after the Escape,
-        // also when no list is shown yet.
-        cancelPending();
-        // Without a list there is nothing of ours to close: the key is left to the browser.
-        if (!isListShown) return;
-        // type=search clears the box on Escape unless the key is prevented.
-        ev.preventDefault();
-        restoreSelection();
-        hide();
-        return;
-      }
-    }
-  });
-  // The mouse selects only while it moves: a list that is redrawn under a resting pointer
-  // (mouseover/mouseenter would fire then) does not select what happens to be below it.
-  dropdown.addEventListener("mousemove", (ev) => {
-    if (isShowingHistory() || !(ev.target instanceof Element)) return;
-    const candidate = ev.target.closest(CANDIDATE);
-    if (!candidate || candidate === selectedItem()) return;
-    selectedByMouse = true;
-    highlight(items(), items().indexOf(candidate));
-  });
-  // Leaving the list drops a selection the mouse made; one made with the keys stays.
-  dropdown.addEventListener("mouseleave", () => {
-    if (!selectedByMouse) return;
-    selectedByMouse = false;
-    highlight(items(), -1);
-  });
-  // Typing and leaving the box keep what is in the box: the text is the user's, or the candidate
-  // left in place like Google does. blur discards at once and cancels the pending suggest; the lists
-  // close on their own delay.
-  input.addEventListener("input", discardSelection);
-  input.addEventListener("blur", () => {
-    discardSelection();
-    cancelPending();
-  });
-
-  return { restoreSelection, discardSelection };
-}
-
-/**
- * ADV-4: Reusable suggest wiring — attach autocomplete to any text input and dropdown list.
- * Calls /suggest-words with the same shape as showSuggest; renders with createElement/textContent only.
- *
- * @param {HTMLInputElement} input    - the text field to attach to
- * @param {HTMLElement}      dropdown - a <ul> that will be populated with <li> suggestions
- * @param {{ lang?: string[] | { length: number }, submitOnSelect?: boolean }} [opts] - options;
- *   opts.lang can be a getter; opts.submitOnSelect (opt-in) dispatches a submit event on the
- *   input's form after selection — matches default-JSP suggestor.js and the results-page header
- *   suggest (search.js mousedown handler).  Advanced search does NOT set this flag so it stays
- *   fill-only (other fields would be empty on premature submit).
- */
-export function attachSuggest(input, dropdown, opts = {}) {
-  if (!input || !dropdown) return;
-  let timer = null;
-  // Number of the request whose response may still be shown (see suggestSeq of the header).
-  let seq = 0;
-  const cancelPending = () => {
-    clearTimeout(timer);
-    timer = null;
-    seq++;
-  };
-  const clear = () => {
-    seq++; // a response in flight must not reopen the list
-    while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
-    dropdown.classList.add("d-none");
-    input.setAttribute("aria-expanded", "false");
-    input.removeAttribute("aria-activedescendant");
-    keys.discardSelection();
-  };
-  const choose = (text) => {
-    input.value = text;
-    clear();
-    // submitOnSelect: opt-in flag — submit the form after filling the input, matching
-    // default-JSP suggestor.js and the results-page header suggest behavior.
-    // Advanced search does not pass this flag and keeps the fill-only path.
-    if (opts.submitOnSelect) {
-      const form = input.form || input.closest("form");
-      if (form) { form.dispatchEvent(new Event("submit")); }
-      return;
-    }
-    input.focus();
-  };
-  const render = async (q, isCurrent = () => true) => {
-    if (!q || q.length < 1) { clear(); return; }
-    const mySeq = ++seq;
-    try {
-      const params = { q, num: 10, fn: ["_default", "content", "title"] };
-      const lang = typeof opts.lang === "function" ? opts.lang() : opts.lang;
-      if (Array.isArray(lang) && lang.length > 0) params.lang = lang;
-      const env = await api.get("/suggest-words", params);
-      if (mySeq !== seq || !isCurrent()) return;
-      const items = env.suggest_words || [];
-      // A new response replaces the list the arrow keys were walking: put the typed text back first.
-      keys.restoreSelection();
-      while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
-      if (items.length === 0) { clear(); return; }
-      items.forEach((it, i) => {
-        const li = document.createElement("li");
-        li.className = "list-group-item";
-        li.setAttribute("role", "option");
-        li.setAttribute("aria-selected", "false");
-        li.id = input.id + "-suggest-" + i;
-        li.textContent = it.text || "";
-        li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(it.text || ""); });
-        dropdown.appendChild(li);
-      });
-      dropdown.classList.remove("d-none");
-      input.setAttribute("aria-expanded", "true");
-    } catch { /* best-effort */ }
-  };
-  input.addEventListener("input", () => {
-    cancelPending();
-    const v = input.value.trim();
-    // An emptied box closes the list at once: waiting for the debounce would leave the old
-    // candidates on screen for the arrow keys to walk (an empty box belongs to the recent-searches list).
-    if (v === "") { clear(); return; }
-    timer = setTimeout(() => render(v), 150);
-  });
-  input.addEventListener("blur", () => setTimeout(clear, 120));
-  const keys = bindSuggestKeys(input, dropdown, {
-    open: render,
-    hide: clear,
-    choose,
-    cancelPending,
-  });
 }
 
 /** The search URL that re-runs a /search-history entry, with the parameter names runFromUrl() reads. */
@@ -1901,42 +1566,43 @@ function searchHistorySummary(entry) {
 }
 
 /**
- * True for a key event that belongs to an input method editor: while a composition is
- * open the arrow keys pick a candidate and Enter commits the text, so the suggest and
- * recent-searches lists must not act on them. Safari reports isComposing=false on the
- * Enter that ends a composition but still sets keyCode 229.
- *
- * @param {KeyboardEvent} ev
- * @returns {boolean}
- */
-function isImeKey(ev) {
-  return ev.isComposing || ev.keyCode === 229;
-}
-
-/**
  * Show the logged-in user's recent searches (GET /search-history) in a search box's suggest
  * dropdown when the user clicks the empty box or presses ArrowDown in it, and re-run the chosen
  * one with its conditions through the router. Focus alone does not open the list, so the home
  * view's autofocus and other programmatic focus stay quiet. Keyboard handling
- * (ArrowUp/ArrowDown/Enter/Escape), blur-to-close and the ARIA attributes mirror the header
- * suggest. Typing closes the list so the normal suggest takes over. The request is made only
+ * (ArrowUp/ArrowDown/Enter/Escape), blur-to-close and the ARIA attributes mirror the suggest
+ * of suggest.js. Typing closes the list so the normal suggest takes over. The request is made only
  * when features.search_history is on and the user is logged in; an empty list or a failed
- * request leaves the dropdown closed. The header suggest keyboard handler stands aside while
+ * request leaves the dropdown closed. The suggest's keyboard handler stands aside while
  * the dropdown holds history entries (.search-history-item).
+ *
+ * A request in flight carries a generation number: closing the list (typing, Escape, blur, the
+ * owner's close()) moves it on, and a response of an older generation is dropped, so it cannot
+ * open the list afterwards.
  *
  * @param {HTMLInputElement} input    - the search box
  * @param {HTMLElement}      dropdown - the box's suggest <ul role="listbox">
+ * @returns {{ close: () => void } | undefined} close: close the list and drop the request in flight
+ *   (the owner calls it when the form is submitted or the route changes)
  */
 export function attachSearchHistory(input, dropdown) {
   if (!input || !dropdown) return;
   let entries = [];
   let index = -1;
   let loading = false;
+  let generation = 0;
   const items = () => dropdown.querySelectorAll(".search-history-item");
   // The entries in the dropdown are the state: a suggest render replaces them, and
-  // hideSuggest() only hides them.
+  // the suggest's close() removes them.
   const isOpen = () => items().length > 0 && !dropdown.classList.contains("d-none");
+  // A request in flight is not in the DOM yet, so it is dropped here, not by what close() finds there.
+  // Resetting `loading` lets an open() that follows at once start, whatever the old request still does.
+  const cancelRequest = () => {
+    generation++;
+    loading = false;
+  };
   const close = () => {
+    cancelRequest();
     if (!dropdown.querySelector(".search-history-heading, .search-history-item")) return;
     while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
     dropdown.classList.add("d-none");
@@ -1951,7 +1617,7 @@ export function attachSearchHistory(input, dropdown) {
   };
   const render = () => {
     while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
-    // The heading is not a .list-group-item (the header suggest handlers treat those as
+    // The heading is not a .list-group-item (the suggest's key handling treats those as
     // choosable), so it has no display:block to suppress the <li> bullet: list-unstyled does.
     dropdown.appendChild(el("li", {
       className: "search-history-heading list-unstyled px-3 py-1 small text-body-secondary",
@@ -1968,8 +1634,8 @@ export function attachSearchHistory(input, dropdown) {
       if (summary) {
         li.appendChild(el("small", { className: "search-history-conditions text-body-secondary ms-2", text: summary }));
       }
-      // stopPropagation keeps the header dropdown's own mousedown handler (which submits the
-      // header form with the item text) from running for a history entry.
+      // Defensive: stopPropagation keeps a mousedown handler further up from treating a history
+      // entry as a suggest candidate (the dropdown has none today).
       li.addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); choose(entry); });
       dropdown.appendChild(li);
     });
@@ -1982,14 +1648,16 @@ export function attachSearchHistory(input, dropdown) {
     if (loading || isOpen() || input.value.trim() !== "") return;
     if (!api.getConfig()?.features?.search_history || !api.isAuthenticated()) return;
     loading = true;
+    const requestGeneration = generation;
     let data;
     try {
       data = (await api.get("/search-history")).data;
     } catch {
       return; // best-effort, like suggest: no error banner
     } finally {
-      loading = false;
+      if (requestGeneration === generation) loading = false;
     }
+    if (requestGeneration !== generation) return;
     if (!Array.isArray(data) || data.length === 0) return;
     // The user may have typed or left the box while the request was in flight.
     if (document.activeElement !== input || input.value.trim() !== "") return;
@@ -2001,6 +1669,8 @@ export function attachSearchHistory(input, dropdown) {
   input.addEventListener("keydown", ev => {
     if (isImeKey(ev)) return;
     if (!isOpen()) {
+      // A request in flight has opened nothing yet: Escape still has to drop it. The key itself is left alone.
+      if (ev.key === "Escape") cancelRequest();
       // ArrowDown in the empty box opens the list, unless the suggest already took the key.
       if (ev.key === "ArrowDown" && !ev.defaultPrevented && input.value.trim() === "") {
         ev.preventDefault();
@@ -2033,27 +1703,21 @@ export function attachSearchHistory(input, dropdown) {
     input.setAttribute("aria-activedescendant", list[index].id);
   });
   input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) close(); }, 150));
+  return { close };
 }
 
 /**
- * H.4: Subscribe once to the fess:route:change event so that navigating away
- * from the search view (/, /search, /index) cancels any pending suggest timer
- * and collapses the dropdown.  The guard prevents double-registration if
+ * H.4: Subscribe once to the fess:route:change event so that any navigation closes the header's
+ * suggest lists and drops what is pending for them. The route does not matter: "/" is the home or
+ * the results page depending on q, and the event fires before the new route's handler runs, so
+ * it cannot close a list the new page has opened. The guard prevents double-registration if
  * attach() is ever called a second time (the `attached` flag above normally
  * stops that, but the guard is cheap insurance).
  */
 function ensureRouteListener() {
   if (routeListenerAttached) return;
   routeListenerAttached = true;
-  document.addEventListener("fess:route:change", (e) => {
-    const path = (e.detail?.path || "").replace(/\/+$/, "") || "/";
-    const inSearch = path === "/" || path === "/search" || path === "/index";
-    if (!inSearch) {
-      cancelHeaderSuggest();
-      const dropdown = document.getElementById("suggest-dropdown");
-      if (dropdown) dropdown.classList.add("d-none");
-    }
-  });
+  document.addEventListener("fess:route:change", closeHeaderSuggest);
 }
 
 // ─── Phase 3: Search option selects ──────────────────────────────────────────
@@ -2360,7 +2024,7 @@ export function attach() {
   }
   attached = true;
   ensureOsddLink();
-  ensureRouteListener(); // H.4: cancel suggest timer when navigating away
+  ensureRouteListener(); // H.4: close the suggest lists when navigating
   const form = document.getElementById("search-form");
   const input = document.getElementById("query");
   const dropdown = document.getElementById("suggest-dropdown");
@@ -2374,8 +2038,7 @@ export function attach() {
       state.fields = {};
       state.facetQueries = [];
       // A fetch that typing scheduled just before Enter would open the list over the results.
-      cancelHeaderSuggest();
-      hideSuggest();
+      closeHeaderSuggest();
       // C.16: keep home-search-input in sync when submitting from the header
       syncSearchInputs(q);
       // Reflect the query in the address bar: build the /search URL from the new
@@ -2475,40 +2138,13 @@ export function attach() {
       navigate("search?" + params.toString());
     });
   }
-  if (input) {
-    input.addEventListener("input", () => {
-      cancelHeaderSuggest();
-      const v = input.value.trim();
-      // See attachSuggest: an emptied box closes the list at once.
-      if (v === "") { hideSuggest(); return; }
-      suggestTimer = setTimeout(() => showSuggest(v), 150);
-    });
-    if (dropdown) {
-      headerSuggestKeys = bindSuggestKeys(input, dropdown, {
-        open: showSuggest,
-        hide: hideSuggest,
-        choose: (text) => {
-          input.value = text;
-          hideSuggest();
-          form.dispatchEvent(new Event("submit"));
-        },
-        cancelPending: cancelHeaderSuggest,
-      });
-    }
-    input.addEventListener("blur", () => setTimeout(hideSuggest, 150));
-  }
-  if (dropdown) {
-    dropdown.addEventListener("mousedown", ev => {
-      const li = ev.target.closest(".list-group-item");
-      if (!li) return;
-      ev.preventDefault();
-      if (input) input.value = li.dataset.text;
-      hideSuggest();
-      form.dispatchEvent(new Event("submit"));
-    });
-  }
+  headerSuggest = attachSuggest(input, dropdown, {
+    submitOnSelect: true,
+    lang: () => state.lang,
+    label: () => state.fields?.label,
+  });
   // Recent searches of the logged-in user, shown in the same dropdown while #query is empty.
-  attachSearchHistory(input, dropdown);
+  headerSearchHistory = attachSearchHistory(input, dropdown);
   // Geo filter apply/clear is handled by the drawer's main Search / Clear buttons
   // (geo inputs were migrated into #searchOptions); no separate geo buttons.
 

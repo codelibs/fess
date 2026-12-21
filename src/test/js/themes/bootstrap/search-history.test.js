@@ -34,7 +34,8 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/cache.js", () => ({ att
 
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
 import { navigate } from "../../../../main/webapp/themes/bootstrap/assets/router.js";
-import { attachSearchHistory, attachSuggest } from "../../../../main/webapp/themes/bootstrap/assets/search.js";
+import { attachSearchHistory } from "../../../../main/webapp/themes/bootstrap/assets/search.js";
+import { attachSuggest } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
 
 const CFG = {
   features: { search_history: true },
@@ -64,8 +65,8 @@ function mount() {
   mountBody('<form><input id="hq" type="search"><ul id="hqd" class="list-group d-none" role="listbox"></ul></form>');
   const input = document.getElementById("hq");
   const dd = document.getElementById("hqd");
-  attachSearchHistory(input, dd);
-  return { input, dd };
+  const history = attachSearchHistory(input, dd);
+  return { input, dd, history };
 }
 
 const click = (input) => input.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -375,6 +376,113 @@ describe("attachSearchHistory", () => {
   });
 });
 
+// A request for the recent searches is not in the DOM while it is in flight. Whatever makes it unwanted
+// (the owner's close(), typing, Escape) has to drop it, or its answer would open the list later, over
+// the next screen or over a box the user emptied again.
+describe("attachSearchHistory — a request in flight", () => {
+  let pending;
+  beforeEach(() => {
+    pending = [];
+    api.get.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+  });
+  const answerWith = async (n, data = ENTRIES) => {
+    pending[n]({ data });
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  /** The request n is dropped, and the user can open the recent searches again afterwards. */
+  async function expectDroppedThenReopenable({ input, dd }, n = 0) {
+    await answerWith(n);
+    expect(dd.classList.contains("d-none")).toBe(true);
+    expect(dd.children.length).toBe(0);
+    expect(input.getAttribute("aria-expanded")).not.toBe("true");
+
+    const before = pending.length;
+    input.focus();
+    click(input);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending.length).toBe(before + 1); // not stuck in "loading"
+    await answerWith(before);
+    expect(options(dd).length).toBe(2);
+    expect(dd.classList.contains("d-none")).toBe(false);
+  }
+
+  it("the owner's close() drops it (a submit or a route change)", async () => {
+    const box = mount();
+    box.input.focus();
+    click(box.input);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(1);
+    box.history.close();
+    await expectDroppedThenReopenable(box);
+  });
+
+  it("typing drops it, also when the box is empty again by the time it arrives", async () => {
+    const box = mount();
+    box.input.focus();
+    click(box.input);
+    box.input.value = "h";
+    box.input.dispatchEvent(new Event("input"));
+    box.input.value = "";
+    box.input.dispatchEvent(new Event("input"));
+    await expectDroppedThenReopenable(box);
+  });
+
+  it("Escape drops it, although nothing is shown yet, and leaves the key to the browser", async () => {
+    const box = mount();
+    box.input.focus();
+    click(box.input);
+    const ev = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    box.input.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    await expectDroppedThenReopenable(box);
+  });
+
+  it("the answer of a dropped request does not end the loading of the request that replaced it", async () => {
+    const box = mount();
+    box.input.focus();
+    click(box.input);
+    key(box.input, "Escape"); // request 0 is dropped
+    click(box.input); // request 1
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+
+    await answerWith(0); // the dropped one arrives while request 1 is still on the way
+    click(box.input);
+    key(box.input, "ArrowDown");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2); // no third request: request 1 is still loading
+    expect(box.dd.children.length).toBe(0);
+
+    await answerWith(1);
+    expect(options(box.dd).length).toBe(2);
+  });
+
+  it("close() on an open list closes it and the list can be opened again", async () => {
+    const box = mount();
+    box.input.focus();
+    click(box.input);
+    await answerWith(0);
+    expect(options(box.dd).length).toBe(2);
+    box.history.close();
+    expect(box.dd.classList.contains("d-none")).toBe(true);
+    expect(box.dd.children.length).toBe(0);
+    expect(box.input.getAttribute("aria-expanded")).toBe("false");
+    expect(box.input.hasAttribute("aria-activedescendant")).toBe(false);
+
+    click(box.input);
+    await vi.advanceTimersByTimeAsync(0);
+    await answerWith(1);
+    expect(options(box.dd).length).toBe(2);
+  });
+
+  it("close() with nothing open and nothing in flight is harmless", () => {
+    const box = mount();
+    expect(() => { box.history.close(); box.history.close(); }).not.toThrow();
+    expect(box.dd.children.length).toBe(0);
+  });
+});
+
 // The home view wires attachSuggest() first and attachSearchHistory() after it on one box.
 describe("suggest arrow keys next to the recent searches", () => {
   const suggestCalls = () => api.get.mock.calls.filter((c) => c[0] === "/suggest-words");
@@ -470,7 +578,7 @@ describe("suggest arrow keys next to the recent searches", () => {
   it("works on the suggest when the recent-searches entries are still there but the list is hidden", async () => {
     const { input, dd } = mountBoth();
     await open(input);
-    dd.classList.add("d-none"); // what the header's hideSuggest() leaves behind
+    dd.classList.add("d-none"); // the entries stay in a list that only something else hid
     expect(dd.querySelector(".search-history-item")).not.toBeNull();
     input.value = "he";
     const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
@@ -603,7 +711,7 @@ describe("header search box", () => {
     expect(h.dd.querySelector(".search-history-item")).toBeNull();
 
     expect(() => key(h.input, "ArrowDown")).not.toThrow();
-    expect(h.input.getAttribute("aria-activedescendant")).toBe("suggest-item-0");
+    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-suggest-0");
     expect(h.api.get.mock.calls.filter((c) => c[0] === "/search-history").length).toBe(1);
   });
 
@@ -623,14 +731,14 @@ describe("header search box", () => {
     expect(h.input.hasAttribute("aria-activedescendant")).toBe(false);
   });
 
-  it("opens the suggest on ArrowDown while the hidden dropdown still holds the recent searches", async () => {
+  it("opens the suggest on ArrowDown after a search submit closed the recent searches", async () => {
     const h = await attachHeader();
     await open(h.input);
-    // A search submit hides the dropdown (hideSuggest) and leaves the history entries in it.
+    // A search submit closes the dropdown, and closing removes the history entries from it.
     h.input.value = "he";
     document.getElementById("search-form").dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.dd.classList.contains("d-none")).toBe(true);
-    expect(h.dd.querySelector(".search-history-item")).not.toBeNull();
+    expect(h.dd.querySelector(".search-history-item")).toBeNull();
 
     const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
     h.input.dispatchEvent(ev);
@@ -651,7 +759,160 @@ describe("header search box", () => {
     expect(h.dd.querySelector(".search-history-heading")).toBeNull();
     expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
     key(h.input, "ArrowDown");
-    expect(h.input.getAttribute("aria-activedescendant")).toBe("suggest-item-0");
+    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-suggest-0");
+  });
+});
+
+// The recent searches and the suggest share one list in the header box: what closes the one
+// (submit, route change, typing, Escape) must also stop a history request that is still on its way.
+describe("header search box — history request in flight", () => {
+  const HEADER_FIXTURE = `
+    <form id="search-form">
+      <input id="query" type="search" aria-expanded="false" aria-controls="suggest-dropdown">
+      <button id="searchButton" type="submit"></button>
+      <ul id="suggest-dropdown" class="list-group d-none" role="listbox"></ul>
+    </form>`;
+
+  async function attachHeader() {
+    vi.resetModules();
+    const freshApi = await import("../../../../main/webapp/themes/bootstrap/assets/api.js");
+    const freshRouter = await import("../../../../main/webapp/themes/bootstrap/assets/router.js");
+    const fresh = await import("../../../../main/webapp/themes/bootstrap/assets/search.js");
+    freshApi.getConfig.mockReturnValue(CFG);
+    freshApi.isAuthenticated.mockReturnValue(true);
+    const historyRequests = [];
+    freshApi.get.mockImplementation((path) => {
+      if (path === "/search-history") return new Promise((resolve) => historyRequests.push(resolve));
+      if (path === "/suggest-words") return Promise.resolve({ suggest_words: [{ text: "sug1" }, { text: "sug2" }] });
+      return Promise.resolve({});
+    });
+    setLocation("/");
+    mountBody(HEADER_FIXTURE);
+    fresh.attach();
+    return {
+      api: freshApi,
+      navigate: freshRouter.navigate,
+      historyRequests,
+      form: document.getElementById("search-form"),
+      input: document.getElementById("query"),
+      dd: document.getElementById("suggest-dropdown"),
+    };
+  }
+  const submitForm = (h) => h.form.dispatchEvent(new Event("submit", { cancelable: true }));
+  const changeRoute = (path) => {
+    setLocation(path);
+    document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path } }));
+  };
+
+  async function startHistoryRequest(h) {
+    h.input.focus();
+    click(h.input);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.historyRequests).toHaveLength(1);
+  }
+
+  describe.each([
+    ["the form is submitted", submitForm],
+    ["the route changes to the home page", () => changeRoute("/")],
+    ["the route changes to the advanced search", () => changeRoute("/search/advance")],
+  ])("when %s", (_what, leave) => {
+    it("the history that arrives afterwards is not shown, and the box can open it again", async () => {
+      const h = await attachHeader();
+      await startHistoryRequest(h);
+      leave(h);
+      h.historyRequests[0]({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.dd.classList.contains("d-none")).toBe(true);
+      expect(h.dd.children.length).toBe(0);
+
+      click(h.input);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.historyRequests).toHaveLength(2);
+      h.historyRequests[1]({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(options(h.dd).length).toBe(2);
+    });
+
+    it("an open history is closed and its entries are gone", async () => {
+      const h = await attachHeader();
+      await startHistoryRequest(h);
+      h.historyRequests[0]({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(options(h.dd).length).toBe(2);
+      leave(h);
+      expect(h.dd.classList.contains("d-none")).toBe(true);
+      expect(h.dd.querySelector(".search-history-item")).toBeNull();
+      expect(h.input.getAttribute("aria-expanded")).toBe("false");
+    });
+  });
+
+  it("typing starts the normal suggest, and the history that arrives after it does not replace it", async () => {
+    const h = await attachHeader();
+    await startHistoryRequest(h);
+    h.input.value = "he";
+    h.input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+  });
+
+  it("typing and then emptying the box does not bring the old history back", async () => {
+    const h = await attachHeader();
+    await startHistoryRequest(h);
+    for (const text of ["h", ""]) {
+      h.input.value = text;
+      h.input.dispatchEvent(new Event("input"));
+    }
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+  });
+
+  it("Escape drops the history request that is still on its way, and the next click asks again", async () => {
+    const h = await attachHeader();
+    await startHistoryRequest(h);
+    key(h.input, "Escape");
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+
+    click(h.input);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.historyRequests).toHaveLength(2);
+  });
+
+  it("the suggest keeps working next to the history: a search submit, then typing, shows the suggest", async () => {
+    const h = await attachHeader();
+    await startHistoryRequest(h);
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+    h.input.value = "he";
+    submitForm(h);
+    h.input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+  });
+
+  it("a guest or a server without history never asks for it, whatever the suggest does", async () => {
+    const h = await attachHeader();
+    h.api.isAuthenticated.mockReturnValue(false);
+    h.input.focus();
+    click(h.input);
+    key(h.input, "ArrowDown");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.historyRequests).toHaveLength(0);
+
+    h.api.isAuthenticated.mockReturnValue(true);
+    h.api.getConfig.mockReturnValue({ features: { search_history: false } });
+    click(h.input);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.historyRequests).toHaveLength(0);
   });
 });
 
@@ -695,5 +956,151 @@ describe("home view (app.js)", () => {
     click(input);
     await vi.advanceTimersByTimeAsync(0);
     expect(dd.querySelectorAll(".search-history-item").length).toBe(2);
+  });
+});
+
+// The home box with the real app.js, search.js and suggest.js: the history and the suggest share its list.
+describe("home view (app.js) — history and suggest together", () => {
+  async function loadHome() {
+    vi.resetModules();
+    const freshApi = await import("../../../../main/webapp/themes/bootstrap/assets/api.js");
+    const freshRouter = await import("../../../../main/webapp/themes/bootstrap/assets/router.js");
+    freshApi.getConfig.mockReturnValue(CFG);
+    freshApi.isAuthenticated.mockReturnValue(true);
+    const historyRequests = [];
+    freshApi.get.mockImplementation((path) => {
+      if (path === "/search-history") return new Promise((resolve) => historyRequests.push(resolve));
+      if (path === "/suggest-words") return Promise.resolve({ suggest_words: [{ text: "sug1" }, { text: "sug2" }] });
+      return Promise.resolve({});
+    });
+    const readyState = Object.getOwnPropertyDescriptor(Document.prototype, "readyState");
+    Object.defineProperty(document, "readyState", { configurable: true, get: () => "loading" });
+    let app;
+    try {
+      app = await import("../../../../main/webapp/themes/bootstrap/assets/app.js");
+    } finally {
+      delete document.readyState;
+      expect(Object.getOwnPropertyDescriptor(Document.prototype, "readyState")).toEqual(readyState);
+    }
+    mountBody(`
+      <section id="home-view" hidden>
+        <form id="home-search-form">
+          <input id="contentQuery" type="search">
+          <ul id="home-suggest-dropdown" class="list-group d-none" role="listbox"></ul>
+        </form>
+        <div id="home-flash"></div>
+      </section>`);
+    setLocation("/");
+    app.registerRoutes();
+    const visit = async () => {
+      freshRouter.register.mock.calls[1][1](); // the home route (index 0 is the error-meta route)
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    await visit();
+    return {
+      api: freshApi,
+      navigate: freshRouter.navigate,
+      visit,
+      historyRequests,
+      form: document.getElementById("home-search-form"),
+      input: document.getElementById("contentQuery"),
+      dd: document.getElementById("home-suggest-dropdown"),
+    };
+  }
+  const changeRoute = (path) => {
+    setLocation(path);
+    document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path } }));
+  };
+
+  async function startHistoryRequest(h) {
+    click(h.input);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.historyRequests).toHaveLength(1);
+  }
+
+  describe.each([
+    ["the form is submitted", (h) => h.form.dispatchEvent(new Event("submit", { cancelable: true }))],
+    ["the route changes to the results page", () => changeRoute("/search")],
+    ["the route changes to \"/\" (results page to home page)", () => changeRoute("/")],
+  ])("when %s", (_what, leave) => {
+    it("the history that is still on its way is not shown afterwards, and the box can open it again", async () => {
+      const h = await loadHome();
+      await startHistoryRequest(h);
+      leave(h);
+      h.historyRequests[0]({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.dd.classList.contains("d-none")).toBe(true);
+      expect(h.dd.children.length).toBe(0);
+
+      click(h.input);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.historyRequests).toHaveLength(2);
+      h.historyRequests[1]({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(options(h.dd).length).toBe(2);
+    });
+
+    it("an open history is closed and a suggest request that typing scheduled is never made", async () => {
+      const h = await loadHome();
+      await startHistoryRequest(h);
+      h.historyRequests[0]({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(options(h.dd).length).toBe(2);
+      h.input.value = "he";
+      h.input.dispatchEvent(new Event("input")); // the suggest is scheduled, the history is closed
+      leave(h);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.dd.children.length).toBe(0);
+      expect(h.api.get.mock.calls.filter((c) => c[0] === "/suggest-words")).toHaveLength(0);
+    });
+  });
+
+  it("re-runs the chosen search once with its query and conditions, and closes the list", async () => {
+    const h = await loadHome();
+    await startHistoryRequest(h);
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+
+    mousedown(options(h.dd)[0]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.navigate).toHaveBeenCalledTimes(1);
+    const p = params(h.navigate.mock.calls[0][0]);
+    expect(p.get("q")).toBe("fess");
+    expect(p.getAll("fields.label")).toEqual(["docs", "blog"]);
+    expect(p.getAll("ex_q")).toEqual(["filetype:pdf"]);
+    expect(p.get("sort")).toBe("last_modified.desc");
+    expect(p.getAll("lang")).toEqual(["ja"]);
+    expect(h.dd.children.length).toBe(0);
+    expect(h.api.get.mock.calls.filter((c) => c[0] === "/suggest-words")).toHaveLength(0);
+  });
+
+  it("typing turns the history into the normal suggest, and a click on a suggestion searches once", async () => {
+    const h = await loadHome();
+    await startHistoryRequest(h);
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+    h.input.value = "he";
+    h.input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+
+    mousedown(h.dd.querySelectorAll(".list-group-item")[0]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.navigate).toHaveBeenCalledTimes(1);
+    expect(params(h.navigate.mock.calls[0][0]).get("q")).toBe("sug1");
+  });
+
+  it("visiting the home view again does not duplicate the history list or its request", async () => {
+    const h = await loadHome();
+    await h.visit();
+    await h.visit();
+    click(h.input);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.historyRequests).toHaveLength(1);
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.dd.querySelectorAll(".search-history-heading")).toHaveLength(1);
+    expect(options(h.dd).length).toBe(2);
   });
 });
