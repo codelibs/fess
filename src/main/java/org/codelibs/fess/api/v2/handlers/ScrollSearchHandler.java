@@ -131,11 +131,12 @@ public class ScrollSearchHandler {
         try {
             final SearchHelper searchHelper = ComponentUtil.getSearchHelper();
             final QueryFieldConfig queryFieldConfig = ComponentUtil.getQueryFieldConfig();
+            final String tagField = fessConfig.getIndexFieldTag();
             response.setContentType(NDJSON_CONTENT_TYPE);
             final PrintWriter writer = response.getWriter();
             final V2JsonRequestParams params = new V2JsonRequestParams(request, fessConfig);
             final long count = searchHelper.scrollSearch(params, doc -> {
-                final Map<String, Object> filtered = filterDoc(doc, queryFieldConfig);
+                final Map<String, Object> filtered = filterDoc(doc, queryFieldConfig, tagField);
                 final Map<String, Object> line = new LinkedHashMap<>();
                 line.put("data", filtered);
                 try {
@@ -215,15 +216,20 @@ public class ScrollSearchHandler {
      * <p>Drops blank keys and {@code null} values so the wire payload size stays
      * stable across versions.</p>
      *
+     * <p>The raw tag field is never written, even when {@code query.additional.api.response.fields}
+     * lists it: its values decode to the name and the owner of every tag on the document, and the
+     * scroll has no caller-specific view of them as {@code /search} has.</p>
+     *
      * @param doc the raw document map (never {@code null})
      * @param cfg the active query-field configuration
+     * @param tagField the name of the tag field
      * @return a new, order-preserved map of fields safe to emit
      */
-    private Map<String, Object> filterDoc(final Map<String, Object> doc, final QueryFieldConfig cfg) {
+    private Map<String, Object> filterDoc(final Map<String, Object> doc, final QueryFieldConfig cfg, final String tagField) {
         final Map<String, Object> filtered = new LinkedHashMap<>();
         for (final Map.Entry<String, Object> e : doc.entrySet()) {
             final String name = e.getKey();
-            if (StringUtil.isNotBlank(name) && e.getValue() != null && cfg.isApiResponseField(name)) {
+            if (StringUtil.isNotBlank(name) && e.getValue() != null && cfg.isApiResponseField(name) && !tagField.equals(name)) {
                 filtered.put(name, e.getValue());
             }
         }

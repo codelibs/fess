@@ -853,6 +853,24 @@ public class SearchHandlerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_filterDocuments_tagFieldIsSkippedEvenWhenItIsAnApiResponseField() {
+        // The administrator allowed every field, the tag field included.
+        ComponentUtil.register(new org.codelibs.fess.query.QueryFieldConfig() {
+            @Override
+            public boolean isApiResponseField(final String field) {
+                return true;
+            }
+        }, "queryFieldConfig");
+        final Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("title", "Title");
+        doc.put("tag", List.of("hidden"));
+        final Map<String, Object> filtered = new SearchHandler().filterDocuments(List.of(doc), Map.of(), null).get(0);
+        assertEquals("Title", filtered.get("title"));
+        assertFalse(filtered.containsKey("tag"), filtered.toString());
+        assertFalse(filtered.containsKey("tags"), filtered.toString());
+    }
+
+    @Test
     public void test_filterDocuments_noVisibleTagMeansNoTagsKey() {
         registerQueryFieldConfig();
         final Map<String, Object> tagged = new LinkedHashMap<>();
