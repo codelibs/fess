@@ -956,6 +956,23 @@ describe("destroy()", () => {
   });
 });
 
+describe("close() of a destroyed controller", () => {
+  it("does not close the list of the next attach on the same box", async () => {
+    answer(["current"]);
+    const { input, dd } = mountBox();
+    const first = attachSuggest(input, dd);
+    first.destroy();
+    attachSuggest(input, dd);
+    await typeAndShow(input, "he");
+    expect(texts(dd)).toEqual(["current"]);
+
+    first.close();
+    expect(texts(dd)).toEqual(["current"]);
+    expect(isShown(dd)).toBe(true);
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
 describe("a box that left the document", () => {
   it("is not updated by a response that arrives after it was removed", async () => {
     const requests = holdResponses();

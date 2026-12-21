@@ -288,6 +288,57 @@ describe("attachSearchHistory", () => {
     expect(dd.children.length).toBe(0);
   });
 
+  describe("when the tab or window is switched (blur fires, the input stays the activeElement, hasFocus() is false)", () => {
+    let hasFocus;
+    beforeEach(() => { hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false); });
+    afterEach(() => { hasFocus.mockRestore(); });
+
+    it("closes the open list after 150 ms", async () => {
+      hasFocus.mockReturnValue(true);
+      const { input, dd } = mount();
+      await open(input);
+      expect(dd.querySelector(".search-history-item")).not.toBeNull();
+
+      hasFocus.mockReturnValue(false);
+      input.dispatchEvent(new Event("blur"));
+      expect(document.activeElement).toBe(input);
+      await vi.advanceTimersByTimeAsync(149);
+      expect(dd.querySelector(".search-history-item")).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(dd.classList.contains("d-none")).toBe(true);
+      expect(dd.children.length).toBe(0);
+    });
+
+    it("does not open for a response that arrives before the 150 ms are over", async () => {
+      let resolve;
+      api.get.mockImplementation(() => new Promise((r) => { resolve = r; }));
+      const { input, dd } = mount();
+      input.focus();
+      click(input);
+      input.dispatchEvent(new Event("blur"));
+      await vi.advanceTimersByTimeAsync(50);
+      resolve({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(dd.classList.contains("d-none")).toBe(true);
+      expect(dd.children.length).toBe(0);
+    });
+
+    it("does not open for a response that arrives after the list was closed by the blur, also when the page has the focus back", async () => {
+      let resolve;
+      api.get.mockImplementation(() => new Promise((r) => { resolve = r; }));
+      const { input, dd } = mount();
+      input.focus();
+      click(input);
+      input.dispatchEvent(new Event("blur"));
+      await vi.advanceTimersByTimeAsync(150);
+      hasFocus.mockReturnValue(true); // back on the page, the input is still the activeElement
+      resolve({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(dd.classList.contains("d-none")).toBe(true);
+      expect(dd.children.length).toBe(0);
+    });
+  });
+
   it("gives way to the normal suggest as soon as the user types", async () => {
     const { input, dd } = mount();
     await open(input);

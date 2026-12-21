@@ -234,6 +234,8 @@ export function attachSuggest(input, dropdown, opts = {}) {
     seq++;
   };
   const close = () => {
+    // After destroy() the box may belong to a newer attach: this controller must not touch it.
+    if (signal.aborted) return;
     cancelPending();
     while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
     dropdown.classList.add("d-none");

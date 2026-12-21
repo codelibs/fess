@@ -1592,6 +1592,9 @@ export function attachSearchHistory(input, dropdown) {
   let loading = false;
   let generation = 0;
   const items = () => dropdown.querySelectorAll(".search-history-item");
+  // The box is left when something else has the focus, and also when the tab or window was switched:
+  // blur fires then, but the input stays the activeElement and only document.hasFocus() tells.
+  const isLeft = () => !document.hasFocus() || document.activeElement !== input;
   // The entries in the dropdown are the state: a suggest render replaces them, and
   // the suggest's close() removes them.
   const isOpen = () => items().length > 0 && !dropdown.classList.contains("d-none");
@@ -1660,7 +1663,7 @@ export function attachSearchHistory(input, dropdown) {
     if (requestGeneration !== generation) return;
     if (!Array.isArray(data) || data.length === 0) return;
     // The user may have typed or left the box while the request was in flight.
-    if (document.activeElement !== input || input.value.trim() !== "") return;
+    if (isLeft() || input.value.trim() !== "") return;
     entries = data;
     render();
   };
@@ -1702,7 +1705,7 @@ export function attachSearchHistory(input, dropdown) {
     });
     input.setAttribute("aria-activedescendant", list[index].id);
   });
-  input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) close(); }, 150));
+  input.addEventListener("blur", () => setTimeout(() => { if (isLeft()) close(); }, 150));
   return { close };
 }
 
