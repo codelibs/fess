@@ -56,12 +56,12 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/search.js", () => ({
   runFromUrl: vi.fn(),
   refresh: vi.fn(),
   clearSearchState: vi.fn(),
-  attachSuggest: vi.fn(),
   attachSearchHistory: vi.fn(),
   renderPopularWords: vi.fn(),
   initSearchOptions: vi.fn(),
   forgetNum: vi.fn(),
 }));
+vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ attachSuggest: vi.fn() }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/chat.js", () => ({
   attach: vi.fn(),
   attachInline: vi.fn(),
@@ -86,6 +86,7 @@ import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
 import * as i18n from "../../../../main/webapp/themes/bootstrap/assets/i18n.js";
 import * as auth from "../../../../main/webapp/themes/bootstrap/assets/auth.js";
 import * as search from "../../../../main/webapp/themes/bootstrap/assets/search.js";
+import { attachSuggest } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
 import * as chat from "../../../../main/webapp/themes/bootstrap/assets/chat.js";
 import * as router from "../../../../main/webapp/themes/bootstrap/assets/router.js";
 import * as errorView from "../../../../main/webapp/themes/bootstrap/assets/error.js";
@@ -101,6 +102,10 @@ Object.defineProperty(document, "readyState", { configurable: true, get: () => "
 const { renderHomeFlash, hasSearchQuery, updateAdvanceLinks, registerRoutes, main, isLoginGatedPath } = await import(
   "../../../../main/webapp/themes/bootstrap/assets/app.js"
 );
+
+// suggest.js is mocked for the rest of this file; the home suggest tests below switch the mock over to
+// the real implementation, so the wiring app.js does is checked against the real thing.
+const actualSuggest = await vi.importActual("../../../../main/webapp/themes/bootstrap/assets/suggest.js");
 
 /** Let queued microtasks (deferred focus, async awaits) settle. */
 const flush = () => new Promise((r) => setTimeout(r));
@@ -543,9 +548,197 @@ describe("home search form", () => {
 
     const input = document.getElementById("contentQuery");
     const dropdown = document.getElementById("home-suggest-dropdown");
-    expect(search.attachSuggest).toHaveBeenCalledTimes(1);
+    expect(attachSuggest).toHaveBeenCalledTimes(1);
     expect(search.attachSearchHistory).toHaveBeenCalledTimes(1);
     expect(search.attachSearchHistory).toHaveBeenCalledWith(input, dropdown);
+  });
+});
+
+// The home box with the real suggest.js (api.js is still the mock). attachSearchHistory stays a stub
+// whose close() is watched: the history list itself is tested in search-history.test.js.
+describe("home suggest (real suggest.js)", () => {
+  let historyClose;
+  let requests;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    attachSuggest.mockImplementation(actualSuggest.attachSuggest);
+    historyClose = vi.fn();
+    search.attachSearchHistory.mockImplementation(() => ({ close: historyClose }));
+    requests = [];
+    api.get.mockImplementation((path, params) => {
+      if (path !== "/suggest-words") return Promise.resolve({ popular_words: [] });
+      return new Promise((resolve) => requests.push({
+        params,
+        resolve: (words) => resolve({ suggest_words: words.map((text) => ({ text })) }),
+      }));
+    });
+  });
+  afterEach(() => {
+    attachSuggest.mockReset();
+    search.attachSearchHistory.mockReset();
+    vi.useRealTimers();
+  });
+
+  // One visit of the router to the home route. The view focuses the box in a microtask after the heading
+  // took the focus, so a later visit has to wait for it, as the next navigation does in the browser.
+  async function visitHome() {
+    document.getElementById("home-search-form").insertAdjacentHTML("beforeend", '<ul id="home-suggest-dropdown" class="d-none"></ul>');
+    document.getElementById("langSearchOption").innerHTML = '<option value="" >any</option><option value="ja" selected>ja</option><option value="en">en</option>';
+    registerRoutes();
+    setLocation("/");
+    const visit = async () => {
+      router.register.mock.calls[1][1]();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    await visit();
+    return {
+      visit,
+      input: document.getElementById("contentQuery"),
+      dd: document.getElementById("home-suggest-dropdown"),
+      form: document.getElementById("home-search-form"),
+    };
+  }
+  const typeIn = async (input, text, waitMs = 150) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(waitMs);
+  };
+  const candidates = (dd) => [...dd.querySelectorAll("li")].map((li) => li.textContent);
+  const pressKey = (input, key) => {
+    const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    input.dispatchEvent(ev);
+    return ev;
+  };
+  async function showCandidates(home) {
+    await typeIn(home.input, "he");
+    requests.at(-1).resolve(["sug1", "sug2"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(candidates(home.dd)).toEqual(["sug1", "sug2"]);
+  }
+
+  it("sends the drawer's language as it is when the request is made, and no label", async () => {
+    mountFullDom();
+    document.getElementById("home-view").insertAdjacentHTML("beforeend",
+      '<select id="labelSearchOption" multiple><option value="lblA" selected>A</option></select>');
+    const home = await visitHome();
+
+    await typeIn(home.input, "he");
+    expect(requests[0].params).toEqual({ q: "he", num: 10, fn: ["_default", "content", "title"], lang: ["ja"] });
+
+    const langSel = document.getElementById("langSearchOption");
+    langSel.options[1].selected = false;
+    langSel.options[2].selected = true; // the user picks another language in the drawer after the attach
+    await typeIn(home.input, "hel");
+    expect(requests[1].params.lang).toEqual(["en"]);
+    expect(requests[1].params).not.toHaveProperty("label");
+
+    langSel.options[2].selected = false; // none selected: nothing is sent
+    await typeIn(home.input, "hell");
+    expect(requests[2].params).not.toHaveProperty("lang");
+  });
+
+  it("a click on a candidate runs the search once", async () => {
+    mountFullDom();
+    const home = await visitHome();
+    await showCandidates(home);
+    home.dd.querySelectorAll("li")[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    const target = router.navigate.mock.calls[0][0];
+    expect(new URLSearchParams(target.slice("search?".length)).get("q")).toBe("sug2");
+    expect(home.input.value).toBe("sug2");
+    expect(requests).toHaveLength(1);
+    expect(home.dd.children.length).toBe(0);
+  });
+
+  it.each(["Enter", "Tab"])("%s on a selected candidate runs the search once", async (confirmKey) => {
+    mountFullDom();
+    const home = await visitHome();
+    await showCandidates(home);
+    pressKey(home.input, "ArrowDown");
+    expect(pressKey(home.input, confirmKey).defaultPrevented).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(router.navigate.mock.calls[0][0].slice("search?".length)).get("q")).toBe("sug1");
+  });
+
+  describe.each([
+    ["the form is submitted", ({ form }) => form.dispatchEvent(new Event("submit", { cancelable: true }))],
+    ["the route changes to the results page", () => {
+      setLocation("/search?q=he");
+      document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path: "/search" } }));
+    }],
+    // "/" is the home page or the results page depending on q, so the path cannot be what decides.
+    ["the route changes to \"/\" (results page to home page)", () => {
+      setLocation("/");
+      document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path: "/" } }));
+    }],
+    ["the route changes to the advanced search", () => {
+      setLocation("/search/advance");
+      document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path: "/search/advance" } }));
+    }],
+  ])("when %s", (_what, leave) => {
+    it("the request that typing only scheduled is never made", async () => {
+      mountFullDom();
+      const home = await visitHome();
+      await typeIn(home.input, "he", 100);
+      leave(home);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(requests).toHaveLength(0);
+      expect(home.dd.classList.contains("d-none")).toBe(true);
+    });
+
+    it("the answer of a request in flight does not open the list", async () => {
+      mountFullDom();
+      const home = await visitHome();
+      await typeIn(home.input, "he");
+      expect(requests).toHaveLength(1);
+      leave(home);
+      requests[0].resolve(["late"]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(home.dd.children.length).toBe(0);
+      expect(home.dd.classList.contains("d-none")).toBe(true);
+    });
+
+    it("closes an open list and the recent searches too", async () => {
+      mountFullDom();
+      const home = await visitHome();
+      await showCandidates(home);
+      historyClose.mockClear();
+      leave(home);
+      expect(home.dd.children.length).toBe(0);
+      expect(historyClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("visiting the home view again does not wire the box again: one input makes one request and one list", async () => {
+    mountFullDom();
+    const home = await visitHome();
+    await home.visit();
+    await home.visit();
+    expect(attachSuggest).toHaveBeenCalledTimes(1);
+
+    await typeIn(home.input, "he");
+    expect(requests).toHaveLength(1);
+    requests[0].resolve(["sug1", "sug2"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(candidates(home.dd)).toEqual(["sug1", "sug2"]);
+    pressKey(home.input, "ArrowDown");
+    pressKey(home.input, "Enter");
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the history once per submit however often the home view was visited", async () => {
+    mountFullDom();
+    const home = await visitHome();
+    await home.visit();
+    await home.visit();
+    historyClose.mockClear();
+    home.form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(historyClose).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -17,7 +17,8 @@ bootstrap/
 │   ├── api.js            # centralised fetch wrapper (CSRF, envelope, SSE)
 │   ├── router.js         # client-side router (pushState, data-spa links)
 │   ├── auth.js           # login, logout, /auth/me probe
-│   ├── search.js         # search, suggest, facets, pagination, sort, favorite
+│   ├── search.js         # search, facets, pagination, sort, favorite; header search box and recent searches
+│   ├── suggest.js        # suggest dropdown shared by the header, home and advanced search boxes
 │   ├── advance.js        # advanced search view
 │   ├── cache.js          # cached-document view (sandboxed iframe)
 │   ├── chat.js           # optional RAG chat (rag_chat_enabled feature flag)
@@ -55,7 +56,8 @@ of truth — third-party themes are encouraged to start by copying it.
 |---|---|
 | `api.js` | `GET /ui/config` |
 | `auth.js` | `GET /ui/config`, `GET /auth/me`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/password` |
-| `search.js` | `GET /search`, `GET /suggest-words`, `GET /search-history`, `GET /labels`, `GET /popular-words`, `GET /related-queries`, `GET /related-content`, `GET /favorites`, `POST /documents/{id}/favorite`, `GET /tags`, `PUT /tags/{id}`, `DELETE /tags/{id}`, `GET /documents/{id}/tags`, `POST /documents/{id}/tags`, `DELETE /documents/{id}/tags/{tagId}` |
+| `suggest.js` | `GET /suggest-words` |
+| `search.js` | `GET /search`, `GET /search-history`, `GET /labels`, `GET /popular-words`, `GET /related-queries`, `GET /related-content`, `GET /favorites`, `POST /documents/{id}/favorite`, `GET /tags`, `PUT /tags/{id}`, `DELETE /tags/{id}`, `GET /documents/{id}/tags`, `POST /documents/{id}/tags`, `DELETE /documents/{id}/tags/{tagId}` |
 | `app.js` | `GET /popular-words` |
 | `cache.js` | `GET /cache/{id}` |
 | `profile.js` | `POST /auth/password` |

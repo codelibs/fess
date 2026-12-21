@@ -6,7 +6,7 @@ import { getConfig } from "./api.js";
 import { sanitizeAdminHtml } from "./format.js";
 import { t, languageLabel } from "./i18n.js";
 import { navigate } from "./router.js";
-import { attachSuggest } from "./search.js";
+import { attachSuggest } from "./suggest.js";
 
 // ---------------------------------------------------------------------------
 // DOM helpers
@@ -301,6 +301,10 @@ export function buildFiletypeOptions(serverConfig) {
 // View
 // ---------------------------------------------------------------------------
 
+/** Suggest of the all-words box that is on screen now; the view is rebuilt on every attach(). */
+let allWordsSuggest;
+let routeListenerRegistered = false;
+
 /**
  * Attach the advanced search view to the #advance-view container.
  * Clears previous content and rebuilds from scratch each time.
@@ -309,6 +313,15 @@ export function buildFiletypeOptions(serverConfig) {
 export function attach() {
   const view = document.getElementById("advance-view");
   if (!view) return;
+
+  // The previous view's input is about to be thrown away: release its listeners and pending requests.
+  allWordsSuggest?.destroy();
+  // Any navigation closes the list, whatever the route: advanced search has two paths (/advance and
+  // /search/advance). The event fires before the new route's handler, so it cannot close a fresh list.
+  if (!routeListenerRegistered) {
+    routeListenerRegistered = true;
+    document.addEventListener("fess:route:change", () => allWordsSuggest?.close());
+  }
 
   // Clear previous content without innerHTML assignment.
   while (view.firstChild) view.removeChild(view.firstChild);
@@ -674,8 +687,8 @@ export function attach() {
 
   view.appendChild(form);
 
-  // ADV-4: wire up suggest on all-words input using shared attachSuggest from search.js
-  attachSuggest(fAll.input, advAllSuggestDropdown, {
+  // ADV-4: wire up suggest on all-words input using shared attachSuggest from suggest.js
+  allWordsSuggest = attachSuggest(fAll.input, advAllSuggestDropdown, {
     get lang() {
       return Array.from(fLang.input.selectedOptions).map(o => o.value).filter(v => v !== "");
     }
@@ -684,6 +697,8 @@ export function attach() {
   // Form submit handler — compose query and navigate to search
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    // A fetch still pending would open a list on the page the search navigates to.
+    allWordsSuggest?.close();
 
     const q = compose({
       all:      fAll.input.value,

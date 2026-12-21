@@ -366,9 +366,13 @@ public class BundledBootstrapThemeTest {
 
     @Test
     public void test_searchJs_suggestForwardsLangAndLabel() throws Exception {
+        // The header hands its current lang / label to the shared suggest, which sends them with the request.
         final String js = Files.readString(THEME_DIR.resolve("assets/search.js"), StandardCharsets.UTF_8);
-        assertTrue(js.contains("suggestParams.lang = state.lang"));
-        assertTrue(js.contains("suggestParams.label = labelFilters"));
+        assertTrue(js.contains("lang: () => state.lang"));
+        assertTrue(js.contains("label: () => state.fields?.label"));
+        final String suggest = Files.readString(THEME_DIR.resolve("assets/suggest.js"), StandardCharsets.UTF_8);
+        assertTrue(suggest.contains("params.lang = lang"));
+        assertTrue(suggest.contains("params.label = label"));
     }
 
     @Test
@@ -469,10 +473,10 @@ public class BundledBootstrapThemeTest {
 
     @Test
     public void test_advanceSuggestWired() throws Exception {
-        final String s = Files.readString(THEME_DIR.resolve("assets/search.js"), StandardCharsets.UTF_8);
+        final String s = Files.readString(THEME_DIR.resolve("assets/suggest.js"), StandardCharsets.UTF_8);
         final String a = Files.readString(THEME_DIR.resolve("assets/advance.js"), StandardCharsets.UTF_8);
         assertTrue(s.contains("export function attachSuggest"));
-        assertTrue(a.contains("attachSuggest(") && a.contains("from \"./search.js\""));
+        assertTrue(a.contains("attachSuggest(") && a.contains("from \"./suggest.js\""));
     }
 
     @Test
@@ -1185,7 +1189,7 @@ public class BundledBootstrapThemeTest {
         final String html = Files.readString(THEME_DIR.resolve("index.html"), StandardCharsets.UTF_8);
         final String js = Files.readString(THEME_DIR.resolve("assets/app.js"), StandardCharsets.UTF_8);
         assertTrue(html.contains("id=\"home-suggest-dropdown\""), "index.html must contain the home suggest dropdown (parity #1)");
-        assertTrue(js.contains("search.attachSuggest(input, homeSuggest"), "app.js must attach suggest to the home input (parity #1)");
+        assertTrue(js.contains("attachSuggest(input, homeSuggest"), "app.js must attach suggest to the home input (parity #1)");
     }
 
     @Test
@@ -1636,21 +1640,21 @@ public class BundledBootstrapThemeTest {
     // ── Home suggest submit-on-select fix ──────────────────────────────────────
 
     /**
-     * search.js attachSuggest() must support an opt-in submitOnSelect option so that
+     * suggest.js attachSuggest() must support an opt-in submitOnSelect option so that
      * callers can request the form to be submitted when a suggestion is chosen.
-     * This mirrors the default-JSP suggestor.js and the results-page header suggest
-     * (search.js ~line 1298: form.dispatchEvent(new Event("submit"))).
+     * This mirrors the default-JSP suggestor.js, and the results-page header opts in the same way
+     * (suggest.js: form.dispatchEvent(new Event("submit")) in choose()).
      * Advanced search must NOT opt in — it stays fill-only.
      */
     @Test
     public void test_searchJs_homeSuggestSubmitsOnSelectOptIn() throws Exception {
-        final String js = Files.readString(THEME_DIR.resolve("assets/search.js"), StandardCharsets.UTF_8);
+        final String js = Files.readString(THEME_DIR.resolve("assets/suggest.js"), StandardCharsets.UTF_8);
         assertTrue(js.contains("submitOnSelect"),
-                "search.js attachSuggest() must support the submitOnSelect option so callers can opt in to submitting on suggestion click");
+                "suggest.js attachSuggest() must support the submitOnSelect option so callers can opt in to submitting on suggestion click");
         assertTrue(js.contains("opts.submitOnSelect"),
-                "search.js choose() must check opts.submitOnSelect to decide whether to submit the form");
+                "suggest.js choose() must check opts.submitOnSelect to decide whether to submit the form");
         assertTrue(js.contains("input.form"),
-                "search.js choose() must resolve the form via input.form (with fallback) for the submitOnSelect path");
+                "suggest.js choose() must resolve the form via input.form (with fallback) for the submitOnSelect path");
     }
 
     /**

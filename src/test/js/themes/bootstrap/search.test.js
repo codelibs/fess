@@ -43,7 +43,6 @@ import {
   runSearch,
   renderSearchOptions,
   initSearchOptions,
-  attachSuggest,
   syncSearchInputs,
   refresh,
   attach,
@@ -52,6 +51,7 @@ import {
   forgetNum,
   ensureOsddLink,
 } from "../../../../main/webapp/themes/bootstrap/assets/search.js";
+import { attachSuggest } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
 
 beforeEach(() => {
   resetDom();
@@ -2103,7 +2103,7 @@ describe("attachSuggest", () => {
     await vi.advanceTimersByTimeAsync(150);
     expect(dd.classList.contains("d-none")).toBe(false);
     input.dispatchEvent(new Event("blur"));
-    await vi.advanceTimersByTimeAsync(120);
+    await vi.advanceTimersByTimeAsync(150);
     expect(dd.classList.contains("d-none")).toBe(true);
   });
 
@@ -2153,7 +2153,7 @@ async function mountSuggestBox(kind) {
   mountBody('<form id="search-form"><input id="query" type="search"><ul id="suggest-dropdown" class="d-none"></ul></form>');
   const box = common(
     freshApi.get, document.getElementById("query"), document.getElementById("suggest-dropdown"),
-    document.getElementById("search-form"), (i) => "suggest-item-" + i,
+    document.getElementById("search-form"), (i) => "query-suggest-" + i,
   );
   fresh.attach();
   return box;
@@ -2455,6 +2455,41 @@ describe.each(["attachSuggest", "header"])("suggest arrow keys — %s", (kind) =
       box.input.dispatchEvent(taken);
       expect(selection(box)).toMatchObject({ active: -1 });
     });
+
+    it("leaves Tab to the browser when the list is closed", async () => {
+      const box = await mountSuggestBox(kind);
+      box.input.value = "he";
+      const ev = pressKey(box.input, "Tab");
+      expect(ev.defaultPrevented).toBe(false);
+      expect(box.submitted).not.toHaveBeenCalled();
+      expect(box.input.value).toBe("he");
+    });
+
+    it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }])("does not confirm or close a selected candidate with Enter/Escape/Tab when %o is held", async (mod) => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      for (const k of ["Enter", "Escape", "Tab"]) {
+        expect(pressKey(box.input, k, mod).defaultPrevented).toBe(false);
+      }
+      expect(box.submitted).not.toHaveBeenCalled();
+      expect(box.isShown()).toBe(true);
+      expect(selection(box)).toEqual({ value: "sug1", active: 0, activedescendant: box.itemId(0) });
+    });
+
+    // The arrows selected a candidate and the IME then reports its own Enter/Tab (commit): that key
+    // belongs to the IME, so it must neither confirm the candidate nor submit.
+    it.each([{ isComposing: true }, { keyCode: 229 }])("an IME key (%o) does not confirm or close a selected candidate", async (ime) => {
+      const box = await mountSuggestBox(kind);
+      await typeAndShow(box, "he");
+      pressKey(box.input, "ArrowDown");
+      for (const k of ["Enter", "Tab", "Escape"]) {
+        expect(pressKey(box.input, k, ime).defaultPrevented).toBe(false);
+      }
+      expect(box.submitted).not.toHaveBeenCalled();
+      expect(box.isShown()).toBe(true);
+      expect(selection(box)).toEqual({ value: "sug1", active: 0, activedescendant: box.itemId(0) });
+    });
   });
 
   describe("opening the suggest with an arrow key", () => {
@@ -2681,7 +2716,7 @@ describe.each(["attachSuggest", "header"])("suggest arrow keys — %s", (kind) =
       await vi.advanceTimersByTimeAsync(500);
       expect(box.suggestCalls().length).toBe(0);
       expect(box.isShown()).toBe(false);
-      expect(box.input.getAttribute("aria-expanded")).not.toBe("true");
+      expect(box.input.getAttribute("aria-expanded")).toBe("false");
     });
 
     it("leaving the box while the request is in flight: its answer does not open the list", async () => {
@@ -3169,7 +3204,7 @@ describe("attach — wiring", () => {
     expect(dropdown.querySelector(".list-group-item.active")).toBeNull();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(dropdown.querySelector(".list-group-item.active")).not.toBeNull();
-    expect(input.getAttribute("aria-activedescendant")).toBe("suggest-item-0");
+    expect(input.getAttribute("aria-activedescendant")).toBe("query-suggest-0");
     navigate.mockClear();
     for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
       const commit = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init });
@@ -3178,7 +3213,7 @@ describe("attach — wiring", () => {
     }
     expect(navigate).not.toHaveBeenCalled();
     expect(input.value).toBe("sug1"); // the arrow wrote the candidate; the IME keys changed nothing
-    expect(input.getAttribute("aria-activedescendant")).toBe("suggest-item-0");
+    expect(input.getAttribute("aria-activedescendant")).toBe("query-suggest-0");
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(dropdown.classList.contains("d-none")).toBe(true);
 
@@ -3251,6 +3286,176 @@ describe("attach — wiring", () => {
 
     expect(freshApi.get.mock.calls.filter((c) => c[0] === "/popular-words").length).toBe(0);
     expect(document.getElementById("popular-words").classList.contains("d-none")).toBe(true);
+  });
+});
+
+// The header's suggest as attach() wires it: the filters it sends, the one search a confirmed
+// candidate runs, and the requests that a submit or a route change must drop. attach() wires once per
+// module instance, so every case runs against a fresh one.
+describe("header suggest — wiring into attach()", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  async function mountHeader() {
+    vi.resetModules();
+    const freshApi = await import("../../../../main/webapp/themes/bootstrap/assets/api.js");
+    const freshRouter = await import("../../../../main/webapp/themes/bootstrap/assets/router.js");
+    const fresh = await import("../../../../main/webapp/themes/bootstrap/assets/search.js");
+    freshApi.getConfig.mockReturnValue(null);
+    const requests = [];
+    freshApi.get.mockImplementation((path, params) => {
+      if (path !== "/suggest-words") return Promise.resolve({});
+      return new Promise((resolve) => requests.push({
+        params,
+        resolve: (words) => resolve({ suggest_words: words.map((text) => ({ text })) }),
+      }));
+    });
+    setLocation("/");
+    mountBody('<form id="search-form"><input id="query" type="search"><button id="searchButton" type="submit"></button>'
+      + '<ul id="suggest-dropdown" class="d-none"></ul></form>');
+    fresh.attach();
+    return {
+      fresh,
+      requests,
+      navigate: freshRouter.navigate,
+      form: document.getElementById("search-form"),
+      input: document.getElementById("query"),
+      dd: document.getElementById("suggest-dropdown"),
+      texts: () => [...document.querySelectorAll("#suggest-dropdown li")].map((li) => li.textContent),
+    };
+  }
+  const submitForm = (form) => form.dispatchEvent(new Event("submit", { cancelable: true }));
+  const changeRoute = (path) => {
+    setLocation(path);
+    document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path } }));
+  };
+  const typeIn = async (input, text, waitMs = 150) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(waitMs);
+  };
+  const clickCandidate = (dd, i) =>
+    dd.querySelectorAll("li")[i].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+
+  it("sends the current language and label of the search state, read again for every request", async () => {
+    const h = await mountHeader();
+    h.fresh._state.lang = ["ja"];
+    h.fresh._state.fields = { label: ["lblA"] };
+    await typeIn(h.input, "he");
+    expect(h.requests[0].params).toMatchObject({ q: "he", num: 10, lang: ["ja"], label: ["lblA"] });
+
+    h.fresh._state.lang = ["en", "fr"];
+    h.fresh._state.fields = { label: ["lblB", "lblC"] };
+    await typeIn(h.input, "hel");
+    expect(h.requests[1].params).toMatchObject({ q: "hel", lang: ["en", "fr"], label: ["lblB", "lblC"] });
+  });
+
+  it("sends neither lang nor label while the state has none", async () => {
+    const h = await mountHeader();
+    h.fresh._state.lang = [];
+    h.fresh._state.fields = {};
+    await typeIn(h.input, "he");
+    expect(h.requests[0].params).not.toHaveProperty("lang");
+    expect(h.requests[0].params).not.toHaveProperty("label");
+  });
+
+  describe("a confirmed candidate runs the search once", () => {
+    async function withCandidates() {
+      const h = await mountHeader();
+      await typeIn(h.input, "he");
+      h.requests[0].resolve(["sug1", "sug2"]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.texts()).toEqual(["sug1", "sug2"]);
+      return h;
+    }
+
+    it("on a click", async () => {
+      const h = await withCandidates();
+      clickCandidate(h.dd, 1);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.navigate).toHaveBeenCalledTimes(1);
+      expect(h.navigate).toHaveBeenCalledWith("search?q=sug2");
+      expect(h.input.value).toBe("sug2");
+      expect(h.requests).toHaveLength(1); // confirming does not ask for suggestions of the chosen text
+    });
+
+    it.each(["Enter", "Tab"])("on %s after the arrow key selected it", async (confirmKey) => {
+      const h = await withCandidates();
+      pressKey(h.input, "ArrowDown");
+      const ev = pressKey(h.input, confirmKey);
+      expect(ev.defaultPrevented).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.navigate).toHaveBeenCalledTimes(1);
+      expect(h.navigate).toHaveBeenCalledWith("search?q=sug1");
+    });
+
+    it("on Enter with nothing selected only the form's own submit runs, not a second one from the suggest", async () => {
+      const h = await withCandidates();
+      pressKey(h.input, "Enter"); // the browser would now submit the form: nothing from the suggest
+      expect(h.navigate).not.toHaveBeenCalled();
+      submitForm(h.form); // that submit
+      expect(h.navigate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe.each([
+    ["the form is submitted", ({ form }) => submitForm(form)],
+    ["the route changes from a results page to the home page", () => changeRoute("/")],
+    ["the route changes to the advanced search (/search/advance)", () => changeRoute("/search/advance")],
+    ["the route changes to the advanced search (/advance)", () => changeRoute("/advance")],
+    ["the route changes to another results page", () => changeRoute("/search?q=other")],
+  ])("when %s", (_what, leave) => {
+    it("the request that typing only scheduled is never made", async () => {
+      const h = await mountHeader();
+      setLocation("/search?q=old");
+      await typeIn(h.input, "he", 100);
+      leave(h);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.requests).toHaveLength(0);
+      expect(h.dd.classList.contains("d-none")).toBe(true);
+    });
+
+    it("the answer of a request in flight does not open the list", async () => {
+      const h = await mountHeader();
+      setLocation("/search?q=old");
+      await typeIn(h.input, "he");
+      expect(h.requests).toHaveLength(1);
+      leave(h);
+      h.requests[0].resolve(["late"]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.dd.children.length).toBe(0);
+      expect(h.dd.classList.contains("d-none")).toBe(true);
+      expect(h.input.hasAttribute("aria-activedescendant")).toBe(false);
+    });
+
+    it("closes a list that is open, and the box suggests again afterwards", async () => {
+      const h = await mountHeader();
+      await typeIn(h.input, "he");
+      h.requests[0].resolve(["sug1"]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.texts()).toEqual(["sug1"]);
+      leave(h);
+      expect(h.dd.children.length).toBe(0);
+      expect(h.input.getAttribute("aria-expanded")).toBe("false");
+
+      await typeIn(h.input, "hel");
+      h.requests[1].resolve(["sug2"]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.texts()).toEqual(["sug2"]);
+    });
+  });
+
+  it("attach() called twice still wires the box once: one input makes one request and one list", async () => {
+    const h = await mountHeader();
+    h.fresh.attach();
+    await typeIn(h.input, "he");
+    expect(h.requests).toHaveLength(1);
+    h.requests[0].resolve(["sug1", "sug2"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.texts()).toEqual(["sug1", "sug2"]);
+    pressKey(h.input, "ArrowDown");
+    pressKey(h.input, "Enter");
+    expect(h.navigate).toHaveBeenCalledTimes(1);
   });
 });
 

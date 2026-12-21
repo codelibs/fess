@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Executable tests for advance.js — the advanced-search query builder and view.
 //
-// advance.js imports search.js and router.js at module load; both are mocked to
+// advance.js imports suggest.js and router.js at module load; both are mocked to
 // inert stubs so importing the real, unmodified asset stays side-effect-free and
 // the pure query-composition logic can be exercised directly. api.js is mocked so
 // getConfig() returns a controllable config for the attach() DOM flow.
@@ -11,8 +11,9 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-vi.mock("../../../../main/webapp/themes/bootstrap/assets/search.js", () => ({
-  attachSuggest: () => {},
+// suggest.js is an inert stub for the tests above; "attach: all-words suggest" switches it to the real one.
+vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({
+  attachSuggest: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
   historyState: vi.fn((s) => ({ ...s })),
@@ -21,6 +22,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => ({
   getConfig: vi.fn(() => ({})),
+  get: vi.fn(),
 }));
 
 import {
@@ -34,8 +36,11 @@ import {
   attach,
 } from "../../../../main/webapp/themes/bootstrap/assets/advance.js";
 import { navigate } from "../../../../main/webapp/themes/bootstrap/assets/router.js";
-import { getConfig } from "../../../../main/webapp/themes/bootstrap/assets/api.js";
+import { getConfig, get as apiGet } from "../../../../main/webapp/themes/bootstrap/assets/api.js";
+import { attachSuggest } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
 import { resetDom, setLocation } from "../../helpers/dom.js";
+
+const actualSuggest = await vi.importActual("../../../../main/webapp/themes/bootstrap/assets/suggest.js");
 
 // ---------------------------------------------------------------------------
 // compose(parts) — the query builder
@@ -338,5 +343,225 @@ describe("attach: submit builds the /search URL", () => {
     attach();
     expect(document.getElementById("adv-owner").value).toBe("alice");
     expect(document.getElementById("adv-all").value).toBe('owner:"bob"');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// attach(): the all-words box with the real suggest.js (only api.js stays a mock)
+// ---------------------------------------------------------------------------
+
+describe("attach: all-words suggest", () => {
+  let requests;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    attachSuggest.mockReset(); // drop the calls the tests above made
+    attachSuggest.mockImplementation(actualSuggest.attachSuggest);
+    requests = [];
+    apiGet.mockImplementation((path, params) => new Promise((resolve) => requests.push({
+      path,
+      params,
+      resolve: (words) => resolve({ suggest_words: words.map((text) => ({ text })) }),
+    })));
+    document.body.innerHTML = '<div id="advance-view"></div>';
+    setLocation("/advance");
+    getConfig.mockReturnValue({
+      lang_options: [{ value: "ja" }, { value: "en" }],
+      label_options: [{ value: "dept1", name: "Planning" }],
+    });
+  });
+  afterEach(() => {
+    attachSuggest.mockReset();
+    apiGet.mockReset();
+    getConfig.mockReturnValue({});
+    navigate.mockClear();
+    setLocation("/");
+    resetDom();
+    vi.useRealTimers();
+  });
+
+  const box = () => ({
+    input: document.getElementById("adv-all"),
+    dd: document.getElementById("adv-all-suggest"),
+    form: document.getElementById("advance-form"),
+  });
+  const typeIn = async (input, text, waitMs = 150) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(waitMs);
+  };
+  const candidates = (dd) => [...dd.querySelectorAll("li")].map((li) => li.textContent);
+  const pressKey = (input, key) => {
+    const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    input.dispatchEvent(ev);
+    return ev;
+  };
+  const selectLangs = (...codes) => {
+    for (const opt of document.getElementById("adv-lang").options) opt.selected = codes.includes(opt.value);
+  };
+  async function showCandidates() {
+    const b = box();
+    await typeIn(b.input, "he");
+    requests.at(-1).resolve(["sug1", "sug2"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(candidates(b.dd)).toEqual(["sug1", "sug2"]);
+    return b;
+  }
+
+  it("sends the language selected at the time of the request, and never a label", async () => {
+    attach();
+    document.getElementById("adv-label-dept1").checked = true;
+    selectLangs("ja");
+    await typeIn(box().input, "he");
+    expect(requests[0].path).toBe("/suggest-words");
+    expect(requests[0].params).toEqual({ q: "he", num: 10, fn: ["_default", "content", "title"], lang: ["ja"] });
+
+    selectLangs("en", "ja"); // changed after the attach
+    await typeIn(box().input, "hel");
+    expect(requests[1].params.lang).toEqual(["ja", "en"]);
+    expect(requests[1].params).not.toHaveProperty("label");
+
+    selectLangs(); // "all languages": nothing is sent
+    await typeIn(box().input, "hell");
+    expect(requests[2].params).not.toHaveProperty("lang");
+  });
+
+  describe("a confirmed candidate only fills the all-words box", () => {
+    async function withOtherFields() {
+      attach();
+      document.getElementById("adv-exact").value = "exact phrase";
+      document.getElementById("adv-any").value = "x y";
+      document.getElementById("adv-none").value = "bad";
+      document.getElementById("adv-time").value = "1month";
+      selectLangs("ja");
+      document.getElementById("adv-label-dept1").checked = true;
+      const b = await showCandidates();
+      const submitted = vi.fn();
+      b.form.addEventListener("submit", submitted);
+      return { ...b, submitted };
+    }
+    function expectOthersKept() {
+      expect(document.getElementById("adv-exact").value).toBe("exact phrase");
+      expect(document.getElementById("adv-any").value).toBe("x y");
+      expect(document.getElementById("adv-none").value).toBe("bad");
+      expect(document.getElementById("adv-time").value).toBe("1month");
+      expect([...document.getElementById("adv-lang").selectedOptions].map((o) => o.value)).toEqual(["ja"]);
+      expect(document.getElementById("adv-label-dept1").checked).toBe(true);
+    }
+
+    it("on a click", async () => {
+      const b = await withOtherFields();
+      b.dd.querySelectorAll("li")[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(b.input.value).toBe("sug2");
+      expect(document.activeElement).toBe(b.input);
+      expectOthersKept();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(b.submitted).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(1);
+      expect(b.dd.children.length).toBe(0);
+    });
+
+    it.each(["Enter", "Tab"])("on %s after the arrow key selected it (the key does not submit the form)", async (confirmKey) => {
+      const b = await withOtherFields();
+      pressKey(b.input, "ArrowDown");
+      expect(pressKey(b.input, confirmKey).defaultPrevented).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(b.input.value).toBe("sug1");
+      expectOthersKept();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(b.submitted).not.toHaveBeenCalled();
+    });
+  });
+
+  describe.each([
+    ["the form is submitted", ({ form }) => form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }))],
+    ["the route changes to the home page", () => { setLocation("/"); document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path: "/" } })); }],
+    ["the route changes to /search/advance", () => { setLocation("/search/advance"); document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path: "/search/advance" } })); }],
+    ["the route changes to /advance", () => { setLocation("/advance"); document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path: "/advance" } })); }],
+    ["the route changes to the results page", () => { setLocation("/search?q=x"); document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path: "/search" } })); }],
+  ])("when %s", (_what, leave) => {
+    it("the request that typing only scheduled is never made", async () => {
+      attach();
+      await typeIn(box().input, "he", 100);
+      leave(box());
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(requests).toHaveLength(0);
+      expect(box().dd.classList.contains("d-none")).toBe(true);
+    });
+
+    it("the answer of a request in flight does not open the list", async () => {
+      attach();
+      await typeIn(box().input, "he");
+      expect(requests).toHaveLength(1);
+      const b = box();
+      leave(b);
+      requests[0].resolve(["late"]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(b.dd.children.length).toBe(0);
+      expect(b.dd.classList.contains("d-none")).toBe(true);
+      expect(b.input.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("closes a list that is open, and keeps the box that way until the user types again", async () => {
+      attach();
+      const b = await showCandidates();
+      leave(b);
+      expect(b.dd.children.length).toBe(0);
+      expect(b.input.getAttribute("aria-expanded")).toBe("false");
+      await typeIn(b.input, "hel");
+      requests.at(-1).resolve(["again"]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(candidates(b.dd)).toEqual(["again"]);
+    });
+  });
+
+  it("rebuilding the view releases the old box: an answer sent to it is ignored, the new box works alone", async () => {
+    attach();
+    const oldBox = box();
+    await typeIn(oldBox.input, "he");
+    expect(requests).toHaveLength(1);
+
+    attach(); // the user came back to the advanced search: the view is rebuilt
+    const newBox = box();
+    expect(newBox.input).not.toBe(oldBox.input);
+    expect(oldBox.input.isConnected).toBe(false);
+
+    requests[0].resolve(["stale"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(oldBox.dd.children.length).toBe(0);
+    expect(newBox.dd.children.length).toBe(0);
+    expect(newBox.dd.classList.contains("d-none")).toBe(true);
+
+    // The old input no longer listens: a stray event on it asks for nothing.
+    await typeIn(oldBox.input, "ghost");
+    expect(requests).toHaveLength(1);
+
+    // One input in the new box makes exactly one request.
+    await typeIn(newBox.input, "hel");
+    expect(requests).toHaveLength(2);
+    requests[1].resolve(["fresh"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(candidates(newBox.dd)).toEqual(["fresh"]);
+  });
+
+  it("attaching again several times still leaves one listener set: one input, one request", async () => {
+    attach();
+    attach();
+    attach();
+    await typeIn(box().input, "he");
+    expect(requests).toHaveLength(1);
+    requests[0].resolve(["sug1"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(candidates(box().dd)).toEqual(["sug1"]);
+    expect(attachSuggest).toHaveBeenCalledTimes(3); // one per view, each for its own new input
+  });
+
+  it("a route change closes the list of the view on screen, also after the view was rebuilt", async () => {
+    attach();
+    attach();
+    const b = await showCandidates();
+    document.dispatchEvent(new CustomEvent("fess:route:change", { detail: { path: "/search" } }));
+    expect(b.dd.children.length).toBe(0);
   });
 });
