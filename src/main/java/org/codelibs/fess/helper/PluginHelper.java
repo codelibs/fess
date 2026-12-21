@@ -25,6 +25,7 @@ import java.io.InputStream;
 import java.net.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -34,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.zip.ZipFile;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
@@ -400,11 +402,54 @@ public class PluginHelper {
                 throw new PluginException("HTTP Status " + response.getHttpStatusCode() + " : failed to get the artifact from " + url);
             }
             try (final InputStream in = response.getContentAsStream()) {
-                CopyUtil.copy(in, jarPath.toFile());
+                replaceJar(in, jarPath);
             }
         } catch (final Exception e) {
             throw new PluginException("Failed to install the artifact " + artifact.getName(), e);
         }
+    }
+
+    /**
+     * Writes a downloaded jar into the plugin directory. A connection closed early can end the stream
+     * without an error, so the download replaces the file only when it opens as a jar.
+     *
+     * @param in the downloaded content
+     * @param jarPath the file to write
+     * @throws IOException if the content cannot be written or is not a jar
+     */
+    private void replaceJar(final InputStream in, final Path jarPath) throws IOException {
+        // the leading dot keeps the file out of the plugin lists, which match by name prefix
+        final Path downloadPath = jarPath.resolveSibling("." + jarPath.getFileName() + ".download");
+        try {
+            Files.copy(in, downloadPath, StandardCopyOption.REPLACE_EXISTING);
+            // the directory of a zip is at its end, so a truncated one cannot be opened
+            new ZipFile(downloadPath.toFile()).close();
+            try {
+                moveJar(downloadPath, jarPath);
+            } catch (final IOException e) {
+                if (!Files.exists(jarPath)) {
+                    throw e;
+                }
+                // Windows cannot replace a jar that the class loader has open, but can write over it
+                if (logger.isDebugEnabled()) {
+                    logger.debug("Could not replace the jar, writing over it: path={}", jarPath, e);
+                }
+                CopyUtil.copy(downloadPath.toFile(), jarPath.toFile());
+            }
+        } finally {
+            Files.deleteIfExists(downloadPath);
+        }
+    }
+
+    /**
+     * Moves a downloaded jar to its place, replacing the file there.
+     *
+     * @param source the downloaded file
+     * @param target the file to replace
+     * @throws IOException if the file cannot be moved
+     */
+    protected void moveJar(final Path source, final Path target) throws IOException {
+        Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
     }
 
     /**

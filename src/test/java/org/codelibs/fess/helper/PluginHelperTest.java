@@ -15,16 +15,21 @@
  */
 package org.codelibs.fess.helper;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.codelibs.core.io.InputStreamUtil;
 import org.codelibs.core.io.ResourceUtil;
@@ -517,8 +522,8 @@ public class PluginHelperTest extends UnitFessTestCase {
     @Test
     public void test_install_downloadsOverHttp() throws Exception {
         final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        final byte[] body = jarBytes("jar-over-http");
         server.createContext("/fess-ds-schemetest-1.0.0.jar", exchange -> {
-            final byte[] body = "jar-over-http".getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, body.length);
             try (final OutputStream os = exchange.getResponseBody()) {
                 os.write(body);
@@ -538,12 +543,105 @@ public class PluginHelperTest extends UnitFessTestCase {
         try {
             Files.createDirectories(pluginDir);
             testHelper.install(artifact);
-            assertEquals("jar-over-http", Files.readString(pluginDir.resolve(artifact.getFileName())));
+            assertTrue(Arrays.equals(body, Files.readAllBytes(pluginDir.resolve(artifact.getFileName()))));
         } finally {
             server.stop(0);
             Files.deleteIfExists(pluginDir.resolve(artifact.getFileName()));
             cleanUpPluginDir(pluginDir, webInfExisted);
         }
+    }
+
+    @Test
+    public void test_install_truncatedDownloadKeepsInstalledJar() throws Exception {
+        final byte[] body = jarBytes("a jar that is cut off before its end");
+        final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/fess-ds-cuttest-1.0.0.jar", exchange -> {
+            // the whole length is announced, and the connection is closed after half of it
+            exchange.sendResponseHeaders(200, body.length);
+            final OutputStream os = exchange.getResponseBody();
+            os.write(body, 0, body.length / 2);
+            os.flush();
+            exchange.close();
+        });
+        server.start();
+        final PluginHelper testHelper = new PluginHelper() {
+            @Override
+            protected CurlRequest createCurlRequest(final String url) {
+                return Curl.get(url);
+            }
+        };
+        final Path pluginDir = org.codelibs.fess.util.ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final boolean webInfExisted = Files.exists(pluginDir.getParent());
+        final Artifact artifact = new Artifact("fess-ds-cuttest", "1.0.0",
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/fess-ds-cuttest-1.0.0.jar");
+        final Path jarPath = pluginDir.resolve(artifact.getFileName());
+        try {
+            Files.createDirectories(pluginDir);
+            Files.writeString(jarPath, "installed");
+            try {
+                testHelper.install(artifact);
+                fail("Expected PluginException");
+            } catch (PluginException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("Failed to install the artifact"));
+            }
+            assertEquals("installed", Files.readString(jarPath));
+            assertFalse(Files.exists(pluginDir.resolve("." + artifact.getFileName() + ".download")));
+        } finally {
+            server.stop(0);
+            Files.deleteIfExists(jarPath);
+            cleanUpPluginDir(pluginDir, webInfExisted);
+        }
+    }
+
+    @Test
+    public void test_install_writesOverJarThatCannotBeReplaced() throws Exception {
+        final byte[] body = jarBytes("the new jar");
+        final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/fess-ds-locktest-1.0.0.jar", exchange -> {
+            exchange.sendResponseHeaders(200, body.length);
+            try (final OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.start();
+        final PluginHelper testHelper = new PluginHelper() {
+            @Override
+            protected CurlRequest createCurlRequest(final String url) {
+                return Curl.get(url);
+            }
+
+            @Override
+            protected void moveJar(final Path source, final Path target) throws IOException {
+                // as on Windows while the class loader has the target open
+                throw new AccessDeniedException(target.toString());
+            }
+        };
+        final Path pluginDir = org.codelibs.fess.util.ResourceUtil.getPluginPath().toAbsolutePath().normalize();
+        final boolean webInfExisted = Files.exists(pluginDir.getParent());
+        final Artifact artifact = new Artifact("fess-ds-locktest", "1.0.0",
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/fess-ds-locktest-1.0.0.jar");
+        final Path jarPath = pluginDir.resolve(artifact.getFileName());
+        try {
+            Files.createDirectories(pluginDir);
+            Files.writeString(jarPath, "installed");
+            testHelper.install(artifact);
+            assertTrue(Arrays.equals(body, Files.readAllBytes(jarPath)));
+            assertFalse(Files.exists(pluginDir.resolve("." + artifact.getFileName() + ".download")));
+        } finally {
+            server.stop(0);
+            Files.deleteIfExists(jarPath);
+            cleanUpPluginDir(pluginDir, webInfExisted);
+        }
+    }
+
+    private static byte[] jarBytes(final String content) throws IOException {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (final ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("content.txt"));
+            zip.write(content.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        return bytes.toByteArray();
     }
 
     @Test
