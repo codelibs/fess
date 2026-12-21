@@ -39,10 +39,12 @@ import org.codelibs.fess.crawler.client.ftp.FtpClient;
 import org.codelibs.fess.crawler.client.smb.SmbClient;
 import org.codelibs.fess.crawler.entity.ExtractData;
 import org.codelibs.fess.crawler.entity.ResponseData;
+import org.codelibs.fess.crawler.entity.ResultData;
 import org.codelibs.fess.crawler.exception.CrawlingAccessException;
 import org.codelibs.fess.crawler.exception.ExtractException;
 import org.codelibs.fess.crawler.exception.MaxLengthExceededException;
 import org.codelibs.fess.crawler.extractor.Extractor;
+import org.codelibs.fess.crawler.serializer.DataSerializer;
 import org.codelibs.fess.helper.CrawlingConfigHelper;
 import org.codelibs.fess.helper.CrawlingInfoHelper;
 import org.codelibs.fess.helper.DocumentHelper;
@@ -73,6 +75,9 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
 
     /** Whether the next generated response is one over the size limit. */
     private boolean overMaxContentLength;
+
+    /** The text that the extractor of the next generated response returns. */
+    private String extractedContent = "body text";
 
     private String responseUrl = "http://example.com/doc.pdf";
 
@@ -446,7 +451,61 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * The key that skips a document whose text could not be extracted does not apply to a file over the size limit: that
+     * one comes without its content on purpose, and is indexed by its name.
+     */
+    @Test
+    public void test_generateData_overMaxContentLength_ignoreEmptyContent() {
+        overMaxContentLength = true;
+        final Map<String, Object> dataMap =
+                generateDataWith("application/pdf", new HashMap<>(), "", new HashMap<>(), createFessConfigIgnoringEmptyContent());
+
+        assertNotNull(dataMap, "the file is indexed by its name");
+        assertEquals("doc.pdf", dataMap.get("title"));
+        assertEquals("http://example.com/doc.pdf", dataMap.get("url"));
+        assertEquals("9", dataMap.get("content_length"));
+    }
+
+    /** What the crawler stores for the file over the size limit can be read: the failure was in reading it. */
+    @Test
+    public void test_transform_overMaxContentLength_ignoreEmptyContent() {
+        overMaxContentLength = true;
+        final Extraction extraction =
+                prepareExtraction("application/pdf", new HashMap<>(), "", new HashMap<>(), createFessConfigIgnoringEmptyContent());
+        extraction.transformer().dataSerializer = new DataSerializer();
+
+        final ResultData resultData = extraction.transformer().transform(extraction.responseData());
+
+        assertNotNull(resultData.getRawData());
+        assertTrue(resultData.getData().length > 0);
+    }
+
+    /** A document whose text is blank is still skipped when the key is on, and kept when it is off. */
+    @Test
+    public void test_generateData_blankContent_ignoreEmptyContent() {
+        extractedContent = " ";
+        assertNull(generateDataWith("application/pdf", new HashMap<>(), "", new HashMap<>(), createFessConfigIgnoringEmptyContent()));
+
+        assertNotNull(generateDataWith("application/pdf", new HashMap<>(), "", new HashMap<>(), null));
+    }
+
+    @Test
+    public void test_generateData_content_ignoreEmptyContent() {
+        assertNotNull(generateDataWith("application/pdf", new HashMap<>(), "", new HashMap<>(), createFessConfigIgnoringEmptyContent()));
+    }
+
     private Map<String, Object> generateDataWith(final String mimeType, final Map<String, Object> headers, final String configParameter,
+            final Map<String, String[]> extractedMetadata, final FessConfig fessConfig) {
+        final Extraction extraction = prepareExtraction(mimeType, headers, configParameter, extractedMetadata, fessConfig);
+        return extraction.transformer().generateData(extraction.responseData());
+    }
+
+    /** What a transformer is given to extract: the transformer, with the components it needs registered, and a response. */
+    private record Extraction(TestableAbstractFessFileTransformer transformer, ResponseData responseData) {
+    }
+
+    private Extraction prepareExtraction(final String mimeType, final Map<String, Object> headers, final String configParameter,
             final Map<String, String[]> extractedMetadata, final FessConfig fessConfig) {
         ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
         ComponentUtil.register(new PathMappingHelper(), "pathMappingHelper");
@@ -478,7 +537,7 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
             @Override
             protected Extractor getExtractor(final ResponseData responseData) {
                 return (in, params) -> {
-                    final ExtractData extractData = new ExtractData("body text");
+                    final ExtractData extractData = new ExtractData(extractedContent);
                     extractedMetadata.forEach(extractData::putValues);
                     return extractData;
                 };
@@ -501,7 +560,7 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         responseData.setResponseBody("body text".getBytes());
         responseData.setOverMaxContentLength(overMaxContentLength);
         addHeaders(responseData, headers);
-        return extracting.generateData(responseData);
+        return new Extraction(extracting, responseData);
     }
 
     /** Adds the headers as a crawler client does; a List value is a header that the response repeats, one line per element. */
@@ -734,6 +793,22 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
                         } catch (final InvocationTargetException e) {
                             throw e.getCause();
                         }
+                    }
+                });
+    }
+
+    private static FessConfig createFessConfigIgnoringEmptyContent() {
+        // Delegate every call to the real configuration except the key under test.
+        final FessConfig real = ComponentUtil.getFessConfig();
+        return (FessConfig) Proxy.newProxyInstance(FessConfig.class.getClassLoader(), new Class<?>[] { FessConfig.class },
+                (proxy, method, args) -> {
+                    if ("isCrawlerDocumentFileIgnoreEmptyContent".equals(method.getName())) {
+                        return true;
+                    }
+                    try {
+                        return method.invoke(real, args);
+                    } catch (final InvocationTargetException e) {
+                        throw e.getCause();
                     }
                 });
     }

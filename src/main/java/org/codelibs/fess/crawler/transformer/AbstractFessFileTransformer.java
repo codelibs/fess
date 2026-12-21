@@ -178,7 +178,9 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
             }
             content = extractData.getContent();
             indexMimeType = getIndexMimeType(mimeType, extractData);
-            if (fessConfig.isCrawlerDocumentFileIgnoreEmptyContent() && StringUtil.isBlank(content)) {
+            // a file over the maximum length has no content on purpose: it is indexed by its name, whatever this key says
+            if (fessConfig.isCrawlerDocumentFileIgnoreEmptyContent() && !responseData.isOverMaxContentLength()
+                    && StringUtil.isBlank(content)) {
                 return null;
             }
             if (getLogger().isDebugEnabled()) {
