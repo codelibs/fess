@@ -35,6 +35,24 @@ describe("styles.css target size", () => {
     expect(rule[1]).toMatch(/min-height: 24px/);
     expect(rule[1]).toMatch(/min-width: 24px/);
   });
+
+  it("keeps the URL copy button of a result at least 24 x 24 CSS px, with its glyph centred", () => {
+    // bare icon button: 20 x 16 px before, which is under the 24 px of WCAG 2.5.8 on a phone
+    const rule = css.match(/#result \.url-copy-btn \{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/min-height: 24px/);
+    expect(rule[1]).toMatch(/min-width: 24px/);
+    expect(rule[1]).toMatch(/display: inline-flex/);
+    expect(rule[1]).toMatch(/align-items: center/);
+    expect(rule[1]).toMatch(/justify-content: center/);
+  });
+
+  it("keeps each popular word, on the home page, in the results header and in the empty state, at least 24 x 24 CSS px", () => {
+    const rule = css.match(/#home-popular-words a, #results-popular-words a, #popular-words a \{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/min-height: 24px/);
+    expect(rule[1]).toMatch(/min-width: 24px/);
+  });
 });
 
 describe("styles.css dark colour scheme", () => {
