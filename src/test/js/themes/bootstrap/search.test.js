@@ -46,6 +46,7 @@ import {
   syncSearchInputs,
   refresh,
   attach,
+  cancelSearch,
   _state,
   initialNum,
   forgetNum,
@@ -1665,7 +1666,9 @@ describe("runSearch — carrying the /search offset through paging", () => {
     _state.start = 100;
     _state.offset = 90;
     const pending = runSearch();
+    // Leaving the results view goes through showView(), which ends the search in flight.
     setLocation("/chat?x=1");
+    cancelSearch();
     release();
     await pending;
     await settle();
@@ -1888,6 +1891,1105 @@ describe("runSearch — favorites and similar docs", () => {
     await settle();
     expect(_state.collapseGroup).toBe("h1");
     expect(searchCalls()).toBe(before + 1);
+  });
+});
+
+// ─── A search in flight: the previous search's page and answers that arrive late ──────────────
+// The results view is kept in the DOM while the user is elsewhere, so a search started later has to
+// empty it itself, before the first await. Every test here holds /search (or an auxiliary request)
+// on a promise it controls and looks at the page BEFORE the answer, not only after it: a check made
+// after a normal response cannot tell a page that was emptied from one that was simply repainted.
+
+const LIFECYCLE_FIXTURE = '<section id="results-view">' + SEARCH_FIXTURE
+  + '<div id="results-export" class="d-none"><a id="export-csv" href="#"></a><a id="export-json" href="#"></a></div>'
+  + '<div id="popular-words"></div><div id="facetOffcanvas" class="offcanvas show"></div><div id="login-modal"></div>'
+  + "</section>";
+
+const LIFECYCLE_CFG = { ...FULL_CFG, features: { ...FULL_CFG.features, search_export: true, user_favorite: true } };
+
+const byId = (id) => document.getElementById(id);
+const resultTitles = () => [...document.querySelectorAll("#results h3 a")].map((a) => a.textContent);
+const docsNamed = (...names) => names.map((n) => ({ doc_id: n, title: "Doc " + n, url: "https://ex.com/" + n, favorite_count: 0 }));
+
+/**
+ * api.get that answers every path as installApiDispatch does, except `heldPaths`: those wait until
+ * the test answers or fails them. The held request ignores its AbortSignal, like a response that was
+ * already on its way when the search was superseded. n is the order in which the path was requested.
+ */
+function holdRequests(heldPaths, overrides = {}) {
+  installApiDispatch(overrides);
+  const normalAnswer = api.get.getMockImplementation();
+  const held = {};
+  api.get.mockImplementation((path, params, opts) => {
+    if (!heldPaths.includes(path)) return normalAnswer(path, params, opts);
+    return new Promise((resolve, reject) => {
+      (held[path] ||= []).push({ resolve, reject, normal: () => normalAnswer(path, params, opts) });
+    });
+  });
+  return {
+    count: (path) => (held[path] || []).length,
+    answer: async (path, n = 0, value) => {
+      const request = held[path][n];
+      request.resolve(value === undefined ? await request.normal() : value);
+      await settle();
+    },
+    fail: async (path, error, n = 0) => {
+      held[path][n].reject(error);
+      await settle();
+    },
+  };
+}
+
+/** Leave the page showing a finished search that has something in every place a search fills. */
+async function showPreviousSearch() {
+  _state.q = "old";
+  _state.facetQueries = ["filetype:html"];
+  _state.collapseGroup = "g1";
+  // A sort makes renderCurrentFilters() build a badge; without one #current-filters is empty to begin with.
+  _state.sort = "last_modified.desc";
+  installApiDispatch({ search: makeSearchEnv(docsNamed("old1", "old2"), { partial: true, shard_failed: true }) });
+  await runSearch();
+  await settle();
+  // The page really shows the old search; otherwise "nothing is shown" below would prove nothing.
+  expect(resultTitles()).toEqual(["Doc old1", "Doc old2"]);
+  expect(byId("results-status").textContent).not.toBe("");
+  // #results-meta is deliberately empty after a successful search (it only carries a failure message
+  // for themes without #search-error), so it cannot be a "something was shown" precondition.
+  expect(byId("current-filters").childNodes.length).toBeGreaterThan(0);
+  expect(byId("options-bar").childNodes.length).toBeGreaterThan(0);
+  expect(byId("pagination").children.length).toBeGreaterThan(0);
+  expect(byId("facet-body").querySelectorAll("ul.list-group").length).toBeGreaterThan(0);
+  expect(byId("facet-body-mobile").querySelectorAll("ul.list-group").length).toBeGreaterThan(0);
+  expect(byId("active-chips").children.length).toBeGreaterThan(0);
+  expect(byId("results-warning").classList.contains("d-none")).toBe(false);
+  expect(byId("similar-doc-banner").classList.contains("d-flex")).toBe(true);
+  expect(byId("related-queries").textContent).toContain("rq1");
+  expect(byId("results-export").classList.contains("d-none")).toBe(false);
+  expect(byId("results-popular-words").classList.contains("d-none")).toBe(false);
+  expect(byId("queryId").value).toBe("qid-1");
+}
+
+/** The state the page must be in from the moment a search starts until its answer arrives. */
+function expectNothingOfAnEarlierSearch({ loading }) {
+  for (const id of ["results", "pagination", "facet-body", "facet-body-mobile", "active-chips", "current-filters",
+    "related-queries", "related-content", "results-popular-words", "popular-words", "similar-doc-banner"]) {
+    expect(byId(id).childNodes.length, id + " has no content").toBe(0);
+  }
+  for (const id of ["results-status", "results-meta", "results-warning", "search-error"]) {
+    expect(byId(id).textContent, id + " has no text").toBe("");
+  }
+  for (const id of ["subfooter", "facet-toggle-wrap", "active-chips", "current-filters", "related-queries", "related-content",
+    "results-popular-words", "similar-doc-banner", "empty-state", "results-warning", "search-error", "results-export"]) {
+    expect(byId(id).classList.contains("d-none"), id + " is hidden").toBe(true);
+  }
+  expect(byId("similar-doc-banner").classList.contains("d-flex")).toBe(false);
+  expect(byId("facet-body").classList.contains("d-md-block")).toBe(false);
+  expect(byId("queryId").value).toBe("");
+  expect(byId("rt").value).toBe("");
+  expect(byId("search-loading").classList.contains("d-none"), "the spinner is " + (loading ? "shown" : "hidden")).toBe(!loading);
+}
+
+/**
+ * Give the inputs the values the user left them with, then (after the search starts) check that
+ * starting a search emptied the results and nothing else: the conditions, the inputs and the URL
+ * stay, and the options bar is already drawn for the search that is starting.
+ */
+function setInputsOfTheSearchInProgress() {
+  byId("query").value = "old";
+  byId("numSearchOption").innerHTML = '<option value="10">10</option><option value="50">50</option>';
+  byId("numSearchOption").value = "50";
+}
+
+function expectConditionsOfTheSearchKept() {
+  expect(byId("query").value).toBe("old");
+  expect(byId("numSearchOption").value).toBe("50");
+  const params = new URLSearchParams(location.search);
+  expect(params.get("q")).toBe("new");
+  expect(params.get("collapse_group")).toBe("g1");
+  expect(params.getAll("ex_q")).toContain("filetype:html");
+  // Only that the bar was not emptied; the reset repaints it from the current state, but a leftover
+  // of the earlier search would pass this check too.
+  expect(byId("options-bar").childNodes.length, "the options bar is not emptied").toBeGreaterThan(0);
+}
+
+/**
+ * A stand-in for Bootstrap's Offcanvas on #facetOffcanvas: hide() takes the "show" and "showing"
+ * classes off, as the real one does when its transition ends. show() is a spy so a test can tell the
+ * panel was reopened.
+ */
+function installOffcanvasMock() {
+  const panel = {
+    hide: vi.fn(() => byId("facetOffcanvas")?.classList.remove("show", "showing")),
+    show: vi.fn(() => byId("facetOffcanvas")?.classList.add("show")),
+  };
+  window.bootstrap = { Offcanvas: { getOrCreateInstance: vi.fn(() => panel) } };
+  return panel;
+}
+
+describe("runSearch — a search in flight shows nothing of an earlier one", () => {
+  beforeEach(() => {
+    api.getConfig.mockReturnValue(LIFECYCLE_CFG);
+    mountBody(LIFECYCLE_FIXTURE);
+    window.scrollTo = () => {};
+    setLocation("/search?q=new");
+  });
+  afterEach(() => {
+    delete window.bootstrap;
+    // The favorite test below replaces api.post; give later tests the usual no-op answer back.
+    api.post.mockImplementation(async () => ({}));
+  });
+
+  it("T-02: the first search shows only the spinner until its answer, then its own results", async () => {
+    const api2 = holdRequests(["/search"]);
+    _state.q = "new";
+    const search = runSearch();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("new1")));
+    await search;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc new1"]);
+    expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+  });
+
+  it("T-01/T-02: a new search from the results page replaces the earlier one at once and shows only the new answer", async () => {
+    await showPreviousSearch();
+    const api2 = holdRequests(["/search"]);
+    _state.q = "new";
+    _state.collapseGroup = "";
+    _state.facetQueries = [];
+    const search = runSearch();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    // Still nothing while the request is outstanding, however long it takes.
+    await settle();
+    expectNothingOfAnEarlierSearch({ loading: true });
+
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("new1", "new2", "new3")));
+    await search;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc new1", "Doc new2", "Doc new3"]);
+    expect(byId("results-warning").classList.contains("d-none")).toBe(true);
+    expect(byId("similar-doc-banner").classList.contains("d-none")).toBe(true);
+    expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+  });
+
+  it("T-02: the same search run again also starts from an empty page", async () => {
+    await showPreviousSearch();
+    const api2 = holdRequests(["/search"]);
+    const search = runSearch();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("old1")));
+    await search;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc old1"]);
+  });
+
+  it("T-02: paging empties the page until the next page arrives, and keeps the search conditions", async () => {
+    await showPreviousSearch();
+    setInputsOfTheSearchInProgress();
+    const api2 = holdRequests(["/search"]);
+    document.querySelector("#pagination li:last-child a").click();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    expect(_state.q).toBe("old");
+    expect(_state.start).toBe(10);
+    expect(_state.sort).toBe("last_modified.desc");
+    expect(new URLSearchParams(location.search).get("start")).toBe("10");
+    expectConditionsOfTheSearchKept();
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("page2"), { prev_page: true, page_number: 2 }));
+    await settle();
+    expect(resultTitles()).toEqual(["Doc page2"]);
+    expect(document.querySelector("#pagination li.active").textContent).toBe("2");
+  });
+
+  it.each([
+    ["the desktop facet", "#facet-body ul li.list-group-item a"],
+    ["a clone of it in the mobile panel", "#facet-body-mobile ul li.list-group-item a"],
+  ])("T-02/T-11: choosing %s empties the page and closes the mobile panel at once; the panel stays closed when the narrowed results arrive", async (_name, selector) => {
+    await showPreviousSearch();
+    const panel = installOffcanvasMock();
+    const api2 = holdRequests(["/search"]);
+    setInputsOfTheSearchInProgress();
+    document.querySelector(selector).click();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    expect(_state.facets.label).toContain("lblA");
+    expect(_state.sort).toBe("last_modified.desc");
+    expectConditionsOfTheSearchKept();
+    // The panel and its backdrop would hide the spinner and a failure message, so it is closed at the start.
+    // What the search is responsible for is the single hide() call and never calling show(); the classes
+    // are only a supplementary check, because the mock removes them at once while Bootstrap does so
+    // when its transition ends (about 0.3 s later).
+    expect(panel.hide).toHaveBeenCalledTimes(1);
+    expect(panel.show).not.toHaveBeenCalled();
+    expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("narrow1")));
+    await settle();
+    expect(resultTitles()).toEqual(["Doc narrow1"]);
+    expect(byId("facet-body-mobile").querySelectorAll("ul.list-group").length).toBeGreaterThan(0);
+    expect(panel.hide).toHaveBeenCalledTimes(1);
+    expect(panel.show).not.toHaveBeenCalled();
+    expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
+  });
+
+  it("T-02: removing a filter chip empties the page until the widened results arrive", async () => {
+    await showPreviousSearch();
+    const api2 = holdRequests(["/search"]);
+    byId("active-chips").querySelector("button").click();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("wide1")));
+    await settle();
+    expect(resultTitles()).toEqual(["Doc wide1"]);
+  });
+
+  it("T-11: while the search is outstanding there is nothing of the earlier search to click", async () => {
+    await showPreviousSearch();
+    holdRequests(["/search"]);
+    runSearch();
+    for (const selector of ["#results a, #results button", "#pagination a", "#facet-body a", "#facet-body-mobile a",
+      "#active-chips button", "#current-filters button", "#related-queries a", "#empty-state a"]) {
+      expect(document.querySelectorAll(selector).length, selector).toBe(0);
+    }
+    expect(byId("results-export").classList.contains("d-none")).toBe(true);
+  });
+
+  it("T-11: once the answer is in, paging, facets and favorites work as before", async () => {
+    api.isAuthenticated.mockReturnValue(true);
+    const api2 = holdRequests(["/search"]);
+    _state.q = "foo";
+    const search = runSearch();
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("d1", "d2")));
+    await search;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc d1", "Doc d2"]);
+
+    api.post.mockResolvedValue({ favorite: true, count: 1 });
+    document.querySelector('li[data-doc-id="d2"] .favorite-btn').click();
+    await settle();
+    expect(document.querySelector('li[data-doc-id="d2"] .favorite-btn').getAttribute("aria-pressed")).toBe("true");
+
+    installApiDispatch({ search: makeSearchEnv(docsNamed("d1", "d2")) });
+    const before = searchCalls();
+    document.querySelector("#pagination li:last-child a").click();
+    await settle();
+    expect(searchCalls()).toBe(before + 1);
+    expect(_state.start).toBe(10);
+    document.querySelector("#facet-body ul li.list-group-item a").click();
+    await settle();
+    expect(searchCalls()).toBe(before + 2);
+    expect(_state.facets.label).toContain("lblA");
+  });
+});
+
+describe("runSearch — the mobile facet panel when a search starts", () => {
+  beforeEach(() => {
+    api.getConfig.mockReturnValue(LIFECYCLE_CFG);
+    mountBody(LIFECYCLE_FIXTURE);
+    window.scrollTo = () => {};
+    setLocation("/search?q=new");
+    _state.q = "new";
+  });
+  afterEach(() => {
+    delete window.bootstrap;
+  });
+
+  it("T-02: a search started while the panel is open closes it before the first await, and its spinner is not behind the panel", async () => {
+    const panel = installOffcanvasMock();
+    expect(byId("facetOffcanvas").classList.contains("show")).toBe(true);
+    const api2 = holdRequests(["/search"]);
+    const search = runSearch();
+    expect(window.bootstrap.Offcanvas.getOrCreateInstance).toHaveBeenCalledWith(byId("facetOffcanvas"));
+    // The responsibility under test: one hide() call, and never show(). The class check below is
+    // supplementary: the mock drops "show" at once, real Bootstrap does it after its transition.
+    expect(panel.hide).toHaveBeenCalledTimes(1);
+    expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
+    expect(byId("search-loading").classList.contains("d-none")).toBe(false);
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("new1")));
+    await search;
+    await settle();
+    expect(panel.hide).toHaveBeenCalledTimes(1);
+    expect(panel.show).not.toHaveBeenCalled();
+  });
+
+  it("T-02: a panel still sliding in (class \"showing\", not yet \"show\") counts as open: a search started then closes it", async () => {
+    const panel = installOffcanvasMock();
+    // Bootstrap adds "showing" when the open button is pressed and swaps it for "show" about 0.3 s later.
+    byId("facetOffcanvas").classList.remove("show");
+    byId("facetOffcanvas").classList.add("showing");
+    const api2 = holdRequests(["/search"]);
+    const search = runSearch();
+    // hide() being called is what proves "showing" counted as open; the classes are the mock's doing.
+    expect(panel.hide).toHaveBeenCalledTimes(1);
+    expect(byId("facetOffcanvas").classList.contains("showing")).toBe(false);
+    expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("new1")));
+    await search;
+    await settle();
+    expect(panel.hide).toHaveBeenCalledTimes(1);
+    expect(panel.show).not.toHaveBeenCalled();
+  });
+
+  it("T-02: with the panel closed (always so on desktop widths) the search does not touch Bootstrap", async () => {
+    const panel = installOffcanvasMock();
+    byId("facetOffcanvas").classList.remove("show");
+    installApiDispatch({ search: makeSearchEnv(docsNamed("new1")) });
+    await runSearch();
+    await settle();
+    expect(window.bootstrap.Offcanvas.getOrCreateInstance).not.toHaveBeenCalled();
+    expect(panel.hide).not.toHaveBeenCalled();
+    expect(resultTitles()).toEqual(["Doc new1"]);
+  });
+
+  it.each([
+    ["Bootstrap is not loaded", () => { delete window.bootstrap; }],
+    ["Bootstrap has no Offcanvas", () => { window.bootstrap = { Modal: {} }; }],
+    ["the panel is not in the page", () => { installOffcanvasMock(); byId("facetOffcanvas").remove(); }],
+  ])("T-02: when %s the search runs as usual and nothing throws", async (_name, arrange) => {
+    arrange();
+    installApiDispatch({ search: makeSearchEnv(docsNamed("new1")) });
+    await expect(runSearch()).resolves.toBeUndefined();
+    await settle();
+    expect(resultTitles()).toEqual(["Doc new1"]);
+    if (byId("facetOffcanvas")) expect(byId("facetOffcanvas").classList.contains("show")).toBe(true);
+    expect(byId("search-error").classList.contains("d-none")).toBe(true);
+  });
+
+  it.each([
+    ["a server error (500)", (api2) => api2.fail("/search", Object.assign(new Error("boom"), { httpStatus: 500 }))],
+    ["zero results", (api2) => api2.answer("/search", 0, makeSearchEnv([], { prev_page: false, next_page: false, page_numbers: [] }))],
+    ["an answer after the results view was left", async (api2) => {
+      cancelSearch();
+      await api2.answer("/search", 0, makeSearchEnv(docsNamed("late1")));
+    }],
+  ])("T-11: the panel closed at the start is not opened again by %s, and the search does not take the focus into it", async (_name, finish) => {
+    const panel = installOffcanvasMock();
+    const api2 = holdRequests(["/search"]);
+    const search = runSearch();
+    expect(panel.hide).toHaveBeenCalledTimes(1);
+    await finish(api2);
+    await search;
+    await settle();
+    // The responsibility under test: no further hide() and no show(); the "show" class is supplementary.
+    expect(panel.hide).toHaveBeenCalledTimes(1);
+    expect(panel.show).not.toHaveBeenCalled();
+    expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
+    expect(byId("facetOffcanvas").contains(document.activeElement)).toBe(false);
+  });
+
+  it("T-11: a failure is on the results view, which nothing covers, once the panel is closed", async () => {
+    installOffcanvasMock();
+    const api2 = holdRequests(["/search"]);
+    const search = runSearch();
+    await api2.fail("/search", Object.assign(new Error("boom"), { httpStatus: 500 }));
+    await search;
+    expect(byId("search-error").classList.contains("d-none")).toBe(false);
+    expect(byId("search-error").textContent).toBe("error.server");
+    expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
+  });
+});
+
+describe("runSearch — what follows an earlier search that ended in something other than results", () => {
+  beforeEach(() => {
+    api.getConfig.mockReturnValue(LIFECYCLE_CFG);
+    mountBody(LIFECYCLE_FIXTURE);
+    window.scrollTo = () => {};
+    _state.q = "first";
+  });
+
+  /** Run a search to its end with the given answer (or failure) and leave the page in that state. */
+  async function endSearchWith(outcome) {
+    installApiDispatch(outcome.error ? {} : { search: outcome.env });
+    if (outcome.error) {
+      api.get.mockImplementation(async (path) => { if (path === "/search") throw outcome.error; return {}; });
+    }
+    await runSearch();
+    await settle();
+  }
+
+  it.each([
+    ["zero results", { env: makeSearchEnv([]) }, "empty-state", (box) => !box.classList.contains("d-none")],
+    ["a partial result", { env: makeSearchEnv(docsNamed("p1"), { partial: true, timed_out: true }) }, "results-warning", (box) => box.textContent !== ""],
+    ["a failure", { error: new Error("boom") }, "search-error", (box) => box.textContent === "error.server"],
+  ])("T-03: after %s the next search does not keep the empty state, warning or error", async (_name, outcome, boxId, isShown) => {
+    await endSearchWith(outcome);
+    expect(isShown(byId(boxId)), boxId + " was shown").toBe(true);
+
+    const api2 = holdRequests(["/search"]);
+    _state.q = "second";
+    const search = runSearch();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("s1")));
+    await search;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc s1"]);
+    for (const id of ["empty-state", "results-warning", "search-error"]) {
+      expect(byId(id).classList.contains("d-none"), id).toBe(true);
+    }
+  });
+
+  it("T-04: results followed by a normal zero-result search leave the empty state only", async () => {
+    await showPreviousSearch();
+    const api2 = holdRequests(["/search"]);
+    _state.q = "nothing";
+    _state.collapseGroup = "";
+    const search = runSearch();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    await api2.answer("/search", 0, makeSearchEnv([], { prev_page: false, next_page: false, page_numbers: [] }));
+    await search;
+    await settle();
+    expect(byId("empty-state").classList.contains("d-none")).toBe(false);
+    expect(byId("results").children.length).toBe(0);
+    expect(byId("results-status").textContent).toBe("");
+    expect(byId("subfooter").classList.contains("d-none")).toBe(true);
+    expect(byId("pagination").children.length).toBe(0);
+    expect(byId("results-export").classList.contains("d-none")).toBe(true);
+    expect(byId("results-warning").classList.contains("d-none")).toBe(true);
+    expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+  });
+
+  it("T-04: results followed by a partial result show its warning and only its cards", async () => {
+    await showPreviousSearch();
+    const api2 = holdRequests(["/search"]);
+    _state.q = "partial";
+    const search = runSearch();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("pt1"), { partial: true, timed_out: true }));
+    await search;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc pt1"]);
+    expect(byId("results-warning").classList.contains("d-none")).toBe(false);
+    expect(byId("results-warning").textContent).toContain("labels.process_time_is_exceeded");
+    expect(byId("results-warning").textContent).not.toContain("labels.search_partially_failed");
+  });
+
+  it("T-04: results followed by a partial result without a hit show the warning and not the empty state", async () => {
+    await showPreviousSearch();
+    const api2 = holdRequests(["/search"]);
+    _state.q = "partial";
+    const search = runSearch();
+    await api2.answer("/search", 0, makeSearchEnv([], { partial: true, shard_failed: true, prev_page: false, next_page: false, page_numbers: [] }));
+    await search;
+    await settle();
+    expect(byId("results").children.length).toBe(0);
+    expect(byId("empty-state").classList.contains("d-none")).toBe(true);
+    expect(byId("results-warning").textContent).toContain("labels.search_partially_failed");
+  });
+
+  it.each([
+    ["a server error", new Error("boom"), "error.server"],
+    ["a network error", Object.assign(new Error("net"), { name: "NetworkError" }), "error.network"],
+    ["an invalid request", Object.assign(new Error("bad query"), { code: "invalid_request" }), "bad query"],
+    ["an authentication error", Object.assign(new Error("auth"), { code: "auth_required" }), "error.auth_required"],
+  ])("T-05: results followed by %s leave only that error, no old results, and the next search works", async (_name, error, message) => {
+    await showPreviousSearch();
+    const api2 = holdRequests(["/search"]);
+    const link = document.querySelector("#pagination li:last-child a");
+    link.focus();
+    link.click();
+    expect(document.activeElement).toBe(document.body);
+    expectNothingOfAnEarlierSearch({ loading: true });
+
+    await api2.fail("/search", error);
+    expect(byId("search-error").textContent).toBe(message);
+    expect(byId("search-error").classList.contains("d-none")).toBe(false);
+    expect(byId("results").children.length).toBe(0);
+    expect(byId("pagination").children.length).toBe(0);
+    expect(byId("facet-body").children.length).toBe(0);
+    expect(byId("results-status").textContent).toBe("");
+    expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+    // The control that was used is gone; focus goes to the results view, not to the top of the page.
+    expect(document.activeElement).toBe(byId("results-view"));
+
+    installApiDispatch({ search: makeSearchEnv(docsNamed("again")) });
+    _state.q = "again";
+    await runSearch();
+    await settle();
+    expect(resultTitles()).toEqual(["Doc again"]);
+    expect(byId("search-error").classList.contains("d-none")).toBe(true);
+    expect(byId("search-error").textContent).toBe("");
+  });
+});
+
+describe("runSearch — a search that is no longer wanted", () => {
+  const eventsOf = (name) => {
+    const seen = [];
+    const listener = (ev) => seen.push(ev);
+    document.addEventListener(name, listener);
+    return { seen, stop: () => document.removeEventListener(name, listener) };
+  };
+  let afterEvents;
+  let authEvents;
+
+  beforeEach(() => {
+    api.getConfig.mockReturnValue(LIFECYCLE_CFG);
+    mountBody(LIFECYCLE_FIXTURE);
+    window.scrollTo = () => {};
+    setLocation("/search?q=foo");
+    afterEvents = eventsOf("fess:search:after");
+    authEvents = eventsOf("fess:auth:required");
+  });
+  afterEach(() => {
+    afterEvents.stop();
+    authEvents.stop();
+  });
+
+  it("T-06: when A answers after B has answered, B's page, offset, URL and event are not touched", async () => {
+    const api2 = holdRequests(["/search"]);
+    _state.q = "foo";
+    const searchA = runSearch();
+    _state.q = "bar";
+    const searchB = runSearch();
+    await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1"), { offset: 0 }));
+    await searchB;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc b1"]);
+    expect(afterEvents.seen.length).toBe(1);
+    const urlAfterB = location.pathname + location.search;
+
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("a1", "a2"), { offset: 40, partial: true, shard_failed: true }));
+    await searchA;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc b1"]);
+    expect(_state.offset).toBe(0);
+    expect(location.pathname + location.search).toBe(urlAfterB);
+    expect(byId("results-warning").classList.contains("d-none")).toBe(true);
+    expect(byId("queryId").value).toBe("qid-1");
+    expect(afterEvents.seen.length).toBe(1);
+    expect(afterEvents.seen[0].detail.data[0].doc_id).toBe("b1");
+    expect(api.get.mock.calls.filter((c) => c[0] === "/related-queries").length).toBe(1);
+    expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+  });
+
+  it("T-06: when A answers while B is still outstanding, the page stays empty with the spinner until B answers", async () => {
+    const api2 = holdRequests(["/search"]);
+    _state.q = "foo";
+    const searchA = runSearch();
+    _state.q = "bar";
+    const searchB = runSearch();
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("a1", "a2"), { offset: 40 }));
+    await searchA;
+    expectNothingOfAnEarlierSearch({ loading: true });
+    expect(_state.offset).toBe(0);
+    expect(afterEvents.seen.length).toBe(0);
+
+    await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+    await searchB;
+    await settle();
+    expect(resultTitles()).toEqual(["Doc b1"]);
+    expect(afterEvents.seen.length).toBe(1);
+  });
+
+  it("T-07: a search left behind by cancelSearch changes neither the page, the offset, the URL nor the title", async () => {
+    await (async () => {
+      installApiDispatch({ search: makeSearchEnv(docsNamed("old1")) });
+      _state.q = "foo";
+      await runSearch();
+      await settle();
+    })();
+    afterEvents.seen.length = 0;
+    api.get.mockClear();
+    const api2 = holdRequests(["/search"]);
+    _state.offset = 90;
+    _state.start = 100;
+    setLocation("/search?q=foo&start=100&offset=90");
+    const search = runSearch();
+    expectNothingOfAnEarlierSearch({ loading: true });
+
+    cancelSearch();
+    document.title = "Elsewhere";
+    expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("a1"), { offset: 40, partial: true, shard_failed: true }));
+    await search;
+    await settle();
+    expect(byId("results").children.length).toBe(0);
+    expect(byId("results-status").textContent).toBe("");
+    expect(byId("results-warning").classList.contains("d-none")).toBe(true);
+    expect(byId("pagination").children.length).toBe(0);
+    expect(byId("queryId").value).toBe("");
+    expect(_state.offset).toBe(90);
+    expect(location.search).toBe("?q=foo&start=100&offset=90");
+    expect(document.title).toBe("Elsewhere");
+    expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+    expect(afterEvents.seen.length).toBe(0);
+    expect(api.get.mock.calls.filter((c) => ["/labels", "/related-queries", "/related-content"].includes(c[0])).length).toBe(0);
+  });
+
+  it("T-07: a failure of a search left behind shows no error and announces nothing", async () => {
+    const api2 = holdRequests(["/search"]);
+    _state.q = "foo";
+    const search = runSearch();
+    cancelSearch();
+    await api2.fail("/search", Object.assign(new Error("auth"), { code: "auth_required" }));
+    await search;
+    expect(byId("search-error").classList.contains("d-none")).toBe(true);
+    expect(byId("search-error").textContent).toBe("");
+    expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+  });
+
+  it("T-07: after leaving and coming back, the earlier results are not shown while the new search runs", async () => {
+    await showPreviousSearch();
+    cancelSearch();
+    // Leaving does not paint anything: the old page may still be in the DOM, but hidden with its view.
+    const api2 = holdRequests(["/search"]);
+    _state.q = "again";
+    _state.collapseGroup = "";
+    runSearch();
+    expectNothingOfAnEarlierSearch({ loading: true });
+    await api2.answer("/search", 0, makeSearchEnv(docsNamed("again1")));
+    await settle();
+    expect(resultTitles()).toEqual(["Doc again1"]);
+  });
+
+  describe("T-08: the steps after the main answer", () => {
+    /** Search A: /search answered, the steps named in `held` still outstanding. */
+    async function startSearchA(held, overrides = {}) {
+      const api2 = holdRequests(["/search", ...held], overrides);
+      _state.q = "foo";
+      const search = runSearch();
+      await api2.answer("/search", 0, makeSearchEnv(docsNamed("a1", "a2")));
+      return { api2, search };
+    }
+
+    it("while the labels are outstanding, the results are shown and the loading line is already gone", async () => {
+      // One frame with both would show the loading line above results that then jump up when it goes.
+      const { api2, search } = await startSearchA(["/labels"]);
+      expect(resultTitles()).toEqual(["Doc a1", "Doc a2"]);
+      expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+      await api2.answer("/labels", 0);
+      await search;
+      expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+    });
+
+    it("while the labels are outstanding, a new search keeps A's facets, chips and event out", async () => {
+      const { api2, search } = await startSearchA(["/labels"]);
+      expect(afterEvents.seen.length).toBe(0);
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.answer("/labels", 0);
+      await search;
+      expect(byId("facet-body").children.length).toBe(0);
+      expect(byId("active-chips").children.length).toBe(0);
+      expect(afterEvents.seen.length).toBe(0);
+      expect(api.get.mock.calls.filter((c) => c[0] === "/related-queries").length).toBe(0);
+      expect(byId("search-loading").classList.contains("d-none")).toBe(false);
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+      await api2.answer("/labels", 1);
+      await searchB;
+      expect(resultTitles()).toEqual(["Doc b1"]);
+      expect(afterEvents.seen.length).toBe(1);
+    });
+
+    it("while the labels are outstanding, leaving the view stops the facets, related and the event", async () => {
+      const { api2, search } = await startSearchA(["/labels"]);
+      cancelSearch();
+      await api2.answer("/labels", 0);
+      await search;
+      expect(byId("facet-body").children.length).toBe(0);
+      expect(byId("facet-body-mobile").children.length).toBe(0);
+      expect(byId("active-chips").children.length).toBe(0);
+      expect(afterEvents.seen.length).toBe(0);
+      expect(api.get.mock.calls.filter((c) => c[0] === "/related-queries").length).toBe(0);
+    });
+
+    it("while the labels are outstanding, a left-behind search does not pull focus to the results", async () => {
+      await showPreviousSearch();
+      const api2 = holdRequests(["/labels"], { search: makeSearchEnv(docsNamed("a1")) });
+      const link = document.querySelector("#pagination li:last-child a");
+      link.focus();
+      link.click();
+      await settle();
+      expect(api2.count("/labels")).toBe(1);
+      expect(document.activeElement).toBe(document.body);
+      cancelSearch();
+      await api2.answer("/labels", 0);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("related queries and content that arrive after a newer search began are not shown", async () => {
+      const { api2, search } = await startSearchA(["/related-queries", "/related-content"]);
+      await search;
+      await settle();
+      expect(afterEvents.seen.length).toBe(1);
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.answer("/related-queries", 0, { queries: ["from-a"] });
+      await api2.answer("/related-content", 0, { content: "<p>from-a</p>" });
+      expect(byId("related-queries").textContent).toBe("");
+      expect(byId("related-queries").classList.contains("d-none")).toBe(true);
+      expect(byId("related-content").textContent).toBe("");
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+      await searchB;
+    });
+
+    it("related queries and content that arrive after the view was left are not shown", async () => {
+      const { api2, search } = await startSearchA(["/related-queries", "/related-content"]);
+      await search;
+      await settle();
+      cancelSearch();
+      await api2.answer("/related-queries", 0, { queries: ["from-a"] });
+      await api2.answer("/related-content", 0, { content: "<p>from-a</p>" });
+      expect(byId("related-queries").textContent).toBe("");
+      expect(byId("related-content").textContent).toBe("");
+    });
+
+    it("popular words that arrive after a newer search began are not shown", async () => {
+      const { api2, search } = await startSearchA(["/popular-words"]);
+      await search;
+      await settle();
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.answer("/popular-words", 0, { popular_words: ["stale"] });
+      expect(byId("results-popular-words").classList.contains("d-none")).toBe(true);
+      expect(byId("results-popular-words").textContent).toBe("");
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+      await searchB;
+    });
+
+    it("popular words of the empty state that arrive after the view was left are not shown", async () => {
+      const api2 = holdRequests(["/search", "/popular-words"]);
+      _state.q = "nothing";
+      const search = runSearch();
+      await api2.answer("/search", 0, makeSearchEnv([]));
+      await search;
+      await settle();
+      expect(api2.count("/popular-words")).toBe(1);
+      cancelSearch();
+      await api2.answer("/popular-words", 0, { popular_words: ["stale"] });
+      expect(byId("popular-words").textContent).toBe("");
+    });
+
+    it("favorites that arrive after the view was left do not mark the cards", async () => {
+      api.isAuthenticated.mockReturnValue(true);
+      const { api2, search } = await startSearchA(["/favorites"]);
+      await search;
+      await settle();
+      expect(api2.count("/favorites")).toBe(1);
+      cancelSearch();
+      await api2.answer("/favorites", 0, { data: ["a1"] });
+      expect(document.querySelector('li[data-doc-id="a1"] .favorite-btn').getAttribute("aria-pressed")).toBe("false");
+    });
+
+    // The failures below arrive late: after the search that asked has been superseded or left.
+    // A late success is covered above; a late failure takes the catch paths, which have their own guards.
+    it.each([
+      ["/related-queries"],
+      ["/related-content"],
+    ])("a failure of A's %s that arrives after B's related items are shown leaves B's items", async (failingPath) => {
+      const api2 = holdRequests(["/search", "/related-queries", "/related-content"]);
+      _state.q = "foo";
+      const searchA = runSearch();
+      await api2.answer("/search", 0, makeSearchEnv(docsNamed("a1")));
+      await searchA;
+      await settle();
+      expect(api2.count("/related-queries")).toBe(1);
+
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+      await searchB;
+      await settle();
+      expect(api2.count("/related-queries")).toBe(2);
+      await api2.answer("/related-queries", 1, { queries: ["from-b"] });
+      await api2.answer("/related-content", 1, { content: "<p>from-b</p>" });
+      // Precondition: B's items are on the page, so "left alone" below means something.
+      expect(byId("related-queries").textContent).toContain("from-b");
+      expect(byId("related-content").textContent).toBe("from-b");
+
+      await api2.fail(failingPath, new Error("x"), 0);
+      expect(byId("related-queries").textContent).toContain("from-b");
+      expect(byId("related-queries").classList.contains("d-none")).toBe(false);
+      expect(byId("related-content").textContent).toBe("from-b");
+      expect(byId("related-content").classList.contains("d-none")).toBe(false);
+    });
+
+    it("a failure of A's related items that arrives after the view was left does not touch the page", async () => {
+      const api2 = holdRequests(["/search", "/related-queries", "/related-content"]);
+      _state.q = "foo";
+      const searchA = runSearch();
+      await api2.answer("/search", 0, makeSearchEnv(docsNamed("a1")));
+      await searchA;
+      await settle();
+      expect(api2.count("/related-queries")).toBe(1);
+      cancelSearch();
+      // A marker that only a late renderRelatedQueries([]) / renderRelatedContent("") would wipe out.
+      byId("related-queries").textContent = "marker";
+      byId("related-content").textContent = "marker";
+
+      await api2.fail("/related-queries", new Error("x"), 0);
+      expect(byId("related-queries").textContent).toBe("marker");
+      expect(byId("related-content").textContent).toBe("marker");
+    });
+
+    it("a failure of A's labels that arrives after B began leaves B's page, spinner and events alone", async () => {
+      // A selected filter: were the facets and chips of A painted late, the chips would show it.
+      _state.facetQueries = ["filetype:html"];
+      const { api2, search } = await startSearchA(["/labels"]);
+      expect(api2.count("/labels")).toBe(1);
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.fail("/labels", new Error("x"), 0);
+      await search;
+      expectNothingOfAnEarlierSearch({ loading: true });
+      expect(afterEvents.seen.length).toBe(0);
+      expect(api.get.mock.calls.filter((c) => c[0] === "/related-queries").length).toBe(0);
+
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+      await api2.answer("/labels", 1);
+      await searchB;
+      await settle();
+      expect(resultTitles()).toEqual(["Doc b1"]);
+      expect(afterEvents.seen.length).toBe(1);
+      expect(afterEvents.seen[0].detail.data[0].doc_id).toBe("b1");
+      expect(byId("active-chips").children.length).toBeGreaterThan(0);
+      expect(byId("search-error").classList.contains("d-none")).toBe(true);
+      expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+    });
+
+    it("a failure of A's labels that arrives after the view was left paints nothing and announces nothing", async () => {
+      _state.facetQueries = ["filetype:html"];
+      const { api2, search } = await startSearchA(["/labels"]);
+      cancelSearch();
+      await api2.fail("/labels", new Error("x"), 0);
+      await search;
+      for (const id of ["facet-body", "facet-body-mobile", "active-chips", "current-filters"]) {
+        expect(byId(id).childNodes.length, id).toBe(0);
+      }
+      expect(afterEvents.seen.length).toBe(0);
+      expect(api.get.mock.calls.filter((c) => c[0] === "/related-queries").length).toBe(0);
+      expect(byId("search-error").classList.contains("d-none")).toBe(true);
+      expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+    });
+  });
+
+  describe("cancelSearch aborts what is in flight", () => {
+    const signalOf = (path) => {
+      const call = api.get.mock.calls.find((c) => c[0] === path);
+      return call[2].signal;
+    };
+
+    it("aborts the signal of the main request of a search that has not been answered", async () => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "foo";
+      const search = runSearch();
+      expect(signalOf("/search").aborted).toBe(false);
+      cancelSearch();
+      expect(signalOf("/search").aborted).toBe(true);
+      await api2.answer("/search", 0, makeSearchEnv(docsNamed("a1")));
+      await search;
+    });
+
+    it("aborts the signal of the related requests that are still outstanding", async () => {
+      const api2 = holdRequests(["/related-queries", "/related-content"], { search: makeSearchEnv(docsNamed("a1")) });
+      _state.q = "foo";
+      await runSearch();
+      await settle();
+      expect(api2.count("/related-queries")).toBe(1);
+      expect(signalOf("/related-queries").aborted).toBe(false);
+      expect(signalOf("/related-content").aborted).toBe(false);
+      cancelSearch();
+      expect(signalOf("/related-queries").aborted).toBe(true);
+      expect(signalOf("/related-content").aborted).toBe(true);
+    });
+  });
+
+  describe("redirect_url of a search answer", () => {
+    // jsdom's location.replace cannot be spied on (its properties are unforgeable), so the global
+    // `location` that search.js reads is replaced by a view of the real one with replace() recorded.
+    // The proxy's target is a plain object: a Proxy must return the real value of an unforgeable property.
+    let replace;
+    beforeEach(() => {
+      replace = vi.fn();
+      const realLocation = window.location;
+      vi.stubGlobal("location", new Proxy({}, {
+        get(_target, name) {
+          if (name === "replace") return replace;
+          const value = Reflect.get(realLocation, name);
+          return typeof value === "function" ? value.bind(realLocation) : value;
+        },
+      }));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const redirecting = (docs) => makeSearchEnv(docs, { redirect_url: "https://elsewhere.example/?q=bar" });
+
+    it("is followed for the current search, which paints nothing", async () => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "bang";
+      const search = runSearch();
+      await api2.answer("/search", 0, redirecting(docsNamed("r1")));
+      await search;
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(replace).toHaveBeenCalledWith("https://elsewhere.example/?q=bar");
+      expect(resultTitles()).toEqual([]);
+    });
+
+    it("is not followed when the answer comes after the view was left", async () => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "bang";
+      const search = runSearch();
+      cancelSearch();
+      await api2.answer("/search", 0, redirecting(docsNamed("r1")));
+      await search;
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it("is not followed when the answer is of a search that a newer one superseded", async () => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "bang";
+      const searchA = runSearch();
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.answer("/search", 0, redirecting(docsNamed("r1")));
+      await searchA;
+      expect(replace).not.toHaveBeenCalled();
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+      await searchB;
+      await settle();
+      expect(resultTitles()).toEqual(["Doc b1"]);
+      expect(replace).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("T-09: the end of an earlier search while a newer one runs or has finished", () => {
+    const serverError = () => new Error("boom");
+
+    it("a failure of A while B is outstanding shows no error and keeps B's spinner", async () => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "foo";
+      const searchA = runSearch();
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.fail("/search", serverError(), 0);
+      await searchA;
+      expect(byId("search-error").classList.contains("d-none")).toBe(true);
+      expect(byId("search-error").textContent).toBe("");
+      expect(byId("search-loading").classList.contains("d-none")).toBe(false);
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+      await searchB;
+      await settle();
+      expect(resultTitles()).toEqual(["Doc b1"]);
+      expect(byId("search-error").classList.contains("d-none")).toBe(true);
+    });
+
+    it.each([
+      ["a server error", serverError()],
+      ["an invalid request", Object.assign(new Error("bad query"), { code: "invalid_request" })],
+      ["an authentication error", Object.assign(new Error("auth"), { code: "auth_required" })],
+    ])("%s of A after B has finished leaves B's results and no error", async (_name, error) => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "foo";
+      const searchA = runSearch();
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("b1")));
+      await searchB;
+      await settle();
+      await api2.fail("/search", error, 0);
+      await searchA;
+      expect(resultTitles()).toEqual(["Doc b1"]);
+      expect(byId("search-error").classList.contains("d-none")).toBe(true);
+      expect(byId("search-error").textContent).toBe("");
+      expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+      expect(byId("results-meta").textContent).toBe("");
+    });
+
+    it("the failure of B is the only error shown when A also fails", async () => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "foo";
+      const searchA = runSearch();
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.fail("/search", Object.assign(new Error("net"), { name: "NetworkError" }), 1);
+      await searchB;
+      await api2.fail("/search", serverError(), 0);
+      await searchA;
+      expect(byId("search-error").textContent).toBe("error.network");
+      expect(byId("search-loading").classList.contains("d-none")).toBe(true);
+    });
+  });
+
+  describe("X-03: fess:auth:required", () => {
+    const authError = () => Object.assign(new Error("auth"), { code: "auth_required" });
+
+    it("is not announced for a search that was superseded, and is for the current one", async () => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "foo";
+      const searchA = runSearch();
+      _state.q = "bar";
+      const searchB = runSearch();
+      await api2.fail("/search", authError(), 0);
+      await searchA;
+      expect(authEvents.seen.length).toBe(0);
+      await api2.fail("/search", authError(), 1);
+      await searchB;
+      expect(authEvents.seen.length).toBe(1);
+      expect(byId("search-error").textContent).toBe("error.auth_required");
+    });
+
+    it("is not announced for a search that was left behind", async () => {
+      const api2 = holdRequests(["/search"]);
+      _state.q = "foo";
+      const search = runSearch();
+      cancelSearch();
+      await api2.fail("/search", authError());
+      await search;
+      expect(authEvents.seen.length).toBe(0);
+    });
+  });
+});
+
+describe("runSearch — the login modal after a result-card action", () => {
+  let modalShow;
+  const pendingPost = () => {
+    const request = {};
+    api.post.mockImplementation(() => new Promise((resolve, reject) => { request.reject = reject; }));
+    return request;
+  };
+  const authFailure = (status) => ({ code: status === 401 ? "auth_required" : "forbidden", httpStatus: status, message: "no" });
+
+  beforeEach(async () => {
+    modalShow = vi.fn();
+    window.bootstrap = { Modal: { getOrCreateInstance: vi.fn(() => ({ show: modalShow })) } };
+    api.getConfig.mockReturnValue(LIFECYCLE_CFG);
+    api.isAuthenticated.mockReturnValue(true);
+    mountBody(LIFECYCLE_FIXTURE);
+    window.scrollTo = () => {};
+    installApiDispatch({ search: makeSearchEnv(docsNamed("d1", "d2")) });
+    _state.q = "foo";
+    await runSearch();
+    await settle();
+  });
+  afterEach(() => {
+    delete window.bootstrap;
+    api.post.mockImplementation(async () => ({}));
+  });
+
+  const favoriteButton = () => document.querySelector('li[data-doc-id="d1"] .favorite-btn');
+
+  it.each([401, 403])("X-01(a): a %i that arrives after a newer search replaced the cards opens no modal", async (status) => {
+    const post = pendingPost();
+    favoriteButton().click();
+    await runSearch();
+    await settle();
+    post.reject(authFailure(status));
+    await settle();
+    expect(modalShow).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403])("X-01(b): a %i that arrives after the results view was left opens no modal, though the card is still in the page", async (status) => {
+    const post = pendingPost();
+    const button = favoriteButton();
+    button.click();
+    cancelSearch();
+    expect(button.isConnected).toBe(true);
+    post.reject(authFailure(status));
+    await settle();
+    expect(modalShow).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403])("X-01(c): a %i while the same search is shown still opens the login modal", async (status) => {
+    const post = pendingPost();
+    favoriteButton().click();
+    post.reject(authFailure(status));
+    await settle();
+    expect(modalShow).toHaveBeenCalledTimes(1);
   });
 });
 

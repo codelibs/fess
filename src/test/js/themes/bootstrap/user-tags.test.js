@@ -27,7 +27,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
 
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
 import { navigate } from "../../../../main/webapp/themes/bootstrap/assets/router.js";
-import { runSearch, runFromUrl, clearSearchState, attach, _state } from "../../../../main/webapp/themes/bootstrap/assets/search.js";
+import { runSearch, runFromUrl, clearSearchState, cancelSearch, attach, _state } from "../../../../main/webapp/themes/bootstrap/assets/search.js";
 
 const FIXTURE = `
   <input id="query"><input id="contentQuery">
@@ -444,6 +444,115 @@ describe("tag editor", () => {
 
     toggle().click();
     expect(editor().classList.contains("d-none")).toBe(true);
+  });
+});
+
+// A failed tag request asks for login only while the search the card belongs to is the one on the
+// screen. The request itself is never aborted; only the modal is withheld, so a late 401 does not
+// open a login dialog over another search or another view. The card stays in the DOM when the
+// results view is left, so "is it still attached" would not tell the two cases apart.
+describe("tag editor — the login modal after the search moved on", () => {
+  const editor = () => document.querySelector("#result0 .tag-editor");
+  const errorBox = () => editor().querySelector(".tag-editor-error");
+  const authFailure = (httpStatus) => ({ code: httpStatus === 401 ? "auth_required" : "forbidden", httpStatus, message: "no" });
+
+  /** Open the editor of the first card; its tag list is answered at once. */
+  async function openEditor() {
+    api.isAuthenticated.mockReturnValue(true);
+    await search([{ doc_id: "d1", title: "T", tags: [HIT_TAG(V.a, "a")] }]);
+    document.querySelector("#result0 .tag-add-btn").click();
+    await settle();
+  }
+
+  /** The next write (add by name) stays outstanding until the returned function fails it. */
+  function holdWrite() {
+    let fail;
+    api.post.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+    return async (error) => {
+      fail(error);
+      await settle();
+    };
+  }
+
+  async function submitName(name) {
+    editor().querySelector("input").value = name;
+    editor().querySelector("button[type=submit]").click();
+    await settle();
+  }
+
+  afterEach(() => api.post.mockImplementation(async () => ({})));
+
+  it.each([401, 403])("X-02(a): a write answered %i after a newer search replaced the cards opens no modal", async (status) => {
+    await openEditor();
+    const failWrite = holdWrite();
+    await submitName("x");
+    const staleEditor = editor();
+    await runSearch();
+    await settle();
+    await failWrite(authFailure(status));
+    expect(modalShow).not.toHaveBeenCalled();
+    expect(staleEditor.isConnected).toBe(false);
+  });
+
+  it.each([401, 403])("X-02(b): a write answered %i after the results view was left opens no modal, though the card is still in the page", async (status) => {
+    await openEditor();
+    const failWrite = holdWrite();
+    await submitName("x");
+    cancelSearch();
+    expect(editor().isConnected).toBe(true);
+    await failWrite(authFailure(status));
+    expect(modalShow).not.toHaveBeenCalled();
+    expect(errorBox().classList.contains("d-none")).toBe(true);
+  });
+
+  it.each([401, 403])("X-02(c): a write answered %i while the same search is shown opens the login modal", async (status) => {
+    await openEditor();
+    const failWrite = holdWrite();
+    await submitName("x");
+    await failWrite(authFailure(status));
+    expect(modalShow).toHaveBeenCalledTimes(1);
+  });
+
+  describe("loading the tags", () => {
+    /** Show the results, then open the first card's editor with its tag list held until the test fails it. */
+    async function openEditorWithHeldLoad() {
+      api.isAuthenticated.mockReturnValue(true);
+      await search([{ doc_id: "d1", title: "T" }]);
+      const answer = api.get.getMockImplementation();
+      let fail;
+      api.get.mockImplementation((path, ...rest) => (path.endsWith("/tags")
+        ? new Promise((_resolve, reject) => { fail = reject; })
+        : answer(path, ...rest)));
+      document.querySelector("#result0 .tag-add-btn").click();
+      await settle();
+      return async (error) => {
+        fail(error);
+        await settle();
+      };
+    }
+
+    it.each([401, 403])("X-02(a): a load answered %i after a newer search replaced the cards opens no modal", async (status) => {
+      const failLoad = await openEditorWithHeldLoad();
+      await runSearch();
+      await settle();
+      await failLoad(authFailure(status));
+      expect(modalShow).not.toHaveBeenCalled();
+    });
+
+    it.each([401, 403])("X-02(b): a load answered %i after the results view was left opens no modal, though the card is still in the page", async (status) => {
+      const failLoad = await openEditorWithHeldLoad();
+      cancelSearch();
+      expect(editor().isConnected).toBe(true);
+      await failLoad(authFailure(status));
+      expect(modalShow).not.toHaveBeenCalled();
+      expect(errorBox().classList.contains("d-none")).toBe(true);
+    });
+
+    it.each([401, 403])("X-02(c): a load answered %i while the same search is shown opens the login modal", async (status) => {
+      const failLoad = await openEditorWithHeldLoad();
+      await failLoad(authFailure(status));
+      expect(modalShow).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

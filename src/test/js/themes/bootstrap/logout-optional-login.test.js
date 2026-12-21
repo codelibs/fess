@@ -36,6 +36,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/search.js", () => ({
   renderPopularWords: vi.fn(),
   initSearchOptions: vi.fn(),
   forgetNum: vi.fn(),
+  cancelSearch: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ attachSuggest: vi.fn() }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/chat.js", () => ({

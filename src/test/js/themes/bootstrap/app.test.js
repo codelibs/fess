@@ -60,6 +60,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/search.js", () => ({
   renderPopularWords: vi.fn(),
   initSearchOptions: vi.fn(),
   forgetNum: vi.fn(),
+  cancelSearch: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ attachSuggest: vi.fn() }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/chat.js", () => ({
@@ -465,6 +466,48 @@ describe("registerRoutes", () => {
     // Fallback handler (last) also lands on the error view.
     calls[calls.length - 1][1]();
     expect(isHidden("error-view")).toBe(false);
+  });
+});
+
+describe("registerRoutes: leaving the results view", () => {
+  // showView() is the one place every route passes through, so it is where the search in flight
+  // for the results view is ended. The handlers are the (predicate, handler) pairs registered
+  // in order: 0 error-meta, 1 home, 2 results, 3 profile, 4 advance, 5 help, 6 chat, 7 cache, 8 error.
+  // The error-meta handler is left out: it sets the module's "meta consumed" flag, which later tests rely on.
+  it.each([["home", 1], ["profile", 3], ["advance", 4], ["help", 5], ["chat", 6], ["cache", 7], ["error", 8]])(
+    "the %s route ends the search in flight",
+    (_name, index) => {
+      mountFullDom();
+      registerRoutes();
+      router.register.mock.calls[index][1]();
+      expect(search.cancelSearch).toHaveBeenCalledTimes(1);
+    });
+
+  it("the fallback route ends the search in flight", () => {
+    mountFullDom();
+    registerRoutes();
+    const calls = router.register.mock.calls;
+    calls[calls.length - 1][1]();
+    expect(search.cancelSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("the results route does not end the search it is about to run", () => {
+    mountFullDom();
+    registerRoutes();
+    router.register.mock.calls[2][1]();
+    expect(search.runFromUrl).toHaveBeenCalled();
+    expect(search.cancelSearch).not.toHaveBeenCalled();
+  });
+
+  it("the login gate, which shows no view, also ends it", async () => {
+    mountFullDom();
+    await main();
+    auth.isLoginRequired.mockReturnValue(true);
+    search.cancelSearch.mockClear();
+    document.dispatchEvent(new CustomEvent("fess:auth:required"));
+    await flush();
+    expect(auth.promptLogin).toHaveBeenCalled();
+    expect(search.cancelSearch).toHaveBeenCalled();
   });
 });
 
