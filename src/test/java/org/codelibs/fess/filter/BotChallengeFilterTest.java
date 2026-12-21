@@ -17,6 +17,7 @@ package org.codelibs.fess.filter;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -179,6 +180,98 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
         assertTrue(body, body.contains("data-verify=\"/bot-challenge/verify\""));
         assertTrue(body, body.contains("<script src=\"/js/bot-challenge.js\"></script>"));
         assertTrue(body, body.contains("<noscript>"));
+    }
+
+    // ===================================================================================
+    //                                                                       Page Language
+    //                                                                       =============
+
+    /** A request for the search page from a browser that sends this Accept-Language, read by the container as {@code locale}. */
+    private HttpServletRequest requestInLanguage(final String acceptLanguage, final Locale locale) {
+        final MockletHttpServletRequest base = getMockRequest();
+        if (acceptLanguage != null) {
+            base.addHeader("Accept-Language", acceptLanguage);
+        }
+        base.setLocale(locale);
+        return request("/search", "GET", BROWSER_UA, null);
+    }
+
+    private String challengePage(final HttpServletRequest request) throws Exception {
+        // a response of its own: the mock response of the test keeps what an earlier call wrote
+        final MockletHttpServletResponse response = new org.dbflute.utflute.mocklet.MockletHttpServletResponseImpl(getMockRequest());
+        assertFalse(passesThrough(request, response));
+        assertEquals(403, response.getStatus());
+        return response.getResponseString();
+    }
+
+    @Test
+    public void test_challengePage_isInEnglish_andNamesIt_withoutAcceptLanguage() throws Exception {
+        // without Accept-Language the container answers its own default locale, here Japanese: that is not the browser's language
+        final String body = challengePage(requestInLanguage(null, Locale.JAPANESE));
+        assertTrue(body, body.contains("<html lang=\"en\">"));
+        assertTrue(body, body.contains("data-checking=\"Checking your browser...\""));
+        assertTrue(body, body.contains("data-failed=\"Verification failed.\""));
+        assertTrue(body, body.contains("<noscript>JavaScript is required to continue.</noscript>"));
+    }
+
+    @Test
+    public void test_challengePage_isInTheLanguageOfTheBrowser() throws Exception {
+        final String body = challengePage(requestInLanguage("ja-JP,ja;q=0.9", Locale.JAPAN));
+        assertTrue(body, body.contains("<html lang=\"ja\">"));
+        assertTrue(body, body.contains("data-checking=\"ブラウザを確認しています...\""));
+        assertTrue(body, body.contains("data-failed=\"確認に失敗しました。\""));
+        assertTrue(body, body.contains("<noscript>続行するには JavaScript が必要です。</noscript>"));
+        // the rest of the page is what it was
+        assertTrue(body, body.contains("data-challenge=\"c1."));
+        assertTrue(body, body.contains("<script src=\"/js/bot-challenge.js\"></script>"));
+    }
+
+    @Test
+    public void test_challengePage_hasATextInEachBundleLanguage() throws Exception {
+        final String english = challengePage(requestInLanguage("en", Locale.ENGLISH));
+        for (final String tag : new String[] { "de", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt-BR", "ru", "tr", "zh-CN",
+                "zh-TW" }) {
+            final String body = challengePage(requestInLanguage(tag, Locale.forLanguageTag(tag)));
+            assertTrue(tag + " " + body, body.contains("<html lang=\"" + tag + "\">"));
+            for (final String attribute : new String[] { "data-checking", "data-failed" }) {
+                final String text = attributeOf(body, attribute);
+                assertFalse(tag + " " + attribute, text.isEmpty());
+                assertFalse(tag + " " + attribute + " is the English text", text.equals(attributeOf(english, attribute)));
+            }
+            assertFalse(tag, body.contains("<noscript>" + "JavaScript is required to continue.</noscript>"));
+        }
+    }
+
+    @Test
+    public void test_challengePage_readsAChineseBrowserAsSimplifiedOrTraditional() throws Exception {
+        for (final String tag : new String[] { "zh-Hans", "zh-Hans-HK", "zh-CN" }) {
+            final String body = challengePage(requestInLanguage(tag, Locale.forLanguageTag(tag)));
+            assertTrue(tag + " " + body, body.contains("<html lang=\"zh-CN\">"));
+            assertTrue(tag + " " + body, body.contains("data-failed=\"验证失败。\""));
+        }
+        for (final String tag : new String[] { "zh-Hant", "zh-HK", "zh-MO", "zh-TW" }) {
+            final String body = challengePage(requestInLanguage(tag, Locale.forLanguageTag(tag)));
+            assertTrue(tag + " " + body, body.contains("<html lang=\"zh-TW\">"));
+            assertTrue(tag + " " + body, body.contains("data-failed=\"驗證失敗。\""));
+        }
+    }
+
+    @Test
+    public void test_challengePage_isEnglishAndNamesIt_forALanguageWithoutABundle() throws Exception {
+        final String body = challengePage(requestInLanguage("sr", Locale.forLanguageTag("sr")));
+        assertTrue(body, body.contains("<html lang=\"en\">"));
+        assertTrue(body, body.contains("data-failed=\"Verification failed.\""));
+    }
+
+    @Test
+    public void test_escapeHtml_makesATextSafeForTextAndForAttributes() {
+        assertEquals("a &amp; b &lt;i&gt; &quot;q&quot; &#39;s&#39;", filter.escapeHtml("a & b <i> \"q\" 's'"));
+    }
+
+    private String attributeOf(final String body, final String name) {
+        final Matcher matcher = Pattern.compile(name + "=\"([^\"]*)\"").matcher(body);
+        assertTrue(name + " " + body, matcher.find());
+        return matcher.group(1);
     }
 
     @Test
