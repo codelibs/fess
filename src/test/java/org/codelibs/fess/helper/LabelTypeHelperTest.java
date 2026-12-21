@@ -124,8 +124,9 @@ public class LabelTypeHelperTest extends UnitFessTestCase {
         // what matched as the request came still matches: a label of zh_HK, or of zh
         assertTrue(labelTypeHelper.matchLocale(Locale.forLanguageTag("zh-HK"), Locale.forLanguageTag("zh-HK")));
         assertTrue(labelTypeHelper.matchLocale(Locale.forLanguageTag("zh-Hans"), Locale.CHINESE));
-        // a bare zh names no script and is not given one
-        assertFalse(labelTypeHelper.matchLocale(Locale.CHINESE, Locale.SIMPLIFIED_CHINESE));
+        // a bare zh and Singapore are shown the simplified label, as the bundled theme shows them its zh-CN bundle
+        assertTrue(labelTypeHelper.matchLocale(Locale.CHINESE, Locale.SIMPLIFIED_CHINESE));
+        assertTrue(labelTypeHelper.matchLocale(Locale.forLanguageTag("zh-SG"), Locale.SIMPLIFIED_CHINESE));
         assertFalse(labelTypeHelper.matchLocale(Locale.CHINESE, Locale.TRADITIONAL_CHINESE));
     }
 

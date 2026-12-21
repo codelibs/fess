@@ -58,13 +58,24 @@ public class LocaleUtilTest {
     }
 
     @Test
-    public void test_toChineseRegionLocale_leavesOtherLocalesAsTheyAre() {
+    public void test_toChineseRegionLocale_readsABareZhAndOtherRegionsAsSimplified() {
+        // the bundled theme chooses its zh-CN bundle for these, so the messages the server writes follow it
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.CHINESE));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-SG")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-MY")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "", "FOO")));
         assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.SIMPLIFIED_CHINESE));
+    }
+
+    @Test
+    public void test_toChineseRegionLocale_readsTaiwanAsTraditional() {
         assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.TRADITIONAL_CHINESE));
-        // a bare zh names no script, and a region other than Hong Kong or Macao is not read
-        assertEquals(Locale.CHINESE, LocaleUtil.toChineseRegionLocale(Locale.CHINESE));
-        assertEquals(Locale.forLanguageTag("zh-SG"), LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-SG")));
-        assertEquals(Locale.of("zh", "", "FOO"), LocaleUtil.toChineseRegionLocale(Locale.of("zh", "", "FOO")));
+        // a variant that is not a script does not change the region
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "TW", "FOO")));
+    }
+
+    @Test
+    public void test_toChineseRegionLocale_leavesOtherLocalesAsTheyAre() {
         assertEquals(Locale.JAPANESE, LocaleUtil.toChineseRegionLocale(Locale.JAPANESE));
         assertEquals(Locale.ENGLISH, LocaleUtil.toChineseRegionLocale(Locale.ENGLISH));
         // a script of another language is not read

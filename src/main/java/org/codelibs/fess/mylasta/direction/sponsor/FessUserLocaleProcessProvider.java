@@ -62,9 +62,9 @@ public class FessUserLocaleProcessProvider implements UserLocaleProcessProvider 
     }
 
     /**
-     * Gives the locale of the request when it is a Chinese locale that names its script or only Hong Kong or
-     * Macao: it is read as simplified or traditional Chinese ({@link LocaleUtil#toChineseRegionLocale(Locale)}),
-     * as the message bundles are named by language and country. Any other locale is left to the browser.
+     * Gives the locale of the request when it is a Chinese locale: it is read as simplified or traditional Chinese
+     * ({@link LocaleUtil#toChineseRegionLocale(Locale)}), as the message bundles are named by language and country
+     * (a bare {@code zh} or {@code zh-SG} is {@code zh_CN}). Any other locale is left to the browser.
      *
      * @param requestManager the manager of the request
      * @return the locale read as simplified or traditional Chinese, or empty for the browser default

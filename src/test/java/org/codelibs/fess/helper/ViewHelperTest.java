@@ -639,6 +639,7 @@ public class ViewHelperTest extends UnitFessTestCase {
         assertEquals(Locale.SIMPLIFIED_CHINESE, viewHelper.getCacheMessageLocale(Locale.forLanguageTag("zh-Hans")));
         assertEquals(Locale.TRADITIONAL_CHINESE, viewHelper.getCacheMessageLocale(Locale.forLanguageTag("zh-Hant")));
         assertEquals(Locale.TRADITIONAL_CHINESE, viewHelper.getCacheMessageLocale(Locale.forLanguageTag("zh-HK")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, viewHelper.getCacheMessageLocale(Locale.CHINESE));
         assertEquals(Locale.JAPANESE, viewHelper.getCacheMessageLocale(Locale.JAPANESE));
         assertEquals(Locale.ENGLISH, viewHelper.getCacheMessageLocale(null));
         // looked up with the locale as it comes, the message of the cached page is the English one; read as

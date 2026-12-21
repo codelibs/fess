@@ -1052,6 +1052,19 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_uiLocale_browserLangOfABareZhIsRememberedAsSimplifiedChinese() throws Exception {
+        // the bundled theme chooses its zh-CN bundle for a bare zh, so the JSP pages must find the zh_CN bundle as well
+        final StubSession session = new StubSession();
+        final CapturingResponse res = new CapturingResponse();
+        new UiConfigHandler().handle(new StubRequest("GET", "/api/v2/ui/config").withSession(session)
+                .withParameter("browser_lang", "zh")
+                .withLocale(java.util.Locale.ENGLISH), res);
+        assertEquals(200, res.status, res.body());
+        assertTrue(res.body().contains("\"ui_locale\":\"zh-CN\""), res.body());
+        assertEquals(java.util.Locale.SIMPLIFIED_CHINESE, session.getAttribute(LastaWebKey.USER_LOCALE_KEY));
+    }
+
+    @Test
     public void test_uiLocale_sessionLocaleBeforeAcceptLanguage() throws Exception {
         final StubSession session = new StubSession();
         session.setAttribute(LastaWebKey.USER_LOCALE_KEY, java.util.Locale.JAPANESE);

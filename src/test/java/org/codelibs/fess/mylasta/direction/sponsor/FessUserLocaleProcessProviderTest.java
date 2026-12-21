@@ -324,13 +324,17 @@ public class FessUserLocaleProcessProviderTest extends UnitFessTestCase {
                 provider.getRequestedLocale(createRequestManagerWithLocale(Locale.forLanguageTag("zh-HK"))).get());
         assertEquals(Locale.TRADITIONAL_CHINESE,
                 provider.getRequestedLocale(createRequestManagerWithLocale(Locale.forLanguageTag("zh-MO"))).get());
+        // a bare zh and a region that writes simplified (Singapore) read as zh_CN, as the bundled theme chooses its zh-CN bundle
+        assertEquals(Locale.SIMPLIFIED_CHINESE, provider.getRequestedLocale(createRequestManagerWithLocale(Locale.CHINESE)).get());
+        assertEquals(Locale.SIMPLIFIED_CHINESE,
+                provider.getRequestedLocale(createRequestManagerWithLocale(Locale.forLanguageTag("zh-SG"))).get());
     }
 
     @Test
     public void test_getRequestedLocale_leavesOtherLocalesToTheBrowser() {
         // empty means "browser default": LastaFlute then uses the request locale as it is
-        for (final Locale locale : new Locale[] { Locale.SIMPLIFIED_CHINESE, Locale.TRADITIONAL_CHINESE, Locale.CHINESE, Locale.JAPANESE,
-                Locale.ENGLISH, Locale.forLanguageTag("zh-SG") }) {
+        for (final Locale locale : new Locale[] { Locale.SIMPLIFIED_CHINESE, Locale.TRADITIONAL_CHINESE, Locale.JAPANESE,
+                Locale.ENGLISH }) {
             assertFalse(locale.toString(), provider.getRequestedLocale(createRequestManagerWithLocale(locale)).isPresent());
         }
     }
@@ -347,7 +351,7 @@ public class FessUserLocaleProcessProviderTest extends UnitFessTestCase {
 
         assertEquals(Locale.TRADITIONAL_CHINESE, provider.findBusinessLocale(null, createMockRequestManager("zh_HK")).get());
         assertEquals(Locale.TRADITIONAL_CHINESE, provider.findBusinessLocale(null, createMockRequestManager("zh_TW")).get());
-        assertEquals(Locale.CHINESE, provider.findBusinessLocale(null, createMockRequestManager("zh")).get());
+        assertEquals(Locale.SIMPLIFIED_CHINESE, provider.findBusinessLocale(null, createMockRequestManager("zh")).get());
     }
 
     private RequestManager createRequestManagerWithLocale(final Locale locale) {

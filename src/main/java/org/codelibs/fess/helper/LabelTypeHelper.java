@@ -173,8 +173,8 @@ public class LabelTypeHelper extends AbstractConfigHelper {
     }
 
     /**
-     * Matches the request locale with the target locale. A Chinese request locale that names its script or only
-     * Hong Kong or Macao also matches as simplified or traditional Chinese
+     * Matches the request locale with the target locale. A Chinese request locale also matches as
+     * simplified or traditional Chinese
      * ({@link LocaleUtil#toChineseRegionLocale(Locale)}), so that a label of {@code zh_CN} or {@code zh_TW} is shown
      * to it.
      *

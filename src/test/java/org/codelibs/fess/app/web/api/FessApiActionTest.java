@@ -142,9 +142,12 @@ public class FessApiActionTest extends UnitFessTestCase {
             getMockRequest().setLocale(locale);
             assertEquals(locale.toString(), "未經授權的請求。", action.getMessage(unauthorized));
         }
-        // a bare zh names no script: there is no fess_message_zh bundle, so it stays English
-        getMockRequest().setLocale(java.util.Locale.CHINESE);
-        assertEquals(UNAUTHORIZED_MESSAGE, action.getMessage(unauthorized));
+        // a bare zh and Singapore are read as simplified, as the bundled theme chooses its zh-CN bundle
+        for (final java.util.Locale locale : new java.util.Locale[] { java.util.Locale.CHINESE,
+                java.util.Locale.forLanguageTag("zh-SG") }) {
+            getMockRequest().setLocale(locale);
+            assertEquals(locale.toString(), "未经授权的请求。", action.getMessage(unauthorized));
+        }
     }
 
     /**

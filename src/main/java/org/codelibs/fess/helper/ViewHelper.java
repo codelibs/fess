@@ -636,9 +636,9 @@ public class ViewHelper {
 
     /**
      * Gives the locale the message of a cached page is looked up with. It is read by
-     * {@link LocaleUtil#toChineseRegionLocale(Locale)}, so that a Chinese locale that names its script
-     * ({@code zh-Hans}, {@code zh-Hant}) or only Hong Kong or Macao finds the Chinese message instead of the
-     * English one. The user locale is already read so when it comes from the request, but a locale kept in the
+     * {@link LocaleUtil#toChineseRegionLocale(Locale)}, so that a Chinese locale that names no country
+     * of a bundle ({@code zh-Hans}, {@code zh-Hant}, {@code zh-HK}, a bare {@code zh}) finds the Chinese message instead
+     * of the English one. The user locale is already read so when it comes from the request, but a locale kept in the
      * session (such as one given by the {@code browser_lang} parameter to {@code /api/v2/ui/config}) is not.
      *
      * @param userLocale the locale of the user, may be null

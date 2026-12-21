@@ -321,7 +321,7 @@ public class UiConfigHandler {
      *
      * <p>A valid {@code browser_lang} is remembered in the session under the key LastaFlute reads,
      * so the JSP pages and this endpoint agree afterwards. It is read as {@code FessUserLocaleProcessProvider}
-     * reads it: a Chinese locale that names its script or only Hong Kong or Macao is simplified or
+     * reads it: a Chinese locale is simplified or
      * traditional Chinese ({@link LocaleUtil#toChineseRegionLocale(Locale)}). This endpoint is not a LastaFlute
      * action, so the framework's own resolution ({@code FessUserLocaleProcessProvider}) does not
      * run for it.</p>
