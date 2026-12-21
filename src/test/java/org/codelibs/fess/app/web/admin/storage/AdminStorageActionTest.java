@@ -254,6 +254,23 @@ public class AdminStorageActionTest extends UnitFessTestCase {
         assertTrue(String.valueOf(message.getValues()[0]).contains("Tagging is denied."));
     }
 
+    /** A client wraps the answer of its SDK, and getObjectTags wraps the client's exception again: the answer is the innermost cause. */
+    @Test
+    public void test_editTags_theReasonIsWhatTheStorageAnswered() throws Exception {
+        useAStorageTypeNoPluginServes();
+        useAStorageHolding(() -> {
+            throw new StorageException("Failed to get tags from dir/report.txt",
+                    new IllegalArgumentException("Access Denied (Status Code: 403)"));
+        });
+        final AdminStorageAction action = storageAction();
+
+        validateHtmlData(action.editTags(tagForm())).required("fileItems", List.class);
+
+        final UserMessage message =
+                ComponentUtil.getComponent(SessionManager.class).errors().get().get().silentAccessByIteratorOf("_global").next();
+        assertEquals("Failed to get tags from dir/report.txt: Access Denied (Status Code: 403)", message.getValues()[0]);
+    }
+
     @Test
     public void test_editTags_aCauseWithoutAMessageIsNamedByItsClass() throws Exception {
         useAStorageTypeNoPluginServes();

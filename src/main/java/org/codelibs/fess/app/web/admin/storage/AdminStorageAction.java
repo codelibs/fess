@@ -572,6 +572,25 @@ public class AdminStorageAction extends FessAdminAction {
         });
     }
 
+    /**
+     * Describes a storage failure by what the storage answered, such as a denied permission. A storage client wraps the
+     * answer of its SDK in an exception of its own, and {@code getObjectTags} wraps that again, so the answer is the
+     * message of the innermost cause.
+     *
+     * @param e the failure
+     * @return the message of the failure, followed by the message (or the class name) of its innermost cause
+     */
+    private static String describeFailure(final StorageException e) {
+        Throwable cause = e.getCause();
+        if (cause == null) {
+            return e.getMessage();
+        }
+        for (int depth = 0; depth < 10 && cause.getCause() != null; depth++) {
+            cause = cause.getCause();
+        }
+        return e.getMessage() + ": " + (cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName());
+    }
+
     private HtmlResponse asEditTagsHtml(final String path, final String name) {
         final Map<String, String> objectTags;
         try {
@@ -579,10 +598,7 @@ public class AdminStorageAction extends FessAdminAction {
         } catch (final StorageException e) {
             // the edit form without the current tags would overwrite them, so the list is shown instead
             logger.warn("Failed to get tags in {}", LogUtil.sanitize(path), e);
-            // the cause is what the storage answered, such as a denied permission
-            final Throwable cause = e.getCause();
-            final String reason = cause == null ? e.getMessage()
-                    : e.getMessage() + ": " + (cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName());
+            final String reason = describeFailure(e);
             saveError(messages -> messages.addErrorsStorageAccessError(GLOBAL, reason));
             return asListHtml(path);
         }
