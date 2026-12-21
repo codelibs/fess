@@ -30,6 +30,7 @@ import org.codelibs.core.misc.DynamicProperties;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.annotation.Secured;
 import org.codelibs.fess.app.web.base.FessAdminAction;
+import org.codelibs.fess.exception.ContainerNotAvailableException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.ConfigEnvUtil;
@@ -182,7 +183,7 @@ public class AdminSysteminfoAction extends FessAdminAction {
         final List<Map<String, String>> itemList = new ArrayList<>();
         for (final Map.Entry<Object, Object> entry : System.getProperties().entrySet()) {
             final String key = entry.getKey().toString();
-            itemList.add(isPasswordProperty(key) ? createItem(key, MASKED_VALUE) : createMaskedItem(key, entry.getValue()));
+            itemList.add(isSecretProperty(key) ? createItem(key, MASKED_VALUE) : createMaskedItem(key, entry.getValue()));
         }
         return itemList;
     }
@@ -376,7 +377,7 @@ public class AdminSysteminfoAction extends FessAdminAction {
 
     private static String maskJvmOptionLine(final String line) {
         final Matcher matcher = CHILD_JVM_PROPERTY_PATTERN.matcher(line);
-        if (matcher.lookingAt() && (isMaskedValue(matcher.group(1)) || isPasswordProperty(matcher.group(1)))) {
+        if (matcher.lookingAt() && (isMaskedValue(matcher.group(1)) || isSecretProperty(matcher.group(1)))) {
             return matcher.group() + MASKED_VALUE;
         }
         return maskJvmOptions(line);
@@ -399,7 +400,7 @@ public class AdminSysteminfoAction extends FessAdminAction {
         final Pattern encryptedKeyPattern = Pattern.compile(ComponentUtil.getFessConfig().getAppEncryptPropertyPattern());
         final String masked = PROPERTY_LINE_PATTERN.matcher(text).replaceAll(result -> {
             final String key = result.group(1).substring(0, result.group(1).length() - 1).trim();
-            final boolean secret = isMaskedValue(key) || isPasswordProperty(key) || encryptedKeyPattern.matcher(key).matches();
+            final boolean secret = isMaskedValue(key) || isSecretProperty(key) || encryptedKeyPattern.matcher(key).matches();
             return Matcher.quoteReplacement(secret && !result.group(2).isBlank() ? result.group(1) + MASKED_VALUE : result.group());
         });
         return CredentialUrlUtil.removeUserInfoInText(maskJvmOptions(masked));
@@ -408,7 +409,7 @@ public class AdminSysteminfoAction extends FessAdminAction {
     /**
      * Masks the value of every {@code -Dkey=value} option in an option string whose key is
      * sensitive under {@link #isMaskedValue(String)}, or is a JVM or library property whose
-     * name ends with "password", and keeps the rest readable. An
+     * name ends with "password" or matches {@code app.encrypt.property.pattern}, and keeps the rest readable. An
      * environment variable such as {@code JAVA_TOOL_OPTIONS} or {@code FESS_JAVA_OPTS} is named
      * by its purpose, not by what it carries, so the variable name says nothing about the
      * secrets passed as {@code -Dfess.config.<key>=...} in it.
@@ -419,14 +420,24 @@ public class AdminSysteminfoAction extends FessAdminAction {
      * @return the text with the values of sensitive options replaced by the placeholder
      */
     public static String maskJvmOptions(final String text) {
-        return SystemUtil.replaceJvmOptionValues(text, JVM_OPTION_PATTERN, name -> isMaskedValue(name) || isPasswordProperty(name),
+        return SystemUtil.replaceJvmOptionValues(text, JVM_OPTION_PATTERN, name -> isMaskedValue(name) || isSecretProperty(name),
                 value -> MASKED_VALUE);
     }
 
-    private static boolean isPasswordProperty(final String name) {
-        // e.g. javax.net.ssl.trustStorePassword; a setting of Fess (fess.config.*, fess.system.*) goes by its own rule
+    private static boolean isSecretProperty(final String name) {
+        // e.g. javax.net.ssl.trustStorePassword, or a key that Fess encrypts (app.encrypt.property.pattern), such as the
+        // service.api.token of the System Property field; a setting of Fess (fess.config.*, fess.system.*) goes by its own rule
         return !name.startsWith(Constants.FESS_CONFIG_PREFIX) && !name.startsWith(Constants.SYSTEM_PROP_PREFIX)
-                && name.toLowerCase(Locale.ROOT).endsWith("password");
+                && (name.toLowerCase(Locale.ROOT).endsWith("password") || isEncryptedKey(name));
+    }
+
+    private static boolean isEncryptedKey(final String name) {
+        try {
+            return Pattern.compile(ComponentUtil.getFessConfig().getAppEncryptPropertyPattern()).matcher(name).matches();
+        } catch (final IllegalStateException | ContainerNotAvailableException e) {
+            // without the container there is no pattern, and the other rules apply
+            return false;
+        }
     }
 
     /**

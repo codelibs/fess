@@ -272,6 +272,28 @@ public class AdminSysteminfoActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_getPropItems_masksTheKeysOfTheEncryptPattern() {
+        // the System Property text of the General page is applied as JVM properties, and the keys that
+        // app.encrypt.property.pattern matches are the ones the page masks, so they are masked here too
+        final String tokenKey = "test.api.token";
+        final String apiKeyKey = "test.api.key";
+        final String plainKey = "test.visible";
+        System.setProperty(tokenKey, "tok-secret");
+        System.setProperty(apiKeyKey, "key-secret");
+        System.setProperty(plainKey, "shown");
+        try {
+            final List<Map<String, String>> itemList = AdminSysteminfoAction.getPropItems();
+            assertEquals(MASKED_VALUE, findValue(itemList, tokenKey));
+            assertEquals(MASKED_VALUE, findValue(itemList, apiKeyKey));
+            assertEquals("shown", findValue(itemList, plainKey));
+        } finally {
+            System.clearProperty(tokenKey);
+            System.clearProperty(apiKeyKey);
+            System.clearProperty(plainKey);
+        }
+    }
+
+    @Test
     public void test_getPropItems_masksSensitiveJvmArguments() {
         final String passwordKey = "fess.system.content_chunker.embedding.opensearch.password";
         final String apiKeyKey = "fess.config.rag.llm.openai.api.key";
@@ -405,6 +427,22 @@ public class AdminSysteminfoActionTest extends UnitFessTestCase {
         // Replacement text is literal; '$' and '\' in a secret must not break the masking.
         assertEquals("-Dfess.config.http.proxy.password=" + MASKED_VALUE + " -Dfoo=$1\\",
                 AdminSysteminfoAction.maskJvmOptions("-Dfess.config.http.proxy.password=a$1\\b -Dfoo=$1\\"));
+    }
+
+    @Test
+    public void test_maskJvmOptions_masksTheOptionsOfTheEncryptPattern() {
+        // a -D option is a JVM property, so the keys that app.encrypt.property.pattern matches are masked as in the property list
+        assertEquals("-Dtest.api.token=" + MASKED_VALUE + " -Dtest.visible=a -Dtest.api.key=" + MASKED_VALUE + " -Xmx2g",
+                AdminSysteminfoAction.maskJvmOptions("-Dtest.api.token=abc -Dtest.visible=a -Dtest.api.key=\"d e\" -Xmx2g"));
+        // the options of a child JVM, one per line, and a value that holds options
+        assertEquals("-Dtest.api.token=" + MASKED_VALUE + "\n-Dtest.visible=a",
+                AdminSysteminfoAction.createMaskedItem("jvm.crawler.options", "-Dtest.api.token=ab cd\n-Dtest.visible=a")
+                        .get(Constants.ITEM_VALUE));
+        assertEquals("-Dtest.api.token=" + MASKED_VALUE + " -Xmx2g",
+                AdminSysteminfoAction.createMaskedItem("JAVA_TOOL_OPTIONS", "-Dtest.api.token=abc -Xmx2g").get(Constants.ITEM_VALUE));
+        // a setting of Fess goes by its own rule, as for "password"
+        assertEquals("-Dfess.config.ldap.admin.sync.password=true",
+                AdminSysteminfoAction.maskJvmOptions("-Dfess.config.ldap.admin.sync.password=true"));
     }
 
     @Test
