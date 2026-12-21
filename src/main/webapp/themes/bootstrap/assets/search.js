@@ -1252,8 +1252,9 @@ function renderResults(env) {
 /**
  * Take the output of the previous search off the page. A request that the server refuses (HTTP 400 and the
  * refusals of an oversize request) says nothing about the query shown before it, so that query's result
- * cards, status line, facets, filter chips, options bar, related searches and pager must not stay under the
- * error as if they answered the new address. A direct load of the same address has nothing rendered yet.
+ * cards, status line, facets, filter chips, options bar, related searches, pager and similar-document banner
+ * must not stay under the error as if they answered the new address. A direct load of the same address has
+ * nothing rendered yet.
  * A failure that is not the request's (network, server, session) keeps what is on screen.
  */
 function clearResultsView() {
@@ -1266,6 +1267,12 @@ function clearResultsView() {
     const node = document.getElementById(id);
     if (node) node.classList.add("d-none");
   });
+  const banner = document.getElementById("similar-doc-banner");
+  if (banner) {
+    while (banner.firstChild) banner.removeChild(banner.firstChild);
+    banner.classList.add("d-none");
+    banner.classList.remove("d-flex");
+  }
   renderExportMenu(false);
 }
 

@@ -1302,6 +1302,39 @@ describe("runSearch — error handling", () => {
     expect(document.querySelectorAll("#results > li").length).toBe(0);
   });
 
+  it("also takes off the similar-document banner, the partial-result warning and the export menu", async () => {
+    mountBody(SEARCH_FIXTURE + '<div id="results-export" class="d-none"><a id="export-csv" href="#"></a><a id="export-json" href="#"></a></div>');
+    api.getConfig.mockReturnValue({ ...FULL_CFG, features: { ...FULL_CFG.features, search_export: true } });
+    _state.collapseGroup = "hash";
+    installApiDispatch({ search: makeSearchEnv(SAMPLE_DOCS, { partial: true, timed_out: true }) });
+    await runSearch();
+    await settle();
+    const banner = document.getElementById("similar-doc-banner");
+    const warning = document.getElementById("results-warning");
+    const exportMenu = document.getElementById("results-export");
+    expect(banner.classList.contains("d-flex")).toBe(true);
+    expect(banner.textContent).not.toBe("");
+    expect(warning.classList.contains("d-none")).toBe(false);
+    expect(exportMenu.classList.contains("d-none")).toBe(false);
+    api.get.mockRejectedValueOnce(Object.assign(new Error("bad sort"), { code: "invalid_request" }));
+    await runSearch();
+    expect(banner.textContent).toBe("");
+    expect(banner.classList.contains("d-none")).toBe(true);
+    expect(banner.classList.contains("d-flex")).toBe(false);
+    expect(warning.classList.contains("d-none")).toBe(true);
+    expect(exportMenu.classList.contains("d-none")).toBe(true);
+  });
+
+  it("takes the no-match notice off the page when the next request is refused", async () => {
+    installApiDispatch({ search: makeSearchEnv([]) });
+    await runSearch();
+    await settle();
+    expect(document.getElementById("empty-state").classList.contains("d-none")).toBe(false);
+    api.get.mockRejectedValueOnce(Object.assign(new Error("bad sort"), { code: "invalid_request" }));
+    await runSearch();
+    expect(document.getElementById("empty-state").classList.contains("d-none")).toBe(true);
+  });
+
   it("shows error.server when a 5xx page that is not JSON answers", async () => {
     api.get.mockRejectedValueOnce(Object.assign(new Error(""), { code: "HTTP_ERROR", httpStatus: 502 }));
     await runSearch();
