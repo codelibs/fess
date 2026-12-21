@@ -1250,6 +1250,58 @@ describe("runSearch — error handling", () => {
     expect(errBox().classList.contains("d-none")).toBe(false);
   });
 
+  // The output of a search that answered, then a request the server refuses (an unknown sort: the address the
+  // user followed, or Back to it): nothing of the previous query may stay under the error.
+  const renderedSearch = async () => {
+    installApiDispatch({ search: makeSearchEnv(SAMPLE_DOCS) });
+    await runSearch();
+    await settle();
+    expect(document.querySelectorAll("#results > li").length).toBe(2);
+    expect(document.getElementById("results-status").textContent).not.toBe("");
+    expect(document.querySelectorAll("#pagination > li").length).toBeGreaterThan(0);
+  };
+
+  it.each([
+    ["invalid_request", { code: "invalid_request" }],
+    ["HTTP 400", { httpStatus: 400 }],
+    ["HTTP 414", { code: "HTTP_ERROR", httpStatus: 414 }],
+  ])("takes the previous search off the page when the server refuses the request (%s)", async (_name, props) => {
+    await renderedSearch();
+    api.get.mockRejectedValueOnce(Object.assign(new Error("The specified sort bogus is unsupported."), props));
+    await runSearch();
+    expect(errBox().classList.contains("d-none")).toBe(false);
+    expect(errBox().textContent).toBe("The specified sort bogus is unsupported.");
+    expect(document.querySelectorAll("#results > li").length).toBe(0);
+    expect(document.getElementById("results-status").textContent).toBe("");
+    expect(document.getElementById("pagination").children.length).toBe(0);
+    expect(document.getElementById("subfooter").classList.contains("d-none")).toBe(true);
+    expect(document.getElementById("facet-body").children.length).toBe(0);
+    expect(document.getElementById("active-chips").children.length).toBe(0);
+    expect(document.getElementById("options-bar").children.length).toBe(0);
+    expect(document.getElementById("related-queries").classList.contains("d-none")).toBe(true);
+  });
+
+  it("keeps the previous results when the failure is not the request's (server error, network)", async () => {
+    await renderedSearch();
+    api.get.mockRejectedValueOnce(Object.assign(new Error(""), { code: "HTTP_ERROR", httpStatus: 502 }));
+    await runSearch();
+    expect(errBox().textContent).toBe("error.server");
+    expect(document.querySelectorAll("#results > li").length).toBe(2);
+    api.get.mockRejectedValueOnce(Object.assign(new Error("net"), { name: "NetworkError" }));
+    await runSearch();
+    expect(errBox().textContent).toBe("error.network");
+    expect(document.querySelectorAll("#results > li").length).toBe(2);
+  });
+
+  it("clears the previous results before it writes the refusal into #results-meta when there is no banner", async () => {
+    await renderedSearch();
+    errBox().remove();
+    api.get.mockRejectedValueOnce(Object.assign(new Error("bad sort"), { code: "invalid_request" }));
+    await runSearch();
+    expect(document.getElementById("results-meta").textContent).toBe("bad sort");
+    expect(document.querySelectorAll("#results > li").length).toBe(0);
+  });
+
   it("shows error.server when a 5xx page that is not JSON answers", async () => {
     api.get.mockRejectedValueOnce(Object.assign(new Error(""), { code: "HTTP_ERROR", httpStatus: 502 }));
     await runSearch();
