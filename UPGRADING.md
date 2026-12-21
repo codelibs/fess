@@ -5,11 +5,13 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.11
 
-**Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess does
-not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`), `fess-webapp-classic-api` (`/json`) or
-`fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their searches fail with `AbstractMethodError`,
-because `SearchRequestParams#getSimilarDocHash` is now `getCollapseGroup`: `/api/v1` and `/json` answer `500`, with the
-trace in `logs/server_0.log`. Run `bin/fess-setup upgrade plugins` after the upgrade (with Docker, change the versions
+**Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess
+does not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`),
+`fess-webapp-classic-api` (`/json`) or `fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their
+searches fail with `AbstractMethodError`, because `SearchRequestParams#getSimilarDocHash` is now `getCollapseGroup`:
+`/api/v1` and `/json` answer `500`, with the trace in `logs/server_0.log`. With the 15.10 JAR of `fess-storage-gcs`,
+`gcs://` crawls that set an `endpoint` index nothing and record `NoSuchMethodError` as a failure URL, while the crawl
+job still ends successfully. Run `bin/fess-setup upgrade plugins` after the upgrade (with Docker, change the versions
 listed in `FESS_PLUGINS`), and rebuild a plugin of your own that extends `SearchRequestParams`. `bin/fess-setup check`
 reports each JAR that was built for another release.
 
@@ -129,6 +131,26 @@ suggest-words, popular-words, related-content and related-queries APIs are limit
 1000) characters and `api.param.max.array.size` values, `track_total_hits` to 100 characters, and a suggest-words `q`
 to `api.suggest.max.terms` (default 20) terms. A request over a limit is answered `400 invalid_request`.
 
+**`/api/v1` and the classic API limit the search keyword and the chat.** With the 15.11 build of `fess-webapp-v1-api` and
+`fess-webapp-classic-api`, a `q` longer than `api.param.max.length` (default 1000) is refused: `/api/v1` answers `400`
+and `/json` answers with `status` 1 in the body. So is an `ex_q` value or an `as.*` condition longer than
+`api.param.max.length`, and more than `api.param.max.array.size` (default 100) `ex_q` values; `/api/v1/chat` and
+`/api/v1/chat/stream` refuse the same `ex_q`. Until 15.10 an `ex_q` or `as.*` value longer than `query.max.length`
+(default 1000) was dropped without notice, so the filter was lost and a broader result came back. `/api/v1/chat` and
+`/api/v1/chat/stream` are counted with `/api/v2/chat` for the requests a caller may send in a minute
+(`api.chat.rate.limit.per.user.per.minute`, default 30) and for the requests it may have running at the same time
+(`api.chat.max.concurrent.requests.per.user`), and answer `429` over a limit. A client that sends longer keywords or
+more chats needs a higher limit.
+
+**The chat clients of the LLM plugins cap each retry wait, and the OpenAI one retries less.** On a rate limit or a
+server error the chat clients wait and retry. With the 15.11 build of `fess-llm-openai`, `fess-llm-gemini` and
+`fess-llm-bedrock` a single wait is at most `rag.llm.<name>.retry.max.delay.ms` (default 60000) milliseconds; until 15.10
+it was uncapped (`fess-llm-openai` and `fess-llm-bedrock` honored a `Retry-After` of up to 10 minutes), so one model
+call could wait about 17 minutes without a `Retry-After`. `fess-llm-openai` also lowers the default of `rag.llm.openai.retry.max` from 10 to 3 attempts,
+the value of `fess-llm-claude` and `fess-llm-ollama`: a call waits about 6 seconds in total, or 2 minutes when the
+server asks for 60 seconds or more every time. Set `rag.llm.openai.retry.max=10` to keep the old count.
+`fess-llm-gemini` and `fess-llm-bedrock` keep `retry.max` at 10.
+
 **A virtual host restricts suggest and popular words.** Until 15.10 `/api/v2/suggest-words` and
 `/api/v2/popular-words` treated the key of a virtual host as one more `label`, so a request with a `label` was also
 answered with the words of other virtual hosts that had that label, and with every word of its own host whatever the
@@ -241,6 +263,16 @@ lets a web crawl configuration use it in its start URLs. If you removed `file` f
 **A file crawl gives the POSIX owner and group a role only when they can read the file.** Until 15.10 a `file:` crawl
 gave both a role whatever the mode of the file, for example `0600`. Run the file crawls again to apply this to documents
 that are already indexed.
+
+**With `ldap.samaccountname.group=true`, a group no longer gives its role to the members of a group of the same name.**
+Until 15.10 the `sAMAccountName` of each group of a user was found by searching the base DN for the group's common name,
+so when groups in different organizational units shared a name, a user could get the role of another one of them. 15.11
+reads each group from its own entry, so a user sees the documents of the groups they belong to and no longer those that
+were allowed to a same-named group elsewhere. Check the permissions of documents that were found this way. A group
+outside the base DN, or whose name `ldap.group.name.with.underscores` rewrites, is now resolved too. If the account of
+`ldap.admin.security.principal` is not allowed to read a group entry, the user's group resolution now fails (see
+"A user whose LDAP groups are not all resolved" under 15.10) instead of the group being skipped silently, so give that
+account read access to the groups.
 
 **`bin/fess-setup rekey` moves an installation to its own `app.cipher.key`.** An installation that runs on the shipped key
 `___change__me___` (the admin screens show a warning icon for it) can change the key without entering its passwords again:
