@@ -202,7 +202,18 @@ public class BotChallengeFilter implements Filter {
      * @return the escaped text
      */
     private String getPageText(final Locale locale, final String key) {
-        return escapeHtml(ComponentUtil.getMessageManager().getMessage(locale, key));
+        return escapeHtml(getMessage(locale, key));
+    }
+
+    /**
+     * Gets a text of the challenge page as the label bundles have it.
+     *
+     * @param locale the locale to read the text in
+     * @param key the key of the text
+     * @return the text
+     */
+    protected String getMessage(final Locale locale, final String key) {
+        return ComponentUtil.getMessageManager().getMessage(locale, key);
     }
 
     /**

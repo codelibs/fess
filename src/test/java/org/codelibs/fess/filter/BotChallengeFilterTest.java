@@ -264,6 +264,28 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_challengePage_escapesTheTextsItWrites() throws Exception {
+        filter = new BotChallengeFilter() {
+            @Override
+            protected boolean isAvailable() {
+                return true;
+            }
+
+            @Override
+            protected String getMessage(final Locale locale, final String key) {
+                return "<b>\"x\" & 'y'";
+            }
+        };
+        final String body = challengePage(requestInLanguage(null, Locale.ENGLISH));
+        final String escaped = "&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;";
+        assertTrue(body, body.contains("<html lang=\"" + escaped + "\">"));
+        assertTrue(body, body.contains("data-checking=\"" + escaped + "\""));
+        assertTrue(body, body.contains("data-failed=\"" + escaped + "\""));
+        assertTrue(body, body.contains("<noscript>" + escaped + "</noscript>"));
+        assertFalse(body, body.contains("<b>"));
+    }
+
+    @Test
     public void test_escapeHtml_makesATextSafeForTextAndForAttributes() {
         assertEquals("a &amp; b &lt;i&gt; &quot;q&quot; &#39;s&#39;", filter.escapeHtml("a & b <i> \"q\" 's'"));
     }

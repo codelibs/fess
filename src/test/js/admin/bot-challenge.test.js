@@ -50,6 +50,17 @@ describe("bot-challenge.js", () => {
     expect(document.body.textContent).toBe("Échec de la vérification.");
   });
 
+  it("shows the texts of the page as text, never as markup", async () => {
+    page({ checking: "&lt;b&gt;checking&lt;/b&gt;", failed: "&lt;i&gt;failed&lt;/i&gt;" });
+    fetch.mockResolvedValueOnce({ ok: false });
+    run(challengeSource);
+    expect(document.body.querySelector("b")).toBeNull();
+    expect(document.body.textContent).toContain("<b>checking</b>");
+    await settled();
+    expect(document.body.querySelector("i")).toBeNull();
+    expect(document.body.textContent).toBe("<i>failed</i>");
+  });
+
   it("falls back to English for a page that carries no texts", async () => {
     page();
     fetch.mockResolvedValueOnce({ ok: false });
