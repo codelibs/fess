@@ -2208,22 +2208,99 @@ describe("runSearch — the mobile facet panel when a search starts", () => {
     expect(panel.show).not.toHaveBeenCalled();
   });
 
-  it("T-02: a panel still sliding in (class \"showing\", not yet \"show\") counts as open: a search started then closes it", async () => {
-    const panel = installOffcanvasMock();
-    // Bootstrap adds "showing" when the open button is pressed and swaps it for "show" about 0.3 s later.
-    byId("facetOffcanvas").classList.remove("show");
-    byId("facetOffcanvas").classList.add("showing");
-    const api2 = holdRequests(["/search"]);
-    const search = runSearch();
-    // hide() being called is what proves "showing" counted as open; the classes are the mock's doing.
-    expect(panel.hide).toHaveBeenCalledTimes(1);
-    expect(byId("facetOffcanvas").classList.contains("showing")).toBe(false);
-    expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
-    await api2.answer("/search", 0, makeSearchEnv(docsNamed("new1")));
-    await search;
-    await settle();
-    expect(panel.hide).toHaveBeenCalledTimes(1);
-    expect(panel.show).not.toHaveBeenCalled();
+  describe("T-02: a panel still sliding in (class \"showing\", not yet \"show\")", () => {
+    /** Bootstrap adds "showing" when the open button is pressed and swaps it for "show" (and fires "shown") about 0.3 s later. */
+    function slideIn() {
+      const panel = installOffcanvasMock();
+      byId("facetOffcanvas").classList.remove("show");
+      byId("facetOffcanvas").classList.add("showing");
+      return panel;
+    }
+    /** The end of the slide-in, as Bootstrap does it. */
+    function endSlideIn() {
+      byId("facetOffcanvas").classList.remove("showing");
+      byId("facetOffcanvas").classList.add("show");
+      byId("facetOffcanvas").dispatchEvent(new Event("shown.bs.offcanvas"));
+    }
+
+    it("is not hidden while it slides in (Bootstrap's focus trap is switched on only when the slide ends) but when it has", async () => {
+      const panel = slideIn();
+      const api2 = holdRequests(["/search"]);
+      const search = runSearch();
+      expect(panel.hide, "hide() before the slide ends would leave the focus trap on").not.toHaveBeenCalled();
+      endSlideIn();
+      expect(panel.hide).toHaveBeenCalledTimes(1);
+      expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
+      await api2.answer("/search", 0, makeSearchEnv(docsNamed("new1")));
+      await search;
+      await settle();
+      expect(panel.hide).toHaveBeenCalledTimes(1);
+      expect(panel.show).not.toHaveBeenCalled();
+    });
+
+    it("waits once however many searches start meanwhile, and does not close the panel a second time", async () => {
+      const panel = slideIn();
+      const api2 = holdRequests(["/search"]);
+      const first = runSearch();
+      const second = runSearch();
+      const third = runSearch();
+      expect(panel.hide).not.toHaveBeenCalled();
+      endSlideIn();
+      expect(panel.hide).toHaveBeenCalledTimes(1);
+      await api2.answer("/search", 0, makeSearchEnv(docsNamed("new1")));
+      await api2.answer("/search", 1, makeSearchEnv(docsNamed("new2")));
+      await api2.answer("/search", 2, makeSearchEnv(docsNamed("new3")));
+      await Promise.all([first, second, third]);
+      await settle();
+      expect(panel.hide).toHaveBeenCalledTimes(1);
+    });
+
+    it("a panel that was opened again after the wait ended is closed by the next search as usual", async () => {
+      const panel = slideIn();
+      installApiDispatch({ search: makeSearchEnv(docsNamed("new1")) });
+      await runSearch();
+      endSlideIn();
+      expect(panel.hide).toHaveBeenCalledTimes(1);
+      byId("facetOffcanvas").classList.add("show");
+      await runSearch();
+      expect(panel.hide).toHaveBeenCalledTimes(2);
+    });
+
+    it("a panel that is already open (class \"show\") is closed at once, with no wait", async () => {
+      const panel = installOffcanvasMock();
+      installApiDispatch({ search: makeSearchEnv(docsNamed("new1")) });
+      const search = runSearch();
+      expect(panel.hide).toHaveBeenCalledTimes(1);
+      await search;
+    });
+  });
+
+  describe("T-07: leaving the results view with the mobile panel open", () => {
+    it("closes the panel, so its backdrop and scroll lock do not stay on the page the user went to", async () => {
+      const panel = installOffcanvasMock();
+      cancelSearch();
+      expect(panel.hide).toHaveBeenCalledTimes(1);
+      expect(byId("facetOffcanvas").classList.contains("show")).toBe(false);
+    });
+
+    it("waits for the end of the slide-in when the panel is still sliding in", () => {
+      const panel = installOffcanvasMock();
+      byId("facetOffcanvas").classList.remove("show");
+      byId("facetOffcanvas").classList.add("showing");
+      cancelSearch();
+      expect(panel.hide).not.toHaveBeenCalled();
+      byId("facetOffcanvas").classList.remove("showing");
+      byId("facetOffcanvas").classList.add("show");
+      byId("facetOffcanvas").dispatchEvent(new Event("shown.bs.offcanvas"));
+      expect(panel.hide).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not touch Bootstrap when the panel is closed", () => {
+      installOffcanvasMock();
+      byId("facetOffcanvas").classList.remove("show");
+      cancelSearch();
+      expect(window.bootstrap.Offcanvas.getOrCreateInstance).not.toHaveBeenCalled();
+    });
   });
 
   it("T-02: with the panel closed (always so on desktop widths) the search does not touch Bootstrap", async () => {

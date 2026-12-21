@@ -1422,19 +1422,34 @@ function restoreLostFocus(before) {
   target.focus({ preventScroll: true });
 }
 
+/** Panels that already wait for the end of their slide-in to be closed (see closeMobileFacetPanel). */
+const panelsClosingAfterShown = new WeakSet();
+
 /**
- * Close the mobile filter panel (#facetOffcanvas) when a search starts. The panel and its backdrop
- * cover the results view, so with the panel left open the spinner and a failure message of the
- * search just started would be hidden behind it. Nothing opens the panel again when the answer
- * arrives. Does nothing when the panel is closed (normally the case on desktop widths) or missing,
- * or when Bootstrap is not loaded. A panel still sliding in ("showing", about 0.3 s after it was
- * opened) counts as open: it only gets "show" when the slide ends.
+ * Close the mobile filter panel (#facetOffcanvas) when a search starts or the results view is left.
+ * The panel and its backdrop cover the results view, so with the panel left open the spinner and a
+ * failure message of the search just started would be hidden behind it, and after leaving the view
+ * the backdrop and the scroll lock of the panel would stay on the page it left for. Nothing opens
+ * the panel again when the answer arrives. Does nothing when the panel is closed (normally the case
+ * on desktop widths) or missing, or when Bootstrap is not loaded.
+ *
+ * A panel still sliding in ("showing", about 0.3 s after it was opened) is closed when the slide
+ * ends: Bootstrap switches its focus trap on when the slide-in finishes, and a hide() before that
+ * does not switch it off again, so the trap would stay on for a panel that is closed. The wait is
+ * Bootstrap's own "shown" event, not a timer, and a second call while waiting adds nothing.
  */
 function closeMobileFacetPanel() {
   const panel = document.getElementById("facetOffcanvas");
-  if (!panel || !(panel.classList.contains("show") || panel.classList.contains("showing"))) return;
-  if (!window.bootstrap || !bootstrap.Offcanvas) return;
-  bootstrap.Offcanvas.getOrCreateInstance(panel).hide();
+  if (!panel || !window.bootstrap || !bootstrap.Offcanvas) return;
+  if (panel.classList.contains("show")) {
+    bootstrap.Offcanvas.getOrCreateInstance(panel).hide();
+  } else if (panel.classList.contains("showing") && !panelsClosingAfterShown.has(panel)) {
+    panelsClosingAfterShown.add(panel);
+    panel.addEventListener("shown.bs.offcanvas", () => {
+      panelsClosingAfterShown.delete(panel);
+      bootstrap.Offcanvas.getOrCreateInstance(panel).hide();
+    }, { once: true });
+  }
 }
 
 /**
@@ -1498,6 +1513,7 @@ export function cancelSearch() {
   searchGeneration++;
   if (currentSearchAbort) currentSearchAbort.abort();
   if (currentRelatedAbort) currentRelatedAbort.abort();
+  closeMobileFacetPanel();
   showSearchLoading(false);
 }
 

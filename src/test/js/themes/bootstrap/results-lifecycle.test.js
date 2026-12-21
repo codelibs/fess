@@ -400,3 +400,102 @@ describe("where the loading indicator sits in the results page", () => {
     expect(loading.className).not.toMatch(/\bmt-\d\b/);
   });
 });
+
+// The mobile filter panel with the REAL Bootstrap (the one the theme ships). The stand-ins in
+// search.test.js close a panel the moment hide() is called; the real Offcanvas does not, and it
+// switches its focus trap on when the slide-in ENDS and off at hide(). A hide() while the panel is
+// still sliding in leaves the trap on for a closed panel. jsdom runs no CSS transition, so the
+// duration Bootstrap reads is supplied (50 ms) and the real timers run.
+describe("the mobile filter panel with the real Bootstrap", () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const panel = () => byId("facetOffcanvas");
+  const instance = () => window.bootstrap.Offcanvas.getOrCreateInstance(panel());
+  const classes = () => [...panel().classList].filter((c) => c === "show" || c === "showing" || c === "hiding");
+  let realComputedStyle;
+
+  beforeAll(() => {
+    // The UMD file sets window.bootstrap when it is not loaded as a module.
+    (0, eval)(readFileSync(resolve(import.meta.dirname, "../../../../main/webapp/themes/bootstrap/assets/vendor/bootstrap/bootstrap.min.js"), "utf-8"));
+  });
+  beforeEach(() => {
+    realComputedStyle = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = realComputedStyle.call(window, el, pseudo);
+      return new Proxy(style, {
+        get(target, key) {
+          if (key === "transitionDuration") return "0.05s";
+          if (key === "transitionDelay") return "0s";
+          const value = target[key];
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+    const outside = document.createElement("input");
+    outside.id = "outside-input";
+    document.body.appendChild(outside);
+  });
+  afterEach(async () => {
+    await sleep(120); // let a transition of the test finish before the DOM is replaced
+    vi.restoreAllMocks();
+  });
+
+  /** Results of A on the page, the panel opened, `slideMs` later a search B starts (or the page is left). */
+  async function openPanelThen(slideMs, action) {
+    setLocation("/?q=A");
+    router.dispatch();
+    await server.answer("A");
+    instance().show();
+    await sleep(slideMs);
+    action();
+    await sleep(200);
+  }
+
+  it("a search that starts while the panel slides in closes it and leaves no focus trap behind", async () => {
+    await openPanelThen(10, () => {
+      expect(classes(), "the panel is still sliding in when the search starts").toEqual(["showing"]);
+      setLocation("/?q=B");
+      router.dispatch();
+    });
+    expect(classes()).toEqual([]);
+    expect(panel().hasAttribute("aria-modal")).toBe(false);
+    byId("outside-input").focus();
+    expect(document.activeElement, "focus is not pulled back into the closed panel").toBe(byId("outside-input"));
+  });
+
+  it("a search that starts when the panel is open closes it and leaves no focus trap behind", async () => {
+    await openPanelThen(150, () => {
+      expect(classes()).toEqual(["show"]);
+      setLocation("/?q=B");
+      router.dispatch();
+    });
+    expect(classes()).toEqual([]);
+    byId("outside-input").focus();
+    expect(document.activeElement).toBe(byId("outside-input"));
+  });
+
+  it("leaving the results page with the panel open closes it: no backdrop, no scroll lock, no focus trap", async () => {
+    await openPanelThen(150, () => {
+      expect(document.querySelector(".offcanvas-backdrop")).not.toBeNull();
+      expect(document.body.style.overflow).toBe("hidden");
+      router.navigate("/");
+    });
+    expect(isShown("home-view")).toBe(true);
+    expect(classes()).toEqual([]);
+    expect(document.querySelector(".offcanvas-backdrop")).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    byId("outside-input").focus();
+    expect(document.activeElement).toBe(byId("outside-input"));
+  });
+
+  it("leaving the results page while the panel slides in closes it too", async () => {
+    await openPanelThen(10, () => {
+      expect(classes()).toEqual(["showing"]);
+      router.navigate("/");
+    });
+    expect(classes()).toEqual([]);
+    expect(document.querySelector(".offcanvas-backdrop")).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    byId("outside-input").focus();
+    expect(document.activeElement).toBe(byId("outside-input"));
+  });
+});
