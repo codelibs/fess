@@ -95,6 +95,10 @@ html[data-fess-loading] footer { visibility: hidden; }
 .help-section { margin-bottom: 2rem; }
 .help-section h2 { font-size: 1.5rem; border-bottom: 1px solid #dee2e6; padding-bottom: 0.5rem; }
 .help-section code { background: #f8f9fa; padding: 0.125rem 0.25rem; border-radius: 3px; }
+/* Bootstrap's code colour (#d63384) is 4.27:1 on the #f8f9fa of the help page's code (the search syntax examples) and of the
+   code in a chat answer (--bs-tertiary-bg), below WCAG AA (4.5:1). The light scheme takes the pink darkened by 20%, 6.1:1. The
+   dark scheme keeps Bootstrap's own #e685b5. */
+[data-bs-theme="light"] { --bs-code-color: #ab296a; }
 /* JSP parity (advance.jsp): the form lives in a full Bootstrap .container and uses a
    col-lg-3 label + col-lg-5 control grid — no narrow max-width cap, so label/control
    proportions match the JSP at desktop widths. */
