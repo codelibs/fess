@@ -52,6 +52,10 @@ public class FessTikaExtractor extends TikaExtractor {
         applyLimit(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_UNCOMPRESSION_SIZE, fessConfig.getCrawlerDocumentTikaMaxUncompressionSize(),
                 this::setMaxUncompressionSize);
         applyLimit(FessConfig.CRAWLER_DOCUMENT_TIKA_MAX_TEXT_BYTES, fessConfig.getCrawlerDocumentTikaMaxTextBytes(), this::setMaxTextBytes);
+        // a zip bomb that is recorded as a failure url has to fail the extraction, so no part of its text is kept
+        if (!fessConfig.isCrawlerIgnoreContentException() || !fessConfig.isCrawlerIgnoreZipBombException()) {
+            setMaxZipBombTextLength(0);
+        }
     }
 
     private void applyLimit(final String key, final String value, final LongConsumer setter) {

@@ -25,7 +25,6 @@ import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import org.codelibs.fess.crawler.exception.ExtractException;
 import org.codelibs.fess.crawler.extractor.impl.TikaExtractor;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -35,7 +34,7 @@ import org.lastaflute.di.core.factory.LaContainerFactory;
 
 /**
  * Checks the zip bomb limits of the shipped tikaExtractor: a text longer than {@code maxUncompressionSize} is
- * rejected when it is also more than {@code maxCompressionRatio} times longer than the file. The size limit is
+ * cut when it is also more than {@code maxCompressionRatio} times longer than the file. The size limit is
  * lowered here, so that the test data stays small.
  */
 public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
@@ -92,14 +91,11 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
         assertTrue(extractor.getText(new ByteArrayInputStream(zip), null).getContent().contains(MARKER));
     }
 
-    private void assertRejected(final byte[] zip) {
-        final FessTikaExtractor extractor = createExtractorWithSmallSizeLimit();
-        try {
-            extractor.getText(new ByteArrayInputStream(zip), null);
-            fail("Should reject the archive");
-        } catch (final ExtractException e) {
-            assertTrue(e.getMessage().contains("reason=zipBombDetected"), e.getMessage());
-        }
+    /** The extraction stops at the zip bomb check, and the text written before it is kept. */
+    private void assertCut(final byte[] zip) {
+        final String content = createExtractorWithSmallSizeLimit().getText(new ByteArrayInputStream(zip), null).getContent();
+        assertTrue(content.startsWith("data.txt "), content.substring(0, Math.min(content.length(), 50)));
+        assertTrue(content.length() < SIZE_LIMIT * 3, "length=" + content.length());
     }
 
     @Test
@@ -130,14 +126,14 @@ public class TikaExtractorZipBombLimitTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_textAboveSizeLimit_aboveRatio_isRejected() throws Exception {
-        assertRejected(zip(createText(20, SIZE_LIMIT * 3), Deflater.BEST_COMPRESSION));
+    public void test_textAboveSizeLimit_aboveRatio_isCut() throws Exception {
+        assertCut(zip(createText(20, SIZE_LIMIT * 3), Deflater.BEST_COMPRESSION));
     }
 
     @Test
-    public void test_zipBomb_isRejected() throws Exception {
+    public void test_zipBomb_isCut() throws Exception {
         final byte[] text = new byte[SIZE_LIMIT * 5];
         java.util.Arrays.fill(text, (byte) 'a');
-        assertRejected(zip(text, Deflater.BEST_COMPRESSION));
+        assertCut(zip(text, Deflater.BEST_COMPRESSION));
     }
 }

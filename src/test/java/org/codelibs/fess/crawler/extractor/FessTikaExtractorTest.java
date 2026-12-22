@@ -50,6 +50,53 @@ public class FessTikaExtractorTest extends UnitFessTestCase {
         assertLimits(2L, 10L, 0L, " 2 ", "10", "0");
     }
 
+    /** A zip bomb that is indexed keeps the beginning of its text, and one that is recorded as a failure url keeps none. */
+    @Test
+    public void test_init_keepsNoZipBombTextForAFailureUrl() {
+        assertEquals(1_000_000, getZipBombTextLength(true, true));
+        assertEquals(0, getZipBombTextLength(true, false));
+        assertEquals(0, getZipBombTextLength(false, true));
+    }
+
+    private int getZipBombTextLength(final boolean ignoreContentException, final boolean ignoreZipBombException) {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getCrawlerDocumentTikaMaxCompressionRatio() {
+                return "";
+            }
+
+            @Override
+            public String getCrawlerDocumentTikaMaxUncompressionSize() {
+                return "";
+            }
+
+            @Override
+            public String getCrawlerDocumentTikaMaxTextBytes() {
+                return "";
+            }
+
+            @Override
+            public boolean isCrawlerIgnoreContentException() {
+                return ignoreContentException;
+            }
+
+            @Override
+            public boolean isCrawlerIgnoreZipBombException() {
+                return ignoreZipBombException;
+            }
+        });
+        final int[] length = new int[1];
+        new FessTikaExtractor() {
+            void read() {
+                init();
+                length[0] = maxZipBombTextLength;
+            }
+        }.read();
+        return length[0];
+    }
+
     private void assertLimits(final long ratio, final long size, final long textBytes, final String ratioValue, final String sizeValue,
             final String textBytesValue) {
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
@@ -68,6 +115,16 @@ public class FessTikaExtractorTest extends UnitFessTestCase {
             @Override
             public String getCrawlerDocumentTikaMaxTextBytes() {
                 return textBytesValue;
+            }
+
+            @Override
+            public boolean isCrawlerIgnoreContentException() {
+                return true;
+            }
+
+            @Override
+            public boolean isCrawlerIgnoreZipBombException() {
+                return true;
             }
         });
         final long[] limits = new long[3];
