@@ -199,7 +199,7 @@ public class V2EnvelopeWriter {
         messageCode.message(messages);
         writeError(res, code,
                 ComponentUtil.getMessageManager()
-                        .toMessageList(locale != null ? LocaleUtil.toChineseRegionLocale(locale) : Locale.ENGLISH, messages)
+                        .toMessageList(locale != null ? LocaleUtil.toBundleLocale(locale) : Locale.ENGLISH, messages)
                         .stream()
                         .collect(Collectors.joining(" ")));
     }

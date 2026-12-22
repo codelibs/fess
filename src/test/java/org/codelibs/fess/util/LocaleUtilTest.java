@@ -23,53 +23,85 @@ import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit tests for {@link LocaleUtil#toChineseRegionLocale}. Pure function; no container required.
+ * Unit tests for {@link LocaleUtil#toBundleLocale}. Pure function; no container required.
  */
 public class LocaleUtilTest {
 
     @Test
-    public void test_toChineseRegionLocale_readsTheScript() {
-        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-Hans")));
-        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-Hans-CN")));
+    public void test_toBundleLocale_readsTheScript() {
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-Hans")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-Hans-CN")));
         // the script decides over the region
-        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-Hans-HK")));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-Hant")));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-Hant-HK")));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-Hant-CN")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-Hans-HK")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-Hant")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-Hant-HK")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-Hant-CN")));
     }
 
     @Test
-    public void test_toChineseRegionLocale_readsAScriptGivenAsTheVariant() {
+    public void test_toBundleLocale_readsAScriptGivenAsTheVariant() {
         // Tomcat's default Accept-Language parser hands zh-Hans over as the variant (zh__HANS)
-        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "", "HANS")));
-        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "HK", "HANS")));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "", "HANT")));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "CN", "HANT")));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "", "hant")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "", "HANS")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "HK", "HANS")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "", "HANT")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "CN", "HANT")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "", "hant")));
     }
 
     @Test
-    public void test_toChineseRegionLocale_readsHongKongAndMacaoAsTraditional() {
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-HK")));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-MO")));
+    public void test_toBundleLocale_readsHongKongAndMacaoAsTraditional() {
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-HK")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-MO")));
         // a variant that is not a script is not read as one: Hong Kong and Macao still read as traditional
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "HK", "FOO")));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.of("zh", "MO", "FOO")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "HK", "FOO")));
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "MO", "FOO")));
     }
 
     @Test
-    public void test_toChineseRegionLocale_leavesOtherLocalesAsTheyAre() {
-        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.SIMPLIFIED_CHINESE));
-        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toChineseRegionLocale(Locale.TRADITIONAL_CHINESE));
-        // a bare zh names no script, and a region other than Hong Kong or Macao is not read
-        assertEquals(Locale.CHINESE, LocaleUtil.toChineseRegionLocale(Locale.CHINESE));
-        assertEquals(Locale.forLanguageTag("zh-SG"), LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("zh-SG")));
-        assertEquals(Locale.of("zh", "", "FOO"), LocaleUtil.toChineseRegionLocale(Locale.of("zh", "", "FOO")));
-        assertEquals(Locale.JAPANESE, LocaleUtil.toChineseRegionLocale(Locale.JAPANESE));
-        assertEquals(Locale.ENGLISH, LocaleUtil.toChineseRegionLocale(Locale.ENGLISH));
+    public void test_toBundleLocale_readsABareZhAndOtherRegionsAsSimplified() {
+        // the bundled theme chooses its zh-CN bundle for these, so the messages the server writes follow it
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.CHINESE));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-SG")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.forLanguageTag("zh-MY")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "", "FOO")));
+        assertEquals(Locale.SIMPLIFIED_CHINESE, LocaleUtil.toBundleLocale(Locale.SIMPLIFIED_CHINESE));
+    }
+
+    @Test
+    public void test_toBundleLocale_readsTaiwanAsTraditional() {
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.TRADITIONAL_CHINESE));
+        // a variant that is not a script does not change the region
+        assertEquals(Locale.TRADITIONAL_CHINESE, LocaleUtil.toBundleLocale(Locale.of("zh", "TW", "FOO")));
+    }
+
+    @Test
+    public void test_toBundleLocale_readsEveryPortugueseLocaleAsBrazilian() {
+        // the only Portuguese bundle is pt_BR, as the bundled theme shows its pt-BR bundle to every Portuguese locale
+        assertEquals(LocaleUtil.PORTUGUESE_BRAZIL, LocaleUtil.toBundleLocale(Locale.of("pt")));
+        assertEquals(LocaleUtil.PORTUGUESE_BRAZIL, LocaleUtil.toBundleLocale(Locale.of("pt", "PT")));
+        assertEquals(LocaleUtil.PORTUGUESE_BRAZIL, LocaleUtil.toBundleLocale(Locale.of("pt", "BR")));
+        assertEquals(LocaleUtil.PORTUGUESE_BRAZIL, LocaleUtil.toBundleLocale(Locale.of("pt", "AO")));
+        assertEquals(LocaleUtil.PORTUGUESE_BRAZIL, LocaleUtil.toBundleLocale(Locale.forLanguageTag("pt-PT")));
+        assertEquals(LocaleUtil.PORTUGUESE_BRAZIL, LocaleUtil.toBundleLocale(Locale.forLanguageTag("pt-Latn-PT")));
+        assertEquals(LocaleUtil.PORTUGUESE_BRAZIL, LocaleUtil.toBundleLocale(Locale.forLanguageTag("pt-BR-u-ca-gregory")));
+        assertEquals("pt_BR", LocaleUtil.PORTUGUESE_BRAZIL.toString());
+    }
+
+    @Test
+    public void test_toBundleLocale_doesNotReadAnotherLanguageAsPortuguese() {
+        // Galician and Spanish are close to Portuguese but have their own (or no) bundle: left as they are
+        assertEquals(Locale.of("gl"), LocaleUtil.toBundleLocale(Locale.of("gl")));
+        assertEquals(Locale.of("es", "MX"), LocaleUtil.toBundleLocale(Locale.of("es", "MX")));
+        assertEquals(Locale.of("es"), LocaleUtil.toBundleLocale(Locale.of("es")));
+    }
+
+    @Test
+    public void test_toBundleLocale_leavesOtherLocalesAsTheyAre() {
+        assertEquals(Locale.JAPANESE, LocaleUtil.toBundleLocale(Locale.JAPANESE));
+        assertEquals(Locale.ENGLISH, LocaleUtil.toBundleLocale(Locale.ENGLISH));
         // a script of another language is not read
-        assertEquals(Locale.forLanguageTag("sr-Latn"), LocaleUtil.toChineseRegionLocale(Locale.forLanguageTag("sr-Latn")));
-        assertEquals(Locale.ROOT, LocaleUtil.toChineseRegionLocale(Locale.ROOT));
-        assertNull(LocaleUtil.toChineseRegionLocale(null));
+        assertEquals(Locale.forLanguageTag("sr-Latn"), LocaleUtil.toBundleLocale(Locale.forLanguageTag("sr-Latn")));
+        assertEquals(Locale.ROOT, LocaleUtil.toBundleLocale(Locale.ROOT));
+        assertNull(LocaleUtil.toBundleLocale(null));
     }
 }

@@ -173,10 +173,10 @@ public class LabelTypeHelper extends AbstractConfigHelper {
     }
 
     /**
-     * Matches the request locale with the target locale. A Chinese request locale that names its script or only
-     * Hong Kong or Macao also matches as simplified or traditional Chinese
-     * ({@link LocaleUtil#toChineseRegionLocale(Locale)}), so that a label of {@code zh_CN} or {@code zh_TW} is shown
-     * to it.
+     * Matches the request locale with the target locale. A Chinese or Portuguese request locale also matches as
+     * simplified or traditional Chinese or as Brazilian Portuguese
+     * ({@link LocaleUtil#toBundleLocale(Locale)}), so that a label of {@code zh_CN}, {@code zh_TW} or {@code pt_BR}
+     * is shown to it.
      *
      * @param requestLocale The request locale.
      * @param targetLocale The target locale.
@@ -186,7 +186,7 @@ public class LabelTypeHelper extends AbstractConfigHelper {
         if (matchLocaleAsIs(requestLocale, targetLocale)) {
             return true;
         }
-        final Locale regionLocale = LocaleUtil.toChineseRegionLocale(requestLocale);
+        final Locale regionLocale = LocaleUtil.toBundleLocale(requestLocale);
         return regionLocale != null && !regionLocale.equals(requestLocale) && matchLocaleAsIs(regionLocale, targetLocale);
     }
 

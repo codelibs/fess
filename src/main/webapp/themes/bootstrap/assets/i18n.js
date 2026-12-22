@@ -20,7 +20,7 @@ function matchLocale(tag) {
   const subtags = lower.split("-");
   const primary = subtags[0];
   // Chinese: the script picks the bundle when there is one (zh-Hans-HK → zh-CN, zh-Hant-CN → zh-TW), as the server
-  // reads it for its own messages (LocaleUtil#toChineseRegionLocale); without a script the region does
+  // reads it for its own messages (LocaleUtil#toBundleLocale); without a script the region does
   // (zh-HK, zh-MO, zh-TW → zh-TW; zh, zh-SG → zh-CN).
   if (primary === "zh") {
     if (subtags.includes("hans")) return "zh-CN";
@@ -28,7 +28,8 @@ function matchLocale(tag) {
     return subtags.some(s => s === "tw" || s === "hk" || s === "mo") ? "zh-TW" : "zh-CN";
   }
   // Primary-subtag match (e.g. "ja-JP" → "ja", "de-AT" → "de"). A bundle that carries a region
-  // ("pt-BR") answers its bare language and the other regions ("pt", "pt-PT").
+  // ("pt-BR") answers its bare language and the other regions ("pt", "pt-PT"), as the server reads them for its own
+  // messages (LocaleUtil#toBundleLocale).
   for (const s of SUPPORTED) {
     if (s.toLowerCase() === primary) return s;
   }

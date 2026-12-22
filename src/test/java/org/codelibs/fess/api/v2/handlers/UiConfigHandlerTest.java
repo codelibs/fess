@@ -1052,6 +1052,34 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_uiLocale_browserLangOfABareZhIsRememberedAsSimplifiedChinese() throws Exception {
+        // the bundled theme chooses its zh-CN bundle for a bare zh, so the JSP pages must find the zh_CN bundle as well
+        final StubSession session = new StubSession();
+        final CapturingResponse res = new CapturingResponse();
+        new UiConfigHandler().handle(new StubRequest("GET", "/api/v2/ui/config").withSession(session)
+                .withParameter("browser_lang", "zh")
+                .withLocale(java.util.Locale.ENGLISH), res);
+        assertEquals(200, res.status, res.body());
+        assertTrue(res.body().contains("\"ui_locale\":\"zh-CN\""), res.body());
+        assertEquals(java.util.Locale.SIMPLIFIED_CHINESE, session.getAttribute(LastaWebKey.USER_LOCALE_KEY));
+    }
+
+    @Test
+    public void test_uiLocale_browserLangOfPortugalIsRememberedAsBrazilianPortuguese() throws Exception {
+        // the bundled theme chooses its pt-BR bundle for a bare pt and for pt-PT, so the JSP pages must find the pt_BR bundle as well
+        for (final String lang : new String[] { "pt", "pt_PT" }) {
+            final StubSession session = new StubSession();
+            final CapturingResponse res = new CapturingResponse();
+            new UiConfigHandler().handle(new StubRequest("GET", "/api/v2/ui/config").withSession(session)
+                    .withParameter("browser_lang", lang)
+                    .withLocale(java.util.Locale.ENGLISH), res);
+            assertEquals(200, res.status, res.body());
+            assertTrue(lang + " " + res.body(), res.body().contains("\"ui_locale\":\"pt-BR\""));
+            assertEquals(java.util.Locale.of("pt", "BR"), session.getAttribute(LastaWebKey.USER_LOCALE_KEY));
+        }
+    }
+
+    @Test
     public void test_uiLocale_sessionLocaleBeforeAcceptLanguage() throws Exception {
         final StubSession session = new StubSession();
         session.setAttribute(LastaWebKey.USER_LOCALE_KEY, java.util.Locale.JAPANESE);

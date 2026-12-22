@@ -144,10 +144,26 @@ public class V2EnvelopeWriterTest extends UnitFessTestCase {
         final CapturingResponse hant = new CapturingResponse();
         new V2EnvelopeWriter().writeInvalidRequest(hant, cause, java.util.Locale.of("zh", "", "HANT"));
         assertTrue(hant.body(), hant.body().contains("起始位置必須大於或等於 0。"));
-        // a bare zh names no script: there is no fess_message_zh bundle, so it is answered from the default (English) one
-        final CapturingResponse zh = new CapturingResponse();
-        new V2EnvelopeWriter().writeInvalidRequest(zh, cause, java.util.Locale.forLanguageTag("zh"));
-        assertTrue(zh.body(), zh.body().contains("The start position must be 0 or greater."));
+        // a bare zh and a region that writes simplified (Singapore) are answered from the zh_CN bundle, as the bundled theme chooses its zh-CN bundle
+        for (final String tag : new String[] { "zh", "zh-SG" }) {
+            final CapturingResponse zh = new CapturingResponse();
+            new V2EnvelopeWriter().writeInvalidRequest(zh, cause, java.util.Locale.forLanguageTag(tag));
+            assertTrue(tag + " " + zh.body(), zh.body().contains("起始位置必须大于或等于 0。"));
+        }
+    }
+
+    @Test
+    public void test_writeInvalidRequest_readsEveryPortugueseLocaleAsBrazilian() throws Exception {
+        final org.codelibs.fess.api.v2.handlers.InvalidRequestParameterException cause =
+                new org.codelibs.fess.api.v2.handlers.InvalidRequestParameterException(
+                        messages -> messages.addErrorsInvalidStartPosition(org.lastaflute.core.message.UserMessages.GLOBAL_PROPERTY_KEY),
+                        "start must be non-negative, got: -1");
+        // the only Portuguese bundle is pt_BR, as the bundled theme shows its pt-BR bundle to a bare pt and to pt-PT
+        for (final String tag : new String[] { "pt", "pt-PT", "pt-BR", "pt-AO" }) {
+            final CapturingResponse res = new CapturingResponse();
+            new V2EnvelopeWriter().writeInvalidRequest(res, cause, java.util.Locale.forLanguageTag(tag));
+            assertTrue(tag + " " + res.body(), res.body().contains("A posição inicial deve ser 0 ou maior."));
+        }
     }
 
     @Test

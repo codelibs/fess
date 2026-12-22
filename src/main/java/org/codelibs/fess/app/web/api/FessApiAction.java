@@ -124,9 +124,8 @@ public abstract class FessApiAction extends FessBaseAction {
 
     /**
      * Converts validation messages to a localized string representation for API responses.
-     * Uses the request locale if available, otherwise defaults to English. A Chinese locale that names its
-     * script or only Hong Kong or Macao is read as simplified or traditional Chinese
-     * ({@link LocaleUtil#toChineseRegionLocale(Locale)}).
+     * Uses the request locale if available, otherwise defaults to English. A Chinese or Portuguese locale is read as
+     * simplified or traditional Chinese or as Brazilian Portuguese ({@link LocaleUtil#toBundleLocale(Locale)}).
      *
      * @param validationMessagesLambda lambda function that adds validation messages
      * @return concatenated string of localized validation messages separated by spaces
@@ -135,7 +134,7 @@ public abstract class FessApiAction extends FessBaseAction {
         final FessMessages messages = new FessMessages();
         validationMessagesLambda.message(messages);
         final Locale locale = request.getLocale();
-        return messageManager.toMessageList(locale == null ? Locale.ENGLISH : LocaleUtil.toChineseRegionLocale(locale), messages)
+        return messageManager.toMessageList(locale == null ? Locale.ENGLISH : LocaleUtil.toBundleLocale(locale), messages)
                 .stream()
                 .collect(Collectors.joining(" "));
     }

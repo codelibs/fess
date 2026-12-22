@@ -124,9 +124,24 @@ public class LabelTypeHelperTest extends UnitFessTestCase {
         // what matched as the request came still matches: a label of zh_HK, or of zh
         assertTrue(labelTypeHelper.matchLocale(Locale.forLanguageTag("zh-HK"), Locale.forLanguageTag("zh-HK")));
         assertTrue(labelTypeHelper.matchLocale(Locale.forLanguageTag("zh-Hans"), Locale.CHINESE));
-        // a bare zh names no script and is not given one
-        assertFalse(labelTypeHelper.matchLocale(Locale.CHINESE, Locale.SIMPLIFIED_CHINESE));
+        // a bare zh and Singapore are shown the simplified label, as the bundled theme shows them its zh-CN bundle
+        assertTrue(labelTypeHelper.matchLocale(Locale.CHINESE, Locale.SIMPLIFIED_CHINESE));
+        assertTrue(labelTypeHelper.matchLocale(Locale.forLanguageTag("zh-SG"), Locale.SIMPLIFIED_CHINESE));
         assertFalse(labelTypeHelper.matchLocale(Locale.CHINESE, Locale.TRADITIONAL_CHINESE));
+    }
+
+    @Test
+    public void test_matchLocale_portugueseRequest() {
+        final Locale ptBR = Locale.of("pt", "BR");
+        // a label of pt_BR is shown to every Portuguese request, as the bundled theme shows them its pt-BR bundle
+        assertTrue(labelTypeHelper.matchLocale(ptBR, ptBR));
+        assertTrue(labelTypeHelper.matchLocale(Locale.of("pt"), ptBR));
+        assertTrue(labelTypeHelper.matchLocale(Locale.of("pt", "PT"), ptBR));
+        // what matched as the request came still matches: a label of pt_PT, or of pt
+        assertTrue(labelTypeHelper.matchLocale(Locale.of("pt", "PT"), Locale.of("pt", "PT")));
+        assertTrue(labelTypeHelper.matchLocale(Locale.of("pt", "PT"), Locale.of("pt")));
+        // another language is not shown it
+        assertFalse(labelTypeHelper.matchLocale(Locale.of("es", "ES"), ptBR));
     }
 
     @Test
