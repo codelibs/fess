@@ -547,11 +547,31 @@ public class SystemHelper {
         localeName = toChineseRegionTag(localeName);
 
         for (final String supportedLang : supportedLanguages) {
-            if (localeName.startsWith(supportedLang.toLowerCase(Locale.ENGLISH))) {
+            final String supportedName = supportedLang.toLowerCase(Locale.ENGLISH);
+            if (localeName.startsWith(supportedName) && !isAnotherLanguageCode(localeName, supportedName)) {
                 return supportedLang;
             }
         }
         return null;
+    }
+
+    /**
+     * Returns whether a locale name that begins like a supported language is the three-letter code of a
+     * different language, such as fil (Filipino) for fi (Finnish) or jav (Javanese) for ja (Japanese).
+     * The three-letter codes of the supported language itself, such as eng or fra, are not.
+     *
+     * @param localeName The lower-cased locale name with underscores.
+     * @param supportedName The lower-cased supported language the locale name starts with.
+     * @return True if the locale name must not be taken as the supported language.
+     */
+    private static boolean isAnotherLanguageCode(final String localeName, final String supportedName) {
+        final String language = StringUtils.substringBefore(localeName, "_");
+        final String supported = StringUtils.substringBefore(supportedName, "_");
+        if (language.length() != 3 || language.equals(supported)) {
+            return false;
+        }
+        // "fre" is the bibliographic code of French; getISO3Language() returns the terminology code, "fra"
+        return !language.equals(Locale.of(supported).getISO3Language()) && !("fre".equals(language) && "fr".equals(supported));
     }
 
     /**
