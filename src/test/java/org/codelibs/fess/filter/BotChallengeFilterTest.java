@@ -383,6 +383,27 @@ public class BotChallengeFilterTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_verify_behindAProxyThatEndsTls_marksThePassCookieSecure() throws Exception {
+        final MockletHttpServletResponse page = response();
+        assertFalse(passesThrough(request("/search", "GET", BROWSER_UA, null), page));
+        final Matcher matcher = Pattern.compile("data-challenge=\"([^\"]+)\"").matcher(page.getResponseString());
+        assertTrue(matcher.find());
+        final String challenge = matcher.group(1);
+
+        final MockletHttpServletRequest base = getMockRequest();
+        base.setParameter("challenge", challenge);
+        base.setParameter("nonce", solve(challenge, 8));
+        base.setParameter("webdriver", "false");
+        base.addHeader("X-Forwarded-Proto", "https");
+        final MockletHttpServletResponse verify = new org.dbflute.utflute.mocklet.MockletHttpServletResponseImpl(base);
+        assertFalse(passesThrough(request(BotChallengeHelper.VERIFY_PATH, "POST", BROWSER_UA, null), verify));
+
+        assertEquals(200, verify.getStatus());
+        final String setCookie = verify.getHeader("Set-Cookie");
+        assertTrue(setCookie, setCookie.endsWith("; Secure"));
+    }
+
+    @Test
     public void test_verify_aWrongAnswer_setsNoCookie() throws Exception {
         final MockletHttpServletRequest base = getMockRequest();
         base.setParameter("challenge", "garbage");
