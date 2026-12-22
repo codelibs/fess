@@ -3420,7 +3420,7 @@ public class SearchEngineClient implements Client {
             if (collapseType.isCountable()) {
                 // The hit total counts documents; the pager counts the hosts the hits stand for.
                 // The default precision counts approximately from a few thousand hosts, which can add
-                // empty pages or drop the last ones; 40000 is the most the search engine takes.
+                // empty pages or drop the last ones; a value above 40000 has no further effect.
                 searchRequestBuilder.addAggregation(AggregationBuilders.cardinality(Constants.COLLAPSE_GROUP_COUNT_AGGREGATION)
                         .field(collapseType.getField(fessConfig))
                         .precisionThreshold(40000));
