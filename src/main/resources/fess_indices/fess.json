@@ -660,7 +660,8 @@
         },
         "synonym_filter" : {
           "type" : "synonym_graph",
-          "synonyms_path": "${fess.dictionary.path}synonym.txt"
+          "synonyms_path": "${fess.dictionary.path}synonym.txt",
+          "lenient": true
         }
       },
       "tokenizer": {
