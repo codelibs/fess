@@ -40,6 +40,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
 import org.codelibs.fess.sso.SsoAuthenticator;
+import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalEntity;
@@ -220,6 +221,8 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
      */
     @Override
     protected FessUserBean saveLoginInfoToSession(final FessUser user) {
+        // before the session ID is renewed: the cookie of the new ID goes out even to a login posted from another site
+        LaRequestUtil.getOptionalRequest().ifPresent(request -> request.setAttribute(SessionCookieProcessor.LOGIN_ATTRIBUTE, Boolean.TRUE));
         final FessUserBean userBean = super.saveLoginInfoToSession(user);
         sessionManager.removeAttribute(SessionCsrfTokenManager.SESSION_ATTR);
         return userBean;
