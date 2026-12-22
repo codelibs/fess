@@ -172,25 +172,37 @@ public class AdminSysteminfoActionTest extends UnitFessTestCase {
         env.put("MY_SERVICE_TOKEN", "tok-1234");
         env.put("DB_PASSWORD", "pw-1234");
         env.put("OPENAI_API_KEY", "sk-1234");
+        env.put("DB_PASS", "dbp-1234");
+        env.put("MYSQL_PWD", "myp-1234");
         env.put("AWS_SECRET_ACCESS_KEY", "wJalr");
         env.put("FESS_CONFIG_APP_CIPHER_KEY", "cipher-1234");
         env.put("TOKENIZER_MODE", "fast");
         env.put("AWS_REGION", "us-east-1");
+        env.put("AWS_WEB_IDENTITY_TOKEN_FILE", "/var/run/secrets/token");
+        env.put("API_KEY_ID", "key-id-1");
+        env.put("PWD", "/work");
         env.put("FESS_JAVA_OPTS", "-Dservice.api.token=opt-1234 -Xmx2g");
         final List<Map<String, String>> itemList = AdminSysteminfoAction.getEnvItems(env);
         assertEquals(env.size(), itemList.size());
         assertEquals(MASKED_VALUE, findValue(itemList, "MY_SERVICE_TOKEN"));
         assertEquals(MASKED_VALUE, findValue(itemList, "DB_PASSWORD"));
         assertEquals(MASKED_VALUE, findValue(itemList, "OPENAI_API_KEY"));
+        assertEquals(MASKED_VALUE, findValue(itemList, "DB_PASS"));
+        assertEquals(MASKED_VALUE, findValue(itemList, "MYSQL_PWD"));
         assertEquals(MASKED_VALUE, findValue(itemList, "AWS_SECRET_ACCESS_KEY"));
         assertEquals(MASKED_VALUE, findValue(itemList, "FESS_CONFIG_APP_CIPHER_KEY"));
         // a name that only starts with a secret word, and one that holds no secret, are shown
         assertEquals("fast", findValue(itemList, "TOKENIZER_MODE"));
         assertEquals("us-east-1", findValue(itemList, "AWS_REGION"));
+        // the id, the path and the working directory of a variable that is not a secret
+        assertEquals("key-id-1", findValue(itemList, "API_KEY_ID"));
+        assertEquals("/var/run/secrets/token", findValue(itemList, "AWS_WEB_IDENTITY_TOKEN_FILE"));
+        assertEquals("/work", findValue(itemList, "PWD"));
         // a -D option in a value that holds options is masked as before
         assertEquals("-Dservice.api.token=" + MASKED_VALUE + " -Xmx2g", findValue(itemList, "FESS_JAVA_OPTS"));
         itemList.forEach(item -> {
-            for (final String secret : new String[] { "tok-1234", "pw-1234", "sk-1234", "wJalr", "cipher-1234", "opt-1234" }) {
+            for (final String secret : new String[] { "tok-1234", "pw-1234", "sk-1234", "dbp-1234", "myp-1234", "wJalr", "cipher-1234",
+                    "opt-1234" }) {
                 assertFalse(item.get(Constants.ITEM_VALUE).contains(secret), item.toString());
             }
         });
