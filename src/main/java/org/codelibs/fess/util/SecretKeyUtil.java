@@ -15,7 +15,9 @@
  */
 package org.codelibs.fess.util;
 
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Tells which settings hold a secret, by the key of the setting (the key of
@@ -155,5 +157,78 @@ public class SecretKeyUtil {
      */
     public static boolean isSecretName(final String key) {
         return key != null && key.toLowerCase(Locale.ROOT).contains("secret");
+    }
+
+    /** The last words of a name of an environment variable that say its value is an id, a place, a period or a flag, not a secret. */
+    private static final Set<String> NOT_SECRET_LAST_WORDS =
+            Set.of("id", "path", "file", "dir", "directory", "ttl", "length", "min", "max", "size", "name", "enabled", "mode", "type");
+
+    /** The ends of a word of a name of an environment variable that say its value is a secret ({@code STOREPASS} is the one of a Java keystore). */
+    private static final String[] SECRET_WORD_ENDS = { "password", "passwords", "passwd", "passphrase", "credential", "credentials",
+            "token", "apikey", "privatekey", "storepass", "keypass", "dbpass" };
+
+    /**
+     * Checks if the name of an environment variable says that its value is a secret, e.g.
+     * {@code MY_SERVICE_TOKEN}, {@code DB_PASSWORD}, {@code DB_PASS}, {@code MYSQL_PWD}, {@code OPENAI_API_KEY}
+     * or {@code GOOGLE_APPLICATION_CREDENTIALS}. The name is read by its words, which are split at {@code _},
+     * {@code .} and {@code -}, ignoring case:
+     * <ul>
+     * <li>a name that contains {@code secret} is a secret, as {@link #isSecretName(String)} says;</li>
+     * <li>otherwise, a name of two or more words whose last word is {@code id}, {@code path}, {@code file},
+     * {@code dir}, {@code directory}, {@code ttl}, {@code length}, {@code min}, {@code max}, {@code size},
+     * {@code name}, {@code enabled}, {@code mode} or {@code type} is not a secret ({@code API_KEY_ID},
+     * {@code TOKEN_FILE}, {@code AUTH_TOKEN_TTL}, {@code PASSWORD_MIN_LENGTH}): it holds an id, a place, a
+     * period, a length or a flag. This last word comes before the rules below;</li>
+     * <li>a name of two or more words whose last word is {@code pass} or {@code pwd} is a secret
+     * ({@code DB_PASS}, {@code KEYSTORE_PASS}, {@code MYSQL_PWD}); the bare {@code PWD}, {@code OLDPWD},
+     * {@code PASSTHROUGH} and {@code PASSIVE} are not, and neither is {@code GIT_ASKPASS};</li>
+     * <li>a word that is or ends with {@code password}, {@code passwd}, {@code passphrase}, {@code credential},
+     * {@code token}, {@code apikey}, {@code privatekey}, {@code storepass}, {@code keypass} or {@code dbpass}
+     * ({@code PGPASSWORD}, {@code GITHUB_TOKEN}, {@code MYAPIKEY}, {@code STOREPASS}), and the word {@code key}
+     * or {@code keys} after the word {@code api} or {@code private} make a secret.</li>
+     * </ul>
+     * A word that only starts with one of these words ({@code TOKENIZER_MODE}, {@code PASSWORDLESS}), that is a
+     * count of them ({@code MAX_TOKENS}) or is the bare word {@code key}, which many variables that configure a
+     * path or a flag contain, is not a secret.
+     *
+     * <p>The names of the settings of Fess are not read like this: the same words are in the names of
+     * settings that configure a rule or a flag and would be hidden from the page an administrator reads to
+     * diagnose the configuration (see {@link #isSecretKey(String)}). An environment variable is named by the
+     * tool that reads it, and a variable of that kind that has such a word in its name holds a secret.
+     *
+     * @param name the name of an environment variable
+     * @return true if the name says that its value is a secret
+     */
+    public static boolean isSecretEnvName(final String name) {
+        if (name == null) {
+            return false;
+        }
+        final String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.contains("secret")) {
+            return true;
+        }
+        final String[] words = Arrays.stream(lower.split("[_.\\-]+")).filter(w -> !w.isEmpty()).toArray(String[]::new);
+        if (words.length == 0) {
+            return false;
+        }
+        final String last = words[words.length - 1];
+        if (words.length > 1) {
+            if (NOT_SECRET_LAST_WORDS.contains(last)) {
+                return false;
+            }
+            if (last.equals("pass") || last.equals("pwd")) {
+                return true;
+            }
+        }
+        for (int i = 0; i < words.length; i++) {
+            final String word = words[i];
+            if (Arrays.stream(SECRET_WORD_ENDS).anyMatch(word::endsWith)) {
+                return true;
+            }
+            if (i > 0 && (word.equals("key") || word.equals("keys")) && (words[i - 1].equals("api") || words[i - 1].equals("private"))) {
+                return true;
+            }
+        }
+        return false;
     }
 }
