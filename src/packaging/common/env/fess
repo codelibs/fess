@@ -19,7 +19,3 @@ FESS_HEAP_SIZE=512m
 # The OpenSearch server Fess talks to
 SEARCH_ENGINE_HTTP_URL=http://localhost:9200
 
-# Login sessions are kept in memory and end when Fess restarts. Uncomment to keep them
-# in OpenSearch instead, which the nodes of a cluster then share
-#FESS_SESSION_STORE=opensearch
-
