@@ -25,7 +25,7 @@ import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.junit.jupiter.api.Test;
 import org.codelibs.fesen.opensearch.index.query.MatchPhraseQueryBuilder;
-import org.codelibs.fesen.opensearch.index.query.MatchBoolPrefixQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.DisMaxQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 
 public class PhraseQueryCommandTest extends QueryTestBase {
@@ -186,7 +186,7 @@ public class PhraseQueryCommandTest extends QueryTestBase {
         QueryContext context = new QueryContext("test", false);
         QueryBuilder result = queryCommand.convertPhraseQuery(context, phraseQuery, 1.0f);
 
-        assertTrue(result instanceof MatchBoolPrefixQueryBuilder);
+        assertTrue(result instanceof DisMaxQueryBuilder);
     }
 
     @Test

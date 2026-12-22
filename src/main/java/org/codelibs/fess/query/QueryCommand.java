@@ -255,8 +255,7 @@ public abstract class QueryCommand {
 
     /**
      * Builds a match phrase query, with special handling for single CJK characters.
-     * For single CJK characters in title or content fields, uses a match bool prefix query instead: the character is
-     * analyzed like the indexed text (mapping.txt rewrites many variant kanji) and then searched as a prefix.
+     * For single CJK characters in title or content fields, uses prefix queries instead.
      * @param f The field name.
      * @param text The text to search for.
      * @return The appropriate query builder.
@@ -276,7 +275,12 @@ public abstract class QueryCommand {
                 || block == UnicodeBlock.KATAKANA //
                 || block == UnicodeBlock.HANGUL_SYLLABLES //
         ) {
-            return new MatchBoolPrefixQueryBuilder(f, text).operator(Operator.AND);
+            // A prefix query is not analyzed, so the analyzed one finds the characters that mapping.txt rewrites
+            // when a document is indexed. The plain one is kept: the analyzed one is not a prefix search for a
+            // character that has a synonym.
+            return QueryBuilders.disMaxQuery()
+                    .add(QueryBuilders.prefixQuery(f, text))
+                    .add(new MatchBoolPrefixQueryBuilder(f, text).operator(Operator.AND));
         }
         return QueryBuilders.matchPhraseQuery(f, text);
     }
