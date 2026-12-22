@@ -362,10 +362,11 @@ it is indexed without content when they hold no text. In `fess_config.properties
 `crawler.document.tika.max.compression.ratio=100` to take its whole text as 15.10 did (this needs more crawler heap), or
 `crawler.ignore.zip.bomb.exception=false` to record it as a failure URL again. After a change, an indexed document is
 read again only when the file changes: run a crawl once with "Check Last Modified" of the General screen turned off. A
-data store crawl keeps the beginning of the text in the same way, and with `crawler.ignore.zip.bomb.exception=false` it
-handles such a document as its plugin handles a failed extraction. If you have your own copy of
-`crawler/extractor+tikaExtractor.xml`, take the 15.11 file and set the limits with the `crawler.document.tika.*` keys: a
-copy from 15.10 keeps its own limits and ignores these keys.
+data store crawl keeps the beginning of the text in the same way. With `crawler.ignore.zip.bomb.exception=false` or
+`crawler.ignore.content.exception=false`, none of the text is kept, and a data store crawl handles such a document as its
+plugin handles a failed extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11
+file and set the limits with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits, ignores these
+keys, and keeps none of the text of a document over those limits.
 
 **A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
 `authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported
