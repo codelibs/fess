@@ -8,7 +8,7 @@ import { resetDom } from "../../helpers/dom.js";
 
 // vi.mock is hoisted, so the paths must be string literals (not the consts below).
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => ({
-  post: vi.fn(), get: vi.fn(), del: vi.fn(), getConfig: vi.fn(),
+  post: vi.fn(), get: vi.fn(), del: vi.fn(), getConfig: vi.fn(), setCsrfToken: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({ navigate: vi.fn() }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/auth.js", async (importOriginal) => ({
@@ -29,6 +29,7 @@ beforeEach(() => {
   api.get.mockReset();
   api.del.mockReset();
   api.getConfig.mockReset();
+  api.setCsrfToken.mockReset();
   router.navigate.mockReset();
   auth.getCurrentUser.mockReset().mockReturnValue({ name: "Al", editable: true });
   auth.promptLogin.mockReset();
@@ -185,6 +186,36 @@ describe("attach (submit)", () => {
     expect(err.textContent).toBe("error.server");
     expect(auth.endSession).not.toHaveBeenCalled();
     expect(auth.promptLogin).not.toHaveBeenCalled();
+  });
+
+  // The same user logged in again in another tab, so the token of this page is stale.
+  const staleToken = (signedInUserId) => {
+    auth.getCurrentUser.mockReturnValue({ name: "Al", user_id: "al", editable: true });
+    api.post.mockRejectedValueOnce({ code: "forbidden", httpStatus: 403 }).mockResolvedValue({});
+    api.get.mockImplementation(async (path) => path === "/ui/config"
+      ? { csrf_token: "new-token" }
+      : { authenticated: true, user: { user_id: signedInUserId } });
+    mountProfile();
+    setPasswords("current", "newpass1", "newpass1");
+    submitForm();
+  };
+
+  it("sends the password again with a new token when the token of the same user went stale", async () => {
+    staleToken("al");
+
+    const ok = document.getElementById("profile-success");
+    await vi.waitFor(() => expect(ok.textContent).toBe("profile.success"));
+    expect(api.setCsrfToken).toHaveBeenCalledWith("new-token");
+    expect(api.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not send the password again when another user is signed in now", async () => {
+    staleToken("bo");
+
+    const err = document.getElementById("profile-error");
+    await vi.waitFor(() => expect(err.textContent).toBe("error.server"));
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.setCsrfToken).not.toHaveBeenCalled();
   });
 
   it("keeps the session when only the current password is wrong", async () => {
