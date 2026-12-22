@@ -55,6 +55,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/advance.js", () => ({ a
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/cache.js", () => ({ attach: vi.fn() }));
 
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
+import * as i18n from "../../../../main/webapp/themes/bootstrap/assets/i18n.js";
 import * as auth from "../../../../main/webapp/themes/bootstrap/assets/auth.js";
 import * as router from "../../../../main/webapp/themes/bootstrap/assets/router.js";
 import * as search from "../../../../main/webapp/themes/bootstrap/assets/search.js";
@@ -78,6 +79,16 @@ const modalShow = vi.fn();
 
 const hidden = (id) => document.getElementById(id).hasAttribute("hidden");
 const headerName = () => document.getElementById("user-name")?.textContent;
+
+/** The notice shown in place of a page that needs a login; returns its button. */
+function loginNotice() {
+  const view = document.getElementById("error-view");
+  expect(view.hasAttribute("hidden")).toBe(false);
+  expect(view.querySelector('[role="status"]').textContent).toBe("flash.login_required");
+  const button = view.querySelector("button");
+  expect(button.textContent).toBe("auth.login");
+  return button;
+}
 
 /** The page as alice left it at `path`. */
 async function open(path, config = {}) {
@@ -169,8 +180,11 @@ describe("a change of the signed-in user found by a check", () => {
     expect(router.redirect).not.toHaveBeenCalled();
   });
 
-  it("does not leave for the identity provider from a page that requires login, and shows nothing", async () => {
-    await open("search?q=secret", { loginRequired: true, features: { sso_enabled: true, login_link: "sso/" } });
+  it.each([
+    ["shown", "sso/"],
+    ["disabled", false],
+  ])("does not leave for the identity provider from a page that requires login, and offers the login (login link %s)", async (_name, link) => {
+    await open("search?q=secret", { loginRequired: true, features: { sso_enabled: true, login_link: link } });
     expect(hidden("results-view")).toBe(false);
 
     await returnToTab(null);
@@ -179,10 +193,15 @@ describe("a change of the signed-in user found by a check", () => {
     expect(hidden("results-view")).toBe(true);
     expect(search.clearSearchState).toHaveBeenCalled();
     expect(search.runFromUrl).not.toHaveBeenCalled();
-    expect(document.getElementById("login-btn").getAttribute("href")).toBe("sso/");
+    expect(document.getElementById("login-btn")?.getAttribute("href")).toBe(link || undefined);
+    // Neither does the tab title name what was searched for.
+    expect(i18n.setPageTitle).toHaveBeenLastCalledWith();
+    loginNotice().click();
+    expect(router.redirect).toHaveBeenCalledWith("sso/?q=secret");
 
     // The user signs in again in another tab: the page comes back.
     await returnToTab(ALICE);
+    expect(hidden("error-view")).toBe(true);
     expect(hidden("results-view")).toBe(false);
     expect(search.runFromUrl).toHaveBeenCalledTimes(1);
   });
@@ -224,6 +243,8 @@ describe("a change of the signed-in user found by a check", () => {
     expect(router.redirect).not.toHaveBeenCalled();
     expect(document.getElementById("password-form")).toBeNull();
     expect(hidden("profile-view")).toBe(true);
+    loginNotice().click();
+    expect(router.redirect).toHaveBeenCalledWith("sso/");
   });
 
   it("asks for a login in the dialog where login is required without SSO", async () => {
