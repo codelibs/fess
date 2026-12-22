@@ -18,4 +18,14 @@ describe("admin.css target size", () => {
     expect(rule[1]).toMatch(/min-width: 24px/);
     expect(rule[1]).toMatch(/display: inline-flex/);
   });
+
+  it("keeps a link in the title of a card (the path of the storage screen) at least 24 x 24 CSS px", () => {
+    // the bucket and the folder links of /admin/storage/ were 24 x 19 and 20 x 19 px
+    const rule = css.match(/\.card-title a \{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/min-height: 24px/);
+    expect(rule[1]).toMatch(/min-width: 24px/);
+    expect(rule[1]).toMatch(/display: inline-flex/);
+    expect(rule[1]).toMatch(/align-items: center/);
+  });
 });

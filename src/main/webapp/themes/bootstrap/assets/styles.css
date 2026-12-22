@@ -134,6 +134,9 @@ button.tag-chip:hover { background: var(--bs-secondary-bg); }
 .facet-item:hover { background: var(--bs-tertiary-bg); }
 .facet-item.active { font-weight: 600; }
 .facet-item:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+/* A facet entry is a link that fills its row; an inline link is only as high as its text (18 px), so make it a block
+   at least 24 px high (WCAG 2.5.8). The count badge floats to the right inside it, as before. */
+#facet-body .list-group-item > a, #facet-body-mobile .list-group-item > a { display: block; min-height: 24px; }
 /* Selected facet (list-group-item.active): the JSP doesn't paint applied facets with
    Bootstrap's heavy blue active style. Use a subtle bold + light background instead so
    the label/link text stays readable (applied filters are also shown as active-chips

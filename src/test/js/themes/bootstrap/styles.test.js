@@ -47,6 +47,17 @@ describe("styles.css target size", () => {
     expect(rule[1]).toMatch(/justify-content: center/);
   });
 
+  it("keeps a facet entry, a link that fills its row, at least 24 px high", () => {
+    // an inline link is as high as its text: 18 px at 1280 px, where the facets are in the sidebar
+    for (const id of ["facet-body", "facet-body-mobile"]) {
+      expect(css).toMatch(new RegExp(`#${id} \\.list-group-item > a[,\\s{]`));
+    }
+    const rule = css.match(/#facet-body \.list-group-item > a, #facet-body-mobile \.list-group-item > a \{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/display: block/);
+    expect(rule[1]).toMatch(/min-height: 24px/);
+  });
+
   it("keeps each popular word, on the home page, in the results header and in the empty state, at least 24 x 24 CSS px", () => {
     const rule = css.match(/#home-popular-words a, #results-popular-words a, #popular-words a \{([^}]*)\}/);
     expect(rule).not.toBeNull();

@@ -496,6 +496,18 @@ describe("renderPopularWords", () => {
     expect(anchors[1].getAttribute("href")).toBe("search?q=b");
   });
 
+  it("shows the words from the fourth on only from the sm breakpoint, as inline-flex boxes like the first three", () => {
+    // the words are inline-flex boxes (styles.css); the utility that shows them from sm on has to be inline-flex too, because
+    // d-sm-inline-block would win over the stylesheet and leave the word at the top of a box that is only min-height 24 px
+    mountBody('<div id="pw" class="d-none"></div>');
+    const target = document.getElementById("pw");
+    renderPopularWords(["a", "b", "c", "d", "e"], target);
+    const anchors = Array.from(target.querySelectorAll("a"));
+    expect(anchors.map((a) => a.classList.contains("d-none"))).toEqual([false, false, false, true, true]);
+    expect(anchors.slice(3).every((a) => a.classList.contains("d-sm-inline-flex"))).toBe(true);
+    expect(anchors.some((a) => a.classList.contains("d-sm-inline-block"))).toBe(false);
+  });
+
   it("percent-encodes a word containing a space", () => {
     mountBody('<div id="pw"></div>');
     const target = document.getElementById("pw");

@@ -185,7 +185,7 @@ export function renderHomeFlash(message, level = "info") {
 /**
  * Fetch popular words from /api/v2/popular-words and render them in #home-popular-words.
  * Delegates to the shared renderPopularWords renderer (parity-r3 A7): first 3 always
- * visible, index ≥ 3 carry d-sm-inline-block; no hard slice-to-5.
+ * visible, index ≥ 3 carry d-sm-inline-flex; no hard slice-to-5.
  */
 async function renderHomePopularWords() {
   const host = document.getElementById("home-popular-words");
