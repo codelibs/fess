@@ -18,8 +18,11 @@ package org.codelibs.fess.query;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
+import org.apache.lucene.search.FuzzyQuery;
 import org.apache.lucene.search.TermRangeQuery;
+import org.apache.lucene.search.WildcardQuery;
 import org.apache.lucene.search.MatchAllDocsQuery;
+import org.apache.lucene.search.PrefixQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermQuery;
 import org.codelibs.fess.entity.QueryContext;
@@ -41,6 +44,9 @@ public class BooleanQueryCommandTest extends QueryTestBase {
         new TermQueryCommand().register();
         new MatchAllQueryCommand().register();
         new TermRangeQueryCommand().register();
+        new PrefixQueryCommand().register();
+        new WildcardQueryCommand().register();
+        new FuzzyQueryCommand().register();
 
         // Initialize and register BooleanQueryCommand
         booleanQueryCommand = new BooleanQueryCommand();
@@ -362,7 +368,7 @@ public class BooleanQueryCommandTest extends QueryTestBase {
     /** Returns the clause that lets an analyzer-removed word match every document, or null if the query has none. */
     private static MatchPhraseQueryBuilder ignorableClause(final QueryBuilder query) {
         if (query instanceof final BoolQueryBuilder bool && bool.should().size() == 2
-                && bool.should().get(1) instanceof final MatchPhraseQueryBuilder phrase && phrase.zeroTermsQuery() == ZeroTermsQuery.ALL) {
+                && bool.should().get(0) instanceof final MatchPhraseQueryBuilder phrase && phrase.zeroTermsQuery() == ZeroTermsQuery.ALL) {
             return phrase;
         }
         return null;
@@ -380,6 +386,22 @@ public class BooleanQueryCommandTest extends QueryTestBase {
         assertNull(ignorableClause(result.must().get(1)));
         // "warranty" is longer than any stop word, so it already has to be found
         assertTrue(result.filter().isEmpty());
+    }
+
+    /**
+     * The highlighter gives a word the boost of the last clause that names it, so the clause with no boost has to come
+     * before the query of the word. Otherwise the word weighs nothing when the snippet is chosen.
+     */
+    @Test
+    public void test_stopWord_queryOfWordComesLast() {
+        final BoolQueryBuilder result = convert(must(word("to")), must(word("be")));
+
+        for (final QueryBuilder clause : result.must()) {
+            final BoolQueryBuilder ignorable = (BoolQueryBuilder) clause;
+            assertEquals(0.0f, ignorable.should().get(0).boost());
+            // the filter holds the queries of the words as they are
+            assertTrue(((BoolQueryBuilder) result.filter().get(0)).should().contains(ignorable.should().get(1)));
+        }
     }
 
     @Test
@@ -401,11 +423,23 @@ public class BooleanQueryCommandTest extends QueryTestBase {
                 .add(new TermQuery(new Term("label", "b")), BooleanClause.Occur.SHOULD)
                 .build();
         for (final org.apache.lucene.search.Query condition : new org.apache.lucene.search.Query[] { new TermQuery(new Term("label", "a")),
-                TermRangeQuery.newStringRange("timestamp", "a", "b", true, true), labels }) {
+                TermRangeQuery.newStringRange("timestamp", "a", "b", true, true), labels, new PrefixQuery(new Term("url", "http")),
+                new WildcardQuery(new Term("url", "*.pdf")), new FuzzyQuery(new Term("title", "warranty")) }) {
             final BoolQueryBuilder result = convert(must(word("the")), must(condition));
 
             assertEquals(1, result.filter().size());
             assertEquals(1, ((BoolQueryBuilder) result.filter().get(0)).should().size());
+        }
+    }
+
+    @Test
+    public void test_stopWord_wordsSearchedByPrefixAreWords() {
+        for (final org.apache.lucene.search.Query words : new org.apache.lucene.search.Query[] {
+                new PrefixQuery(new Term("_default", "warr")), new WildcardQuery(new Term("_default", "warr*y")) }) {
+            final BoolQueryBuilder result = convert(must(word("the")), must(words));
+
+            assertNotNull(ignorableClause(result.must().get(0)));
+            assertTrue(result.filter().isEmpty());
         }
     }
 
@@ -439,10 +473,10 @@ public class BooleanQueryCommandTest extends QueryTestBase {
 
     @Test
     public void test_stopWord_candidates() {
-        for (final String text : new String[] { "the", "there", "the,", "there.", "&", "→", "warm" }) {
+        for (final String text : new String[] { "the", "The", "there", "the,", "there.", "&", "→", "warm", "it", "a", "A", "I" }) {
             assertTrue(booleanQueryCommand.canBeRemoved(text), text);
         }
-        for (final String text : new String[] { "policy", "経費", "の", "à", "a1", "2024" }) {
+        for (final String text : new String[] { "policy", "経費", "の", "à", "a1", "2024", "IT", "NO", "IT,", "AT&T" }) {
             assertFalse(booleanQueryCommand.canBeRemoved(text), text);
         }
     }

@@ -16,6 +16,7 @@
 package org.codelibs.fess.query;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
@@ -23,10 +24,10 @@ import org.apache.logging.log4j.Logger;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.BoostQuery;
+import org.apache.lucene.search.MultiTermQuery;
 import org.apache.lucene.search.PhraseQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermQuery;
-import org.apache.lucene.search.TermRangeQuery;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.exception.InvalidQueryException;
@@ -144,12 +145,17 @@ public class BooleanQueryCommand extends QueryCommand {
 
     /**
      * Checks if a word can be an English stop word or a symbol. Punctuation next to the word is not counted.
+     * A word of two or more letters that are all in upper case is taken to be an abbreviation, such as IT or NO, which
+     * the analyzer of another language keeps.
      * @param text The word.
-     * @return True if the word has no digit, no letter outside ASCII and only a few letters.
+     * @return True if the word has no digit, no letter outside ASCII, only a few letters and is no abbreviation.
      */
     protected boolean canBeRemoved(final String text) {
-        return text.codePoints().noneMatch(c -> Character.isDigit(c) || c > 0x7f && Character.isLetter(c))
-                && text.codePoints().filter(Character::isLetter).count() <= MAX_STOP_WORD_LENGTH;
+        if (text.codePoints().anyMatch(c -> Character.isDigit(c) || c > 0x7f && Character.isLetter(c))) {
+            return false;
+        }
+        final int[] letters = text.codePoints().filter(Character::isLetter).toArray();
+        return letters.length <= MAX_STOP_WORD_LENGTH && (letters.length < 2 || !Arrays.stream(letters).allMatch(Character::isUpperCase));
     }
 
     /**
@@ -160,15 +166,17 @@ public class BooleanQueryCommand extends QueryCommand {
      * @return The query that also accepts a removed word.
      */
     protected QueryBuilder buildIgnorableQuery(final QueryBuilder queryBuilder, final String word) {
+        // The highlighter gives a word the boost of the last clause that names it, so the clause with no boost has to
+        // come first. After the query of the word, it would leave the word out of the choice of the snippet.
         return QueryBuilders.boolQuery()
-                .should(queryBuilder)
                 .should(QueryBuilders.matchPhraseQuery(ComponentUtil.getFessConfig().getIndexFieldContent(), word)
                         .zeroTermsQuery(ZeroTermsQuery.ALL)
-                        .boost(0.0f));
+                        .boost(0.0f))
+                .should(queryBuilder);
     }
 
     /**
-     * Checks if a query only narrows the result by the value of a field, such as a label or a date range.
+     * Checks if a query only narrows the result by the value of a field, such as a label, a file name or a date range.
      * @param query The query.
      * @return True if the query has no word searched in the default fields.
      */
@@ -185,6 +193,10 @@ public class BooleanQueryCommand extends QueryCommand {
         if (query instanceof final PhraseQuery phraseQuery) {
             return !Constants.DEFAULT_FIELD.equals(phraseQuery.getTerms()[0].field());
         }
-        return query instanceof TermRangeQuery;
+        if (query instanceof final MultiTermQuery multiTermQuery) {
+            // a range, prefix, wildcard or fuzzy condition
+            return !Constants.DEFAULT_FIELD.equals(multiTermQuery.getField());
+        }
+        return false;
     }
 }
