@@ -44,7 +44,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/search.js", () => ({
   forgetNum: vi.fn(),
   cancelSearch: vi.fn(),
 }));
-vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ attachSuggest: vi.fn() }));
+vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ attachSuggest: vi.fn(), createSuggestProvider: vi.fn(() => ({ accepts: () => false })) }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", async (importOriginal) => ({
   ...(await importOriginal()),
   redirect: vi.fn(),
