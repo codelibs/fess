@@ -579,6 +579,11 @@ ul.has-error li { display: flex; gap: 0.4rem; align-items: baseline; }
 .table tbody tr:last-child > td:first-child { border-bottom-left-radius: 9px; }
 .table tbody tr:last-child > td:last-child { border-bottom-right-radius: 9px; }
 .table-sm th, .table-sm td { padding: 0.4rem 0.7rem; }
+/* a link that is the content of a cell (the words of the search log tables, a session id) is a target of its own:
+   keep it at least 24 x 24 CSS px (WCAG 2.5.8), as the breadcrumb and footer links are (a button keeps its own size) */
+.table td > a:not(.btn) { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; }
+/* the links of a card title (the bucket and the folders of the path on the storage screen) are targets of their own, too */
+.card-title a { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; }
 .table-hover tbody tr:hover > td, .table tbody tr.active > td { background: var(--sunken); }
 .table tr[data-href] { cursor: pointer; }
 .table tr[data-href]:hover > td { background: var(--sunken); }

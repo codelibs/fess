@@ -138,6 +138,9 @@ button.tag-chip:hover { background: var(--bs-secondary-bg); }
 .facet-item:hover { background: var(--bs-tertiary-bg); }
 .facet-item.active { font-weight: 600; }
 .facet-item:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+/* A facet entry is a link that fills its row; an inline link is only as high as its text (18 px), so make it a block
+   at least 24 px high (WCAG 2.5.8). The count badge floats to the right inside it, as before. */
+#facet-body .list-group-item > a, #facet-body-mobile .list-group-item > a { display: block; min-height: 24px; }
 /* Selected facet (list-group-item.active): the JSP doesn't paint applied facets with
    Bootstrap's heavy blue active style. Use a subtle bold + light background instead so
    the label/link text stays readable (applied filters are also shown as active-chips
@@ -272,6 +275,8 @@ legend { display: none; }
 #home-view .searchButtonBox { margin-top: 1em; }
 /* Popular-words line sits directly under the query box; add a little top spacing. */
 #home-popular-words { margin-top: 0.75rem; }
+/* The popular words are links in a row (home, results header, empty state): keep each one at least 24 x 24 CSS px (WCAG 2.5.8). */
+#home-popular-words a, #results-popular-words a, #popular-words a { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; }
 /* JSP .form-control { border-radius: 0 } — the home search input has square corners. */
 #home-view .form-control { border-radius: 0; }
 /* JSP mobile rules: cap the logo width and reduce the top margin under 576px. */
@@ -319,8 +324,9 @@ footer[role="contentinfo"] {
    inside keeps .url-copy/.url-copied, so the colour rules below still apply.
    vertical-align:middle keeps the inline-block button aligned with the adjacent
    <cite> text (an inline <i> baseline-aligns differently). The focus ring comes
-   from the global :focus-visible rule. */
-#result .url-copy-btn { background: none; border: 0; padding: 0; margin: 0; font: inherit; line-height: 1; vertical-align: middle; color: inherit; cursor: pointer; }
+   from the global :focus-visible rule. The box is at least 24 x 24 CSS px (WCAG 2.5.8) with the glyph
+   centred in it. */
+#result .url-copy-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; background: none; border: 0; padding: 0; margin: 0; font: inherit; line-height: 1; vertical-align: middle; color: inherit; cursor: pointer; }
 #result .url-copy { color: #007bff; }
 #result .url-copied { color: #2c974b; }
 #result .favorited { display: none; }

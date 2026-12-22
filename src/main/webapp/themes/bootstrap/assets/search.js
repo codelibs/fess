@@ -2672,7 +2672,7 @@ function renderActiveChips() {
 
 /**
  * Unified popular-words renderer — shared by home, empty-state, and results header slots.
- * JSP parity: first 3 words are always visible; index ≥ 3 carry class d-sm-inline-block
+ * JSP parity: first 3 words are always visible; index ≥ 3 carry class d-sm-inline-flex
  * (hidden on xs, visible on sm+). No fixed upper-limit slice (was slice(0,5)).
  *
  * @param {string[]} words    - array of popular word strings
@@ -2694,7 +2694,8 @@ export function renderPopularWords(words, targetEl) {
     // resets start, pushes history). No inline click handler — parity-r3 review:
     // an inline runSearch() here double-fired the search alongside the router.
     const a = el("a", {
-      className: "me-1" + (i >= 3 ? " d-sm-inline-block d-none" : ""),
+      // d-sm-inline-flex, not -block: the link is an inline-flex box (styles.css) so that it is at least 24 px high with the word centred
+      className: "me-1" + (i >= 3 ? " d-sm-inline-flex d-none" : ""),
       text: w,
       attrs: {
         href: "search?q=" + encodeURIComponent(w),
