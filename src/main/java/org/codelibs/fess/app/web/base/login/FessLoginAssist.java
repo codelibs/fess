@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.function.Function;
 
@@ -39,6 +40,7 @@ import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.session.SessionStore;
 import org.codelibs.fess.sso.SsoAuthenticator;
 import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.util.ComponentUtil;
@@ -226,6 +228,21 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
         final FessUserBean userBean = super.saveLoginInfoToSession(user);
         sessionManager.removeAttribute(SessionCsrfTokenManager.SESSION_ATTR);
         return userBean;
+    }
+
+    /**
+     * Logs out. A session that could not be read from the session store in this request is ended there as well,
+     * since there is no session here to invalidate.
+     */
+    @SuppressWarnings("unchecked")
+    @Override
+    public void logout() {
+        LaRequestUtil.getOptionalRequest().ifPresent(request -> {
+            if (request.getServletContext().getAttribute(SessionStore.END_UNREAD_ATTRIBUTE) instanceof final Consumer<?> end) {
+                ((Consumer<String>) end).accept(request.getRequestedSessionId());
+            }
+        });
+        super.logout();
     }
 
     /**

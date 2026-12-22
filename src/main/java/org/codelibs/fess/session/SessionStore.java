@@ -95,6 +95,9 @@ public class SessionStore {
     /** The name of the {@link ServletContext} attribute through which the Tomcat side saves the sessions that hold a value. */
     public static final String PERSIST_HOLDING_ATTRIBUTE = "fess.session.persistHolding";
 
+    /** The name of the {@link ServletContext} attribute through which a logout ends a session that could not be read. */
+    public static final String END_UNREAD_ATTRIBUTE = "fess.session.endUnread";
+
     /** The environment variable that selects the session store. */
     public static final String ENV_NAME = "FESS_SESSION_STORE";
 

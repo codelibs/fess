@@ -79,6 +79,12 @@ public class FessSessionManager extends ManagerBase {
     /** The ServletContext attribute that holds the function saving the sessions that hold a given value. */
     public static final String PERSIST_HOLDING_ATTRIBUTE = "fess.session.persistHolding";
 
+    /**
+     * The name of the servlet context attribute that holds {@link #endUnread(String)} as a {@code Consumer} of session
+     * IDs, for a logout.
+     */
+    public static final String END_UNREAD_ATTRIBUTE = "fess.session.endUnread";
+
     /** The bridge operation that reads a session. */
     public static final String OP_LOAD = "load";
 
@@ -547,6 +553,18 @@ public class FessSessionManager extends ManagerBase {
     }
 
     /**
+     * Ends the session of the ID if it could not be read in this request, for a logout: the request cannot invalidate
+     * a session it did not get, and the client keeps its ID, so the next request would be logged in again.
+     *
+     * @param id the requested session ID
+     */
+    protected void endUnread(final String id) {
+        if (isUnread(id)) {
+            deleteFromStore(id);
+        }
+    }
+
+    /**
      * Records that the current thread touched a session.
      *
      * @param session the session
@@ -621,6 +639,8 @@ public class FessSessionManager extends ManagerBase {
         if (context != null) {
             final Consumer<Predicate<Object>> persistHolding = this::persistHolding;
             context.getServletContext().setAttribute(PERSIST_HOLDING_ATTRIBUTE, persistHolding);
+            final Consumer<String> endUnread = this::endUnread;
+            context.getServletContext().setAttribute(END_UNREAD_ATTRIBUTE, endUnread);
         }
         setState(LifecycleState.STARTING);
     }
@@ -631,6 +651,7 @@ public class FessSessionManager extends ManagerBase {
         final Context context = getContext();
         if (context != null) {
             context.getServletContext().removeAttribute(PERSIST_HOLDING_ATTRIBUTE);
+            context.getServletContext().removeAttribute(END_UNREAD_ATTRIBUTE);
         }
         // Local copies only: expiry does not delete from the store, so the sessions stay usable on other nodes.
         for (final Session session : findSessions()) {

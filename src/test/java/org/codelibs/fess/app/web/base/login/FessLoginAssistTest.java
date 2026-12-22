@@ -19,12 +19,16 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import java.util.function.Consumer;
 import org.codelibs.fess.api.v2.SessionCsrfTokenManager;
 import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.crypto.bcrypt.BCrypt;
@@ -37,6 +41,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.cbean.UserCB;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.session.SessionStore;
 import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -638,6 +643,23 @@ public class FessLoginAssistTest extends UnitFessTestCase {
         assertTrue(session.values().stream().anyMatch(FessUserBean.class::isInstance));
         // a login posted from another site still receives its session cookie
         assertEquals(Boolean.TRUE, getMockRequest().getAttribute(SessionCookieProcessor.LOGIN_ATTRIBUTE));
+    }
+
+    @Test
+    public void test_logout_endsTheSessionThatCouldNotBeRead() throws Exception {
+        final List<String> ended = new ArrayList<>();
+        getMockRequest().getServletContext().setAttribute(SessionStore.END_UNREAD_ATTRIBUTE, (Consumer<String>) ended::add);
+        final SessionManager sessionManager = (SessionManager) Proxy.newProxyInstance(SessionManager.class.getClassLoader(),
+                new Class<?>[] { SessionManager.class }, (proxy, method, args) -> null);
+        final FessLoginAssist assist = new FessLoginAssist();
+        setField(TypicalLoginAssist.class, assist, "sessionManager", sessionManager);
+        setField(FessLoginAssist.class, assist, "sessionManager", sessionManager);
+        try {
+            assist.logout();
+            assertEquals(Arrays.asList(getMockRequest().getRequestedSessionId()), ended);
+        } finally {
+            getMockRequest().getServletContext().removeAttribute(SessionStore.END_UNREAD_ATTRIBUTE);
+        }
     }
 
     // ---------------------------------------------------------------------

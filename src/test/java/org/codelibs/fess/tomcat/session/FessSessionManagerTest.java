@@ -34,6 +34,7 @@ import org.apache.catalina.Session;
 import org.apache.catalina.core.StandardContext;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.util.StandardSessionIdGenerator;
+import org.codelibs.fess.session.SessionStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -613,6 +614,50 @@ public class FessSessionManagerTest {
         // outside a request nothing is remembered
         assertNull(manager.findSession("asked"));
         assertFalse(manager.isUnread("asked"));
+    }
+
+    @Test
+    public void test_endUnread_endsTheStoredSessionThatCouldNotBeRead() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager nodeA = newManager(store);
+        final FessSessionManager nodeB = newManager(store);
+        final String readable = request(nodeA, null, true, s -> s.setAttribute("user", "alice")).getId();
+        final String unread = request(nodeA, null, true, s -> s.setAttribute("user", "bob")).getId();
+
+        assertTrue(nodeB.beginRequest());
+        store.down = true;
+        assertNull(nodeB.findSession(unread));
+        store.down = false;
+        // only the session this request could not read is ended
+        nodeB.endUnread(readable);
+        nodeB.endUnread(unread);
+        nodeB.endRequest();
+
+        assertTrue(store.docs.containsKey(readable));
+        assertFalse(store.docs.containsKey(unread));
+        assertNull(request(nodeA, unread, false, null));
+    }
+
+    @Test
+    public void test_endUnread_whileTheStoreIsStillDown_refusesTheSessionHere() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager nodeA = newManager(store);
+        final FessSessionManager nodeB = newManager(store);
+        final String id = request(nodeA, null, true, s -> s.setAttribute("user", "alice")).getId();
+
+        assertTrue(nodeB.beginRequest());
+        store.down = true;
+        assertNull(nodeB.findSession(id));
+        nodeB.endUnread(id);
+        nodeB.endRequest();
+
+        store.down = false;
+        assertNull(request(nodeB, id, false, null));
+    }
+
+    @Test
+    public void test_endUnreadAttribute_isTheOneTheWebApplicationReads() {
+        assertEquals(SessionStore.END_UNREAD_ATTRIBUTE, FessSessionManager.END_UNREAD_ATTRIBUTE);
     }
 
     @Test
