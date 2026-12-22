@@ -209,6 +209,20 @@ describe("attach (submit)", () => {
     expect(api.post).toHaveBeenCalledTimes(2);
   });
 
+  it("does not repeat a write refused for another reason than the token", async () => {
+    auth.getCurrentUser.mockReturnValue({ name: "Al", user_id: "al", editable: true });
+    api.post.mockRejectedValue({ code: "password_change_required", httpStatus: 403 });
+    api.get.mockResolvedValue({ authenticated: true, user: { user_id: "al" } });
+    mountProfile();
+    setPasswords("current", "newpass1", "newpass1");
+
+    submitForm();
+
+    const err = document.getElementById("profile-error");
+    await vi.waitFor(() => expect(err.classList.contains("d-none")).toBe(false));
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
   it("does not send the password again when another user is signed in now", async () => {
     staleToken("bo");
 
@@ -487,6 +501,24 @@ describe("passkey section", () => {
     expect(api.del).toHaveBeenCalledWith("/auth/passkey/Ag");
     expect(document.getElementById("passkey-success").textContent).toBe("profile.passkey_deleted");
     expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes with a new token when the token of the same user went stale", async () => {
+    auth.getCurrentUser.mockReturnValue({ name: "Al", user_id: "al", editable: true });
+    api.get.mockImplementation(async (path) => {
+      if (path === "/ui/config") return { csrf_token: "new-token" };
+      return path === "/auth/me" ? { authenticated: true, user: { user_id: "al" } } : LIST;
+    });
+    api.del.mockRejectedValueOnce({ code: "forbidden", httpStatus: 403 }).mockResolvedValue({});
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    await mountAndLoad();
+
+    document.querySelector("#passkey-list li button").click();
+
+    const ok = document.getElementById("passkey-success");
+    await vi.waitFor(() => expect(ok.textContent).toBe("profile.passkey_deleted"));
+    expect(api.del).toHaveBeenCalledTimes(2);
+    expect(api.setCsrfToken).toHaveBeenCalledWith("new-token");
   });
 
   it("names each Delete button after its passkey, so a screen reader can tell them apart", async () => {

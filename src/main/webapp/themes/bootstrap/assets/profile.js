@@ -22,7 +22,7 @@ async function writeWithFreshToken(write) {
   try {
     return await write();
   } catch (e) {
-    if (!e || e.httpStatus !== 403 || (e.details && e.details.reason)) throw e;
+    if (e?.httpStatus !== 403 || e.code !== "forbidden") throw e;
     const env = await api.get("/auth/me").catch(() => null);
     const userId = env && env.authenticated && env.user && env.user.user_id;
     if (!userId || userId !== getCurrentUser()?.user_id) throw e;
