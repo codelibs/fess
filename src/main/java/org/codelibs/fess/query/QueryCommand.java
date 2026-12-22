@@ -34,7 +34,9 @@ import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.util.LaRequestUtil;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.DisMaxQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.MatchBoolPrefixQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.MatchNoneQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.Operator;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 import org.codelibs.fesen.opensearch.search.sort.SortBuilder;
@@ -253,7 +255,8 @@ public abstract class QueryCommand {
 
     /**
      * Builds a match phrase query, with special handling for single CJK characters.
-     * For single CJK characters in title or content fields, uses prefix query instead.
+     * For single CJK characters in title or content fields, uses a match bool prefix query instead: the character is
+     * analyzed like the indexed text (mapping.txt rewrites many variant kanji) and then searched as a prefix.
      * @param f The field name.
      * @param text The text to search for.
      * @return The appropriate query builder.
@@ -273,7 +276,7 @@ public abstract class QueryCommand {
                 || block == UnicodeBlock.KATAKANA //
                 || block == UnicodeBlock.HANGUL_SYLLABLES //
         ) {
-            return QueryBuilders.prefixQuery(f, text);
+            return new MatchBoolPrefixQueryBuilder(f, text).operator(Operator.AND);
         }
         return QueryBuilders.matchPhraseQuery(f, text);
     }
