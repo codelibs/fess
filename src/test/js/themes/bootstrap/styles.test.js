@@ -52,6 +52,36 @@ describe("styles.css dark colour scheme", () => {
   });
 });
 
+describe("styles.css code colour", () => {
+  // WCAG 2.x contrast ratio of two #rrggbb colours
+  const luminance = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  it("reads at 4.5:1 or more in the light scheme, on the help page's code and in a chat answer", () => {
+    // Bootstrap's --bs-code-color #d63384 is 4.27:1 on the #f8f9fa of `.help-section code` (the search syntax examples)
+    const rule = css.match(/\n\[data-bs-theme="light"\] \{ --bs-code-color: (#[0-9a-f]{6}); \}/);
+    expect(rule).not.toBeNull();
+    const help = css.match(/\.help-section code \{ background: (#[0-9a-f]{6});/);
+    expect(help).not.toBeNull();
+    expect(contrast(rule[1], help[1])).toBeGreaterThanOrEqual(4.5);
+    // the code of a chat answer lies on the assistant's bubble, --bs-tertiary-bg (#f8f9fa in the light scheme)
+    expect(contrast(rule[1], "#f8f9fa")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("leaves the dark scheme to Bootstrap's own code colour", () => {
+    // :root also matches <html data-bs-theme="dark">, so a rule on :root would override the dark value
+    const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{[^{}]*--bs-code-color[^{}]*\}/g)].map(m => m[1].trim());
+    expect(rules).toEqual(['[data-bs-theme="light"]']);
+  });
+});
+
 describe("styles.css while app.js sets the page up", () => {
   const html = readFileSync(join(repoRoot, "src/main/webapp/themes/bootstrap/index.html"), "utf8");
   // Applied to the shipped index.html, so a rule that no longer matches its markup fails here.
