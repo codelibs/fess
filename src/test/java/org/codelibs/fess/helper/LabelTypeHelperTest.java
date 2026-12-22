@@ -131,6 +131,20 @@ public class LabelTypeHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_matchLocale_portugueseRequest() {
+        final Locale ptBR = Locale.of("pt", "BR");
+        // a label of pt_BR is shown to every Portuguese request, as the bundled theme shows them its pt-BR bundle
+        assertTrue(labelTypeHelper.matchLocale(ptBR, ptBR));
+        assertTrue(labelTypeHelper.matchLocale(Locale.of("pt"), ptBR));
+        assertTrue(labelTypeHelper.matchLocale(Locale.of("pt", "PT"), ptBR));
+        // what matched as the request came still matches: a label of pt_PT, or of pt
+        assertTrue(labelTypeHelper.matchLocale(Locale.of("pt", "PT"), Locale.of("pt", "PT")));
+        assertTrue(labelTypeHelper.matchLocale(Locale.of("pt", "PT"), Locale.of("pt")));
+        // another language is not shown it
+        assertFalse(labelTypeHelper.matchLocale(Locale.of("es", "ES"), ptBR));
+    }
+
+    @Test
     public void test_getLabelTypeItemList_searchRequestType() {
         List<Map<String, String>> result = labelTypeHelper.getLabelTypeItemList(SearchRequestType.SEARCH);
         assertNotNull(result);

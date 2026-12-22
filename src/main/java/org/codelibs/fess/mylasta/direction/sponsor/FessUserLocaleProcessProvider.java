@@ -53,7 +53,7 @@ public class FessUserLocaleProcessProvider implements UserLocaleProcessProvider 
                 return requestManager.getParameter(name)
                         .filter(StringUtil::isNotBlank)
                         .map(LocaleUtils::toLocale)
-                        .map(LocaleUtil::toChineseRegionLocale);
+                        .map(LocaleUtil::toBundleLocale);
             } catch (final Exception e) {
                 logger.debug("Failed to parse locale: name={}", name, e);
             }
@@ -62,17 +62,18 @@ public class FessUserLocaleProcessProvider implements UserLocaleProcessProvider 
     }
 
     /**
-     * Gives the locale of the request when it is a Chinese locale: it is read as simplified or traditional Chinese
-     * ({@link LocaleUtil#toChineseRegionLocale(Locale)}), as the message bundles are named by language and country
-     * (a bare {@code zh} or {@code zh-SG} is {@code zh_CN}). Any other locale is left to the browser.
+     * Gives the locale of the request when it is a Chinese or Portuguese locale: it is read as simplified or
+     * traditional Chinese or as Brazilian Portuguese ({@link LocaleUtil#toBundleLocale(Locale)}), as the message
+     * bundles of these languages are named by language and country (a bare {@code zh} or {@code zh-SG} is
+     * {@code zh_CN}, a {@code pt} or {@code pt-PT} is {@code pt_BR}). Any other locale is left to the browser.
      *
      * @param requestManager the manager of the request
-     * @return the locale read as simplified or traditional Chinese, or empty for the browser default
+     * @return the locale read as a bundle locale of Chinese or Portuguese, or empty for the browser default
      */
     @Override
     public OptionalThing<Locale> getRequestedLocale(final RequestManager requestManager) {
         final Locale locale = requestManager.getRequest().getLocale();
-        final Locale regionLocale = LocaleUtil.toChineseRegionLocale(locale);
+        final Locale regionLocale = LocaleUtil.toBundleLocale(locale);
         if (locale != null && !locale.equals(regionLocale)) {
             return OptionalObject.of(regionLocale);
         }

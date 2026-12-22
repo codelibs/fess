@@ -153,6 +153,20 @@ public class V2EnvelopeWriterTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_writeInvalidRequest_readsEveryPortugueseLocaleAsBrazilian() throws Exception {
+        final org.codelibs.fess.api.v2.handlers.InvalidRequestParameterException cause =
+                new org.codelibs.fess.api.v2.handlers.InvalidRequestParameterException(
+                        messages -> messages.addErrorsInvalidStartPosition(org.lastaflute.core.message.UserMessages.GLOBAL_PROPERTY_KEY),
+                        "start must be non-negative, got: -1");
+        // the only Portuguese bundle is pt_BR, as the bundled theme shows its pt-BR bundle to a bare pt and to pt-PT
+        for (final String tag : new String[] { "pt", "pt-PT", "pt-BR", "pt-AO" }) {
+            final CapturingResponse res = new CapturingResponse();
+            new V2EnvelopeWriter().writeInvalidRequest(res, cause, java.util.Locale.forLanguageTag(tag));
+            assertTrue(tag + " " + res.body(), res.body().contains("A posição inicial deve ser 0 ou maior."));
+        }
+    }
+
+    @Test
     public void test_writeInvalidRequest_namesTheParameterAndTheLimit_inTheCallersLanguage() throws Exception {
         final org.codelibs.fess.api.v2.handlers.InvalidRequestParameterException cause =
                 org.junit.jupiter.api.Assertions.assertThrows(org.codelibs.fess.api.v2.handlers.InvalidRequestParameterException.class,
