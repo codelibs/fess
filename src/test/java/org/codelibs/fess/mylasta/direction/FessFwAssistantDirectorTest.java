@@ -68,6 +68,7 @@ public class FessFwAssistantDirectorTest extends UnitFessTestCase {
             } catch (final FessConfigurationException e) {
                 assertTrue(e.getMessage(), e.getMessage().contains("app.cipher.key"));
                 assertTrue(e.getMessage(), e.getMessage().contains("fess-setup init"));
+                assertSourcesNamed(e.getMessage());
             }
         }
     }
@@ -79,6 +80,7 @@ public class FessFwAssistantDirectorTest extends UnitFessTestCase {
             fail();
         } catch (final FessConfigurationException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("app.cipher.key"));
+            assertSourcesNamed(e.getMessage());
         }
     }
 
@@ -105,9 +107,18 @@ public class FessFwAssistantDirectorTest extends UnitFessTestCase {
                     assertTrue(e.getMessage(), e.getMessage().contains("app.cipher.key"));
                     assertTrue(e.getMessage(), e.getMessage().contains(key.length() + " bytes"));
                     assertFalse(e.getMessage(), e.getMessage().contains(key));
+                    // the key may come from fess_config.properties or from FESS_CONFIG_APP_CIPHER_KEY: the message names both
+                    assertSourcesNamed(e.getMessage());
                 }
             }
         }
+    }
+
+    private void assertSourcesNamed(final String message) {
+        // not "in fess_config.properties" alone: a value that came from the environment is not in that file
+        assertFalse(message, message.contains("app.cipher.key in fess_config.properties"));
+        assertTrue(message, message.contains("fess_config.properties"));
+        assertTrue(message, message.contains("FESS_CONFIG_APP_CIPHER_KEY"));
     }
 
     @Test
