@@ -69,11 +69,11 @@ installation must start with another password: run `bin/fess-setup init`, or set
 (for example with the environment variable `FESS_CONFIG_INDEX_USER_INITIAL_PASSWORD`) before the first start,
 which creates the `admin` user. Calls of the admin API with an access token are not affected.
 
-Login sessions stay across the upgrade, including those in the OpenSearch session store
-(`FESS_SESSION_STORE=opensearch`), and nodes of both versions share them. A session opened before the upgrade
-with such a password is not held. While nodes of both versions run, a 15.10 node does not hold such a session
-either, and a session it has stored is no longer held. Change the password of such an account after the
-upgrade.
+With the OpenSearch session store (`FESS_SESSION_STORE=opensearch`), login sessions stay across the upgrade and
+nodes of both versions share them. With the default in-memory sessions, the restart logs everyone out. A stored
+session opened before the upgrade with such a password is not held. While nodes of both versions run, a 15.10
+node does not hold such a session either, and a session it has stored is no longer held. Change the password of
+such an account after the upgrade.
 
 **Fess warns at start while the `admin` user still has a password that `password.invalid.admin.passwords` lists**
 (the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it
