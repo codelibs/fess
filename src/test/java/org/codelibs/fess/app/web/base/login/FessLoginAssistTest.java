@@ -15,12 +15,12 @@
  */
 package org.codelibs.fess.app.web.base.login;
 
+import jakarta.servlet.http.Cookie;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
@@ -654,9 +654,10 @@ public class FessLoginAssistTest extends UnitFessTestCase {
         final FessLoginAssist assist = new FessLoginAssist();
         setField(TypicalLoginAssist.class, assist, "sessionManager", sessionManager);
         setField(FessLoginAssist.class, assist, "sessionManager", sessionManager);
+        getMockRequest().addCookie(new Cookie("jsessionid", "asked"));
         try {
             assist.logout();
-            assertEquals(Arrays.asList(getMockRequest().getRequestedSessionId()), ended);
+            assertEquals(List.of("asked"), ended);
         } finally {
             getMockRequest().getServletContext().removeAttribute(SessionStore.END_UNREAD_ATTRIBUTE);
         }

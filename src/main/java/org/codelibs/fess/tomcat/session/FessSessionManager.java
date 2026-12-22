@@ -138,14 +138,24 @@ public class FessSessionManager extends ManagerBase {
      * request carrying the cookie would read the surviving document and bring the logged-out session back on this node.
      * Another node cannot know it and accepts the session until the document expires.
      */
-    protected final Set<String> revokedIds = Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<String, Boolean>() {
-        private static final long serialVersionUID = 1L;
+    protected final Set<String> revokedIds = boundedSet();
 
-        @Override
-        protected boolean removeEldestEntry(final Map.Entry<String, Boolean> eldest) {
-            return size() > DO_NOT_PERSIST_LIMIT;
-        }
-    }));
+    /**
+     * The session ids a logout ended without having read them, whose store document could not be deleted either. A
+     * client can name any id here, so they are kept apart from {@link #revokedIds}, which they must not push out.
+     */
+    protected final Set<String> endedUnreadIds = boundedSet();
+
+    private static Set<String> boundedSet() {
+        return Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<String, Boolean>() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected boolean removeEldestEntry(final Map.Entry<String, Boolean> eldest) {
+                return size() > DO_NOT_PERSIST_LIMIT;
+            }
+        }));
+    }
 
     private final Object[] locks = new Object[LOCK_STRIPES];
 
@@ -181,7 +191,7 @@ public class FessSessionManager extends ManagerBase {
         if (id == null) {
             return null;
         }
-        if (revokedIds.contains(id)) {
+        if (revokedIds.contains(id) || endedUnreadIds.contains(id)) {
             return null;
         }
         final Function<Map<String, Object>, Object> load = operation(OP_LOAD);
@@ -454,6 +464,10 @@ public class FessSessionManager extends ManagerBase {
      * @param id the session id
      */
     protected void deleteFromStore(final String id) {
+        deleteFromStore(id, revokedIds);
+    }
+
+    private void deleteFromStore(final String id, final Set<String> refused) {
         final Function<Map<String, Object>, Object> delete = operation(OP_DELETE);
         if (delete == null) {
             return;
@@ -461,7 +475,7 @@ public class FessSessionManager extends ManagerBase {
         try {
             delete.apply(idArgs(id));
         } catch (final RuntimeException e) {
-            revokedIds.add(id);
+            refused.add(id);
             warn("Failed to delete the session from the session store. This node refuses the session from now on, "
                     + "but other nodes accept it until it expires.", e);
         }
@@ -560,7 +574,7 @@ public class FessSessionManager extends ManagerBase {
      */
     protected void endUnread(final String id) {
         if (isUnread(id)) {
-            deleteFromStore(id);
+            deleteFromStore(id, endedUnreadIds);
         }
     }
 

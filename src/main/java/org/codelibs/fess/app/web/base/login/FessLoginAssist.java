@@ -20,7 +20,6 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.function.Function;
 
@@ -232,16 +231,11 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
 
     /**
      * Logs out. A session that could not be read from the session store in this request is ended there as well,
-     * since there is no session here to invalidate.
+     * see {@link SessionStore#endUnread}.
      */
-    @SuppressWarnings("unchecked")
     @Override
     public void logout() {
-        LaRequestUtil.getOptionalRequest().ifPresent(request -> {
-            if (request.getServletContext().getAttribute(SessionStore.END_UNREAD_ATTRIBUTE) instanceof final Consumer<?> end) {
-                ((Consumer<String>) end).accept(request.getRequestedSessionId());
-            }
-        });
+        LaRequestUtil.getOptionalRequest().ifPresent(SessionStore::endUnread);
         super.logout();
     }
 

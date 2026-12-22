@@ -656,6 +656,22 @@ public class FessSessionManagerTest {
     }
 
     @Test
+    public void test_endUnread_doesNotPushOutTheSessionsRefusedForALogout() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager manager = newManager(store);
+        manager.revokedIds.add("logged-out");
+        store.down = true;
+        for (int i = 0; i <= FessSessionManager.DO_NOT_PERSIST_LIMIT; i++) {
+            assertTrue(manager.beginRequest());
+            assertNull(manager.findSession("id" + i));
+            manager.endUnread("id" + i);
+            manager.endRequest();
+        }
+        assertTrue(manager.revokedIds.contains("logged-out"));
+        assertEquals(FessSessionManager.DO_NOT_PERSIST_LIMIT, manager.endedUnreadIds.size());
+    }
+
+    @Test
     public void test_endUnreadAttribute_isTheOneTheWebApplicationReads() {
         assertEquals(SessionStore.END_UNREAD_ATTRIBUTE, FessSessionManager.END_UNREAD_ATTRIBUTE);
     }

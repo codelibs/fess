@@ -84,6 +84,21 @@ public class SearchApiV2ManagerCsrfTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_logoutWithoutASession_endsTheSessionThatCouldNotBeRead() throws Exception {
+        final SearchApiV2Manager m = SearchApiV2ManagerTestSupport.newManagerWithHandlers();
+        final java.util.List<String> ended = new java.util.ArrayList<>();
+        final CapturingResponse res = new CapturingResponse();
+        m.process(new StubRequest("/api/v2/auth/logout").withMethod("POST").withRequestedSession("asked", ended::add), res, new NopChain());
+        assertEquals(403, res.status);
+        assertEquals(java.util.List.of("asked"), ended);
+
+        // only a logout ends it
+        m.process(new StubRequest("/api/v2/click").withMethod("POST").withRequestedSession("asked", ended::add), new CapturingResponse(),
+                new NopChain());
+        assertEquals(java.util.List.of("asked"), ended);
+    }
+
+    @Test
     public void test_postLogoutWithWrongTokenReturnsForbidden() throws Exception {
         final SearchApiV2Manager m = SearchApiV2ManagerTestSupport.newManagerWithHandlers();
         final CapturingResponse res = new CapturingResponse();
@@ -635,9 +650,25 @@ public class SearchApiV2ManagerCsrfTest extends UnitFessTestCase {
             return null;
         }
 
+        private String requestedSessionId;
+
+        private ServletContext servletContext;
+
+        StubRequest withRequestedSession(final String id, final java.util.function.Consumer<String> endUnread) {
+            requestedSessionId = id;
+            servletContext =
+                    (ServletContext) java.lang.reflect.Proxy.newProxyInstance(ServletContext.class.getClassLoader(),
+                            new Class<?>[] { ServletContext.class },
+                            (proxy, method,
+                                    args) -> "getAttribute".equals(method.getName())
+                                            && org.codelibs.fess.session.SessionStore.END_UNREAD_ATTRIBUTE.equals(args[0]) ? endUnread
+                                                    : null);
+            return this;
+        }
+
         @Override
         public String getRequestedSessionId() {
-            return null;
+            return requestedSessionId;
         }
 
         @Override
@@ -825,6 +856,9 @@ public class SearchApiV2ManagerCsrfTest extends UnitFessTestCase {
 
         @Override
         public ServletContext getServletContext() {
+            if (servletContext != null) {
+                return servletContext;
+            }
             throw new UnsupportedOperationException();
         }
 
