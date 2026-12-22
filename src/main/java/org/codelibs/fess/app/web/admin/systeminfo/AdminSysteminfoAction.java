@@ -162,14 +162,27 @@ public class AdminSysteminfoAction extends FessAdminAction {
     }
 
     /**
-     * Gets a list of environment variables as key-value pairs.
+     * Gets a list of environment variables as key-value pairs. The value of a variable of a setting of Fess
+     * (FESS_CONFIG_*, FESS_SYSTEM_*) or of a variable whose name says that it holds a secret
+     * ({@link SecretKeyUtil#isSecretEnvName(String)}, such as {@code MY_SERVICE_TOKEN}) is masked.
      *
      * @return list of environment variable items
      */
     public static List<Map<String, String>> getEnvItems() {
+        return getEnvItems(System.getenv());
+    }
+
+    /**
+     * Gets a list of the given environment variables as key-value pairs, masked as {@link #getEnvItems()} does.
+     *
+     * @param env the environment variables
+     * @return list of environment variable items
+     */
+    protected static List<Map<String, String>> getEnvItems(final Map<String, String> env) {
         final List<Map<String, String>> itemList = new ArrayList<>();
-        for (final Map.Entry<String, String> entry : System.getenv().entrySet()) {
-            itemList.add(createMaskedItem(entry.getKey(), entry.getValue()));
+        for (final Map.Entry<String, String> entry : env.entrySet()) {
+            final String name = entry.getKey();
+            itemList.add(SecretKeyUtil.isSecretEnvName(name) ? createItem(name, MASKED_VALUE) : createMaskedItem(name, entry.getValue()));
         }
         return itemList;
     }

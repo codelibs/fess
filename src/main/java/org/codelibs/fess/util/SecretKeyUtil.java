@@ -156,4 +156,46 @@ public class SecretKeyUtil {
     public static boolean isSecretName(final String key) {
         return key != null && key.toLowerCase(Locale.ROOT).contains("secret");
     }
+
+    /**
+     * Checks if the name of an environment variable says that its value is a secret, e.g.
+     * {@code MY_SERVICE_TOKEN}, {@code DB_PASSWORD}, {@code OPENAI_API_KEY} or
+     * {@code GOOGLE_APPLICATION_CREDENTIALS}. The name is read by its words, which are split at {@code _},
+     * {@code .} and {@code -}, ignoring case: a name is a secret when it contains {@code secret} (as
+     * {@link #isSecretName(String)} does), when a word contains {@code password}, {@code passwd},
+     * {@code passphrase} or {@code credential}, when a word is or ends with {@code token}, {@code apikey}
+     * or {@code privatekey}, or when the word {@code key} or {@code keys} follows the word {@code api} or
+     * {@code private}. A word that only starts with one of them ({@code TOKENIZER_MODE},
+     * {@code TOKENIZERS_PARALLELISM}) or that is a count of them ({@code MAX_TOKENS}) is not a secret, and
+     * neither is the bare word {@code key}, which many variables that configure a path or a flag contain.
+     *
+     * <p>The names of the settings of Fess are not read like this: the same words are in the names of
+     * settings that configure a rule or a flag and would be hidden from the page an administrator reads to
+     * diagnose the configuration (see {@link #isSecretKey(String)}). An environment variable is named by the
+     * tool that reads it, and a variable of that kind that has such a word in its name holds a secret.
+     *
+     * @param name the name of an environment variable
+     * @return true if the name says that its value is a secret
+     */
+    public static boolean isSecretEnvName(final String name) {
+        if (name == null) {
+            return false;
+        }
+        final String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.contains("secret")) {
+            return true;
+        }
+        final String[] words = lower.split("[_.\\-]+");
+        for (int i = 0; i < words.length; i++) {
+            final String word = words[i];
+            if (word.contains("password") || word.contains("passwd") || word.contains("passphrase") || word.contains("credential")
+                    || word.endsWith("token") || word.endsWith("apikey") || word.endsWith("privatekey")) {
+                return true;
+            }
+            if (i > 0 && (word.equals("key") || word.equals("keys")) && (words[i - 1].equals("api") || words[i - 1].equals("private"))) {
+                return true;
+            }
+        }
+        return false;
+    }
 }
