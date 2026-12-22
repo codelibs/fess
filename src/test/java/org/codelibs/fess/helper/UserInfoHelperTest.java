@@ -181,21 +181,24 @@ public class UserInfoHelperTest extends UnitFessTestCase {
 
     @Test
     public void test_deleteUserCodeFromCookie() {
-        UserInfoHelper userInfoHelper = new UserInfoHelper() {
-            @Override
-            protected String getUserCodeFromCookie(final jakarta.servlet.http.HttpServletRequest request) {
-                return "testUserCode";
-            }
-
+        final List<String> updates = new ArrayList<>();
+        final UserInfoHelper userInfoHelper = new UserInfoHelper() {
             @Override
             protected void updateCookie(final String userCode, final int age) {
-                assertTrue(userCode.isEmpty());
-                assertEquals(0, age);
+                updates.add(userCode + ":" + age);
             }
         };
-        MockletHttpServletRequest request = getMockRequest();
+        userInfoHelper.setCookieName("fessuser");
+        final MockletHttpServletRequest request = getMockRequest();
 
         userInfoHelper.deleteUserCodeFromCookie(request);
+        assertTrue(updates.isEmpty());
+
+        // the cookie of a logged-in user holds the encrypted user ID, which is not taken from a client, but
+        // is deleted all the same
+        request.addCookie(new Cookie("fessuser", userInfoHelper.createUserCodeFromUserId("alice-user-id")));
+        userInfoHelper.deleteUserCodeFromCookie(request);
+        assertEquals(List.of(":0"), updates);
     }
 
     @Test

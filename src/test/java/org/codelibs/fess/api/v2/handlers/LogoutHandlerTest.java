@@ -28,12 +28,14 @@ import java.util.Map;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.entity.FessUser;
 import org.codelibs.fess.helper.ActivityHelper;
+import org.codelibs.fess.helper.UserInfoHelper;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.sso.SsoManager;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.DispatcherType;
@@ -57,6 +59,17 @@ import jakarta.servlet.http.Part;
  * unit harness's incomplete DI graph still produces a clean 200.</p>
  */
 public class LogoutHandlerTest extends UnitFessTestCase {
+
+    @Override
+    protected void setUp(final TestInfo testInfo) throws Exception {
+        super.setUp(testInfo);
+        ComponentUtil.register(new UserInfoHelper() {
+            @Override
+            public void deleteUserCodeFromCookie(final HttpServletRequest request) {
+                // the stub requests of these tests carry no cookies
+            }
+        }, "userInfoHelper");
+    }
 
     @Test
     public void test_returnsOkTrue() throws Exception {
@@ -94,6 +107,25 @@ public class LogoutHandlerTest extends UnitFessTestCase {
         new LogoutHandler().handle(new StubRequestWithSession("POST", "/api/v2/auth/logout", true), res);
         assertEquals(200, res.status);
         assertTrue(res.body().contains("\"ok\":true"), res.body());
+    }
+
+    @Test
+    public void test_deletesTheUserCodeCookie() throws Exception {
+        final List<HttpServletRequest> deletions = new ArrayList<>();
+        ComponentUtil.register(new UserInfoHelper() {
+            @Override
+            public void deleteUserCodeFromCookie(final HttpServletRequest request) {
+                deletions.add(request);
+            }
+        }, "userInfoHelper");
+        final StubRequest req = new StubRequest("POST", "/api/v2/auth/logout");
+        final CapturingResponse res = new CapturingResponse();
+
+        new LogoutHandler().handle(req, res);
+
+        assertEquals(200, res.status, res.body());
+        // as LogoutAction does, so the cookie of the user does not stay in the browser
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(req), deletions);
     }
 
     // ── audit.log: v2 logout must leave the same activity record as LogoutAction ──
