@@ -32,13 +32,12 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/search.js", () => ({
   runFromUrl: vi.fn(),
   refresh: vi.fn(),
   clearSearchState: vi.fn(),
-  attachSearchHistory: vi.fn(),
   renderPopularWords: vi.fn(),
   initSearchOptions: vi.fn(),
   forgetNum: vi.fn(),
   cancelSearch: vi.fn(),
 }));
-vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ attachSuggest: vi.fn() }));
+vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ createSuggestProvider: vi.fn(() => ({ accepts: () => false })) }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/chat.js", () => ({
   attach: vi.fn(),
   attachInline: vi.fn(),

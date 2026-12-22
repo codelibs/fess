@@ -3286,7 +3286,7 @@ describe("attachSuggest", () => {
     await vi.advanceTimersByTimeAsync(150);
     const items = dd.querySelectorAll("li.list-group-item");
     expect(items.length).toBe(2);
-    expect(items[0].textContent).toBe("sug1");
+    expect(items[0].querySelector(".candidate-text").textContent).toBe("sug1");
     expect(items[0].id).toBe("sg-suggest-0");
     expect(dd.classList.contains("d-none")).toBe(false);
     expect(input.getAttribute("aria-expanded")).toBe("true");
@@ -3935,7 +3935,7 @@ describe.each(["attachSuggest", "header"])("suggest arrow keys — %s", (kind) =
         },
       };
     }
-    const shown = (box) => (box.isShown() ? box.items().map((li) => li.textContent) : []);
+    const shown = (box) => (box.isShown() ? box.items().map((li) => li.querySelector(".candidate-text").textContent) : []);
 
     it("Escape while the request is in flight: its answer does not reopen the list", async () => {
       const box = await mountSuggestBox(kind);
@@ -4598,7 +4598,7 @@ describe("header suggest — wiring into attach()", () => {
       form: document.getElementById("search-form"),
       input: document.getElementById("query"),
       dd: document.getElementById("suggest-dropdown"),
-      texts: () => [...document.querySelectorAll("#suggest-dropdown li")].map((li) => li.textContent),
+      texts: () => [...document.querySelectorAll("#suggest-dropdown .candidate-text")].map((el) => el.textContent),
     };
   }
   const submitForm = (form) => form.dispatchEvent(new Event("submit", { cancelable: true }));
