@@ -59,7 +59,7 @@ if [ -x "$JAVA_HOME/bin/java" ]; then
     PATH="$JAVA_HOME/bin:$PATH"
     export PATH
 else
-    JAVA=`which java`
+    JAVA=`command -v java`
 fi
 
 if [ ! -x "$JAVA" ]; then
@@ -111,7 +111,9 @@ launch_service()
     LC_ALL=$LANG
     export LANG LC_ALL
 
-    export HOSTNAME=`hostname -s`
+    # The short host name. uname is used because minimal images have no hostname command.
+    HOSTNAME=`uname -n`
+    export HOSTNAME="${HOSTNAME%%.*}"
 
     cd "$FESS_HOME"
 
@@ -144,7 +146,7 @@ usage() {
     echo "   --prop val     set fess property (i.e. -Des.<prop>=<val>)"
 }
 
-# Parse any long getopt options and put them into properties before calling getopt below
+# Parse any long options and put them into properties before calling getopts below
 # Be dash compatible to make sure running under ubuntu works
 ARGV=""
 while [ $# -gt 0 ]
@@ -166,45 +168,32 @@ do
     esac
 done
 
-# Parse any command line options.
-args=`getopt vdhp:D:X: $ARGV`
-eval set -- "$args"
+# Parse any command line options. getopts is built into the shell, unlike getopt, which minimal images
+# do not have. It reports an unknown option or a missing argument itself.
+set -- $ARGV
 
-while true; do
-    case $1 in
-        -v)
+while getopts vdhp:D:X: opt; do
+    case $opt in
+        v)
             version=`sed -n 's/^fess.version=//p' "$FESS_HOME/app/WEB-INF/project.properties"` || exit 1
             echo "$version"
             exit 0
         ;;
-        -p)
-            pidfile="$2"
-            shift 2
+        p)
+            pidfile="$OPTARG"
         ;;
-        -d)
+        d)
             daemonized="yes"
-            shift
         ;;
-        -h)
+        h)
             usage
             exit 0
         ;;
-        -D)
-            properties="$properties -D$2"
-            shift 2
+        D)
+            properties="$properties -D$OPTARG"
         ;;
-        -X)
-            properties="$properties -X$2"
-            shift 2
-        ;;
-        --)
-            shift
-            break
-        ;;
-        *)
-            echo "Error parsing argument $1!" >&2
-            usage
-            exit 1
+        X)
+            properties="$properties -X$OPTARG"
         ;;
     esac
 done
