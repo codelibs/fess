@@ -685,6 +685,18 @@ public class FessPropTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_getQueryLanguages_chineseScripts() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+
+        final Map<Locale, String> expected = Map.of(Locale.forLanguageTag("zh-Hans-HK"), "zh-cn", Locale.forLanguageTag("zh-Hans-MO"),
+                "zh-cn", Locale.forLanguageTag("zh-Hant-SG"), "zh-tw", Locale.forLanguageTag("zh-Hans"), "zh-cn",
+                Locale.forLanguageTag("zh-Hant"), "zh-tw", Locale.of("zh", "", "HANT"), "zh-tw", Locale.of("zh"), "zh");
+        expected.forEach((locale, lang) -> assertArrays(new String[] { lang },
+                fessConfig.getQueryLanguages(Collections.enumeration(List.of(locale)), null)));
+    }
+
+    @Test
     public void test_getQueryLocaleFromName() {
         FessProp.propMap.clear();
         FessConfig fessConfig = new FessConfig.SimpleImpl() {

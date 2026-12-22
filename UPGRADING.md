@@ -220,9 +220,10 @@ The analyzers are kept in an index that is only created when it does not exist, 
 installation with Korean documents, stop Fess, delete the index (`fess_suggest_analyzer` with the default names),
 start Fess and run the Suggest Indexer.
 
-**`zh-SG` is read as simplified Chinese, `zh-MO` as traditional Chinese.** Such pages are indexed as `zh_CN` or
-`zh_TW` once they are crawled again, so a search limited to `lang:zh` no longer finds them. If you set
-`query.language.mapping` yourself, add `zh-sg=zh-cn`, `zh-hk=zh-tw` and `zh-mo=zh-tw`.
+**`zh-SG` is read as simplified Chinese, `zh-MO` as traditional Chinese.** Such pages are indexed as `zh-cn` or
+`zh-tw` once they are crawled again, so a search limited to `lang:zh` no longer finds them. If your
+`fess_config.properties` is carried over or sets `query.language.mapping`, add those of `zh-sg=zh-cn`, `zh-hk=zh-tw`
+and `zh-mo=zh-tw` that it lacks; a key may appear only once.
 
 **IPv6 clients are limited per /64 network.** Until 15.10, the limits that count by client address counted each IPv6
 address on its own, although one host normally has a whole /64. With the default `rate.limit.ipv6.prefix.length=64`,

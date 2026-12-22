@@ -66,14 +66,43 @@ public final class LocaleUtil {
         }
     }
 
-    private static Locale toChineseBundleLocale(final Locale locale) {
-        String script = locale.getScript();
+    /**
+     * Reads a Chinese locale that names a script as the locale of that script, so that the script decides before
+     * the region: {@code zh-Hans-HK} is simplified although Hong Kong writes traditional characters. The search
+     * language is chosen from the result. A locale without a script, and a locale of another language, is returned
+     * as it is.
+     *
+     * @param locale the locale of the request, may be null
+     * @return {@link Locale#SIMPLIFIED_CHINESE} for Hans, {@link Locale#TRADITIONAL_CHINESE} for Hant, otherwise the
+     *         given locale itself (null for null)
+     */
+    public static Locale toScriptLocale(final Locale locale) {
+        if (locale == null || !"zh".equals(locale.getLanguage())) {
+            return locale;
+        }
+        final String script = getChineseScript(locale);
+        if ("Hans".equalsIgnoreCase(script)) {
+            return Locale.SIMPLIFIED_CHINESE;
+        }
+        if ("Hant".equalsIgnoreCase(script)) {
+            return Locale.TRADITIONAL_CHINESE;
+        }
+        return locale;
+    }
+
+    private static String getChineseScript(final Locale locale) {
+        final String script = locale.getScript();
         if (script.isEmpty()) {
             final String variant = locale.getVariant();
             if ("Hans".equalsIgnoreCase(variant) || "Hant".equalsIgnoreCase(variant)) {
-                script = variant;
+                return variant;
             }
         }
+        return script;
+    }
+
+    private static Locale toChineseBundleLocale(final Locale locale) {
+        final String script = getChineseScript(locale);
         final String country = locale.getCountry();
         // traditional: the script Hant, or no script and a region that writes it; everything else (Hans, zh, zh-SG, ...) is simplified
         if ("Hant".equalsIgnoreCase(script) || script.isEmpty() && ("HK".equals(country) || "MO".equals(country) || "TW".equals(country))) {
