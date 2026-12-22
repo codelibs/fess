@@ -17,6 +17,7 @@ package org.codelibs.fess.script.javascript;
 
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
@@ -77,6 +78,9 @@ public class JavaScriptEngine extends AbstractScriptEngine {
 
     /** The factory of the Sai engine. It is thread-safe and holds no state. */
     protected static final SaiScriptEngineFactory ENGINE_FACTORY = new SaiScriptEngineFactory();
+
+    /** The levels of arrays and objects in a result that are converted; a deeper one (or a cycle) is an error. */
+    protected static final int MAX_RESULT_DEPTH = 32;
 
     /** Maximum number of compiled scripts to cache. Configurable via DI. */
     protected int scriptCacheSize = 1000;
@@ -186,23 +190,58 @@ public class JavaScriptEngine extends AbstractScriptEngine {
     }
 
     /**
-     * Converts a script Date to {@link Date}.
+     * Converts the script objects of a result to Java objects.
      *
-     * <p>The value of <code>new Date(...)</code> comes back as a script object, which the callers
-     * (a data store puts the value of a field script into the document) hand to the search engine
-     * as it is. It is indexed as an object, which a date field refuses, and the whole batch is
-     * lost. <code>new java.util.Date(...)</code> is already a {@link Date} and passes through.</p>
+     * <p>The callers (a data store, and the transformers of a web or file crawl) put the value of a
+     * field script into the document and hand it to the search engine, and to the serializer
+     * of the crawler data, as it is. The script object of a value is neither of them: a date field
+     * refuses a script Date, and the registered classes of the serializer do not include
+     * {@link ScriptObjectMirror}, so the crawl of a page whose field script returned an array failed.
+     * They are converted here:</p>
+     * <ul>
+     * <li>a script Date is a {@link Date} (null for an invalid one),</li>
+     * <li>a script array is an <code>Object[]</code>, as <code>Java.to(array)</code> makes it,</li>
+     * <li>a plain script object is a {@link LinkedHashMap},</li>
+     * <li>an undefined value is null.</li>
+     * </ul>
+     * <p>The elements of an array and the values of an object are converted the same way. Any other
+     * value is returned as it is: a Java object that the script returns, such as
+     * <code>new java.util.Date(...)</code> or an array made by <code>Java.to(...)</code>, passes
+     * through, and so does a function or a regular expression.</p>
      *
      * @param result the value the script evaluated to
-     * @return a {@link Date} for a script Date, null for an invalid one, and the value itself otherwise
+     * @return the converted value
      */
     protected Object convertResult(final Object result) {
-        if (result instanceof final ScriptObjectMirror mirror && "Date".equals(mirror.getClassName())) {
+        return convertResult(result, 0);
+    }
+
+    private Object convertResult(final Object result, final int depth) {
+        if (ScriptObjectMirror.isUndefined(result)) {
+            return null;
+        }
+        if (!(result instanceof final ScriptObjectMirror mirror)) {
+            return result;
+        }
+        if (depth > MAX_RESULT_DEPTH) {
+            throw new ScriptEngineException("The result is nested more than " + MAX_RESULT_DEPTH + " levels deep or refers to itself.");
+        }
+        if ("Date".equals(mirror.getClassName())) {
             final Object time = mirror.callMember("getTime");
             if (time instanceof final Number number && !Double.isNaN(number.doubleValue())) {
                 return new Date(number.longValue());
             }
             return null;
+        }
+        if (mirror.isArray()) {
+            return mirror.values().stream().map(element -> convertResult(element, depth + 1)).toArray();
+        }
+        if ("Object".equals(mirror.getClassName())) {
+            final Map<String, Object> map = new LinkedHashMap<>();
+            for (final Map.Entry<String, Object> entry : mirror.entrySet()) {
+                map.put(entry.getKey(), convertResult(entry.getValue(), depth + 1));
+            }
+            return map;
         }
         return result;
     }
