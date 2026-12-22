@@ -27,14 +27,6 @@ let passwordChangeLogout = false;
 // login again, which must not leave for the identity provider under the open modal.
 let localLoginAsked = false;
 
-// Counts the logins and logouts of this tab, so that an answer about the session asked for before
-// one of them is ignored.
-let authGeneration = 0;
-// True while a logout from the user menu is under way: the session may be gone before the header says so.
-let loggingOut = false;
-// The check of the signed-in user that is in flight (see recheckUser), or null.
-let userCheck = null;
-
 /** Tell the page a login finished (fess:auth:login). */
 function announceLogin(user) {
   pendingLoginAnnounce = null;
@@ -319,6 +311,14 @@ export async function endSession() {
   setLoggedOut();
   await rotateCsrf();
 }
+
+// Counts the logins and logouts of this tab, so that an answer about the session asked for before
+// one of them is ignored.
+let authGeneration = 0;
+// True while a logout from the user menu is under way: the session may be gone before the header says so.
+let loggingOut = false;
+// The check of the signed-in user that is in flight (see recheckUser), or null.
+let userCheck = null;
 
 /** True while the page may be brought to the state of the session: not while this tab is changing it. */
 function mayRecheckUser() {
