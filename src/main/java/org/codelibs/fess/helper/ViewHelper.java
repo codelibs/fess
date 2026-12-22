@@ -251,11 +251,12 @@ public class ViewHelper {
      * @param fessConfig the configuration holding the session cookie settings
      */
     protected void configureSessionCookie(final ServletContext servletContext, final FessConfig fessConfig) {
-        servletContext.setSessionTrackingModes(
-                fessConfig.getSessionTrackingModesAsSet().stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
+        // first, so that a tracking mode that cannot be read does not leave the cookie without it
         if (fessConfig.isSessionCookieSecureEnabled()) {
             servletContext.getSessionCookieConfig().setSecure(true);
         }
+        servletContext.setSessionTrackingModes(
+                fessConfig.getSessionTrackingModesAsSet().stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
     }
 
     /**

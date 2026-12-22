@@ -1026,6 +1026,30 @@ public class ViewHelperTest extends UnitFessTestCase {
         assertNull(applySessionCookieSecure("false"));
     }
 
+    @Test
+    public void test_sessionCookieSecure_appliedWhenTheTrackingModesAreInvalid() {
+        final AtomicReference<Boolean> secureRef = new AtomicReference<>();
+        final ServletContext servletContext = sessionCookieContext(secureRef);
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getSessionCookieSecure() {
+                return "true";
+            }
+
+            @Override
+            public String getSessionTrackingModes() {
+                return "cookies";
+            }
+        };
+
+        // the value is still refused, which init() reports
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> viewHelper.configureSessionCookie(servletContext, fessConfig));
+        assertEquals(Boolean.TRUE, secureRef.get());
+    }
+
     /**
      * Drives the real {@link ViewHelper#configureSessionCookie(ServletContext, FessConfig)} with the
      * given {@code session.cookie.secure} value and captures whether {@code Secure} was applied to the
@@ -1035,6 +1059,11 @@ public class ViewHelperTest extends UnitFessTestCase {
      */
     private Boolean applySessionCookieSecure(final String secureValue) {
         final AtomicReference<Boolean> secureRef = new AtomicReference<>();
+        viewHelper.configureSessionCookie(sessionCookieContext(secureRef), createSessionCookieSecureConfig(secureValue));
+        return secureRef.get();
+    }
+
+    private ServletContext sessionCookieContext(final AtomicReference<Boolean> secureRef) {
         final SessionCookieConfig sessionCookieConfig = (SessionCookieConfig) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] { SessionCookieConfig.class }, (proxy, method, args) -> {
                     if ("setSecure".equals(method.getName())) {
@@ -1050,8 +1079,7 @@ public class ViewHelperTest extends UnitFessTestCase {
                     }
                     return defaultReturn(method);
                 });
-        viewHelper.configureSessionCookie(servletContext, createSessionCookieSecureConfig(secureValue));
-        return secureRef.get();
+        return servletContext;
     }
 
     private FessConfig createSessionCookieSecureConfig(final String secureValue) {
