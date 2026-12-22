@@ -1272,6 +1272,33 @@ function renderResults(env) {
 }
 
 /**
+ * Take the output of the previous search off the page. A request that the server refuses (HTTP 400 and the
+ * refusals of an oversize request) says nothing about the query shown before it, so that query's result
+ * cards, status line, facets, filter chips, options bar, related searches, pager and similar-document banner
+ * must not stay under the error as if they answered the new address. A direct load of the same address has
+ * nothing rendered yet.
+ * A failure that is not the request's (network, server, session) keeps what is on screen.
+ */
+function clearResultsView() {
+  ["results", "results-status", "pagination", "facet-body", "facet-body-mobile", "current-filters", "options-bar",
+    "active-chips", "related-queries", "related-content", "results-popular-words", "results-meta"].forEach(id => {
+    const node = document.getElementById(id);
+    if (node) while (node.firstChild) node.removeChild(node.firstChild);
+  });
+  ["subfooter", "empty-state", "results-warning", "results-popular-words", "active-chips", "related-queries", "related-content", "facet-toggle-wrap"].forEach(id => {
+    const node = document.getElementById(id);
+    if (node) node.classList.add("d-none");
+  });
+  const banner = document.getElementById("similar-doc-banner");
+  if (banner) {
+    while (banner.firstChild) banner.removeChild(banner.firstChild);
+    banner.classList.add("d-none");
+    banner.classList.remove("d-flex");
+  }
+  renderExportMenu(false);
+}
+
+/**
  * Toggle the in-flight search loading indicator (#search-loading).
  * Gives sighted users visible feedback during a /search request; cache and chat
  * already have loading states, search did not.
@@ -1598,6 +1625,7 @@ async function runSearch() {
     // 400, and the refusals of an oversize request (413, 414, 431) that the server or a proxy answers
     // with a page of its own: the request is not one that can be processed.
     if (e && (e.code === "invalid_request" || e.code === "INVALID_REQUEST" || [400, 413, 414, 431].includes(e.httpStatus))) {
+      clearResultsView();
       if (errBox) { errBox.textContent = e.message || t("error.invalid_request"); errBox.classList.remove("d-none"); }
       else { document.getElementById("results-meta").textContent = e.message || t("error.invalid_request"); }
       restoreLostFocus(focusBefore);
