@@ -152,6 +152,18 @@ describe("a question refused for a stale CSRF token", () => {
     expect(sent("/chat/stream")).toHaveLength(1);
   });
 
+  it("is not sent again while the session has to change its password", async () => {
+    await openChat(ALICE);
+    // The same user logged in again elsewhere and now has to change the password. The server
+    // would refuse the request, and this page would end that session.
+    answerMe = () => ok({ authenticated: true, user: ALICE, password_change_required: true });
+
+    await ask("a question");
+
+    expect(sent("/chat/stream")).toHaveLength(1);
+    expect(errorText()).toBe("error.server");
+  });
+
   it("shows no error on the previous user's page while it finds out who is signed in", async () => {
     await openChat(ALICE);
     let asked = 0;

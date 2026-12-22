@@ -356,6 +356,8 @@ export async function renewCsrfForSameUser() {
     await recheckUser();
     return false;
   }
+  // Sent again it would be refused until the password is changed, and that would end the session.
+  if (env?.password_change_required) return false;
   await rotateCsrf();
   return true;
 }
