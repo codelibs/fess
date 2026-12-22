@@ -4,7 +4,9 @@ import { t, setPageTitle } from "./i18n.js";
 import { sanitizeAdminHtml } from "./format.js";
 import * as auth from "./auth.js";
 import * as search from "./search.js";
-import { attachSuggest } from "./suggest.js";
+import { attachCandidates } from "./candidates.js";
+import { createSearchHistoryProvider } from "./search-history.js";
+import { createSuggestProvider } from "./suggest.js";
 import * as chat from "./chat.js";
 import * as router from "./router.js";
 import * as errorView from "./error.js";
@@ -243,32 +245,32 @@ function attachHomeView() {
   // Autofocus the search box when the home view is revealed (parity with index.jsp).
   // Deferred so it wins over showView()'s heading focus.
   if (input) { Promise.resolve().then(() => input.focus()); }
-  // #1 (parity index.jsp:135-137): attach the shared suggest dropdown to the home
-  // search box, forwarding the selected home languages as the suggest lang filter.
+  // #1 (parity index.jsp:135-137): attach the candidate list to the home search box: the recent
+  // searches while it is empty, the suggest for typed text.
   const homeSuggest = document.getElementById("home-suggest-dropdown");
   if (input && homeSuggest && !input.dataset.suggestAttached) {
     input.dataset.suggestAttached = "1";
-    const suggest = attachSuggest(input, homeSuggest, {
-      // submitOnSelect: true — clicking a suggestion on the home page submits the search
-      // form immediately, matching default-JSP suggestor.js and results-page header behavior.
-      submitOnSelect: true,
-      get lang() {
-        // Home and results share the single #searchOptions drawer (JSP parity),
-        // so the suggest lang filter reads the drawer's #langSearchOption select.
-        const sel = document.getElementById("langSearchOption");
-        return sel ? Array.from(sel.selectedOptions).map(o => o.value).filter(v => v !== "") : [];
-      }
-    });
-    // Recent searches of the logged-in user, shown in the same dropdown while the box is empty.
-    const searchHistory = search.attachSearchHistory(input, homeSuggest);
+    const candidates = attachCandidates(input, homeSuggest, [
+      createSearchHistoryProvider(),
+      createSuggestProvider({
+        // submitOnSelect: true — clicking a suggestion on the home page submits the search
+        // form immediately, matching default-JSP suggestor.js and results-page header behavior.
+        submitOnSelect: true,
+        get lang() {
+          // Home and results share the single #searchOptions drawer (JSP parity),
+          // so the suggest lang filter reads the drawer's #langSearchOption select.
+          const sel = document.getElementById("langSearchOption");
+          return sel ? Array.from(sel.selectedOptions).map(o => o.value).filter(v => v !== "") : [];
+        }
+      }),
+    ]);
     // A fetch still pending when the form is submitted or the route changes would open a list on the
     // next screen. The route does not matter: "/" is the home or the results page depending on q.
-    const closeHomeSuggest = () => {
-      suggest?.close();
-      searchHistory?.close();
-    };
-    form?.addEventListener("submit", closeHomeSuggest);
-    document.addEventListener("fess:route:change", closeHomeSuggest);
+    // A login state change makes the recent searches of the previous user stale.
+    const closeHomeCandidates = () => candidates.close();
+    form?.addEventListener("submit", closeHomeCandidates);
+    document.addEventListener("fess:route:change", closeHomeCandidates);
+    document.addEventListener("fess:auth:state", closeHomeCandidates);
   }
   // The home options Clear button is the shared drawer #searchOptionsClearButton,
   // wired in search.js attach(); no separate home clear handler is needed.

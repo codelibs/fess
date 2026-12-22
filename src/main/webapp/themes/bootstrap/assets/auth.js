@@ -27,6 +27,14 @@ let passwordChangeLogout = false;
 // login again, which must not leave for the identity provider under the open modal.
 let localLoginAsked = false;
 
+/**
+ * Tell the page the login state was set (fess:auth:state), whatever set it: the probe, a login, a
+ * logout or endSession(). What shows data of the previous user drops it.
+ */
+function announceAuthState() {
+  document.dispatchEvent(new CustomEvent("fess:auth:state"));
+}
+
 /** Tell the page a login finished (fess:auth:login). */
 function announceLogin(user) {
   pendingLoginAnnounce = null;
@@ -221,6 +229,7 @@ function setLoggedIn(user) {
   api.setAuthenticated(true);
   authState = "in";
   currentUser = user;
+  announceAuthState();
   const controls = document.getElementById("auth-controls");
   if (!controls) return;
 
@@ -286,6 +295,7 @@ function setLoggedOut() {
   api.setAuthenticated(false);
   authState = "out";
   currentUser = null;
+  announceAuthState();
   const controls = document.getElementById("auth-controls");
   const existingDropdown = document.getElementById("user-dropdown");
   if (existingDropdown) existingDropdown.remove();

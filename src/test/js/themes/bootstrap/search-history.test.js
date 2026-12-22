@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Tests for the recent-searches dropdown of the bootstrap theme (search.js
-// attachSearchHistory, its wiring into the header search box by attach(), and the
-// home view of app.js). api.js, router.js and app.js's other sibling modules are mocked so the config, the auth state, GET
+// Tests for the recent searches of the bootstrap theme (search-history.js, the provider
+// of the candidate list; its wiring into the header search box by search.js attach(), and into the
+// home view by app.js). api.js, router.js and app.js's other sibling modules are mocked so the config, the auth state, GET
 // /search-history and navigate() are controllable; i18n.js runs for real and
 // returns its key unchanged (no messages loaded), so assertions match i18n keys.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { resetDom, mountBody, setLocation } from "../../helpers/dom.js";
+import { languageLabel } from "../../../../main/webapp/themes/bootstrap/assets/i18n.js";
 
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => ({
   getConfig: vi.fn(() => null),
@@ -34,8 +35,9 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/cache.js", () => ({ att
 
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
 import { navigate } from "../../../../main/webapp/themes/bootstrap/assets/router.js";
-import { attachSearchHistory } from "../../../../main/webapp/themes/bootstrap/assets/search.js";
-import { attachSuggest } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
+import { attachCandidates } from "../../../../main/webapp/themes/bootstrap/assets/candidates.js";
+import { createSearchHistoryProvider } from "../../../../main/webapp/themes/bootstrap/assets/search-history.js";
+import { createSuggestProvider } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
 
 const CFG = {
   features: { search_history: true },
@@ -57,6 +59,10 @@ const ENTRIES = [
 
 const historyCalls = () => api.get.mock.calls.filter((c) => c[0] === "/search-history");
 const options = (dd) => [...dd.querySelectorAll('[role="option"]')];
+const historyItems = (dd) => [...dd.querySelectorAll('[data-candidate-type="history"]')];
+const historyItem = (dd) => dd.querySelector('[data-candidate-type="history"]');
+const texts = (dd) => options(dd).map((li) => li.querySelector(".candidate-text").textContent);
+const activeFlags = (dd) => options(dd).map((li) => li.classList.contains("active"));
 const key = (input, k) => input.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 const mousedown = (node) => node.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
 const params = (target) => new URLSearchParams(target.slice(target.indexOf("?") + 1));
@@ -65,7 +71,7 @@ function mount() {
   mountBody('<form><input id="hq" type="search"><ul id="hqd" class="list-group d-none" role="listbox"></ul></form>');
   const input = document.getElementById("hq");
   const dd = document.getElementById("hqd");
-  const history = attachSearchHistory(input, dd);
+  const history = attachCandidates(input, dd, [createSearchHistoryProvider()]);
   return { input, dd, history };
 }
 
@@ -91,7 +97,7 @@ afterEach(() => {
   setLocation("/");
 });
 
-describe("attachSearchHistory", () => {
+describe("recent searches", () => {
   it("shows the recent searches under the empty box when the user clicks it", async () => {
     const { input, dd } = mount();
     await open(input);
@@ -99,12 +105,7 @@ describe("attachSearchHistory", () => {
     expect(historyCalls()).toEqual([["/search-history"]]);
     expect(dd.classList.contains("d-none")).toBe(false);
     expect(input.getAttribute("aria-expanded")).toBe("true");
-    const heading = dd.querySelector(".search-history-heading");
-    expect(heading.textContent).toBe("search_history.title");
-    expect(heading.getAttribute("role")).toBe("presentation");
-    // No list bullet, and not a choosable .list-group-item for the header suggest handlers.
-    expect(heading.classList.contains("list-unstyled")).toBe(true);
-    expect(heading.classList.contains("list-group-item")).toBe(false);
+    expect(dd.children.length).toBe(2); // the entries only, no heading
     const items = options(dd);
     expect(items.length).toBe(2);
     expect(items.map((li) => li.id)).toEqual(["hq-history-0", "hq-history-1"]);
@@ -118,14 +119,25 @@ describe("attachSearchHistory", () => {
 
     expect(dd.querySelector("img")).toBeNull();
     const [first, second] = options(dd);
-    expect(first.querySelector(".search-history-query").textContent).toBe('<img src=x onerror="alert(1)">');
-    const summary = first.querySelector(".search-history-conditions").textContent;
+    expect(first.querySelector(".candidate-text").textContent).toBe('<img src=x onerror="alert(1)">');
+    const summary = first.querySelector(".candidate-summary").textContent;
     expect(summary).toContain("docs, blog");
     expect(summary).toContain("filetype:pdf");
     expect(summary).toContain("labels.search_result_sort_last_modified_desc");
-    expect(first.querySelector(".search-history-conditions").classList.contains("text-body-secondary")).toBe(true);
-    expect(second.querySelector(".search-history-query").textContent).toBe("opensearch");
-    expect(second.querySelector(".search-history-conditions")).toBeNull();
+    expect(first.querySelector(".candidate-summary").classList.contains("text-body-secondary")).toBe(true);
+    expect(second.querySelector(".candidate-text").textContent).toBe("opensearch");
+    expect(second.querySelector(".candidate-summary")).toBeNull();
+  });
+
+  it("marks each entry with the history icon and names its kind, apart from the query", async () => {
+    const { input, dd } = mount();
+    await open(input);
+
+    for (const item of options(dd)) {
+      expect(item.querySelector("i.fa-solid.fa-clock-rotate-left").getAttribute("aria-hidden")).toBe("true");
+      expect(item.querySelector(".visually-hidden").textContent).toBe("search_history.title");
+    }
+    expect(texts(dd)).toEqual(["fess", "opensearch"]);
   });
 
   it("re-runs the chosen search with its query and conditions through the router", async () => {
@@ -167,10 +179,19 @@ describe("attachSearchHistory", () => {
     key(input, "ArrowDown");
     expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-1");
     expect(items[0].classList.contains("active")).toBe(false);
-    key(input, "ArrowDown"); // wraps to the first entry
+    expect(input.value).toBe("opensearch");
+    key(input, "ArrowDown"); // past the last entry: nothing is selected, the typed text is back
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    expect(input.value).toBe("");
+    key(input, "ArrowDown");
     expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
-    key(input, "ArrowUp"); // wraps to the last entry
+    expect(input.value).toBe("fess");
+    key(input, "ArrowUp"); // before the first entry: nothing is selected either
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    expect(input.value).toBe("");
+    key(input, "ArrowUp");
     expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-1");
+    expect(input.value).toBe("opensearch");
 
     key(input, "Enter");
     expect(navigate).toHaveBeenCalledWith("search?q=opensearch");
@@ -264,21 +285,6 @@ describe("attachSearchHistory", () => {
     expect(historyCalls().length).toBe(1);
   });
 
-  it("does not throw on keys after a late suggest render replaced the entries", async () => {
-    const { input, dd } = mount();
-    await open(input);
-    // A /suggest-words response that was still in flight renders over the history list.
-    while (dd.firstChild) dd.removeChild(dd.firstChild);
-    const li = document.createElement("li");
-    li.className = "list-group-item";
-    li.textContent = "stale";
-    dd.appendChild(li);
-    input.value = "x";
-    expect(() => { key(input, "ArrowDown"); key(input, "ArrowUp"); key(input, "Enter"); key(input, "Escape"); }).not.toThrow();
-    expect(navigate).not.toHaveBeenCalled();
-    expect(dd.textContent).toBe("stale"); // the suggest owns the dropdown now
-  });
-
   it("closes when the box loses focus (outside click)", async () => {
     const { input, dd } = mount();
     await open(input);
@@ -297,13 +303,13 @@ describe("attachSearchHistory", () => {
       hasFocus.mockReturnValue(true);
       const { input, dd } = mount();
       await open(input);
-      expect(dd.querySelector(".search-history-item")).not.toBeNull();
+      expect(historyItem(dd)).not.toBeNull();
 
       hasFocus.mockReturnValue(false);
       input.dispatchEvent(new Event("blur"));
       expect(document.activeElement).toBe(input);
       await vi.advanceTimersByTimeAsync(149);
-      expect(dd.querySelector(".search-history-item")).not.toBeNull();
+      expect(historyItem(dd)).not.toBeNull();
       await vi.advanceTimersByTimeAsync(1);
       expect(dd.classList.contains("d-none")).toBe(true);
       expect(dd.children.length).toBe(0);
@@ -346,7 +352,7 @@ describe("attachSearchHistory", () => {
     input.dispatchEvent(new Event("input"));
     expect(dd.classList.contains("d-none")).toBe(true);
     expect(dd.children.length).toBe(0);
-    expect(dd.querySelector(".search-history-item")).toBeNull();
+    expect(historyItem(dd)).toBeNull();
     key(input, "ArrowDown");
     expect(input.hasAttribute("aria-activedescendant")).toBe(false);
   });
@@ -422,15 +428,77 @@ describe("attachSearchHistory", () => {
   });
 
   it("is a no-op when the input or the dropdown is missing", () => {
-    expect(() => attachSearchHistory(null, document.createElement("ul"))).not.toThrow();
-    expect(() => attachSearchHistory(document.createElement("input"), null)).not.toThrow();
+    expect(() => attachCandidates(null, document.createElement("ul"), [createSearchHistoryProvider()])).not.toThrow();
+    expect(() => attachCandidates(document.createElement("input"), null, [createSearchHistoryProvider()])).not.toThrow();
+  });
+});
+
+describe("createSearchHistoryProvider", () => {
+  it.each([
+    ["click", "", true],
+    ["ArrowDown", "", true],
+    ["ArrowUp", "", false],
+    ["input", "", false],
+    ["click", "fess", false],
+  ])("accepts %s with query %j: %s", (trigger, query, expected) => {
+    expect(createSearchHistoryProvider().accepts({ trigger, query })).toBe(expected);
+  });
+
+  it("turns an entry into a candidate that keeps its conditions", async () => {
+    const [full, bare] = await createSearchHistoryProvider().fetch("");
+    expect(full).toEqual({
+      type: "history",
+      text: "fess",
+      summary: "docs, blog, filetype:pdf, labels.search_result_sort_last_modified_desc, "
+        + languageLabel("ja"),
+      conditions: { fields: ENTRIES[0].fields, ex_q: ENTRIES[0].ex_q, sort: ENTRIES[0].sort, lang: ENTRIES[0].lang },
+    });
+    expect(bare).toMatchObject({ type: "history", text: "opensearch", summary: "" });
+  });
+
+  it.each([{}, { data: null }, { data: "broken" }])("offers nothing for the response %j", async (response) => {
+    api.get.mockResolvedValue(response);
+    await expect(createSearchHistoryProvider().fetch("")).resolves.toEqual([]);
+  });
+
+  it("offers nothing when the session ended while the request was on the way", async () => {
+    api.isAuthenticated.mockReturnValue(false);
+    await expect(createSearchHistoryProvider().fetch("")).resolves.toEqual([]);
+  });
+
+  it.each(["Tab", "Enter"])("%s re-runs the selected search with its conditions", async (confirmKey) => {
+    const { input } = mount();
+    await open(input);
+    key(input, "ArrowDown");
+    key(input, confirmKey);
+    expect(input.value).toBe("fess");
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(params(navigate.mock.calls[0][0]).getAll("fields.label")).toEqual(["docs", "blog"]);
+  });
+
+  it.each(["ctrlKey", "metaKey", "shiftKey"])("leaves a key with %s alone", async (modifier) => {
+    const { input } = mount();
+    await open(input);
+    const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true, [modifier]: true });
+    input.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("does not take ArrowDown when there is no history to offer", () => {
+    api.isAuthenticated.mockReturnValue(false);
+    const { input } = mount();
+    input.focus();
+    const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+    input.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
   });
 });
 
 // A request for the recent searches is not in the DOM while it is in flight. Whatever makes it unwanted
 // (the owner's close(), typing, Escape) has to drop it, or its answer would open the list later, over
 // the next screen or over a box the user emptied again.
-describe("attachSearchHistory — a request in flight", () => {
+describe("recent searches — a request in flight", () => {
   let pending;
   beforeEach(() => {
     pending = [];
@@ -534,8 +602,8 @@ describe("attachSearchHistory — a request in flight", () => {
   });
 });
 
-// The home view wires attachSuggest() first and attachSearchHistory() after it on one box.
-describe("suggest arrow keys next to the recent searches", () => {
+// The home view and the header give one box one list with both providers, the recent searches first.
+describe("suggest next to the recent searches", () => {
   const suggestCalls = () => api.get.mock.calls.filter((c) => c[0] === "/suggest-words");
 
   function mountBoth() {
@@ -547,8 +615,7 @@ describe("suggest arrow keys next to the recent searches", () => {
       if (path === "/suggest-words") return { suggest_words: [{ text: "sug1" }, { text: "sug2" }] };
       return {};
     });
-    attachSuggest(input, dd, { submitOnSelect: true });
-    attachSearchHistory(input, dd);
+    attachCandidates(input, dd, [createSearchHistoryProvider(), createSuggestProvider({ submitOnSelect: true })]);
     return { input, dd };
   }
 
@@ -559,7 +626,7 @@ describe("suggest arrow keys next to the recent searches", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(suggestCalls().length).toBe(0);
     expect(options(dd).length).toBe(2);
-    expect(dd.querySelector(".search-history-item")).not.toBeNull();
+    expect(historyItem(dd)).not.toBeNull();
   });
 
   it("opens only the suggest on ArrowDown in a box with text", async () => {
@@ -570,30 +637,46 @@ describe("suggest arrow keys next to the recent searches", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(historyCalls().length).toBe(0);
     expect(suggestCalls().length).toBe(1);
-    expect(dd.querySelector(".search-history-item")).toBeNull();
-    expect(options(dd).map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(historyItem(dd)).toBeNull();
+    expect(texts(dd)).toEqual(["sug1", "sug2"]);
   });
 
-  it("leaves the keys to the recent searches while they are shown", async () => {
+  it("moves through the recent searches with the same keys as the suggest", async () => {
     const { input, dd } = mountBoth();
     await open(input);
     key(input, "ArrowDown");
     expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
-    expect(input.value).toBe(""); // no candidate is written into the box
+    expect(input.value).toBe("fess");
     key(input, "Escape");
     expect(dd.classList.contains("d-none")).toBe(true);
+    expect(input.value).toBe("");
     expect(suggestCalls().length).toBe(0);
   });
 
-  it("does not select a recent-searches entry on a mouse move, and leaves it selected on mouseleave", async () => {
+  it("selects a recent-searches entry on a mouse move, and drops that selection on mouseleave", async () => {
     const { input, dd } = mountBoth();
     await open(input);
     key(input, "ArrowDown");
-    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
     options(dd)[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    expect(activeFlags(dd)).toEqual([false, true]);
+    expect(input.value).toBe("fess"); // the mouse does not write into the box
     dd.dispatchEvent(new MouseEvent("mouseleave"));
-    expect(options(dd).map((li) => li.classList.contains("active"))).toEqual([true, false]);
-    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
+    expect(activeFlags(dd)).toEqual([false, false]);
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("shows the suggest for typed text after the history request failed", async () => {
+    const { input, dd } = mountBoth();
+    api.get.mockImplementation(async (path) => {
+      if (path === "/search-history") throw new Error("down");
+      return { suggest_words: [{ text: "sug1" }] };
+    });
+    await open(input);
+    expect(dd.classList.contains("d-none")).toBe(true);
+    input.value = "he";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(texts(dd)).toEqual(["sug1"]);
   });
 
   it.each(["", "   "])("opens the recent searches on ArrowDown right after the box was emptied (%j) and keeps them open", async (text) => {
@@ -608,7 +691,7 @@ describe("suggest arrow keys next to the recent searches", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(input.value).toBe(text); // no stale candidate written
     expect(historyCalls().length).toBe(1);
-    expect(dd.querySelector(".search-history-item")).not.toBeNull();
+    expect(historyItem(dd)).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(500); // the emptied box's timer must not close or replace the history
     expect(dd.classList.contains("d-none")).toBe(false);
@@ -616,28 +699,28 @@ describe("suggest arrow keys next to the recent searches", () => {
     expect(suggestCalls().length).toBe(1);
   });
 
-  it("keeps the selected recent-searches entry highlighted when the suggest keys handle a blur", async () => {
+  it("drops the selection at once on blur and leaves the chosen query in the box", async () => {
     const { input, dd } = mountBoth();
     await open(input);
     key(input, "ArrowDown");
-    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
-    input.dispatchEvent(new Event("blur")); // the suggest side discards its own selection at once
-    expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
-    expect(options(dd).map((li) => li.classList.contains("active"))).toEqual([true, false]);
+    input.dispatchEvent(new Event("blur"));
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    expect(activeFlags(dd)).toEqual([false, false]);
+    expect(input.value).toBe("fess");
   });
 
   it("works on the suggest when the recent-searches entries are still there but the list is hidden", async () => {
     const { input, dd } = mountBoth();
     await open(input);
     dd.classList.add("d-none"); // the entries stay in a list that only something else hid
-    expect(dd.querySelector(".search-history-item")).not.toBeNull();
+    expect(historyItem(dd)).not.toBeNull();
     input.value = "he";
     const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
     input.dispatchEvent(ev);
     await vi.advanceTimersByTimeAsync(0);
     expect(ev.defaultPrevented).toBe(true);
     expect(suggestCalls().length).toBe(1);
-    expect(dd.querySelector(".search-history-item")).toBeNull();
+    expect(historyItem(dd)).toBeNull();
     expect(dd.classList.contains("d-none")).toBe(false);
   });
 });
@@ -678,7 +761,7 @@ describe("header search box", () => {
     const h = await attachHeader();
     await open(h.input);
     expect(options(h.dd).length).toBe(2);
-    expect(h.dd.querySelector(".search-history-heading")).not.toBeNull();
+    expect(h.dd.children.length).toBe(2); // the entries only, no heading
 
     // Enter on a highlighted entry runs that search, not the header form submit.
     key(h.input, "ArrowDown");
@@ -687,9 +770,10 @@ describe("header search box", () => {
     expect(h.navigate).toHaveBeenCalledTimes(1);
     expect(params(h.navigate.mock.calls[0][0]).getAll("fields.label")).toEqual(["docs", "blog"]);
     expect(h.button.disabled).toBe(false);
-    expect(h.input.value).toBe("");
+    expect(h.input.value).toBe("fess");
 
     // A click on an entry does the same.
+    h.input.value = ""; // the history is offered for an empty box
     click(h.input);
     await vi.advanceTimersByTimeAsync(0);
     mousedown(options(h.dd)[1]);
@@ -698,15 +782,16 @@ describe("header search box", () => {
     expect(h.button.disabled).toBe(false);
   });
 
-  it("leaves a selected recent-searches entry alone on mouse moves over the header dropdown", async () => {
+  it("selects a recent-searches entry on a mouse move over the header dropdown", async () => {
     const h = await attachHeader();
     await open(h.input);
     key(h.input, "ArrowDown");
-    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-history-0");
     options(h.dd)[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    expect(activeFlags(h.dd)).toEqual([false, true]);
+    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-history-1");
     h.dd.dispatchEvent(new MouseEvent("mouseleave"));
-    expect(options(h.dd).map((li) => li.classList.contains("active"))).toEqual([true, false]);
-    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-history-0");
+    expect(activeFlags(h.dd)).toEqual([false, false]);
+    expect(h.input.hasAttribute("aria-activedescendant")).toBe(false);
   });
 
   it.each(["", "   "])("opens the recent searches on ArrowDown right after the header box was emptied (%j) and keeps them open", async (text) => {
@@ -721,7 +806,7 @@ describe("header search box", () => {
     key(h.input, "ArrowDown"); // within the suggest's debounce time
     await vi.advanceTimersByTimeAsync(0);
     expect(h.input.value).toBe(text);
-    expect(h.dd.querySelector(".search-history-item")).not.toBeNull();
+    expect(historyItem(h.dd)).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(500);
     expect(h.dd.classList.contains("d-none")).toBe(false);
@@ -741,7 +826,7 @@ describe("header search box", () => {
     expect(h.input.getAttribute("aria-activedescendant")).toBe("query-history-0");
   });
 
-  it("lets the header suggest keys work again after a late suggest render replaced the history", async () => {
+  it("does not let a late suggest response replace the history", async () => {
     const h = await attachHeader();
     let resolveSuggest;
     h.api.get.mockImplementation((path) => {
@@ -759,11 +844,11 @@ describe("header search box", () => {
     expect(options(h.dd).length).toBe(2); // history shown
     resolveSuggest({ suggest_words: [{ text: "sug1" }] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect(historyItems(h.dd).length).toBe(2);
+    expect(options(h.dd).length).toBe(2);
 
-    expect(() => key(h.input, "ArrowDown")).not.toThrow();
-    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-suggest-0");
-    expect(h.api.get.mock.calls.filter((c) => c[0] === "/search-history").length).toBe(1);
+    key(h.input, "ArrowDown");
+    expect(h.input.getAttribute("aria-activedescendant")).toBe("query-history-0");
   });
 
   it("opens the suggest on ArrowDown for typed text after the recent searches were closed with Escape", async () => {
@@ -777,8 +862,8 @@ describe("header search box", () => {
 
     const suggestCalls = h.api.get.mock.calls.filter((c) => c[0] === "/suggest-words");
     expect(suggestCalls.length).toBe(1);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
-    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(historyItem(h.dd)).toBeNull();
+    expect(texts(h.dd)).toEqual(["sug1", "sug2"]);
     expect(h.input.hasAttribute("aria-activedescendant")).toBe(false);
   });
 
@@ -789,15 +874,15 @@ describe("header search box", () => {
     h.input.value = "he";
     document.getElementById("search-form").dispatchEvent(new Event("submit", { cancelable: true }));
     expect(h.dd.classList.contains("d-none")).toBe(true);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect(historyItem(h.dd)).toBeNull();
 
     const ev = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
     h.input.dispatchEvent(ev);
     await vi.advanceTimersByTimeAsync(0);
     expect(ev.defaultPrevented).toBe(true);
     expect(h.dd.classList.contains("d-none")).toBe(false);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
-    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(historyItem(h.dd)).toBeNull();
+    expect(texts(h.dd)).toEqual(["sug1", "sug2"]);
   });
 
   it("switches back to the normal suggest when the user types", async () => {
@@ -807,8 +892,8 @@ describe("header search box", () => {
     h.input.dispatchEvent(new Event("input"));
     await vi.advanceTimersByTimeAsync(150);
 
-    expect(h.dd.querySelector(".search-history-heading")).toBeNull();
-    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(historyItem(h.dd)).toBeNull();
+    expect(texts(h.dd)).toEqual(["sug1", "sug2"]);
     key(h.input, "ArrowDown");
     expect(h.input.getAttribute("aria-activedescendant")).toBe("query-suggest-0");
   });
@@ -892,7 +977,7 @@ describe("header search box — history request in flight", () => {
       expect(options(h.dd).length).toBe(2);
       leave(h);
       expect(h.dd.classList.contains("d-none")).toBe(true);
-      expect(h.dd.querySelector(".search-history-item")).toBeNull();
+      expect(historyItem(h.dd)).toBeNull();
       expect(h.input.getAttribute("aria-expanded")).toBe("false");
     });
   });
@@ -903,12 +988,12 @@ describe("header search box — history request in flight", () => {
     h.input.value = "he";
     h.input.dispatchEvent(new Event("input"));
     await vi.advanceTimersByTimeAsync(150);
-    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(texts(h.dd)).toEqual(["sug1", "sug2"]);
 
     h.historyRequests[0]({ data: ENTRIES });
     await vi.advanceTimersByTimeAsync(0);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
-    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(historyItem(h.dd)).toBeNull();
+    expect(texts(h.dd)).toEqual(["sug1", "sug2"]);
   });
 
   it("typing and then emptying the box does not bring the old history back", async () => {
@@ -920,7 +1005,7 @@ describe("header search box — history request in flight", () => {
     }
     h.historyRequests[0]({ data: ENTRIES });
     await vi.advanceTimersByTimeAsync(1000);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect(historyItem(h.dd)).toBeNull();
     expect(h.dd.classList.contains("d-none")).toBe(true);
   });
 
@@ -930,7 +1015,7 @@ describe("header search box — history request in flight", () => {
     key(h.input, "Escape");
     h.historyRequests[0]({ data: ENTRIES });
     await vi.advanceTimersByTimeAsync(1000);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect(historyItem(h.dd)).toBeNull();
 
     click(h.input);
     await vi.advanceTimersByTimeAsync(0);
@@ -946,8 +1031,30 @@ describe("header search box — history request in flight", () => {
     submitForm(h);
     h.input.dispatchEvent(new Event("input"));
     await vi.advanceTimersByTimeAsync(150);
-    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
+    expect(texts(h.dd)).toEqual(["sug1", "sug2"]);
+    expect(historyItem(h.dd)).toBeNull();
+  });
+
+  const changeAuthState = () => document.dispatchEvent(new CustomEvent("fess:auth:state"));
+
+  it("a login state change closes the shown history", async () => {
+    const h = await attachHeader();
+    await startHistoryRequest(h);
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+    changeAuthState();
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+    expect(h.dd.children.length).toBe(0);
+  });
+
+  it("the history of the old session that arrives after a login state change is not shown", async () => {
+    const h = await attachHeader();
+    await startHistoryRequest(h);
+    changeAuthState(); // also a new user: the box still counts as authenticated
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.dd.children.length).toBe(0);
+    expect(h.dd.classList.contains("d-none")).toBe(true);
   });
 
   it("a guest or a server without history never asks for it, whatever the suggest does", async () => {
@@ -1006,11 +1113,11 @@ describe("home view (app.js)", () => {
 
     click(input);
     await vi.advanceTimersByTimeAsync(0);
-    expect(dd.querySelectorAll(".search-history-item").length).toBe(2);
+    expect(historyItems(dd).length).toBe(2);
   });
 });
 
-// The home box with the real app.js, search.js and suggest.js: the history and the suggest share its list.
+// The home box with the real app.js, candidates.js and both providers: the history and the suggest share its list.
 describe("home view (app.js) — history and suggest together", () => {
   async function loadHome() {
     vi.resetModules();
@@ -1133,13 +1240,30 @@ describe("home view (app.js) — history and suggest together", () => {
     h.input.value = "he";
     h.input.dispatchEvent(new Event("input"));
     await vi.advanceTimersByTimeAsync(150);
-    expect(h.dd.querySelector(".search-history-item")).toBeNull();
-    expect([...h.dd.querySelectorAll(".list-group-item")].map((li) => li.textContent)).toEqual(["sug1", "sug2"]);
+    expect(historyItem(h.dd)).toBeNull();
+    expect(texts(h.dd)).toEqual(["sug1", "sug2"]);
 
     mousedown(h.dd.querySelectorAll(".list-group-item")[0]);
     await vi.advanceTimersByTimeAsync(1000);
     expect(h.navigate).toHaveBeenCalledTimes(1);
     expect(params(h.navigate.mock.calls[0][0]).get("q")).toBe("sug1");
+  });
+
+  it.each([
+    ["while the history is shown", true],
+    ["while the history is on its way", false],
+  ])("a login state change %s leaves no history of the old session", async (_when, answeredFirst) => {
+    const h = await loadHome();
+    await startHistoryRequest(h);
+    const answer = async () => {
+      h.historyRequests[0]({ data: ENTRIES });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    if (answeredFirst) await answer();
+    document.dispatchEvent(new CustomEvent("fess:auth:state"));
+    if (!answeredFirst) await answer();
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+    expect(h.dd.children.length).toBe(0);
   });
 
   it("visiting the home view again does not duplicate the history list or its request", async () => {
@@ -1151,7 +1275,7 @@ describe("home view (app.js) — history and suggest together", () => {
     expect(h.historyRequests).toHaveLength(1);
     h.historyRequests[0]({ data: ENTRIES });
     await vi.advanceTimersByTimeAsync(0);
-    expect(h.dd.querySelectorAll(".search-history-heading")).toHaveLength(1);
+    expect(h.dd.children.length).toBe(2);
     expect(options(h.dd).length).toBe(2);
   });
 });

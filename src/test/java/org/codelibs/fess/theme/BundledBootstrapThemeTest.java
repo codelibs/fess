@@ -1189,7 +1189,9 @@ public class BundledBootstrapThemeTest {
         final String html = Files.readString(THEME_DIR.resolve("index.html"), StandardCharsets.UTF_8);
         final String js = Files.readString(THEME_DIR.resolve("assets/app.js"), StandardCharsets.UTF_8);
         assertTrue(html.contains("id=\"home-suggest-dropdown\""), "index.html must contain the home suggest dropdown (parity #1)");
-        assertTrue(js.contains("attachSuggest(input, homeSuggest"), "app.js must attach suggest to the home input (parity #1)");
+        assertTrue(js.contains("attachCandidates(input, homeSuggest"),
+                "app.js must attach the candidate list to the home input (parity #1)");
+        assertTrue(js.contains("createSuggestProvider({"), "app.js must offer suggest candidates on the home input (parity #1)");
     }
 
     @Test
