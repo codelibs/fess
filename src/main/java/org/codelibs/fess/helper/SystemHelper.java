@@ -44,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.MissingResourceException;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Properties;
@@ -567,11 +568,16 @@ public class SystemHelper {
     private static boolean isAnotherLanguageCode(final String localeName, final String supportedName) {
         final String language = StringUtils.substringBefore(localeName, "_");
         final String supported = StringUtils.substringBefore(supportedName, "_");
-        if (language.length() != 3 || language.equals(supported)) {
+        // "fre" is the bibliographic code of French; getISO3Language() returns the terminology code, "fra"
+        if (language.length() != 3 || language.equals(supported) || "fre".equals(language) && "fr".equals(supported)) {
             return false;
         }
-        // "fre" is the bibliographic code of French; getISO3Language() returns the terminology code, "fra"
-        return !language.equals(Locale.of(supported).getISO3Language()) && !("fre".equals(language) && "fr".equals(supported));
+        try {
+            return !language.equals(Locale.of(supported).getISO3Language());
+        } catch (final MissingResourceException e) {
+            // supported.languages may hold a name that is not an ISO 639 code: it is matched by its beginning
+            return false;
+        }
     }
 
     /**

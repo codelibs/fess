@@ -915,6 +915,10 @@ public class SystemHelperTest extends UnitFessTestCase {
 
         // a language name is still read by its beginning
         assertEquals("en", systemHelper.normalizeLang("english"));
+
+        // a configured name that is not an ISO 639 code is matched as it was
+        systemHelper.supportedLanguages = new String[] { "xx" };
+        assertEquals("xx", systemHelper.normalizeLang("xxx"));
     }
 
     @Test
