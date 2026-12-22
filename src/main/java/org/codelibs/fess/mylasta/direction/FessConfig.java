@@ -1240,8 +1240,11 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * vi=vi<br>
      * zh-cn=zh-cn<br>
      * zh_CN=zh-cn<br>
+     * zh-sg=zh-cn<br>
      * zh-tw=zh-tw<br>
      * zh_TW=zh-tw<br>
+     * zh-hk=zh-tw<br>
+     * zh-mo=zh-tw<br>
      * zh=zh<br>
      *  */
     String QUERY_LANGUAGE_MAPPING = "query.language.mapping";
@@ -6830,8 +6833,11 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * vi=vi<br>
      * zh-cn=zh-cn<br>
      * zh_CN=zh-cn<br>
+     * zh-sg=zh-cn<br>
      * zh-tw=zh-tw<br>
      * zh_TW=zh-tw<br>
+     * zh-hk=zh-tw<br>
+     * zh-mo=zh-tw<br>
      * zh=zh<br>
      *  <br>
      * comment: Language mapping for queries.
@@ -17039,7 +17045,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.QUERY_JSON_DEFAULT_PREFERENCE, "_query");
             defaultMap.put(FessConfig.QUERY_GSA_DEFAULT_PREFERENCE, "_query");
             defaultMap.put(FessConfig.QUERY_LANGUAGE_MAPPING,
-                    "ar=ar\nbg=bg\nbn=bn\nca=ca\nckb-iq=ckb-iq\nckb_IQ=ckb-iq\ncs=cs\nda=da\nde=de\nel=el\nen=en\nen-ie=en-ie\nen_IE=en-ie\nes=es\net=et\neu=eu\nfa=fa\nfi=fi\nfr=fr\ngl=gl\ngu=gu\nhe=he\nhi=hi\nhr=hr\nhu=hu\nhy=hy\nid=id\nit=it\nja=ja\nko=ko\nlt=lt\nlv=lv\nmk=mk\nml=ml\nnl=nl\nno=no\npa=pa\npl=pl\npt=pt\npt-br=pt-br\npt_BR=pt-br\nro=ro\nru=ru\nsi=si\nsq=sq\nsv=sv\nta=ta\nte=te\nth=th\ntl=tl\ntr=tr\nuk=uk\nur=ur\nvi=vi\nzh-cn=zh-cn\nzh_CN=zh-cn\nzh-tw=zh-tw\nzh_TW=zh-tw\nzh=zh\n");
+                    "ar=ar\nbg=bg\nbn=bn\nca=ca\nckb-iq=ckb-iq\nckb_IQ=ckb-iq\ncs=cs\nda=da\nde=de\nel=el\nen=en\nen-ie=en-ie\nen_IE=en-ie\nes=es\net=et\neu=eu\nfa=fa\nfi=fi\nfr=fr\ngl=gl\ngu=gu\nhe=he\nhi=hi\nhr=hr\nhu=hu\nhy=hy\nid=id\nit=it\nja=ja\nko=ko\nlt=lt\nlv=lv\nmk=mk\nml=ml\nnl=nl\nno=no\npa=pa\npl=pl\npt=pt\npt-br=pt-br\npt_BR=pt-br\nro=ro\nru=ru\nsi=si\nsq=sq\nsv=sv\nta=ta\nte=te\nth=th\ntl=tl\ntr=tr\nuk=uk\nur=ur\nvi=vi\nzh-cn=zh-cn\nzh_CN=zh-cn\nzh-sg=zh-cn\nzh-tw=zh-tw\nzh_TW=zh-tw\nzh-hk=zh-tw\nzh-mo=zh-tw\nzh=zh\n");
             defaultMap.put(FessConfig.QUERY_BOOST_TITLE, "0.5");
             defaultMap.put(FessConfig.QUERY_BOOST_TITLE_LANG, "1.0");
             defaultMap.put(FessConfig.QUERY_BOOST_CONTENT, "0.05");

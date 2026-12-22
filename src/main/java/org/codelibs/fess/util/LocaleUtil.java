@@ -40,8 +40,8 @@ public final class LocaleUtil {
      *
      * <p>Chinese: the script decides when there is one: simplified is {@code zh_CN} and traditional is {@code zh_TW},
      * as {@code SystemHelper#normalizeLang} reads {@code zh-Hans} and {@code zh-Hant}. Without a script,
-     * {@code zh-HK}, {@code zh-MO} and {@code zh-TW} are traditional ({@code normalizeLang} reads {@code zh-HK} so
-     * too, but leaves {@code zh-MO} as {@code zh}), and any other Chinese locale is simplified. The servlet container
+     * {@code zh-HK}, {@code zh-MO} and {@code zh-TW} are traditional, and any other Chinese locale is simplified
+     * ({@code normalizeLang} reads these regions and {@code zh-SG} the same way, but leaves the rest as {@code zh}). The servlet container
      * may hand the script over as the variant ({@code zh-Hans} as {@code zh__HANS}, the form Tomcat's default
      * Accept-Language parser gives), so a variant that is {@code Hans} or {@code Hant} is read as the script when the
      * locale has none; any other variant is not.</p>

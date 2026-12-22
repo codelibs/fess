@@ -556,7 +556,8 @@ public class SystemHelper {
 
     /**
      * Rewrites a Chinese tag that names a script or a region by its script into the tag of the language
-     * list: a simplified script (zh-Hans) is zh_CN, and a traditional one (zh-Hant, or zh-HK) is zh_TW.
+     * list: a simplified script (zh-Hans, or zh-SG) is zh_CN, and a traditional one (zh-Hant, zh-HK, or
+     * zh-MO) is zh_TW. A script is read before a region.
      * A tag that is already of the form of the list, and any other language, is returned as it is.
      *
      * @param localeName The lower-cased locale name with underscores.
@@ -571,6 +572,12 @@ public class SystemHelper {
         }
         if (localeName.startsWith("zh_hk")) {
             return "zh_tw" + localeName.substring("zh_hk".length());
+        }
+        if (localeName.startsWith("zh_mo")) {
+            return "zh_tw" + localeName.substring("zh_mo".length());
+        }
+        if (localeName.startsWith("zh_sg")) {
+            return "zh_cn" + localeName.substring("zh_sg".length());
         }
         return localeName;
     }
