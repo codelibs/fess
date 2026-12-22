@@ -350,6 +350,9 @@ async function checkUser() {
     return;
   }
   if (isOutdated()) return;
+  // The session has to change its password first. A page that took it on would be refused at its
+  // next request and would end it, under the tab that is changing the password.
+  if (env?.password_change_required) return;
   const user = (env?.authenticated && env.user) || null;
   if (user ? currentUser?.user_id === user.user_id : currentUser === null) return;
   await rotateCsrf();
