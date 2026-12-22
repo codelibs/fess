@@ -9,7 +9,7 @@
 // vi.resetModules() + a dynamic import to get a fresh instance. reset() is the one hook
 // that clears them in place (the app calls it when the user changes); it has its own tests.
 //
-// ./api.js is mocked so getConfig()/sseStream()/getCsrfToken() are controllable;
+// ./api.js is mocked so getConfig()/sseStream()/get()/del() are controllable;
 // i18n.js/format.js/markdown.js run for real. With empty i18n messages, t(key)
 // returns the key unchanged, so assertions match exact i18n keys.
 
@@ -23,11 +23,12 @@ import { jsonResponse } from "../../helpers/net.js";
 const CHAT_PATH = "../../../../main/webapp/themes/bootstrap/assets/chat.js";
 const I18N_PATH = "../../../../main/webapp/themes/bootstrap/assets/i18n.js";
 
-// Controllable stand-in for the /api/v2 client. chat.js only reads
-// api.getConfig(), api.sseStream() and api.getCsrfToken().
+// Controllable stand-in for the /api/v2 client. chat.js only uses api.getConfig(),
+// api.sseStream() and api.del(); auth.js asks api.get() after a refused CSRF token.
 const apiMock = vi.hoisted(() => ({
   getConfig: vi.fn(),
-  getCsrfToken: vi.fn(),
+  get: vi.fn(),
+  del: vi.fn(),
   sseStream: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => apiMock);
@@ -44,7 +45,8 @@ import {
 beforeEach(() => {
   resetDom();
   apiMock.getConfig.mockReset().mockReturnValue(null);
-  apiMock.getCsrfToken.mockReset().mockReturnValue("");
+  apiMock.get.mockReset();
+  apiMock.del.mockReset().mockResolvedValue({ cleared: true });
   apiMock.sseStream.mockReset().mockReturnValue({ abort() {} });
 });
 afterEach(() => {
@@ -854,9 +856,8 @@ describe("attachStandalone document mode", () => {
     expect(history.state).toEqual({ logoutCount: 0 });
     expect(document.querySelector('[data-bs-toggle="collapse"]').classList.contains("d-none")).toBe(false);
     // The old server session is deleted and the log is back to the welcome state.
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0][0]).toBe("api/v2/chat/sessions/sess-1");
-    expect(fetch.mock.calls[0][1].method).toBe("DELETE");
+    expect(apiMock.del).toHaveBeenCalledTimes(1);
+    expect(apiMock.del).toHaveBeenCalledWith("/chat/sessions/sess-1");
     expect(document.querySelector(".chat-msg-wrap")).toBeNull();
 
     ask("plain question");
@@ -920,12 +921,13 @@ describe("attachStandalone document mode", () => {
     expect(errorText()).toBe(en["error.feature_disabled"]);
   });
 
-  it("any other 403 (e.g. a rejected CSRF token) keeps the generic server error", async () => {
+  it("a rejected CSRF token that cannot be renewed keeps the generic server error", async () => {
     const { ApiError } = await vi.importActual("../../../../main/webapp/themes/bootstrap/assets/api.js");
     await mount("", "");
+    apiMock.get.mockRejectedValue(new Error("offline"));
     ask("hello");
     fail(new ApiError("forbidden", "invalid csrf token", 403));
-    expect(errorText()).toBe(en["error.server"]);
+    await vi.waitFor(() => expect(errorText()).toBe(en["error.server"]));
   });
 
   it("a 404 in normal chat stays the generic server error", async () => {
@@ -992,7 +994,7 @@ describe("attachStandalone document mode", () => {
       chat.attachStandalone();
 
       expect(document.querySelector(".chat-msg-wrap")).toBeNull();
-      expect(fetch.mock.calls[0][0]).toBe("api/v2/chat/sessions/sess-A");
+      expect(apiMock.del).toHaveBeenCalledWith("/chat/sessions/sess-A");
       expect(isShown(banner())).toBe(true);
       expect(banner().textContent).toBe("Asking about: B");
       ask("about B");
@@ -1007,7 +1009,7 @@ describe("attachStandalone document mode", () => {
       openDocumentRoute("doc-A", "A");
       chat.attachStandalone();
 
-      expect(fetch.mock.calls[0][0]).toBe("api/v2/chat/sessions/sess-N");
+      expect(apiMock.del).toHaveBeenCalledWith("/chat/sessions/sess-N");
       ask("about A");
       expect(lastCall()[1]).toEqual({ message: "about A", doc_id: "doc-A" });
     });
@@ -1033,7 +1035,7 @@ describe("attachStandalone document mode", () => {
       openDocumentRoute("doc-A", "A");
       chat.attachStandalone();
 
-      expect(fetch).not.toHaveBeenCalled();
+      expect(apiMock.del).not.toHaveBeenCalled();
       expect(document.querySelector(".chat-msg-wrap")).not.toBeNull();
       ask("more");
       expect(lastCall()[1]).toEqual({ message: "more", session_id: "sess-A", doc_id: "doc-A" });

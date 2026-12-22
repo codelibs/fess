@@ -129,6 +129,9 @@ All state-changing requests echo the token returned by `/ui/config` in
 the `X-Fess-CSRF-Token` HTTP header. The token rotates on login and
 logout; `auth.js` re-reads it from `/ui/config` after each change (or
 directly from the logout response body if the server embeds it there).
+A chat request refused because the token went stale (for example after a
+login in another tab) is sent once more with a new token, if `/auth/me`
+still names the same user.
 
 ## XSS-safety
 

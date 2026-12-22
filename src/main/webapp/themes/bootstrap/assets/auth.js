@@ -320,6 +320,42 @@ export async function endSession() {
   await rotateCsrf();
 }
 
+/** The signed-in user of an /auth/me answer, or null for a guest. */
+function userOf(env) {
+  return (env?.authenticated && env.user) || null;
+}
+
+/** True when `user`, null for a guest, is who the page holds. */
+function isPageUser(user) {
+  return user ? currentUser?.user_id === user.user_id : currentUser === null;
+}
+
+/**
+ * True for a 403 "forbidden" without a reason, which is how a write with a stale CSRF token is
+ * refused. Another refusal names its reason (e.g. chat_not_permitted).
+ */
+export function isCsrfRefusal(err) {
+  return err?.httpStatus === 403 && err.code === "forbidden" && !err.details?.reason;
+}
+
+/**
+ * Take a new CSRF token after such a refusal, unless somebody else is signed in now. The server
+ * drops the token at every login, also when the same user logs in again in another tab.
+ *
+ * @returns {Promise<boolean>} true when the write may be sent once more
+ */
+export async function renewCsrfForSameUser() {
+  let env;
+  try {
+    env = await api.get("/auth/me");
+  } catch {
+    return false;
+  }
+  if (!isPageUser(userOf(env))) return false;
+  await rotateCsrf();
+  return true;
+}
+
 /** True while the page may be brought to the state of the session: not while this tab is changing it. */
 function mayRecheckUser() {
   return authState !== "unknown" && !loggingOut && !passwordChangeLogout
@@ -350,8 +386,8 @@ async function checkUser() {
     return;
   }
   if (isOutdated()) return;
-  const user = (env?.authenticated && env.user) || null;
-  if (user ? currentUser?.user_id === user.user_id : currentUser === null) return;
+  const user = userOf(env);
+  if (isPageUser(user)) return;
   await rotateCsrf();
   if (isOutdated()) return;
   // The address still holds what the previous user searched for. When they logged out from their
