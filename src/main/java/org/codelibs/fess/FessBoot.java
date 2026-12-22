@@ -497,6 +497,9 @@ public class FessBoot extends TomcatBoot {
         final String value = sessionStore.trim();
         if ("opensearch".equalsIgnoreCase(value)) {
             final FessSessionManager manager = new FessSessionManager();
+            if (context.getCookieProcessor() instanceof final SessionCookieProcessor cookieProcessor) {
+                cookieProcessor.setUnreadSession(manager::isUnread);
+            }
             context.setManager(manager);
             context.getPipeline().addValve(new FessSessionValve());
             // saves the sessions before a response is committed, which the valve cannot do (see FessSessionFilter)

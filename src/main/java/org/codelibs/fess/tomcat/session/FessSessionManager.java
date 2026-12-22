@@ -113,6 +113,9 @@ public class FessSessionManager extends ManagerBase {
      */
     protected final ThreadLocal<Map<String, Session>> lookups = new ThreadLocal<>();
 
+    /** The session ID that could not be read from the store in this request, see {@link #isUnread(String)}. */
+    protected final ThreadLocal<String> unreadId = new ThreadLocal<>();
+
     /** The session ids whose store document could not be read and that Tomcat may re-create under the same id. */
     protected final Set<String> doNotPersistIds =
             Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<String, Boolean>() {
@@ -211,6 +214,17 @@ public class FessSessionManager extends ManagerBase {
     }
 
     /**
+     * Tells whether the session of the ID could not be read from the store in this request. It may well be there,
+     * so the client has to keep that ID and not take the one of a session this request creates.
+     *
+     * @param id the session ID
+     * @return {@code true} if the read of this ID failed
+     */
+    public boolean isUnread(final String id) {
+        return id != null && id.equals(unreadId.get());
+    }
+
+    /**
      * Reads a session unknown to this node from the store and creates it locally.
      *
      * @param id the session id
@@ -223,6 +237,9 @@ public class FessSessionManager extends ManagerBase {
             state = toMap(load.apply(idArgs(id)));
         } catch (final RuntimeException e) {
             doNotPersistIds.add(id);
+            if (lookups.get() != null) {
+                unreadId.set(id);
+            }
             warn("Failed to load the session from the session store. The session is kept in memory only.", e);
             return null;
         }
@@ -455,6 +472,7 @@ public class FessSessionManager extends ManagerBase {
         }
         accessed.set(new ArrayList<>());
         lookups.set(new HashMap<>());
+        unreadId.remove();
         return true;
     }
 
@@ -465,6 +483,7 @@ public class FessSessionManager extends ManagerBase {
         final List<FessSession> touched = accessed.get();
         accessed.remove();
         lookups.remove();
+        unreadId.remove();
         if (touched != null) {
             for (final FessSession session : touched) {
                 persist(session);

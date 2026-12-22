@@ -598,6 +598,24 @@ public class FessSessionManagerTest {
     }
 
     @Test
+    public void test_loadFailure_isReportedForTheRequestOnly() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager manager = newManager(store);
+        store.down = true;
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        assertTrue(manager.isUnread("asked"));
+        assertFalse(manager.isUnread("other"));
+        assertFalse(manager.isUnread(null));
+        manager.endRequest();
+        assertFalse(manager.isUnread("asked"));
+
+        // outside a request nothing is remembered
+        assertNull(manager.findSession("asked"));
+        assertFalse(manager.isUnread("asked"));
+    }
+
+    @Test
     public void test_saveFailure_isSwallowed() throws Exception {
         final FakeSessionStore store = new FakeSessionStore();
         final FessSessionManager manager = newManager(store);
