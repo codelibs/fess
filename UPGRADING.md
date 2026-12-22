@@ -571,6 +571,9 @@ also more than `maxCompressionRatio` times longer than the bytes it was read fro
 office document of text, which expands by a factor of a few to a few tens, is indexed, and only a document that
 expands by more than that is rejected. Look under Admin > Failure URL for `Suspected zip bomb`. Raise
 `maxCompressionRatio` in that file if you have to index a more compressible document, or lower it to be stricter.
+From 15.11 the two limits are the `crawler.document.tika.max.compression.ratio` and
+`crawler.document.tika.max.uncompression.size` keys of `fess_config.properties`, and the ratio is 2 (see "Upgrading to
+15.11" above).
 
 **A document that the search engine rejects during a data store crawl gets a failure URL of its own.** Until 15.9
 the data store recorded the failure for the row that happened to send the batch, which need not be the rejected one,
