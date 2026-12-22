@@ -1653,12 +1653,17 @@ async function runSearch() {
 
 /** Guard: prevent duplicate registration of the listeners that close the header's candidate list. */
 let closeListenersAttached = false;
-/** The candidate list of the header search box (see attach()); closed on submit, route change and login state change. */
+/** The candidate list of the header search box (see attach()); closed on submit and route change, reverted on login state change. */
 let headerCandidates;
 
 /** Drop the header's candidate list and every request still pending for it. */
 function closeHeaderCandidates() {
   headerCandidates?.close();
+}
+
+/** Like closeHeaderCandidates(), and take back a candidate the keys wrote into the box: a login state change. */
+function revertHeaderCandidates() {
+  headerCandidates?.revert();
 }
 
 /** How long after a header search the same search submitted again counts as a double submit. */
@@ -1697,7 +1702,7 @@ function ensureCloseListeners() {
   if (closeListenersAttached) return;
   closeListenersAttached = true;
   document.addEventListener("fess:route:change", closeHeaderCandidates);
-  document.addEventListener("fess:auth:state", closeHeaderCandidates);
+  document.addEventListener("fess:auth:state", revertHeaderCandidates);
 }
 
 // ─── Phase 3: Search option selects ──────────────────────────────────────────

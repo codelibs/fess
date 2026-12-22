@@ -1047,6 +1047,18 @@ describe("header search box — history request in flight", () => {
     expect(h.dd.children.length).toBe(0);
   });
 
+  it("a login state change takes back the history query the arrows wrote into the box", async () => {
+    const h = await attachHeader();
+    await startHistoryRequest(h);
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+    key(h.input, "ArrowDown");
+    expect(h.input.value).toBe(ENTRIES[0].q);
+    changeAuthState();
+    expect(h.input.value).toBe("");
+    expect(h.dd.children.length).toBe(0);
+  });
+
   it("the history of the old session that arrives after a login state change is not shown", async () => {
     const h = await attachHeader();
     await startHistoryRequest(h);
@@ -1263,6 +1275,18 @@ describe("home view (app.js) — history and suggest together", () => {
     document.dispatchEvent(new CustomEvent("fess:auth:state"));
     if (!answeredFirst) await answer();
     expect(h.dd.classList.contains("d-none")).toBe(true);
+    expect(h.dd.children.length).toBe(0);
+  });
+
+  it("a login state change takes back the history query the arrows wrote into the box", async () => {
+    const h = await loadHome();
+    await startHistoryRequest(h);
+    h.historyRequests[0]({ data: ENTRIES });
+    await vi.advanceTimersByTimeAsync(0);
+    key(h.input, "ArrowDown");
+    expect(h.input.value).toBe(ENTRIES[0].q);
+    document.dispatchEvent(new CustomEvent("fess:auth:state"));
+    expect(h.input.value).toBe("");
     expect(h.dd.children.length).toBe(0);
   });
 

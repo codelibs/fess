@@ -270,7 +270,8 @@ function attachHomeView() {
     const closeHomeCandidates = () => candidates.close();
     form?.addEventListener("submit", closeHomeCandidates);
     document.addEventListener("fess:route:change", closeHomeCandidates);
-    document.addEventListener("fess:auth:state", closeHomeCandidates);
+    // A login state change also takes back a query of the previous user that the keys wrote into the box.
+    document.addEventListener("fess:auth:state", () => candidates.revert());
   }
   // The home options Clear button is the shared drawer #searchOptionsClearButton,
   // wired in search.js attach(); no separate home clear handler is needed.

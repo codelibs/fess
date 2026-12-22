@@ -531,6 +531,26 @@ describe("a response", () => {
   });
 });
 
+describe("a response to a click on a box that is not in use", () => {
+  it.each([
+    ["does not have the focus", (other) => other.focus()],
+    ["is on a page that lost the focus", () => vi.spyOn(document, "hasFocus").mockReturnValue(false)],
+  ])("is dropped when the box %s, also without a blur of the box", async (_name, leave) => {
+    const provider = emptyBoxProvider(["h1"]);
+    const { input, dd } = setup([provider]);
+    const other = document.createElement("button");
+    document.body.append(other);
+    other.focus();
+    leave(other);
+    // a click from a script: the box never had the focus, so no blur cancels the request
+    click(input);
+    await flush();
+    expect(provider.fetch).toHaveBeenCalledTimes(1);
+    expectClosed(input, dd);
+    vi.restoreAllMocks();
+  });
+});
+
 // --- keys, mouse, focus ----------------------------------------------------------------------------
 
 describe("keys", () => {
@@ -653,6 +673,36 @@ describe("focus", () => {
     await vi.advanceTimersByTimeAsync(BLUR_CLOSE_MS);
     expectClosed(input, dd);
     vi.restoreAllMocks();
+  });
+});
+
+describe("revert()", () => {
+  it("puts the typed text back over a candidate the arrows wrote, and closes the list", async () => {
+    const { input, dd, controller } = setup([textProvider(["s1"])]);
+    await typeAndShow(input);
+    pressKey(input, "ArrowDown");
+    expect(input.value).toBe("s1");
+    controller.revert();
+    expect(input.value).toBe("he");
+    expectClosed(input, dd);
+  });
+
+  it("keeps the text of the box when the arrows have not written into it", async () => {
+    const { input, dd, controller } = setup([textProvider(["s1"])]);
+    await typeAndShow(input);
+    controller.revert();
+    expect(input.value).toBe("he");
+    expectClosed(input, dd);
+  });
+
+  it("leaves the box alone after destroy()", async () => {
+    const { input, controller } = setup([textProvider(["s1"])]);
+    await typeAndShow(input);
+    pressKey(input, "ArrowDown");
+    controller.destroy();
+    input.value = "newer";
+    controller.revert();
+    expect(input.value).toBe("newer");
   });
 });
 

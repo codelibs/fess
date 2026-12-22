@@ -48,9 +48,11 @@ const BLUR_CLOSE_DELAY_MS = 150;
  * @param {HTMLInputElement} input    - the text field to attach to
  * @param {HTMLElement}      dropdown - a <ul role="listbox"> that will be populated with <li> candidates
  * @param {CandidateProvider[]} providers
- * @returns {{ close: () => void, destroy: () => void } | undefined}
+ * @returns {{ close: () => void, revert: () => void, destroy: () => void } | undefined}
  *   close: drop the list and every pending or in-flight request (call it when the form is submitted or the
- *   route changes); destroy: close and remove all listeners, for an input that is thrown away
+ *   route changes); revert: close, and first put the typed text back over a candidate the keys wrote into
+ *   the box (call it when the candidates may no longer be shown to whoever is at the page); destroy: close
+ *   and remove all listeners, for an input that is thrown away
  */
 export function attachCandidates(input, dropdown, providers) {
   if (!input || !dropdown) return;
@@ -75,6 +77,9 @@ export function attachCandidates(input, dropdown, providers) {
   const items = () => Array.from(dropdown.querySelectorAll(".list-group-item"));
   const selectedIndex = () => items().findIndex((li) => li.classList.contains("active"));
   const isListShown = () => !dropdown.classList.contains("d-none") && entries.length > 0;
+  // Something else has the focus, or the tab or window was switched: then the input stays the
+  // activeElement and only document.hasFocus() tells.
+  const isLeft = () => !document.hasFocus() || document.activeElement !== input;
   const acceptingProviders = (trigger, query) => providers.filter((p) => p.accepts({ trigger, query }));
 
   // Moving the number on is not enough: a scheduled request would take a new number when it runs and
@@ -136,6 +141,11 @@ export function attachCandidates(input, dropdown, providers) {
     dropdown.classList.add("d-none");
     input.setAttribute("aria-expanded", "false");
   };
+  const revert = () => {
+    if (signal.aborted) return;
+    restoreSelection();
+    close();
+  };
   const destroy = () => {
     clearTimeout(blurTimer);
     close();
@@ -193,7 +203,8 @@ export function attachCandidates(input, dropdown, providers) {
     input.setAttribute("aria-expanded", "true");
   };
 
-  const request = async (requestProviders, query) => {
+  // `byClick`: unlike typing or a key, a click event does not show that the box has the focus.
+  const request = async (requestProviders, query, { byClick = false } = {}) => {
     const requestSeq = ++seq;
     const results = await Promise.allSettled(requestProviders.map(async (p) => p.fetch(query)));
     if (requestSeq !== seq) return;
@@ -202,6 +213,8 @@ export function attachCandidates(input, dropdown, providers) {
     // request was on the way. A detached input belongs to a screen that has been rebuilt.
     const typedText = originalInput ?? input.value;
     if (typedText.trim() !== query || !input.isConnected) return;
+    // No list for a click on a box that is left: no blur would come to close it.
+    if (byClick && isLeft()) return;
     // When every provider failed, whatever is shown stays.
     if (results.every((result) => result.status === "rejected")) return;
     const nextEntries = results.flatMap((result, i) => result.status === "fulfilled"
@@ -230,7 +243,7 @@ export function attachCandidates(input, dropdown, providers) {
     // A list that something else hid may have left a selection behind.
     discardSelection();
     openingRequest = { query, providers: accepting };
-    request(accepting, query);
+    request(accepting, query, { byClick: trigger === "click" });
     return true;
   };
 
@@ -313,19 +326,18 @@ export function attachCandidates(input, dropdown, providers) {
   }, { signal });
 
   // The box keeps its text, the user's or a candidate left in place. The list closes after a delay, and
-  // only if the box is still left then. Switching to another tab or window also fires blur, but
-  // activeElement stays on the input; the page having lost the focus counts as left too.
+  // only if the box is still left then (see isLeft()).
   input.addEventListener("blur", () => {
     discardSelection();
     cancelPending();
     clearTimeout(blurTimer);
     blurTimer = setTimeout(() => {
-      if (!document.hasFocus() || document.activeElement !== input) close();
+      if (isLeft()) close();
     }, BLUR_CLOSE_DELAY_MS);
   }, { signal });
   input.addEventListener("focus", () => clearTimeout(blurTimer), { signal });
 
-  return { close, destroy };
+  return { close, revert, destroy };
 }
 
 /**
