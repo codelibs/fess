@@ -27,6 +27,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.annotation.Secured;
+import org.codelibs.fess.api.v2.SessionCsrfTokenManager;
 import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.app.web.login.LoginAction;
@@ -205,6 +206,22 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
             final Long changedAt = localUser.getPasswordChangedAt();
             userBean.setPasswordChangedAt(changedAt != null ? changedAt : Long.valueOf(0L));
         }
+        return userBean;
+    }
+
+    /**
+     * Saves the login to the session. The login form, single sign-on, {@code /api/v2/auth/login} and passkeys
+     * all pass here. The session keeps its attributes when its ID is renewed, so the CSRF token that was issued
+     * to it before the login is removed; the next request that needs one, such as {@code /api/v2/ui/config}
+     * when the theme loads, is given a new one.
+     *
+     * @param user the user entity that has logged in
+     * @return the user bean saved in the session
+     */
+    @Override
+    protected FessUserBean saveLoginInfoToSession(final FessUser user) {
+        final FessUserBean userBean = super.saveLoginInfoToSession(user);
+        sessionManager.removeAttribute(SessionCsrfTokenManager.SESSION_ATTR);
         return userBean;
     }
 
