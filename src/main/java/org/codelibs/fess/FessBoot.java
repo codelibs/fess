@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
 
 import org.apache.catalina.Container;
 import org.apache.catalina.Context;
@@ -44,6 +45,7 @@ import org.codelibs.fess.tomcat.valve.SuppressErrorReportValve;
 import org.codelibs.fess.tomcat.webresources.FessWebResourceRoot;
 import org.dbflute.tomcat.TomcatBoot;
 import org.dbflute.tomcat.logging.BootLogger;
+import org.dbflute.tomcat.logging.TomcatLoggingOption;
 import org.dbflute.tomcat.props.BootPropsTranslator;
 
 /**
@@ -303,19 +305,47 @@ public class FessBoot extends TomcatBoot {
         if (tomcatConfigPath != null) {
             tomcatBoot.configure(tomcatConfigPath); // e.g. URIEncoding
         }
-        tomcatBoot.logging(LOGGING_PROPERTIES, op -> {
-            op.ignoreNoFile();
-            String fessLogPath = System.getProperty("fess.log.path");
-            if (fessLogPath == null) {
-                fessLogPath = "../../logs";
-            }
-            op.replace("fess.log.path", fessLogPath.replace("\\", "/"));
-        }).asYouLikeIt(resource -> {
+        tomcatBoot.logging(LOGGING_PROPERTIES, FessBoot::setupLoggingOption).asYouLikeIt(resource -> {
             final Host host = resource.getHost();
             if (host instanceof final StandardHost standardHost) {
                 standardHost.setErrorReportValveClass(SuppressErrorReportValve.class.getName());
             }
         }).useTldDetect(jarName -> (jarName.contains("jstl") || jarName.contains("lasta-taglib"))).asDevelopment(isNoneEnv()).bootAwait();
+    }
+
+    /**
+     * Sets how Tomcat reads {@code logging.properties}: {@code ${fess.log.path}} in it is the log directory.
+     *
+     * @param op the logging option of Tomcat
+     */
+    protected static void setupLoggingOption(final TomcatLoggingOption op) {
+        op.ignoreNoFile();
+        String fessLogPath = System.getProperty("fess.log.path");
+        if (fessLogPath == null) {
+            fessLogPath = "../../logs";
+        }
+        op.replace("fess.log.path", toLoggingValue(fessLogPath.replace("\\", "/")));
+    }
+
+    /**
+     * Encodes a value for TomcatBoot to write into {@code logging.properties}. java.util.logging reads that
+     * file as ISO-8859-1, so the other characters are written as Unicode escapes, or a log directory with a
+     * non-ASCII name is not found. TomcatBoot inserts the value as a regular expression replacement, in which
+     * a backslash and a dollar sign have to be quoted.
+     *
+     * @param value the value
+     * @return the value to replace the variable with
+     */
+    protected static String toLoggingValue(final String value) {
+        final StringBuilder buf = new StringBuilder(value.length());
+        for (final char c : value.toCharArray()) {
+            if (c < 0x80) {
+                buf.append(c);
+            } else {
+                buf.append(String.format("\\u%04x", (int) c));
+            }
+        }
+        return Matcher.quoteReplacement(buf.toString());
     }
 
     /**

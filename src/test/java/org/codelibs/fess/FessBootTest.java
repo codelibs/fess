@@ -20,11 +20,13 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import java.util.logging.LogManager;
 
 import org.apache.catalina.Context;
 import org.apache.catalina.connector.Connector;
 import org.apache.catalina.startup.Tomcat;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.dbflute.tomcat.logging.ServerLoggingLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
@@ -50,6 +52,34 @@ public class FessBootTest extends UnitFessTestCase {
         assertFalse(false);
         assertNotNull("test");
         assertEquals(1, 1);
+    }
+
+    @Test
+    public void test_setupLoggingOption_nonAsciiLogPath() throws Exception {
+        assertLogPath("/opt/検索 Ünïcode/logs");
+    }
+
+    @Test
+    public void test_setupLoggingOption_dollarInLogPath() throws Exception {
+        assertLogPath("/opt/fess$1/logs");
+    }
+
+    // Loads a logging file the way the boot does and reads back what java.util.logging got
+    private void assertLogPath(final String path) throws Exception {
+        final String original = System.getProperty("fess.log.path");
+        System.setProperty("fess.log.path", path);
+        try {
+            new ServerLoggingLoader("fess_boot_logging_test.properties", FessBoot::setupLoggingOption, null, s -> {}).loadServerLogging();
+
+            assertEquals(path + "/server_%g.log", LogManager.getLogManager().getProperty("fess.boot.test.pattern"));
+        } finally {
+            if (original == null) {
+                System.clearProperty("fess.log.path");
+            } else {
+                System.setProperty("fess.log.path", original);
+            }
+            LogManager.getLogManager().readConfiguration();
+        }
     }
 
     @Test
