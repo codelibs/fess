@@ -1294,16 +1294,17 @@ describe("runSearch — error handling", () => {
     expect(document.getElementById("related-queries").classList.contains("d-none")).toBe(true);
   });
 
-  it("keeps the previous results when the failure is not the request's (server error, network)", async () => {
+  // Every search empties the view before it asks, so no failure brings the previous results back.
+  it.each([
+    ["error.server", { code: "HTTP_ERROR", httpStatus: 502 }],
+    ["error.network", { name: "NetworkError" }],
+  ])("leaves no previous results, but the options bar, when the failure is not the request's (%s)", async (message, props) => {
     await renderedSearch();
-    api.get.mockRejectedValueOnce(Object.assign(new Error(""), { code: "HTTP_ERROR", httpStatus: 502 }));
+    api.get.mockRejectedValueOnce(Object.assign(new Error("failed"), props));
     await runSearch();
-    expect(errBox().textContent).toBe("error.server");
-    expect(document.querySelectorAll("#results > li").length).toBe(2);
-    api.get.mockRejectedValueOnce(Object.assign(new Error("net"), { name: "NetworkError" }));
-    await runSearch();
-    expect(errBox().textContent).toBe("error.network");
-    expect(document.querySelectorAll("#results > li").length).toBe(2);
+    expect(errBox().textContent).toBe(message);
+    expect(document.querySelectorAll("#results > li").length).toBe(0);
+    expect(document.getElementById("options-bar").children.length).toBeGreaterThan(0);
   });
 
   it("clears the previous results before it writes the refusal into #results-meta when there is no banner", async () => {

@@ -1272,12 +1272,10 @@ function renderResults(env) {
 }
 
 /**
- * Take the output of the previous search off the page. A request that the server refuses (HTTP 400 and the
- * refusals of an oversize request) says nothing about the query shown before it, so that query's result
- * cards, status line, facets, filter chips, options bar, related searches, pager and similar-document banner
- * must not stay under the error as if they answered the new address. A direct load of the same address has
- * nothing rendered yet.
- * A failure that is not the request's (network, server, session) keeps what is on screen.
+ * Take what is left off the page when the server refuses a request (HTTP 400 and the refusals of an
+ * oversize request). resetResultsView() has already removed the previous search's output; this also
+ * removes the options bar that it drew for the refused conditions. After any other failure (network,
+ * server, session) that bar stays.
  */
 function clearResultsView() {
   ["results", "results-status", "pagination", "facet-body", "facet-body-mobile", "current-filters", "options-bar",
