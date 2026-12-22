@@ -13,6 +13,23 @@ let currentSearchAbort = null;
 /** AbortController for in-flight related-queries/content requests; null when idle. */
 let currentRelatedAbort = null;
 
+/**
+ * Bumped when a search starts and when the results view is left (cancelSearch). A step that began
+ * under an older value belongs to a search nobody waits for any more and must not touch the page.
+ *
+ * What this guards: the DOM, URL, title, spinner, focus, `fess:search:after` / `fess:auth:required`
+ * and the login modal of result-card actions. What it deliberately does not guard, because it is
+ * session handling and not the display of a search: the `challenge_required` reload and the
+ * `password_change_required` event of api.js (they run before the awaiting caller resumes), and what
+ * app.js does after a live search has fired `fess:auth:required` (`endSession()`, then the login gate,
+ * even if the user has moved on meanwhile). Requests the user started (favorite, tags) are not aborted.
+ */
+let searchGeneration = 0;
+
+function isCurrentSearch(gen) {
+  return gen === searchGeneration;
+}
+
 const state = {
   q: "",
   start: 0,
@@ -217,6 +234,9 @@ function renderTagChips(container, tags) {
  * @returns {{ node: HTMLElement, load: function(): Promise<void>, focus: function() }}
  */
 function buildTagEditor(docId, id, handlers) {
+  // The editor belongs to the search that rendered its card; once that search is replaced or the
+  // results view is left, a failed request must not open the login modal over another screen.
+  const gen = searchGeneration;
   const node = el("div", {
     className: "tag-editor border rounded p-2 mt-1",
     attrs: { id, role: "group", "aria-label": t("tag.title"), tabindex: "-1" }
@@ -241,7 +261,9 @@ function buildTagEditor(docId, id, handlers) {
   [list, empty, addable, form, error.node, pending].forEach(n => node.appendChild(n));
 
   let busy = false;
-  const fail = e => error.set(tagFailMessage(e));
+  const fail = e => {
+    if (isCurrentSearch(gen)) error.set(tagFailMessage(e));
+  };
   const focusForm = () => input.focus();
 
   const apply = env => {
@@ -1400,14 +1422,109 @@ function restoreLostFocus(before) {
   target.focus({ preventScroll: true });
 }
 
+/** Panels that already wait for the end of their slide-in to be closed (see closeMobileFacetPanel). */
+const panelsClosingAfterShown = new WeakSet();
+
+/**
+ * Close the mobile filter panel (#facetOffcanvas) when a search starts or the results view is left.
+ * The panel and its backdrop cover the results view, so with the panel left open the spinner and a
+ * failure message of the search just started would be hidden behind it, and after leaving the view
+ * the backdrop and the scroll lock of the panel would stay on the page it left for. Nothing opens
+ * the panel again when the answer arrives. Does nothing when the panel is closed (normally the case
+ * on desktop widths) or missing, or when Bootstrap is not loaded.
+ *
+ * A panel still sliding in ("showing", about 0.3 s after it was opened) is closed when the slide
+ * ends: Bootstrap switches its focus trap on when the slide-in finishes, and a hide() before that
+ * does not switch it off again, so the trap would stay on for a panel that is closed. The wait is
+ * Bootstrap's own "shown" event, not a timer, and a second call while waiting adds nothing.
+ */
+function closeMobileFacetPanel() {
+  const panel = document.getElementById("facetOffcanvas");
+  if (!panel || !window.bootstrap || !bootstrap.Offcanvas) return;
+  if (panel.classList.contains("show")) {
+    bootstrap.Offcanvas.getOrCreateInstance(panel).hide();
+  } else if (panel.classList.contains("showing") && !panelsClosingAfterShown.has(panel)) {
+    panelsClosingAfterShown.add(panel);
+    panel.addEventListener("shown.bs.offcanvas", () => {
+      panelsClosingAfterShown.delete(panel);
+      bootstrap.Offcanvas.getOrCreateInstance(panel).hide();
+    }, { once: true });
+  }
+}
+
+/**
+ * Empty the results view of everything the previous search put there, so a new search shows only
+ * the spinner until its own answer arrives. The search conditions, the inputs and the URL are not
+ * touched, and neither are the spinner or the notification area. The mobile filter panel has its
+ * body emptied and, if it is open, is closed (see closeMobileFacetPanel).
+ */
+function resetResultsView() {
+  const clear = id => {
+    const node = document.getElementById(id);
+    if (node) node.replaceChildren();
+    return node;
+  };
+  const clearAndHide = id => {
+    const node = clear(id);
+    if (node) node.classList.add("d-none");
+  };
+  const hide = id => {
+    const node = document.getElementById(id);
+    if (node) node.classList.add("d-none");
+  };
+
+  ["results", "results-status", "results-meta", "pagination", "facet-body-mobile"].forEach(clear);
+  ["results-popular-words", "active-chips", "current-filters", "results-warning", "search-error"].forEach(clearAndHide);
+  ["subfooter", "facet-toggle-wrap", "empty-state"].forEach(hide);
+  closeMobileFacetPanel();
+  renderExportMenu(false);
+  // "popular-words" sits inside the empty state; loadPopularWords() refills it when that state is shown again.
+  clear("popular-words");
+
+  const facetBody = clear("facet-body");
+  if (facetBody) facetBody.classList.remove("d-md-block");
+
+  // renderSimilarDocBanner() would show the banner for the new search's collapse group; hide it until the answer.
+  const banner = document.getElementById("similar-doc-banner");
+  if (banner) {
+    banner.replaceChildren();
+    banner.classList.remove("d-flex");
+    banner.classList.add("d-none");
+  }
+  renderRelatedQueries([]);
+  renderRelatedContent("");
+
+  const queryId = document.getElementById("queryId");
+  if (queryId) queryId.value = "";
+  const requestedTime = document.getElementById("rt");
+  if (requestedTime) requestedTime.value = "";
+  state.highlightParams = "";
+
+  // The bar shows the conditions of the search that is starting; it does not depend on the answer.
+  renderOptionsBar();
+}
+
+/**
+ * Leave the results view: the search in flight (and the steps that follow its answer) must not touch
+ * the page, the URL or the title any more. The results already shown are left in place; the next
+ * search empties them before it paints.
+ */
+export function cancelSearch() {
+  searchGeneration++;
+  if (currentSearchAbort) currentSearchAbort.abort();
+  if (currentRelatedAbort) currentRelatedAbort.abort();
+  closeMobileFacetPanel();
+  showSearchLoading(false);
+}
+
 async function runSearch() {
   const focusBefore = document.activeElement;
   syncUrlParams(false);
-  const searchPath = location.pathname;
   // Cancel any in-flight request before issuing a new one.
   if (currentSearchAbort) currentSearchAbort.abort();
   currentSearchAbort = new AbortController();
   const signal = currentSearchAbort.signal;
+  const gen = ++searchGeneration;
   // Cancel any in-flight related queries/content requests.
   if (currentRelatedAbort) currentRelatedAbort.abort();
   currentRelatedAbort = new AbortController();
@@ -1415,13 +1532,14 @@ async function runSearch() {
   // cards carry the correct rt parameter (mirrors JSP #rt hidden field).
   state.requestedTime = Date.now();
   document.title = state.q ? t("page.search_title").replace("{0}", state.q) : "Fess";
-  // Clear any stale error banner from a previous attempt and show the loading indicator.
-  const prevErr = document.getElementById("search-error");
-  if (prevErr) prevErr.classList.add("d-none");
+  // Synchronous, before the first await: the previous search's results are never painted for the new one.
+  resetResultsView();
   showSearchLoading(true);
   try {
     const params = buildSearchParams();
     const env = await api.get("/search", params, { signal });
+    // A response that outlived its search (superseded, or the results view was left) changes nothing.
+    if (!isCurrentSearch(gen)) return;
     // A search request rewriter on the server (e.g. a bang such as "!g") sent this search elsewhere.
     // replace() keeps the redirecting search out of the history, so Back does not bounce.
     if (typeof env.redirect_url === "string" && /^https?:\/\//i.test(env.redirect_url)) {
@@ -1433,8 +1551,8 @@ async function runSearch() {
     // The latest response is authoritative for the offset; a missing or invalid one means 0.
     const prevOffset = state.offset;
     state.offset = nonNegativeInt(env.offset);
-    // Follow a changed offset in the address bar, unless the user has since moved to another view.
-    if (state.offset !== prevOffset && location.pathname === searchPath) syncUrlParams(false);
+    // Follow a changed offset in the address bar.
+    if (state.offset !== prevOffset) syncUrlParams(false);
     // A.5: store server-supplied highlight params for cache link construction.
     state.highlightParams = (typeof env.highlight_params === "string" && env.highlight_params) ? env.highlight_params : "";
     // A.6: show/hide the warning banner above the results. JSP parity
@@ -1461,26 +1579,28 @@ async function runSearch() {
     collectTagNames(env);
     renderResults(env);
     renderPagination(env);
+    // In the same task as the results, so no frame shows the loading line and the results together
+    // (the results would jump up by the height of that line when it went away).
+    showSearchLoading(false);
     const labels = await loadLabels();
+    if (!isCurrentSearch(gen)) return;
     renderFacets(env, labels);
     renderActiveChips();
     renderCurrentFilters();
-    renderOptionsBar();
     restoreLostFocus(focusBefore);
-    // Hide inline validation error box on successful results.
-    const eb = document.getElementById("search-error");
-    if (eb) eb.classList.add("d-none");
     // Fetch related queries and content concurrently (abortable on next search).
     loadRelated(state.q, currentRelatedAbort.signal);
     document.dispatchEvent(new CustomEvent("fess:search:after", { detail: env }));
   } catch (e) {
-    if (e && e.name === "AbortError") return; // request superseded — newer request owns the UI
+    if (!isCurrentSearch(gen)) return; // superseded or left: the newer search (or the other view) owns the UI
+    if (e && e.name === "AbortError") return;
     const errBox = document.getElementById("search-error");
     // 400, and the refusals of an oversize request (413, 414, 431) that the server or a proxy answers
     // with a page of its own: the request is not one that can be processed.
     if (e && (e.code === "invalid_request" || e.code === "INVALID_REQUEST" || [400, 413, 414, 431].includes(e.httpStatus))) {
       if (errBox) { errBox.textContent = e.message || t("error.invalid_request"); errBox.classList.remove("d-none"); }
       else { document.getElementById("results-meta").textContent = e.message || t("error.invalid_request"); }
+      restoreLostFocus(focusBefore);
       return;
     }
     // Network/server/auth failures: surface in the VISIBLE banner too. Previously these wrote
@@ -1492,14 +1612,14 @@ async function runSearch() {
               : t("error.server");
     if (errBox) { errBox.textContent = msg; errBox.classList.remove("d-none"); }
     else { const meta = document.getElementById("results-meta"); if (meta) meta.textContent = msg; }
+    restoreLostFocus(focusBefore);
     // The session is gone: app.js asks for login again when the site requires it.
     if (e && (e.code === "auth_required" || e.code === "AUTH_REQUIRED")) {
       document.dispatchEvent(new CustomEvent("fess:auth:required"));
     }
   } finally {
-    // Only the latest request clears the spinner. If this request was superseded,
-    // currentSearchAbort already points at a newer controller, so leave it running.
-    if (currentSearchAbort && currentSearchAbort.signal === signal) showSearchLoading(false);
+    // Only the latest search clears the spinner; a newer search keeps its own running.
+    if (isCurrentSearch(gen)) showSearchLoading(false);
   }
 }
 
@@ -2562,8 +2682,10 @@ async function loadPopularWords() {
   if (!target) return;
   const cfg = api.getConfig() || {};
   if (!cfg.features || !cfg.features.popular_word) return;
+  const gen = searchGeneration;
   try {
     const env = await api.get("/popular-words");
+    if (!isCurrentSearch(gen)) return;
     const words = env.popular_words || [];
     if (words.length === 0) return;
     target.classList.remove("d-none");
@@ -2583,8 +2705,10 @@ async function loadResultsPopularWords() {
     target.classList.add("d-none");
     return;
   }
+  const gen = searchGeneration;
   try {
     const env = await api.get("/popular-words");
+    if (!isCurrentSearch(gen)) return;
     const words = env.popular_words || [];
     renderPopularWords(words, target);
   } catch { /* best-effort */ }
@@ -2655,6 +2779,7 @@ function renderRelatedContent(html) {
  * @param {AbortSignal} signal
  */
 async function loadRelated(q, signal) {
+  const gen = searchGeneration;
   if (!q) {
     renderRelatedQueries([]);
     renderRelatedContent("");
@@ -2665,10 +2790,12 @@ async function loadRelated(q, signal) {
       api.get("/related-queries", { q }, { signal }),
       api.get("/related-content", { q }, { signal })
     ]);
+    if (!isCurrentSearch(gen)) return;
     renderRelatedQueries(qEnv.queries || []);
     renderRelatedContent(cEnv.content || "");
   } catch (e) {
     if (e && e.name === "AbortError") return; // superseded — ignore
+    if (!isCurrentSearch(gen)) return;
     // best-effort: hide both sections on error
     renderRelatedQueries([]);
     renderRelatedContent("");
@@ -2684,8 +2811,10 @@ async function loadRelated(q, signal) {
  */
 async function syncFavorites(queryId) {
   if (!queryId) return;
+  const gen = searchGeneration;
   try {
     const env = await api.get("/favorites", { query_id: queryId });
+    if (!isCurrentSearch(gen)) return;
     const favoriteSet = new Set((env.data || []).map(item => String(item.doc_id || item)));
     const list = document.getElementById("results");
     if (!list) return;
@@ -2815,6 +2944,8 @@ function setFavoriteUi(btn, on, count) {
 
 async function addFavorite(docId, btn, queryId) {
   if (btn.getAttribute("aria-pressed") === "true") return;
+  // Same as the tag editor: the card may be gone or hidden by the time the answer arrives.
+  const gen = searchGeneration;
   try {
     // #3 (parity js/search.js:137): include query_id so the click is attributed to its query.
     const env = await api.post("/documents/" + encodeURIComponent(docId) + "/favorite", { query_id: queryId || "" });
@@ -2825,7 +2956,7 @@ async function addFavorite(docId, btn, queryId) {
     // expired between page load and the click) *before* the auth check runs, so a
     // guest click can surface as 403 instead of 401. Logging in through the modal
     // issues a fresh session + token, so treat both the same.
-    if (isAuthError(e)) showLoginModal();
+    if (isAuthError(e) && isCurrentSearch(gen)) showLoginModal();
   }
 }
 

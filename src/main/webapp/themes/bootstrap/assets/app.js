@@ -15,6 +15,8 @@ import * as cache from "./cache.js";
 
 /** Show one SPA view section and hide the rest. H.2: focus management on route change. */
 function showView(id) {
+  // Leaving the results view ends the search that is still running for it.
+  if (id !== "results-view") search.cancelSearch();
   const viewIds = ["home-view", "results-view", "advance-view", "error-view", "profile-view", "help-view", "chat-view", "cache-view"];
   for (const vid of viewIds) {
     const el = document.getElementById(vid);

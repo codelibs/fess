@@ -199,13 +199,6 @@
         <div id="results-notification" class="d-none mb-2" role="status" aria-live="polite"></div>
         <div id="search-error" class="alert alert-danger d-none mb-2" role="alert" aria-live="assertive"></div>
 
-        <!-- Loading indicator shown while a /search request is in flight, so sighted
-             users get visible feedback on slow queries (parity with cache/chat loading). -->
-        <div id="search-loading" class="d-none text-center text-muted my-4" role="status" aria-live="polite">
-          <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-          <span data-i18n="labels.search_loading">Searching…</span>
-        </div>
-
         <!-- The heading the result titles (h3) sit under: h1 > h2 > h3, with no skipped level. -->
         <h2 class="visually-hidden" id="results-heading" data-i18n="search.results_heading">Search results</h2>
 
@@ -215,6 +208,14 @@
         <!-- Status line (parity searchResults.jsp div#subheader.row). -->
         <div id="subheader" class="row">
           <div class="col">
+            <!-- Loading indicator shown while a /search request is in flight, so sighted
+                 users get visible feedback on slow queries (parity with cache/chat loading).
+                 It takes the place of the status line below the options bar (same height: one
+                 line and a 1rem gap), so showing and hiding it moves neither the bar nor the page. -->
+            <div id="search-loading" class="d-none text-muted mb-3" role="status" aria-live="polite">
+              <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+              <span data-i18n="labels.search_loading">Searching…</span>
+            </div>
             <p id="results-status" aria-live="polite" aria-atomic="true"></p>
             <div id="results-popular-words" class="d-none text-muted small" aria-live="polite"></div>
           </div>
