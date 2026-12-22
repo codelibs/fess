@@ -18,6 +18,7 @@ package org.codelibs.fess.query;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
+import org.apache.lucene.search.TermRangeQuery;
 import org.apache.lucene.search.MatchAllDocsQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermQuery;
@@ -26,7 +27,9 @@ import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.MatchPhraseQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
+import org.codelibs.fesen.opensearch.index.search.MatchQuery.ZeroTermsQuery;
 
 public class BooleanQueryCommandTest extends QueryTestBase {
 
@@ -37,6 +40,7 @@ public class BooleanQueryCommandTest extends QueryTestBase {
         // Register other query commands that might be needed
         new TermQueryCommand().register();
         new MatchAllQueryCommand().register();
+        new TermRangeQueryCommand().register();
 
         // Initialize and register BooleanQueryCommand
         booleanQueryCommand = new BooleanQueryCommand();
@@ -339,4 +343,107 @@ public class BooleanQueryCommandTest extends QueryTestBase {
         assertEquals(3, boolResult.mustNot().size());
     }
 
+    private static TermQuery word(final String text) {
+        return new TermQuery(new Term("_default", text));
+    }
+
+    private BoolQueryBuilder convert(final BooleanClause... clauses) {
+        final BooleanQuery.Builder builder = new BooleanQuery.Builder();
+        for (final BooleanClause clause : clauses) {
+            builder.add(clause);
+        }
+        return (BoolQueryBuilder) booleanQueryCommand.convertBooleanQuery(new QueryContext("test", false), builder.build(), 1.0f);
+    }
+
+    private static BooleanClause must(final org.apache.lucene.search.Query query) {
+        return new BooleanClause(query, BooleanClause.Occur.MUST);
+    }
+
+    /** Returns the clause that lets an analyzer-removed word match every document, or null if the query has none. */
+    private static MatchPhraseQueryBuilder ignorableClause(final QueryBuilder query) {
+        if (query instanceof final BoolQueryBuilder bool && bool.should().size() == 2
+                && bool.should().get(1) instanceof final MatchPhraseQueryBuilder phrase && phrase.zeroTermsQuery() == ZeroTermsQuery.ALL) {
+            return phrase;
+        }
+        return null;
+    }
+
+    @Test
+    public void test_stopWord_isIgnorableAmongOtherWords() {
+        final BoolQueryBuilder result = convert(must(word("the")), must(word("warranty")));
+
+        final MatchPhraseQueryBuilder phrase = ignorableClause(result.must().get(0));
+        assertNotNull(phrase);
+        assertEquals("content", phrase.fieldName());
+        assertEquals("the", phrase.value());
+        assertEquals(0.0f, phrase.boost());
+        assertNull(ignorableClause(result.must().get(1)));
+        // "warranty" is longer than any stop word, so it already has to be found
+        assertTrue(result.filter().isEmpty());
+    }
+
+    @Test
+    public void test_stopWord_oneOfShortWordsHasToBeFound() {
+        final BoolQueryBuilder result = convert(must(word("to")), must(word("be")));
+
+        assertNotNull(ignorableClause(result.must().get(0)));
+        assertNotNull(ignorableClause(result.must().get(1)));
+        assertEquals(1, result.filter().size());
+        final BoolQueryBuilder anyWord = (BoolQueryBuilder) result.filter().get(0);
+        assertEquals("1", anyWord.minimumShouldMatch());
+        assertEquals(2, anyWord.should().size());
+        assertNull(ignorableClause(anyWord.should().get(0)));
+    }
+
+    @Test
+    public void test_stopWord_fieldConditionsDoNotReplaceWords() {
+        final BooleanQuery labels = new BooleanQuery.Builder().add(new TermQuery(new Term("label", "a")), BooleanClause.Occur.SHOULD)
+                .add(new TermQuery(new Term("label", "b")), BooleanClause.Occur.SHOULD)
+                .build();
+        for (final org.apache.lucene.search.Query condition : new org.apache.lucene.search.Query[] { new TermQuery(new Term("label", "a")),
+                TermRangeQuery.newStringRange("timestamp", "a", "b", true, true), labels }) {
+            final BoolQueryBuilder result = convert(must(word("the")), must(condition));
+
+            assertEquals(1, result.filter().size());
+            assertEquals(1, ((BoolQueryBuilder) result.filter().get(0)).should().size());
+        }
+    }
+
+    @Test
+    public void test_stopWord_singleWordIsUnchanged() {
+        final BoolQueryBuilder result = convert(must(word("the")), new BooleanClause(word("be"), BooleanClause.Occur.MUST_NOT));
+
+        assertNull(ignorableClause(result.must().get(0)));
+        assertNull(ignorableClause(result.mustNot().get(0)));
+        assertTrue(result.filter().isEmpty());
+    }
+
+    @Test
+    public void test_stopWord_optionalAndExcludedWordsAreUnchanged() {
+        final BoolQueryBuilder result = convert(new BooleanClause(word("the"), BooleanClause.Occur.SHOULD),
+                new BooleanClause(word("be"), BooleanClause.Occur.SHOULD));
+
+        assertNull(ignorableClause(result.should().get(0)));
+        assertNull(ignorableClause(result.should().get(1)));
+        assertTrue(result.filter().isEmpty());
+    }
+
+    @Test
+    public void test_stopWord_fieldTermAndLongWordAreUnchanged() {
+        final BoolQueryBuilder result = convert(must(new TermQuery(new Term("title", "the"))), must(word("policy")));
+
+        assertNull(ignorableClause(result.must().get(0)));
+        assertNull(ignorableClause(result.must().get(1)));
+        assertTrue(result.filter().isEmpty());
+    }
+
+    @Test
+    public void test_stopWord_candidates() {
+        for (final String text : new String[] { "the", "there", "the,", "there.", "&", "→", "warm" }) {
+            assertTrue(booleanQueryCommand.canBeRemoved(text), text);
+        }
+        for (final String text : new String[] { "policy", "経費", "の", "à", "a1", "2024" }) {
+            assertFalse(booleanQueryCommand.canBeRemoved(text), text);
+        }
+    }
 }
