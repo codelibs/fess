@@ -34,9 +34,9 @@ import org.lastaflute.web.response.render.RenderData;
 public class RenderDataUtil {
 
     /**
-     * Properties that a crawl configuration computes from its stored parameters. Reading them decrypts the
-     * encrypted values, which fails when app.cipher.key differs from the key used to save them. No page shows
-     * them, so they are not copied.
+     * Properties of a crawl configuration that are not copied, because no page shows them. Most are computed
+     * from the stored parameters: reading those decrypts the encrypted values, which fails when app.cipher.key
+     * differs from the key used to save them. timeToLive is such a property for data configurations only.
      */
     private static final String[] CRAWLING_CONFIG_COMPUTED_PROPERTIES =
             { "urlIgnoreCase", "scriptType", "handlerParameterMap", "handlerScriptMap", "timeToLive" };
