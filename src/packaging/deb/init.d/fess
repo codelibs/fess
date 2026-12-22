@@ -199,9 +199,11 @@ case "$1" in
 			--user "$FESS_USER" \
 			--quiet \
 			--retry forever/TERM/20 > /dev/null
-		if [ $? -eq 1 ]; then
+		# Keep the status: a second test of $? would see the result of the first test
+		STOP_STATUS=$?
+		if [ $STOP_STATUS -eq 1 ]; then
 			log_progress_msg "$DESC is not running but pid file exists, cleaning up"
-		elif [ $? -eq 3 ]; then
+		elif [ $STOP_STATUS -eq 3 ]; then
 			PID="`cat $PID_FILE`"
 			log_failure_msg "Failed to stop $DESC (pid $PID)"
 			exit 1

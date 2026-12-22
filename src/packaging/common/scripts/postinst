@@ -46,6 +46,8 @@ case "$1" in
         fi
     ;;
     abort-upgrade|abort-remove|abort-deconfigure)
+        # Nothing new was installed: leave before the new-installation notes
+        exit 0
     ;;
 
     # RedHat ####################################################
