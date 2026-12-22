@@ -22,6 +22,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.codelibs.fess.opensearch.config.exentity.DataConfig;
+import org.codelibs.fess.opensearch.config.exentity.FileConfig;
+import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.opensearch.user.bsentity.BsUser;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
@@ -284,6 +287,37 @@ public class RenderDataUtilTest extends UnitFessTestCase {
 
         public void setValue(String value) {
             this.value = value;
+        }
+    }
+
+    // The list screens of the crawl settings must open even when app.cipher.key no longer matches the stored parameters.
+    @Test
+    public void test_register_crawlingConfigsWithUndecryptableParameters() {
+        final String secret = "{cipher}00112233445566778899aabbccddeeff";
+
+        final WebConfig webConfig = new WebConfig();
+        webConfig.setName("web");
+        webConfig.setConfigParameter("client.proxyPassword=" + secret);
+        final FileConfig fileConfig = new FileConfig();
+        fileConfig.setName("file");
+        fileConfig.setConfigParameter("client.password=" + secret);
+        final DataConfig dataConfig = new DataConfig();
+        dataConfig.setName("data");
+        dataConfig.setHandlerName("CsvDataStore");
+        dataConfig.setHandlerParameter("password=" + secret);
+
+        for (final Object entity : Arrays.asList(webConfig, fileConfig, dataConfig)) {
+            final RenderData data = new RenderData();
+            RenderDataUtil.register(data, "items", Arrays.asList(entity));
+            RenderDataUtil.register(data, "item", entity);
+
+            @SuppressWarnings("unchecked")
+            final List<Map<String, Object>> items = (List<Map<String, Object>>) data.getDataMap().get("items");
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> item = (Map<String, Object>) data.getDataMap().get("item");
+            assertEquals(1, items.size());
+            assertEquals(item.get("name"), items.get(0).get("name"));
+            assertNotNull(item.get("name"));
         }
     }
 }

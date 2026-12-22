@@ -17,9 +17,11 @@ package org.codelibs.fess.util;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.codelibs.core.beans.util.BeanUtil;
+import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.dbflute.Entity;
 import org.lastaflute.web.response.render.RenderData;
 
@@ -30,6 +32,14 @@ import org.lastaflute.web.response.render.RenderData;
  *
  */
 public class RenderDataUtil {
+
+    /**
+     * Properties that a crawl configuration computes from its stored parameters. Reading them decrypts the
+     * encrypted values, which fails when app.cipher.key differs from the key used to save them. No page shows
+     * them, so they are not copied.
+     */
+    private static final String[] CRAWLING_CONFIG_COMPUTED_PROPERTIES =
+            { "urlIgnoreCase", "scriptType", "handlerParameterMap", "handlerScriptMap", "timeToLive" };
 
     /**
      * Default constructor.
@@ -54,18 +64,25 @@ public class RenderDataUtil {
         }
 
         if (value instanceof Entity) {
-            data.register(key, BeanUtil.copyBeanToNewMap(value));
+            data.register(key, toMap(value));
         } else {
             if (value instanceof final Collection<?> coll && !coll.isEmpty()) {
                 // care performance for List that the most frequent pattern
                 final Object first = coll instanceof List<?> ? ((List<?>) coll).get(0) : coll.iterator().next();
                 if (first instanceof Entity) {
-                    data.register(key, coll.stream().map(BeanUtil::copyBeanToNewMap).collect(Collectors.toList()));
+                    data.register(key, coll.stream().map(RenderDataUtil::toMap).collect(Collectors.toList()));
                     return;
                 }
             }
             data.register(key, value);
         }
+    }
+
+    private static Map<String, Object> toMap(final Object entity) {
+        if (entity instanceof CrawlingConfig) {
+            return BeanUtil.copyBeanToNewMap(entity, op -> op.exclude(CRAWLING_CONFIG_COMPUTED_PROPERTIES));
+        }
+        return BeanUtil.copyBeanToNewMap(entity);
     }
 
 }
