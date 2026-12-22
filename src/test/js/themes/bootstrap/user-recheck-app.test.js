@@ -75,6 +75,8 @@ const BOB = { user_id: "bob", name: "bob" };
 let session;
 let features;
 let loginRequired;
+/** Whether that session has to change its password before it may do anything else. */
+let heldBack;
 const modalShow = vi.fn();
 
 const hidden = (id) => document.getElementById(id).hasAttribute("hidden");
@@ -95,6 +97,7 @@ async function open(path, config = {}) {
   features = config.features || {};
   loginRequired = !!config.loginRequired;
   session = ALICE;
+  heldBack = false;
   await auth.probeMe();
   router.navigate(path);
   await flush();
@@ -115,7 +118,9 @@ describe("a change of the signed-in user found by a check", () => {
     document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
     api.getConfig.mockImplementation(() => ({ login_required: loginRequired, features }));
     api.get.mockImplementation(async (path) => {
-      if (path === "/auth/me") return session ? { authenticated: true, user: session } : { authenticated: false };
+      if (path === "/auth/me") {
+        return session ? { authenticated: true, user: session, password_change_required: heldBack } : { authenticated: false };
+      }
       return { csrf_token: "t" };
     });
     vi.stubGlobal("bootstrap", { Modal: { getOrCreateInstance: () => ({ show: modalShow, hide() {} }) } });
@@ -144,6 +149,43 @@ describe("a change of the signed-in user found by a check", () => {
     expect(document.querySelectorAll(".chat-msg-wrap").length).toBe(0);
     ask("bob's question");
     expect(api.sseStream.mock.calls.at(-1)[1]).toEqual({ message: "bob's question" });
+  });
+
+  it("only drops the previous user's page while another user's session has to change its password", async () => {
+    await open("search?q=secret");
+    heldBack = true;
+
+    await returnToTab(BOB);
+
+    expect(headerName()).toBeUndefined();
+    expect(hidden("results-view")).toBe(true);
+    expect(search.clearSearchState).toHaveBeenCalled();
+    expect(i18n.setPageTitle).toHaveBeenLastCalledWith();
+    loginNotice();
+    // Nothing that the server would refuse, and no logout: that would end the session.
+    expect(search.runFromUrl).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+
+    // The password is changed in the other tab: the page takes bob on.
+    heldBack = false;
+    await returnToTab(BOB);
+    expect(headerName()).toBe("bob");
+    expect(search.runFromUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the previous user's conversation then too", async () => {
+    await open("chat", { features: { rag_chat_enabled: true } });
+    const input = document.getElementById("standalone-chat-input");
+    input.value = "alice's question";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    api.sseStream.mock.calls.at(-1)[2]({ type: "done", data: { session_id: "sess-alice" } });
+    heldBack = true;
+
+    await returnToTab(BOB);
+
+    expect(hidden("chat-view")).toBe(true);
+    expect(document.querySelectorAll(".chat-msg-wrap").length).toBe(0);
+    loginNotice();
   });
 
   it("forgets the previous user's page size and runs the search once for the new user", async () => {

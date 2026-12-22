@@ -181,7 +181,7 @@ describe("what the page does with the answer", () => {
     expect(api.setCsrfToken).toHaveBeenCalledWith("new-token");
     // As in this tab: a logout first, so that everything a logout drops goes.
     expect(events).toEqual([["logout", undefined, 1], ["login", "bob", 1]]);
-    expect(logouts).toHaveBeenCalledWith({ background: true, loginFollows: true });
+    expect(logouts).toHaveBeenCalledWith({ background: true, loginFollows: true, heldBack: false });
     expect(logins).toHaveBeenCalledWith(BOB);
     expect(headerName()).toBe("bob");
     // What alice searched for is left if she logged out from her menu in the other tab.
@@ -197,7 +197,7 @@ describe("what the page does with the answer", () => {
     expect(api.setCsrfToken).toHaveBeenCalledWith("new-token");
     expect(headerName()).toBeUndefined();
     expect(document.getElementById("login-btn")).not.toBeNull();
-    expect(logouts).toHaveBeenCalledWith({ background: true, loginFollows: false });
+    expect(logouts).toHaveBeenCalledWith({ background: true, loginFollows: false, heldBack: false });
     expect(router.dropStaleEntry).toHaveBeenCalledTimes(1);
     expect(router.redirect).not.toHaveBeenCalled();
   });
@@ -231,7 +231,7 @@ describe("what the page does with the answer", () => {
 
   it.each([
     ["a guest page", null],
-    ["another user's page", ALICE],
+    ["the same user's page", BOB],
   ])("leaves a session that has to change its password alone on %s", async (_name, user) => {
     await openPage(user);
     api.get.mockImplementation(async (path) =>
@@ -245,6 +245,21 @@ describe("what the page does with the answer", () => {
     expect(logins).not.toHaveBeenCalled();
     expect(logouts).not.toHaveBeenCalled();
     expect(router.dropStaleEntry).not.toHaveBeenCalled();
+  });
+
+  it("only drops the previous user when the session that has to change its password is somebody else's", async () => {
+    api.get.mockImplementation(async (path) =>
+      (path === "/auth/me" ? { ...me(BOB), password_change_required: true } : server(path)));
+
+    focus();
+    await flush();
+
+    expect(headerName()).toBeUndefined();
+    expect(document.getElementById("login-btn")).not.toBeNull();
+    expect(logouts).toHaveBeenCalledExactlyOnceWith({ background: true, loginFollows: false, heldBack: true });
+    expect(logins).not.toHaveBeenCalled();
+    expect(router.dropStaleEntry).toHaveBeenCalledTimes(1);
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -371,7 +386,7 @@ describe("when the page leaves the session alone", () => {
     focus();
     await flush();
 
-    expect(logouts).toHaveBeenCalledWith({ background: true, loginFollows: false });
+    expect(logouts).toHaveBeenCalledWith({ background: true, loginFollows: false, heldBack: false });
   });
 
   it("does not ask while a required password change is ending the session", async () => {
