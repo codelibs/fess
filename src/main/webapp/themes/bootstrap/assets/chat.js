@@ -39,6 +39,33 @@ let standaloneEnabled = false;
  */
 let applyDocumentContext = null;
 
+/** Whether the inline sidebar panel has been mounted at least once. */
+let inlineMounted = false;
+
+/**
+ * Drop the whole chat state: abort the running stream, forget the session id and the document
+ * context, and empty #chat-view and #chat-column so the next attachStandalone() / attachInline()
+ * builds from scratch. The SPA never reloads the page, so without this a conversation (and its
+ * session id) outlives the user it belongs to: app.js calls it whenever the user changes
+ * (login, logout, a session that ended). routeListenerAttached stays set: that listener is
+ * registered on the document once and must not be added twice.
+ */
+export function reset() {
+  if (currentStream) {
+    try { currentStream.abort(); } catch { /* ignore */ }
+    currentStream = null;
+  }
+  sessionId = null;
+  standaloneMounted = false;
+  standaloneEnabled = false;
+  applyDocumentContext = null;
+  inlineMounted = false;
+  for (const id of ["chat-view", "chat-column"]) {
+    const node = document.getElementById(id);
+    if (node) while (node.firstChild) node.removeChild(node.firstChild);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Utility helpers
 // ---------------------------------------------------------------------------
@@ -1002,8 +1029,6 @@ function submitQuestion(question, uiRefs) {
 // ---------------------------------------------------------------------------
 // Inline panel (sidebar) — renamed from attach()
 // ---------------------------------------------------------------------------
-
-let inlineMounted = false;
 
 /**
  * Attach the inline chat sidebar panel to #chat-column.

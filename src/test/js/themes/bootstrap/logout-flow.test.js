@@ -50,6 +50,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/chat.js", () => ({
   attach: vi.fn(),
   attachInline: vi.fn(),
   attachStandalone: vi.fn(),
+  reset: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
   historyState: vi.fn((s) => ({ ...s })),

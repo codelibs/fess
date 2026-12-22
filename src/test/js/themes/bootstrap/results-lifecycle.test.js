@@ -51,6 +51,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/auth.js", () => ({
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ attachSuggest: vi.fn(), isImeKey: () => false }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/chat.js", () => ({
   attach: vi.fn(), attachInline: vi.fn(), attachStandalone: vi.fn(),
+  reset: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/error.js", () => ({ attach: vi.fn() }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/profile.js", () => ({ attach: vi.fn() }));
