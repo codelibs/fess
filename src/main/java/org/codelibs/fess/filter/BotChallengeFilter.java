@@ -178,7 +178,7 @@ public class BotChallengeFilter implements Filter {
             throws IOException {
         final String contextPath = getSafeContextPath(request);
         final String challenge = helper.createChallenge(request.getHeader("User-Agent"));
-        final Locale locale = LocaleUtil.toChineseRegionLocale(V2EnvelopeWriter.messageLocale(request));
+        final Locale locale = LocaleUtil.toBundleLocale(V2EnvelopeWriter.messageLocale(request));
         setNoStore(response);
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType("text/html;charset=UTF-8");
