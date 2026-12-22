@@ -49,7 +49,7 @@ public class SessionCookieProcessor extends Rfc6265CookieProcessor {
 
     @Override
     public String generateHeader(final Cookie cookie, final HttpServletRequest request) {
-        if (request != null && isSessionCookie(cookie, request) && request.getRequestedSessionId() == null
+        if (request != null && isSessionCookie(cookie, request) && !request.isRequestedSessionIdFromCookie()
                 && request.getAttribute(LOGIN_ATTRIBUTE) == null && isCrossSiteWrite(request)) {
             // Tomcat adds no header for null
             return null;
