@@ -166,7 +166,8 @@ public class BotChallengeFilter implements Filter {
      * Answers a request for a page with the challenge page. Its short texts (the one the script shows while it computes,
      * the one it shows when the check fails, and the one for a browser without JavaScript) are written in the language
      * of {@code Accept-Language}, as the messages of the other pages are, and English without it. The language bundle
-     * that answers names its own language, so the page is not labelled with a language its texts are not in.
+     * that answers names its own language, so the page is not labelled with a language its texts are not in. Only the
+     * first language of the header is read, and the language that the user chose in the console is not: by design.
      *
      * @param helper the helper
      * @param request the request
