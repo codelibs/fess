@@ -672,6 +672,44 @@ public class FessSessionManagerTest {
     }
 
     @Test
+    public void test_keptUnread_endsOnceTheReadsKeepFailing() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager manager = newManager(store);
+        store.down = true;
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        assertTrue(manager.isKeptUnread("asked"));
+        assertFalse(manager.isKeptUnread("other"));
+        // once the reads have failed for longer than the limit, the client gets a cookie again
+        manager.keepUnreadCookieMillis = 0L;
+        assertFalse(manager.isKeptUnread("asked"));
+        // and a logout still ends the stored session
+        assertTrue(manager.isUnread("asked"));
+        manager.endRequest();
+    }
+
+    @Test
+    public void test_keptUnread_countsFromTheFirstFailureSinceTheLastRead() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager manager = newManager(store);
+        store.down = true;
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        manager.endRequest();
+        manager.unreadSince.put("asked", 1L);
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        assertFalse(manager.isKeptUnread("asked"));
+        manager.endRequest();
+
+        store.down = false;
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        manager.endRequest();
+        assertFalse(manager.unreadSince.containsKey("asked"));
+    }
+
+    @Test
     public void test_endUnreadAttribute_isTheOneTheWebApplicationReads() {
         assertEquals(SessionStore.END_UNREAD_ATTRIBUTE, FessSessionManager.END_UNREAD_ATTRIBUTE);
     }

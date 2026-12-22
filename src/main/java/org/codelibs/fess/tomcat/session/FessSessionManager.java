@@ -119,6 +119,15 @@ public class FessSessionManager extends ManagerBase {
      */
     protected final ThreadLocal<Map<String, Session>> lookups = new ThreadLocal<>();
 
+    /**
+     * How long, in milliseconds, a client keeps a session ID whose reads keep failing. A login form and SSO keep their
+     * state in the session, so a client that kept such an ID for good could not log in with them.
+     */
+    protected long keepUnreadCookieMillis = 60_000L;
+
+    /** When the reads of each session ID that cannot be read started to fail. */
+    protected final Map<String, Long> unreadSince = boundedMap();
+
     /** The session ID that could not be read from the store in this request, see {@link #isUnread(String)}. */
     protected final ThreadLocal<String> unreadId = new ThreadLocal<>();
 
@@ -147,14 +156,18 @@ public class FessSessionManager extends ManagerBase {
     protected final Set<String> endedUnreadIds = boundedSet();
 
     private static Set<String> boundedSet() {
-        return Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<String, Boolean>() {
+        return Collections.newSetFromMap(boundedMap());
+    }
+
+    private static <V> Map<String, V> boundedMap() {
+        return Collections.synchronizedMap(new LinkedHashMap<String, V>() {
             private static final long serialVersionUID = 1L;
 
             @Override
-            protected boolean removeEldestEntry(final Map.Entry<String, Boolean> eldest) {
+            protected boolean removeEldestEntry(final Map.Entry<String, V> eldest) {
                 return size() > DO_NOT_PERSIST_LIMIT;
             }
-        }));
+        });
     }
 
     private final Object[] locks = new Object[LOCK_STRIPES];
@@ -241,6 +254,21 @@ public class FessSessionManager extends ManagerBase {
     }
 
     /**
+     * Tells whether the client is to keep the ID of a session that could not be read in this request: it is, until the
+     * reads of the ID have failed for {@link #keepUnreadCookieMillis}.
+     *
+     * @param id the session ID
+     * @return {@code true} to keep the ID
+     */
+    public boolean isKeptUnread(final String id) {
+        if (!isUnread(id)) {
+            return false;
+        }
+        final Long since = unreadSince.get(id);
+        return since != null && System.currentTimeMillis() - since < keepUnreadCookieMillis;
+    }
+
+    /**
      * Reads a session unknown to this node from the store and creates it locally.
      *
      * @param id the session id
@@ -255,10 +283,12 @@ public class FessSessionManager extends ManagerBase {
             doNotPersistIds.add(id);
             if (lookups.get() != null) {
                 unreadId.set(id);
+                unreadSince.putIfAbsent(id, System.currentTimeMillis());
             }
             warn("Failed to load the session from the session store. The session is kept in memory only.", e);
             return null;
         }
+        unreadSince.remove(id);
         if (state == null) {
             return null;
         }

@@ -26,6 +26,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -35,6 +36,7 @@ import java.util.Arrays;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.apache.catalina.Context;
 import org.apache.catalina.Valve;
@@ -114,8 +116,14 @@ public class FessBootSessionStoreTest {
 
     /** One request with the cookie of a session no node has in memory, answered with a new session. */
     private List<String> cookiesOfARequestWithASession(final Function<Map<String, Object>, Object> load) throws Exception {
+        return cookiesOfARequestWithASession(load, manager -> {});
+    }
+
+    private List<String> cookiesOfARequestWithASession(final Function<Map<String, Object>, Object> load,
+            final Consumer<FessSessionManager> setUp) throws Exception {
         context.setCookieProcessor(new SessionCookieProcessor());
         FessBoot.setupSessionStore(context, "opensearch");
+        setUp.accept((FessSessionManager) context.getManager());
         Tomcat.addServlet(context, "session", new HttpServlet() {
             private static final long serialVersionUID = 1L;
 
@@ -143,6 +151,22 @@ public class FessBootSessionStoreTest {
             throw new IllegalStateException("store down");
         });
         assertEquals(List.of(), cookies);
+    }
+
+    @Test
+    public void test_opensearch_sessionThatKeepsFailingToBeReadIsReplaced() throws Exception {
+        final List<String> cookies = cookiesOfARequestWithASession(args -> {
+            throw new IllegalStateException("store down");
+        }, manager -> {
+            try {
+                final Field limit = FessSessionManager.class.getDeclaredField("keepUnreadCookieMillis");
+                limit.setAccessible(true);
+                limit.setLong(manager, 0L);
+            } catch (final ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertEquals(1, cookies.size(), cookies.toString());
     }
 
     @Test

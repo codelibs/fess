@@ -498,7 +498,7 @@ public class FessBoot extends TomcatBoot {
         if ("opensearch".equalsIgnoreCase(value)) {
             final FessSessionManager manager = new FessSessionManager();
             if (context.getCookieProcessor() instanceof final SessionCookieProcessor cookieProcessor) {
-                cookieProcessor.setUnreadSession(manager::isUnread);
+                cookieProcessor.setUnreadSession(manager::isKeptUnread);
             }
             context.setManager(manager);
             context.getPipeline().addValve(new FessSessionValve());
