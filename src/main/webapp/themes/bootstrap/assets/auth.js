@@ -390,11 +390,13 @@ async function checkUser() {
     return;
   }
   if (isOutdated()) return;
-  // The session has to change its password first. A page that took it on would be refused at its
-  // next request and would end it, under the tab that is changing the password.
-  if (env?.password_change_required) return;
   const user = userOf(env);
   if (isPageUser(user)) return;
+  // The session has to change its password first: whatever a page asked of it would be refused and
+  // would end it, under the tab that is changing the password. A guest page is left alone; a page
+  // of the previous user only drops what it shows.
+  const heldBack = env?.password_change_required === true;
+  if (heldBack && !currentUser) return;
   await rotateCsrf();
   if (isOutdated()) return;
   // The address still holds what the previous user searched for. When they logged out from their
@@ -404,9 +406,10 @@ async function checkUser() {
   // drops goes.
   if (currentUser || !user) {
     setLoggedOut();
-    document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail: { background: true, loginFollows: !!user } }));
+    const detail = { background: true, loginFollows: !!user && !heldBack, heldBack };
+    document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail }));
   }
-  if (user) {
+  if (user && !heldBack) {
     setLoggedIn(user);
     announceLogin(user);
   }
