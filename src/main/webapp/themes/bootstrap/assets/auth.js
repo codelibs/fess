@@ -27,6 +27,14 @@ let passwordChangeLogout = false;
 // login again, which must not leave for the identity provider under the open modal.
 let localLoginAsked = false;
 
+// Counts the logins and logouts of this tab, so that an answer about the session asked for before
+// one of them is ignored.
+let authGeneration = 0;
+// True while a logout from the user menu is under way: the session may be gone before the header says so.
+let loggingOut = false;
+// The check of the signed-in user that is in flight (see recheckUser), or null.
+let userCheck = null;
+
 /** Tell the page a login finished (fess:auth:login). */
 function announceLogin(user) {
   pendingLoginAnnounce = null;
@@ -218,6 +226,7 @@ export function buildLoginLink() {
 }
 
 function setLoggedIn(user) {
+  authGeneration++;
   api.setAuthenticated(true);
   authState = "in";
   currentUser = user;
@@ -241,14 +250,17 @@ function setLoggedIn(user) {
     newLogoutBtn.addEventListener("click", async (ev) => {
       ev.preventDefault();
       let logoutEnv;
+      loggingOut = true;
       try {
         logoutEnv = await requestLogout();
+        await rotateCsrf(logoutEnv);
       } catch (e) {
         // Still signed in: keep showing it, so that nobody leaves the browser taking it for a logout.
         window.alert(`${t("auth.logout")}: ${t(e && e.name === "NetworkError" ? "error.network" : "error.server")}`);
         return;
+      } finally {
+        loggingOut = false;
       }
-      await rotateCsrf(logoutEnv);
       setLoggedOut();
       router.markLogout();
       // JSP parity (LogoutAction): with SSO single logout, continue to the identity
@@ -283,6 +295,7 @@ async function requestLogout() {
 }
 
 function setLoggedOut() {
+  authGeneration++;
   api.setAuthenticated(false);
   authState = "out";
   currentUser = null;
@@ -305,6 +318,68 @@ function setLoggedOut() {
 export async function endSession() {
   setLoggedOut();
   await rotateCsrf();
+}
+
+/** True while the page may be brought to the state of the session: not while this tab is changing it. */
+function mayRecheckUser() {
+  return authState !== "unknown" && !loggingOut && !passwordChangeLogout
+    && !document.querySelector("#login-modal.show");
+}
+
+/**
+ * The page is never reloaded, so a logout or another login in another tab, an expired session or a
+ * restarted server leaves it showing a user who is no longer the session's. Ask /auth/me and, when
+ * the user has changed, bring the page to that state as a login or logout here does. One check runs
+ * at a time; it changes nothing when the answer cannot be had.
+ *
+ * @returns {Promise<void>}
+ */
+export function recheckUser() {
+  userCheck ??= checkUser().finally(() => { userCheck = null; });
+  return userCheck;
+}
+
+async function checkUser() {
+  if (!mayRecheckUser()) return;
+  const generation = authGeneration;
+  const isOutdated = () => generation !== authGeneration || !mayRecheckUser();
+  let env;
+  try {
+    env = await api.get("/auth/me");
+  } catch {
+    return;
+  }
+  if (isOutdated()) return;
+  const user = (env?.authenticated && env.user) || null;
+  if (user ? currentUser?.user_id === user.user_id : currentUser === null) return;
+  await rotateCsrf();
+  if (isOutdated()) return;
+  // The address still holds what the previous user searched for. When they logged out from their
+  // menu in another tab, leave it, as going back to such an entry does.
+  if (currentUser) router.dropStaleEntry();
+  // Another user took over: as in this tab, a logout comes first, so that everything a logout
+  // drops goes.
+  if (currentUser || !user) {
+    setLoggedOut();
+    document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail: { background: true, loginFollows: !!user } }));
+  }
+  if (user) {
+    setLoggedIn(user);
+    announceLogin(user);
+  }
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === "visible") recheckUser();
+}
+
+function onPageShow(ev) {
+  if (ev.persisted) recheckUser();
+}
+
+/** The results follow the session: make sure the header still names its user. */
+function onSearchAnswered() {
+  if (currentUser) recheckUser();
 }
 
 /**
@@ -655,6 +730,11 @@ export async function onPasswordChangeRequired() {
 
 export function attach() {
   document.addEventListener("fess:auth:password-change-required", onPasswordChangeRequired);
+  // Named functions: attaching twice adds no second listener.
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("focus", recheckUser);
+  window.addEventListener("pageshow", onPageShow);
+  document.addEventListener("fess:search:after", onSearchAnswered);
   // D.3: If login_link feature is disabled, immediately hide the login button
   // so it never flashes visible before probeMe() settles.
   if (!isLoginLinkEnabled()) {
