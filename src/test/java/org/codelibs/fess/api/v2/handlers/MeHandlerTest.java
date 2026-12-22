@@ -98,6 +98,25 @@ public class MeHandlerTest extends UnitFessTestCase {
         assertTrue("username must be present: " + res.body(), res.body().contains("\"username\":"));
         assertTrue("name must be present: " + res.body(), res.body().contains("\"name\":"));
         assertTrue("admin must be present: " + res.body(), res.body().contains("\"admin\":"));
+        // No password change is pending: the flag is left out.
+        assertFalse(res.body(), res.body().contains("password_change_required"));
+    }
+
+    @Test
+    public void test_authenticatedUser_reportsRequiredPasswordChange() throws Exception {
+        final CapturingResponse res = new CapturingResponse();
+        final MeHandler handler = new MeHandler() {
+            @Override
+            protected OptionalThing<FessUserBean> getSavedUserBean() {
+                final FessUserBean userBean = new FessUserBean(new StubFessUser("eve"));
+                userBean.setPasswordChangeRequired(true);
+                return OptionalThing.of(userBean);
+            }
+        };
+        handler.handle(new StubRequest("GET", "/api/v2/auth/me"), res);
+        assertEquals(res.body(), 200, res.status);
+        assertTrue(res.body(), res.body().contains("\"authenticated\":true"));
+        assertTrue(res.body(), res.body().contains("\"password_change_required\":true"));
     }
 
     @Test

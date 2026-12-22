@@ -2827,6 +2827,13 @@ components:
                   allOf:
                     - $ref: '#/components/schemas/UserPayload'
                   description: Present only when `authenticated` is `true`.
+                password_change_required:
+                  type: boolean
+                  enum: [true]
+                  description: |-
+                    Present only while the session has to change its password before it
+                    can use the other endpoints, which answer
+                    `403 password_change_required` until then.
 
     LoginRequest:
       type: object

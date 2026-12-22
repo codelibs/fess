@@ -35,7 +35,8 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * <p>Returns the current authentication state. When the session has a bound
  * {@link FessUserBean} the response includes the user's id, roles, groups,
- * permissions, and editable flag; otherwise just {@code authenticated:false}
+ * permissions, and editable flag, and {@code password_change_required:true} while
+ * the session may only change its password; otherwise just {@code authenticated:false}
  * so anonymous callers receive a stable, well-formed envelope rather than a
  * 401 (the v2 contract treats "anonymous" as a valid state, not an error).</p>
  *
@@ -96,6 +97,10 @@ public class MeHandler {
             // LoginHandler — roles/groups/permissions are always arrays, never null.
             payload.put("authenticated", true);
             payload.put("user", ComponentUtil.getV2UserPayloads().toJson(u));
+            // As LoginHandler reports it: the session may do nothing but change its password.
+            if (u.isPasswordChangeRequired()) {
+                payload.put("password_change_required", true);
+            }
         } else {
             payload.put("authenticated", false);
         }

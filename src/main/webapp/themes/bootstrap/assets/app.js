@@ -503,10 +503,30 @@ function wouldLeaveForSso() {
 }
 
 /**
+ * For a page that may not leave for the identity provider by itself: say that it needs a login,
+ * and offer the way there.
+ */
+function showLoginRequired() {
+  const notice = document.createElement("div");
+  notice.className = "alert alert-info";
+  notice.setAttribute("role", "status");
+  notice.textContent = t("flash.login_required");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn-primary";
+  button.textContent = t("auth.login");
+  button.addEventListener("click", () => auth.promptLogin());
+  document.getElementById("error-view").replaceChildren(notice, button);
+  showView("error-view");
+  // The tab title still names what the previous user searched for.
+  setPageTitle();
+}
+
+/**
  * Fetch the config for the user who just logged in or out, then re-run the route.
  *
- * @param {boolean} [background] a logout found by auth.recheckUser(), not made in this tab: show
- *   nothing rather than leave the page for an identity provider, which may sign the user
+ * @param {boolean} [background] a logout found by auth.recheckUser(), not made in this tab: offer
+ *   the login rather than leave the page for an identity provider, which may sign the user
  *   straight back in
  */
 async function refreshForUser(background = false) {
@@ -520,7 +540,7 @@ async function refreshForUser(background = false) {
   if (background && wouldLeaveForSso()) {
     // The header's search box still holds what the previous user searched for.
     search.clearSearchState();
-    showView("");
+    showLoginRequired();
     return;
   }
   dispatchOrGate();

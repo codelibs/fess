@@ -230,6 +230,24 @@ describe("what the page does with the answer", () => {
   });
 
   it.each([
+    ["a guest page", null],
+    ["another user's page", ALICE],
+  ])("leaves a session that has to change its password alone on %s", async (_name, user) => {
+    await openPage(user);
+    api.get.mockImplementation(async (path) =>
+      (path === "/auth/me" ? { ...me(BOB), password_change_required: true } : server(path)));
+
+    focus();
+    await flush();
+
+    expect(headerName()).toBe(user?.name);
+    expect(requests("/ui/config")).toBe(0);
+    expect(logins).not.toHaveBeenCalled();
+    expect(logouts).not.toHaveBeenCalled();
+    expect(router.dropStaleEntry).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["the network is down", Object.assign(new Error("offline"), { name: "NetworkError" })],
     ["the server fails", Object.assign(new Error("boom"), { httpStatus: 500 })],
     ["the request is refused", Object.assign(new Error("no"), { httpStatus: 401, code: "auth_required" })],
