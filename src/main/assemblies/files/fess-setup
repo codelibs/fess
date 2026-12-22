@@ -36,7 +36,7 @@ FESS_HOME=`cd "$FESS_HOME"; pwd`
 if [ -x "$JAVA_HOME/bin/java" ]; then
     JAVA="$JAVA_HOME/bin/java"
 else
-    JAVA=`which java`
+    JAVA=`command -v java`
 fi
 
 if [ ! -x "$JAVA" ]; then
