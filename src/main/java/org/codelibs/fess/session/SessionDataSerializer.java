@@ -388,10 +388,12 @@ public class SessionDataSerializer {
                     scratch.reset();
                     kryo.writeClassAndObject(scratch, value);
                     final byte[] bytes = scratch.toBytes();
-                    total += bytes.length + name.length() * 3 + 10;
-                    if (total > MAX_PAYLOAD_BYTES - 64) {
+                    final int newTotal = total + bytes.length + name.length() * 3 + 10;
+                    if (newTotal > MAX_PAYLOAD_BYTES - 64) {
                         throw new KryoException("The stored session would exceed " + MAX_PAYLOAD_BYTES + " bytes.");
                     }
+                    // counted only once it is kept, so that a skipped attribute takes no room from the next ones
+                    total = newTotal;
                     entries.put(name, bytes);
                 } catch (final RuntimeException e) {
                     kryo.reset();

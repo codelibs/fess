@@ -954,6 +954,22 @@ public class SessionDataSerializerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_payloadSize_aSkippedAttributeDoesNotCountForTheOnesAfterIt() {
+        final Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("big", new byte[SessionDataSerializer.MAX_PAYLOAD_BYTES / 4 * 3]);
+        attributes.put("overTheCap", new byte[SessionDataSerializer.MAX_PAYLOAD_BYTES / 2]);
+        attributes.put("small", "ok");
+        final java.util.Set<String> skipped = new java.util.TreeSet<>();
+        final byte[] bytes = serializer.toBytes(attributes, skipped);
+
+        assertEquals(java.util.Set.of("overTheCap"), skipped);
+        assertTrue(bytes.length <= SessionDataSerializer.MAX_PAYLOAD_BYTES);
+        final Map<String, Object> restored = serializer.fromBytes(bytes);
+        assertEquals(java.util.Set.of("big", "small"), restored.keySet());
+        assertEquals("ok", restored.get("small"));
+    }
+
+    @Test
     public void test_nesting_isLimited_whenWrittenAndRead() {
         Object nested = new ArrayList<>();
         for (int i = 0; i < SessionDataSerializer.MAX_DEPTH * 2; i++) {
