@@ -169,8 +169,9 @@ public class FessFwAssistantDirector extends CachedFwAssistantDirector {
     protected String getCipherKey() {
         final String cipherKey = fessConfig.getAppCipherKey();
         if (cipherKey == null || cipherKey.isEmpty()) {
-            throw new FessConfigurationException("app.cipher.key in fess_config.properties is empty, so Fess cannot start. "
-                    + "Set it to a key of 16, 24 or 32 characters, or run bin/fess-setup init before the first start to generate one.");
+            throw new FessConfigurationException("app.cipher.key is empty, so Fess cannot start. "
+                    + "Set it (in fess_config.properties, or as FESS_CONFIG_APP_CIPHER_KEY) to a key of 16, 24 or 32 characters, "
+                    + "or run bin/fess-setup init before the first start to generate one.");
         }
         return cipherKey;
     }
@@ -191,9 +192,10 @@ public class FessFwAssistantDirector extends CachedFwAssistantDirector {
     protected void checkAesCipherKeyLength(final String cipherKey) {
         final int length = cipherKey.getBytes().length;
         if (length != 16 && length != 24 && length != 32) {
-            throw new FessConfigurationException("app.cipher.key in fess_config.properties is " + length
+            throw new FessConfigurationException("app.cipher.key is " + length
                     + " bytes long, so Fess cannot start: AES takes a key of 16, 24 or 32 bytes. "
-                    + "Set it to a key of 16, 24 or 32 ASCII characters: the earlier key, if stored values were encrypted with one.");
+                    + "Set it (in fess_config.properties, or as FESS_CONFIG_APP_CIPHER_KEY) to a key of 16, 24 or 32 ASCII characters: "
+                    + "the earlier key, if stored values were encrypted with one.");
         }
     }
 
