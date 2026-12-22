@@ -123,6 +123,8 @@ public class LauncherScriptTest {
         env.clear();
         env.put("PATH", tools.toString());
         env.put("FESS_INCLUDE", home.resolve("include.sh").toString());
+        // no JDK there, so that java is looked up on PATH. Unset, the launcher would take /bin/java
+        env.put("JAVA_HOME", home.resolve("no-jdk").toString());
         final Process process = builder.start();
         assertTrue(process.waitFor(30, TimeUnit.SECONDS));
         return new Result(process.exitValue(), Files.readString(output.toPath(), StandardCharsets.UTF_8));
