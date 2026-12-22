@@ -82,6 +82,9 @@ public class JavaScriptEngine extends AbstractScriptEngine {
     /** The levels of arrays and objects in a result that are converted; a deeper one (or a cycle) is an error. */
     protected static final int MAX_RESULT_DEPTH = 32;
 
+    /** The length of an array in a result that is converted; a longer one, such as the sparse <code>a[50000000] = 1</code>, is an error. */
+    protected static final int MAX_RESULT_ARRAY_LENGTH = 1_000_000;
+
     /** Maximum number of compiled scripts to cache. Configurable via DI. */
     protected int scriptCacheSize = 1000;
 
@@ -200,14 +203,21 @@ public class JavaScriptEngine extends AbstractScriptEngine {
      * They are converted here:</p>
      * <ul>
      * <li>a script Date is a {@link Date} (null for an invalid one),</li>
-     * <li>a script array is an <code>Object[]</code>, as <code>Java.to(array)</code> makes it,</li>
+     * <li>a script array is an <code>Object[]</code> with an element for each index up to its length: a hole
+     * (<code>[1,,3]</code>, <code>new Array(5)</code>) and an undefined element are null, and a property that
+     * is not an index (<code>a.foo = 'x'</code>) is ignored,</li>
      * <li>a plain script object is a {@link LinkedHashMap},</li>
      * <li>an undefined value is null.</li>
      * </ul>
      * <p>The elements of an array and the values of an object are converted the same way. Any other
      * value is returned as it is: a Java object that the script returns, such as
      * <code>new java.util.Date(...)</code> or an array made by <code>Java.to(...)</code>, passes
-     * through, and so does a function or a regular expression.</p>
+     * through, and so does a function or a regular expression. An array or an object that is in a Java
+     * container (a list or a map that is put in the result) is not looked into.</p>
+     *
+     * <p>An array or an object nested more than {@value #MAX_RESULT_DEPTH} levels deep (or one that refers
+     * to itself) and an array longer than {@value #MAX_RESULT_ARRAY_LENGTH} are an error. A value shared
+     * by several places is converted at each of them.</p>
      *
      * @param result the value the script evaluated to
      * @return the converted value
@@ -223,9 +233,6 @@ public class JavaScriptEngine extends AbstractScriptEngine {
         if (!(result instanceof final ScriptObjectMirror mirror)) {
             return result;
         }
-        if (depth > MAX_RESULT_DEPTH) {
-            throw new ScriptEngineException("The result is nested more than " + MAX_RESULT_DEPTH + " levels deep or refers to itself.");
-        }
         if ("Date".equals(mirror.getClassName())) {
             final Object time = mirror.callMember("getTime");
             if (time instanceof final Number number && !Double.isNaN(number.doubleValue())) {
@@ -234,9 +241,22 @@ public class JavaScriptEngine extends AbstractScriptEngine {
             return null;
         }
         if (mirror.isArray()) {
-            return mirror.values().stream().map(element -> convertResult(element, depth + 1)).toArray();
+            checkDepth(depth);
+            // by index up to the length, not by values(): a hole or an undefined element stays a place, and a property that is not an index is no element
+            final Object length = mirror.getMember("length");
+            final long size = length instanceof final Number number ? number.longValue() : 0L;
+            if (size > MAX_RESULT_ARRAY_LENGTH) {
+                throw new ScriptEngineException(
+                        "The result has an array of " + size + " elements, more than " + MAX_RESULT_ARRAY_LENGTH + ".");
+            }
+            final Object[] array = new Object[(int) size];
+            for (int i = 0; i < array.length; i++) {
+                array[i] = convertResult(mirror.getSlot(i), depth + 1);
+            }
+            return array;
         }
         if ("Object".equals(mirror.getClassName())) {
+            checkDepth(depth);
             final Map<String, Object> map = new LinkedHashMap<>();
             for (final Map.Entry<String, Object> entry : mirror.entrySet()) {
                 map.put(entry.getKey(), convertResult(entry.getValue(), depth + 1));
@@ -244,6 +264,13 @@ public class JavaScriptEngine extends AbstractScriptEngine {
             return map;
         }
         return result;
+    }
+
+    private void checkDepth(final int depth) {
+        // depth is the number of arrays and objects around this one: the 33rd level is the first that is an error
+        if (depth >= MAX_RESULT_DEPTH) {
+            throw new ScriptEngineException("The result is nested more than " + MAX_RESULT_DEPTH + " levels deep or refers to itself.");
+        }
     }
 
     /**

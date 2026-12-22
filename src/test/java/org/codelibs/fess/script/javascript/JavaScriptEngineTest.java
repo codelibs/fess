@@ -204,6 +204,74 @@ public class JavaScriptEngineTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_evaluate_aScriptArrayIsReadByIndexUpToItsLength() {
+        final Map<String, Object> params = new HashMap<>();
+        // a hole is a place of the array, and is null
+        assertArrayEquals(new Object[] { 1, null, 3 }, toNumbers((Object[]) javaScriptEngine.evaluate("[1, , 3]", params)));
+        assertArrayEquals(new Object[] { null, 2 },
+                toNumbers((Object[]) javaScriptEngine.evaluate("var a = [1, 2]; delete a[0]; return a;", params)));
+        assertArrayEquals(new Object[] { null, null, null, null, null }, (Object[]) javaScriptEngine.evaluate("new Array(5)", params));
+        assertArrayEquals(new Object[] { 1, null, null, 4 },
+                toNumbers((Object[]) javaScriptEngine.evaluate("var a = [1]; a[3] = 4; return a;", params)));
+        assertArrayEquals(new Object[] { null, null }, (Object[]) javaScriptEngine
+                .evaluate("var a = [1, 2]; a.length = 2; a[0] = undefined; a[1] = undefined; return a;", params));
+        // a property that is not an index is no element
+        assertArrayEquals(new Object[] { 1, 2 },
+                toNumbers((Object[]) javaScriptEngine.evaluate("var a = [1, 2]; a.foo = 'x'; return a;", params)));
+        // a shorter array
+        assertArrayEquals(new Object[] { 1 },
+                toNumbers((Object[]) javaScriptEngine.evaluate("var a = [1, 2, 3]; a.length = 1; return a;", params)));
+    }
+
+    private Object[] toNumbers(final Object[] values) {
+        // the numbers of a script are Integer or Double: compare them by their int value
+        return java.util.Arrays.stream(values).map(v -> v instanceof final Number n ? (Object) n.intValue() : v).toArray();
+    }
+
+    @Test
+    public void test_evaluate_aVeryLongScriptArrayIsAnError() {
+        for (final String script : new String[] { "var a = []; a[50000000] = 1; return a;", "var a = []; a.length = 1000001; return a;" }) {
+            try {
+                javaScriptEngine.evaluate(script, new HashMap<>());
+                fail("an array that long cannot be converted: " + script);
+            } catch (final ScriptEngineException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("Failed to evaluate the script"));
+                assertTrue(String.valueOf(e.getCause()),
+                        e.getCause().getMessage().contains("more than " + JavaScriptEngine.MAX_RESULT_ARRAY_LENGTH));
+            }
+        }
+        // the limit itself is allowed
+        assertEquals(JavaScriptEngine.MAX_RESULT_ARRAY_LENGTH, ((Object[]) javaScriptEngine
+                .evaluate("new Array(" + JavaScriptEngine.MAX_RESULT_ARRAY_LENGTH + ")", new HashMap<>())).length);
+    }
+
+    @Test
+    public void test_evaluate_theDepthLimitIsTheThirtyThirdLevel() {
+        // 32 arrays inside each other are converted, the 33rd level is an error (the numbers are written here, to pin the documented limit)
+        final String build = "var a = 'x'; for (var i = 0; i < %d; i++) { a = [a]; } return a;";
+        Object converted = javaScriptEngine.evaluate(String.format(build, 32), new HashMap<>());
+        for (int level = 1; level < 32; level++) {
+            converted = ((Object[]) converted)[0];
+        }
+        assertArrayEquals(new Object[] { "x" }, (Object[]) converted);
+        try {
+            javaScriptEngine.evaluate(String.format(build, 33), new HashMap<>());
+            fail("a 33rd level cannot be converted");
+        } catch (final ScriptEngineException e) {
+            assertTrue(String.valueOf(e.getCause()), e.getCause().getMessage().contains("32 levels deep"));
+        }
+        // the objects count as levels too
+        final String buildObject = "var a = 'x'; for (var i = 0; i < %d; i++) { a = {k: a}; } return a;";
+        assertTrue(javaScriptEngine.evaluate(String.format(buildObject, 32), new HashMap<>()) instanceof Map);
+        try {
+            javaScriptEngine.evaluate(String.format(buildObject, 33), new HashMap<>());
+            fail("a 33rd level of objects cannot be converted");
+        } catch (final ScriptEngineException e) {
+            assertTrue(String.valueOf(e.getCause()), e.getCause().getMessage().contains("32 levels deep"));
+        }
+    }
+
+    @Test
     public void test_evaluate_aCyclicResultIsAnError() {
         try {
             javaScriptEngine.evaluate("var a = []; a.push(a); return a;", new HashMap<>());
