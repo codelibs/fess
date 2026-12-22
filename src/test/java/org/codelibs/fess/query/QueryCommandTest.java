@@ -315,6 +315,13 @@ public class QueryCommandTest extends UnitFessTestCase {
         assertQueryBuilder("content", "亜亜", MatchPhraseQueryBuilder.class);
         assertQueryBuilder("content", "아", PrefixQueryBuilder.class);
         assertQueryBuilder("content", "아아", MatchPhraseQueryBuilder.class);
+        // an ideograph of extension A, of extension B (a surrogate pair) and of the compatibility block
+        assertQueryBuilder("content", "\u4dae", PrefixQueryBuilder.class);
+        assertQueryBuilder("content", "\ud842\udfb7", PrefixQueryBuilder.class);
+        assertQueryBuilder("content", "\ufa11", PrefixQueryBuilder.class);
+        assertQueryBuilder("title", "\ud842\udfb7", PrefixQueryBuilder.class);
+        assertQueryBuilder("content", "\ud842\udfb7\ud842\udfb7", MatchPhraseQueryBuilder.class);
+        assertQueryBuilder("content", "\ud83d\ude00", MatchPhraseQueryBuilder.class);
     }
 
     private void assertQueryBuilder(String field, String value, Class<?> clazz) {

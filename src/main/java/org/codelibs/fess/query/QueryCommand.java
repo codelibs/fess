@@ -260,13 +260,15 @@ public abstract class QueryCommand {
      */
     protected QueryBuilder buildMatchPhraseQuery(final String f, final String text) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
-        if (text == null || text.length() != 1
+        if (text == null || text.codePointCount(0, text.length()) != 1
                 || !fessConfig.getIndexFieldTitle().equals(f) && !fessConfig.getIndexFieldContent().equals(f)) {
             return QueryBuilders.matchPhraseQuery(f, text);
         }
 
-        final UnicodeBlock block = UnicodeBlock.of(text.codePointAt(0));
-        if (block == UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS //
+        final int codePoint = text.codePointAt(0);
+        final UnicodeBlock block = UnicodeBlock.of(codePoint);
+        // the script also covers the ideographs outside the basic block: extensions and compatibility ideographs
+        if (Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN //
                 || block == UnicodeBlock.HIRAGANA //
                 || block == UnicodeBlock.KATAKANA //
                 || block == UnicodeBlock.HANGUL_SYLLABLES //
