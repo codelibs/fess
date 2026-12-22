@@ -83,11 +83,11 @@ See the [Installation Guide](https://fess.codelibs.org/stable/install/index.html
 
 ## Migration from Another Search Provider
 
-See [MIGRATION.md](MIGRATION.md).
+See [MIGRATION.md](https://github.com/codelibs/fess/blob/main/MIGRATION.md).
 
 ## Upgrading
 
-See [UPGRADING.md](UPGRADING.md).
+See [UPGRADING.md](https://github.com/codelibs/fess/blob/main/UPGRADING.md).
 
 ## Plugins
 
@@ -199,7 +199,7 @@ Integration tests require a running Fess server with OpenSearch.
         $ mvn antrun:run  # download OpenSearch plugins, if not done already
         $ mvn package
 
-2. Start OpenSearch. Fess does not bundle it; this is the image that [the CI workflow](.github/workflows/maven.yml) uses:
+2. Start OpenSearch. Fess does not bundle it; this is the image that [the CI workflow](https://github.com/codelibs/fess/blob/main/.github/workflows/maven.yml) uses:
 
         $ docker run -d --name fess-opensearch -p 127.0.0.1:9200:9200 \
             -e discovery.type=single-node \
@@ -260,13 +260,13 @@ For search and index analysis, if [doc.json](https://github.com/codelibs/fess/bl
 
 This README is available in other languages:
 
-- [日本語 (Japanese)](docs/ja/README.md)
-- [简体中文 (Simplified Chinese)](docs/zh-CN/README.md)
-- [Español (Spanish)](docs/es/README.md)
-- [Português (Brazilian Portuguese)](docs/pt-BR/README.md)
-- [Français (French)](docs/fr/README.md)
-- [Deutsch (German)](docs/de/README.md)
-- [한국어 (Korean)](docs/ko/README.md)
+- [日本語 (Japanese)](https://github.com/codelibs/fess/blob/main/docs/ja/README.md)
+- [简体中文 (Simplified Chinese)](https://github.com/codelibs/fess/blob/main/docs/zh-CN/README.md)
+- [Español (Spanish)](https://github.com/codelibs/fess/blob/main/docs/es/README.md)
+- [Português (Brazilian Portuguese)](https://github.com/codelibs/fess/blob/main/docs/pt-BR/README.md)
+- [Français (French)](https://github.com/codelibs/fess/blob/main/docs/fr/README.md)
+- [Deutsch (German)](https://github.com/codelibs/fess/blob/main/docs/de/README.md)
+- [한국어 (Korean)](https://github.com/codelibs/fess/blob/main/docs/ko/README.md)
 
 ## Powered By
 
