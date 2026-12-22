@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.script.javascript;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -23,6 +25,7 @@ import java.util.concurrent.Future;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.codelibs.fess.crawler.serializer.DataSerializer;
 import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.exception.ScriptEngineException;
 import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
@@ -124,13 +127,183 @@ public class JavaScriptEngineTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_evaluate_otherScriptObjectsAreNotConverted() {
-        // only a Date is converted; an invalid Date becomes null rather than the epoch
+    public void test_evaluate_otherValuesAreNotConvertedToADate() {
         assertFalse(javaScriptEngine.evaluate("({a: 1})", new HashMap<>()) instanceof java.util.Date);
         assertEquals("abc", javaScriptEngine.evaluate("'abc'", new HashMap<>()));
         assertEquals(5, javaScriptEngine.evaluate("5", new HashMap<>()));
-        // an invalid Date has no time to convert
+        // an invalid Date has no time to convert, so it becomes null rather than the epoch
         assertNull(javaScriptEngine.evaluate("new Date('not a date')", new HashMap<>()));
+    }
+
+    @Test
+    public void test_evaluate_scriptArrayBecomesJavaArray() {
+        // The crawler data is serialized with a registry of classes that does not include the script
+        // object of an array, so the crawl of a page whose field script returned one failed.
+        final Map<String, Object> params = new HashMap<>();
+        params.put("value", "alpha,beta,gamma");
+
+        assertArrayEquals(new Object[] { "a", "b" }, (Object[]) javaScriptEngine.evaluate("['a', 'b']", params));
+        assertArrayEquals(new Object[] { "a", "b" }, (Object[]) javaScriptEngine.evaluate("return ['a', 'b'];", params));
+        assertArrayEquals(new Object[] { "alpha", "beta", "gamma" }, (Object[]) javaScriptEngine.evaluate("value.split(',')", params));
+        assertArrayEquals(new Object[] { "ALPHA", "BETA", "GAMMA" },
+                (Object[]) javaScriptEngine.evaluate("value.split(',').map(s => s.toUpperCase())", params));
+        assertArrayEquals(new Object[] {}, (Object[]) javaScriptEngine.evaluate("[]", params));
+        assertArrayEquals(new Object[] { "x", null }, (Object[]) javaScriptEngine.evaluate("['x', null]", params));
+    }
+
+    @Test
+    public void test_evaluate_scriptArrayOfNumbers() {
+        final Object[] numbers = (Object[]) javaScriptEngine.evaluate("[1, 2.5, 3]", new HashMap<>());
+        assertEquals(3, numbers.length);
+        assertEquals(1, ((Number) numbers[0]).intValue());
+        assertEquals(2.5d, ((Number) numbers[1]).doubleValue());
+        assertEquals(3, ((Number) numbers[2]).intValue());
+        // a number that is a count of the elements
+        assertEquals(2, ((Object[]) javaScriptEngine.evaluate("[10, 20].map(n => n / 10)", new HashMap<>())).length);
+    }
+
+    @Test
+    public void test_evaluate_nestedScriptArraysObjectsAndDates() {
+        final Object[] nested = (Object[]) javaScriptEngine.evaluate("[['a', 'b'], [], [['c']]]", new HashMap<>());
+        assertEquals(3, nested.length);
+        assertArrayEquals(new Object[] { "a", "b" }, (Object[]) nested[0]);
+        assertArrayEquals(new Object[] {}, (Object[]) nested[1]);
+        assertArrayEquals(new Object[] { "c" }, (Object[]) ((Object[]) nested[2])[0]);
+
+        // a script object is a Map, in the order of its keys, and its values are converted too
+        final Object[] withObject =
+                (Object[]) javaScriptEngine.evaluate("[{name: 'n', tags: ['t1', 't2'], at: new Date(1735700000000)}]", new HashMap<>());
+        final Map<?, ?> map = (Map<?, ?>) withObject[0];
+        assertEquals(List.of("name", "tags", "at"), new ArrayList<>(map.keySet()));
+        assertEquals("n", map.get("name"));
+        assertArrayEquals(new Object[] { "t1", "t2" }, (Object[]) map.get("tags"));
+        assertEquals(new java.util.Date(1735700000000L), map.get("at"));
+        final Object plain = javaScriptEngine.evaluate("({a: 1, b: [2]})", new HashMap<>());
+        assertTrue(String.valueOf(plain.getClass()), plain instanceof Map);
+        assertEquals(2, ((Map<?, ?>) plain).size());
+    }
+
+    @Test
+    public void test_evaluate_undefinedIsNull() {
+        assertNull(javaScriptEngine.evaluate("undefined", new HashMap<>()));
+        assertNull(javaScriptEngine.evaluate("var x = 1;", new HashMap<>()));
+        assertArrayEquals(new Object[] { "a", null, "c" }, (Object[]) javaScriptEngine.evaluate("['a', undefined, 'c']", new HashMap<>()));
+    }
+
+    @Test
+    public void test_evaluate_javaValuesPassThrough() {
+        // an array made with Java.to, a Java list and a Java string are not script objects
+        final Object strings = javaScriptEngine.evaluate("Java.to(['a', 'b'], 'java.lang.String[]')", new HashMap<>());
+        assertTrue(String.valueOf(strings.getClass()), strings instanceof String[]);
+        assertArrayEquals(new String[] { "a", "b" }, (String[]) strings);
+        final List<String> list = new ArrayList<>(List.of("x", "y"));
+        final Map<String, Object> params = new HashMap<>();
+        params.put("list", list);
+        assertSame(list, javaScriptEngine.evaluate("list", params));
+        assertEquals("abc", javaScriptEngine.evaluate("new java.lang.String('abc')", new HashMap<>()));
+    }
+
+    @Test
+    public void test_evaluate_aScriptArrayIsReadByIndexUpToItsLength() {
+        final Map<String, Object> params = new HashMap<>();
+        // a hole is a place of the array, and is null
+        assertArrayEquals(new Object[] { 1, null, 3 }, toNumbers((Object[]) javaScriptEngine.evaluate("[1, , 3]", params)));
+        assertArrayEquals(new Object[] { null, 2 },
+                toNumbers((Object[]) javaScriptEngine.evaluate("var a = [1, 2]; delete a[0]; return a;", params)));
+        assertArrayEquals(new Object[] { null, null, null, null, null }, (Object[]) javaScriptEngine.evaluate("new Array(5)", params));
+        assertArrayEquals(new Object[] { 1, null, null, 4 },
+                toNumbers((Object[]) javaScriptEngine.evaluate("var a = [1]; a[3] = 4; return a;", params)));
+        assertArrayEquals(new Object[] { null, null }, (Object[]) javaScriptEngine
+                .evaluate("var a = [1, 2]; a.length = 2; a[0] = undefined; a[1] = undefined; return a;", params));
+        // a property that is not an index is no element
+        assertArrayEquals(new Object[] { 1, 2 },
+                toNumbers((Object[]) javaScriptEngine.evaluate("var a = [1, 2]; a.foo = 'x'; return a;", params)));
+        // a shorter array
+        assertArrayEquals(new Object[] { 1 },
+                toNumbers((Object[]) javaScriptEngine.evaluate("var a = [1, 2, 3]; a.length = 1; return a;", params)));
+    }
+
+    private Object[] toNumbers(final Object[] values) {
+        // the numbers of a script are Integer or Double: compare them by their int value
+        return java.util.Arrays.stream(values).map(v -> v instanceof final Number n ? (Object) n.intValue() : v).toArray();
+    }
+
+    @Test
+    public void test_evaluate_aVeryLongScriptArrayIsAnError() {
+        for (final String script : new String[] { "var a = []; a[50000000] = 1; return a;", "var a = []; a.length = 1000001; return a;" }) {
+            try {
+                javaScriptEngine.evaluate(script, new HashMap<>());
+                fail("an array that long cannot be converted: " + script);
+            } catch (final ScriptEngineException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("Failed to evaluate the script"));
+                assertTrue(String.valueOf(e.getCause()),
+                        e.getCause().getMessage().contains("more than " + JavaScriptEngine.MAX_RESULT_ARRAY_LENGTH));
+            }
+        }
+        // the limit itself is allowed
+        assertEquals(JavaScriptEngine.MAX_RESULT_ARRAY_LENGTH, ((Object[]) javaScriptEngine
+                .evaluate("new Array(" + JavaScriptEngine.MAX_RESULT_ARRAY_LENGTH + ")", new HashMap<>())).length);
+    }
+
+    @Test
+    public void test_evaluate_theDepthLimitIsTheThirtyThirdLevel() {
+        // 32 arrays inside each other are converted, the 33rd level is an error (the numbers are written here, to pin the documented limit)
+        final String build = "var a = 'x'; for (var i = 0; i < %d; i++) { a = [a]; } return a;";
+        Object converted = javaScriptEngine.evaluate(String.format(build, 32), new HashMap<>());
+        for (int level = 1; level < 32; level++) {
+            converted = ((Object[]) converted)[0];
+        }
+        assertArrayEquals(new Object[] { "x" }, (Object[]) converted);
+        try {
+            javaScriptEngine.evaluate(String.format(build, 33), new HashMap<>());
+            fail("a 33rd level cannot be converted");
+        } catch (final ScriptEngineException e) {
+            assertTrue(String.valueOf(e.getCause()), e.getCause().getMessage().contains("32 levels deep"));
+        }
+        // the objects count as levels too
+        final String buildObject = "var a = 'x'; for (var i = 0; i < %d; i++) { a = {k: a}; } return a;";
+        assertTrue(javaScriptEngine.evaluate(String.format(buildObject, 32), new HashMap<>()) instanceof Map);
+        try {
+            javaScriptEngine.evaluate(String.format(buildObject, 33), new HashMap<>());
+            fail("a 33rd level of objects cannot be converted");
+        } catch (final ScriptEngineException e) {
+            assertTrue(String.valueOf(e.getCause()), e.getCause().getMessage().contains("32 levels deep"));
+        }
+    }
+
+    @Test
+    public void test_evaluate_aCyclicResultIsAnError() {
+        try {
+            javaScriptEngine.evaluate("var a = []; a.push(a); return a;", new HashMap<>());
+            fail("a result that refers to itself cannot be converted");
+        } catch (final ScriptEngineException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("Failed to evaluate the script"));
+        }
+    }
+
+    @Test
+    public void test_evaluate_convertedResultsAreSerializedWithTheCrawlerDataSerializer() {
+        // the page of a crawl is lost when a value of its data is a class the serializer does not know
+        final DataSerializer serializer = new DataSerializer() {
+            @Override
+            protected String getSerializerType() {
+                return "kryo";
+            }
+        };
+        final Map<String, Object> data = new HashMap<>();
+        data.put("tags", javaScriptEngine.evaluate("['a', 'b']", new HashMap<>()));
+        data.put("scores", javaScriptEngine.evaluate("[1, 2.5]", new HashMap<>()));
+        data.put("nested", javaScriptEngine.evaluate("[['x'], {k: ['v'], d: new Date(1735700000000)}]", new HashMap<>()));
+        data.put("when", javaScriptEngine.evaluate("new Date(1735700000000)", new HashMap<>()));
+        data.put("none", javaScriptEngine.evaluate("[]", new HashMap<>()));
+        final Map<?, ?> read = (Map<?, ?>) serializer.fromBinaryToObject(serializer.fromObjectToBinary(data));
+        assertArrayEquals(new Object[] { "a", "b" }, (Object[]) read.get("tags"));
+        assertEquals(2, ((Object[]) read.get("scores")).length);
+        final Object[] nested = (Object[]) read.get("nested");
+        assertArrayEquals(new Object[] { "x" }, (Object[]) nested[0]);
+        assertEquals(new java.util.Date(1735700000000L), ((Map<?, ?>) nested[1]).get("d"));
+        assertEquals(new java.util.Date(1735700000000L), read.get("when"));
+        assertEquals(0, ((Object[]) read.get("none")).length);
     }
 
     @Test
