@@ -37,6 +37,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.cbean.UserCB;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -635,6 +636,8 @@ public class FessLoginAssistTest extends UnitFessTestCase {
         assertFalse(session.containsKey(SessionCsrfTokenManager.SESSION_ATTR));
         assertEquals("kept", session.get("other"));
         assertTrue(session.values().stream().anyMatch(FessUserBean.class::isInstance));
+        // a login posted from another site still receives its session cookie
+        assertEquals(Boolean.TRUE, getMockRequest().getAttribute(SessionCookieProcessor.LOGIN_ATTRIBUTE));
     }
 
     // ---------------------------------------------------------------------

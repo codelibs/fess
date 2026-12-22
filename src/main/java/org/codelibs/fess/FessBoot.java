@@ -35,12 +35,12 @@ import org.apache.tomcat.util.descriptor.web.FilterMap;
 import org.apache.catalina.core.StandardHost;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.tomcat.util.http.CookieProcessorBase;
-import org.apache.tomcat.util.http.Rfc6265CookieProcessor;
 import org.apache.tomcat.util.net.SSLHostConfig;
 import org.apache.tomcat.util.net.SSLHostConfigCertificate;
 import org.codelibs.fess.tomcat.session.FessSessionFilter;
 import org.codelibs.fess.tomcat.session.FessSessionManager;
 import org.codelibs.fess.tomcat.session.FessSessionValve;
+import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.tomcat.valve.SuppressErrorReportValve;
 import org.codelibs.fess.tomcat.webresources.FessWebResourceRoot;
 import org.dbflute.tomcat.TomcatBoot;
@@ -415,7 +415,7 @@ public class FessBoot extends TomcatBoot {
         final Context context = (Context) server.getHost().findChild(contextPath);
         if (context != null) {
             context.setResources(new FessWebResourceRoot(context));
-            context.setCookieProcessor(new Rfc6265CookieProcessor());
+            context.setCookieProcessor(new SessionCookieProcessor());
             setupSessionStore(context, System.getenv(FESS_SESSION_STORE));
         }
     }
