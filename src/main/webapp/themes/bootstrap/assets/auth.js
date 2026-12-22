@@ -339,8 +339,9 @@ export function isCsrfRefusal(err) {
 }
 
 /**
- * Take a new CSRF token after such a refusal, unless somebody else is signed in now. The server
- * drops the token at every login, also when the same user logs in again in another tab.
+ * Take a new CSRF token after such a refusal, unless somebody else is signed in now: then bring the
+ * page to them, as recheckUser() does. The server drops the token at every login, also when the
+ * same user logs in again in another tab.
  *
  * @returns {Promise<boolean>} true when the write may be sent once more
  */
@@ -351,7 +352,10 @@ export async function renewCsrfForSameUser() {
   } catch {
     return false;
   }
-  if (!isPageUser(userOf(env))) return false;
+  if (!isPageUser(userOf(env))) {
+    await recheckUser();
+    return false;
+  }
   await rotateCsrf();
   return true;
 }

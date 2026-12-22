@@ -135,6 +135,34 @@ describe("a question refused for a stale CSRF token", () => {
     expect(errorText()).toBe("error.server");
   });
 
+  it.each([
+    ["another user is signed in now", () => { server.user = BOB; }, ["fess:auth:logout", "fess:auth:login"]],
+    ["the user is signed out", () => { server.user = null; }, ["fess:auth:logout"]],
+  ])("is not sent, and the page follows the session, when %s", async (_name, change, expected) => {
+    await openChat(ALICE);
+    const events = [];
+    for (const type of ["fess:auth:logout", "fess:auth:login"]) {
+      document.addEventListener(type, () => events.push(type), { once: true });
+    }
+    change();
+
+    await ask("a question");
+
+    expect(events).toEqual(expected);
+    expect(sent("/chat/stream")).toHaveLength(1);
+  });
+
+  it("shows no error on the previous user's page while it finds out who is signed in", async () => {
+    await openChat(ALICE);
+    let asked = 0;
+    answerMe = () => (++asked === 1 ? ok({ authenticated: true, user: BOB }) : new Promise(() => {}));
+
+    await ask("a question");
+
+    expect(asked).toBe(2);
+    expect(errorText()).toBe("");
+  });
+
   it("is sent again only once", async () => {
     await openChat(ALICE);
     fetchMock.mockImplementation(async (url, options) =>
