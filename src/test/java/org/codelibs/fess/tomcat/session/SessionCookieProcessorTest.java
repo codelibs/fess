@@ -110,6 +110,12 @@ public class SessionCookieProcessorTest {
     }
 
     @Test
+    public void test_crossSiteWriteWithSessionIdInTheUrl_getsNoSessionCookie() throws Exception {
+        // the browser holds back its cookie whatever the path says, so an ID in the URL is not the user's session
+        assertFalse(sessionCookie(cookies("POST", "/;jsessionid=other", "Sec-Fetch-Site", "cross-site")));
+    }
+
+    @Test
     public void test_otherRequests_getTheSessionCookie() throws Exception {
         assertTrue(sessionCookie(cookies("GET", "/", "Sec-Fetch-Site", "cross-site")));
         assertTrue(sessionCookie(cookies("POST", "/", "Sec-Fetch-Site", "same-origin")));

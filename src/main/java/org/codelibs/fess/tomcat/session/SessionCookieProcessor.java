@@ -33,8 +33,8 @@ import jakarta.servlet.http.HttpServletRequest;
  * sets {@link #LOGIN_ATTRIBUTE} and keeps its cookie.
  * <p>
  * The session cookie is also held back from a request whose session could not be read from the session store
- * ({@link #setUnreadSession(Predicate)}): the client keeps its session ID and the stored session is used again once
- * the store can be read.
+ * ({@link #setUnreadSession(Predicate)}): the client keeps its session ID and the stored session is used again if
+ * the store can be read before long.
  */
 public class SessionCookieProcessor extends Rfc6265CookieProcessor {
 
@@ -74,8 +74,8 @@ public class SessionCookieProcessor extends Rfc6265CookieProcessor {
     }
 
     private boolean isHeldBack(final HttpServletRequest request) {
-        final String requestedId = request.getRequestedSessionId();
-        return requestedId == null ? isCrossSiteWrite(request) : unreadSession.test(requestedId);
+        // an ID from the URL is not the cookie of the client, which the browser may have held back
+        return request.isRequestedSessionIdFromCookie() ? unreadSession.test(request.getRequestedSessionId()) : isCrossSiteWrite(request);
     }
 
     private static boolean isSessionCookie(final Cookie cookie, final HttpServletRequest request) {
