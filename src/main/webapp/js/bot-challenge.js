@@ -110,19 +110,26 @@
     });
   }
 
+  // The page's own texts come from the server in the language of the browser (data-checking, data-failed); the English
+  // ones are for a page that does not carry them.
   function main() {
     var data = document.body.dataset;
     var bits = parseInt(data.bits, 10) || 0;
+    var failed = function() {
+      document.body.textContent = data.failed || "Verification failed.";
+    };
+    var status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.textContent = data.checking || "Checking your browser...";
+    document.body.appendChild(status);
     solve(data.challenge, bits, function(nonce) {
       report(data, nonce).then(function(res) {
         if (res.ok) {
           location.reload();
         } else {
-          document.body.textContent = "Verification failed.";
+          failed();
         }
-      }).catch(function() {
-        document.body.textContent = "Verification failed.";
-      });
+      }).catch(failed);
     });
   }
 

@@ -16,12 +16,15 @@
 package org.codelibs.fess.filter;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.helper.BotChallengeHelper;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LocaleUtil;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -160,7 +163,11 @@ public class BotChallengeFilter implements Filter {
     }
 
     /**
-     * Answers a request for a page with the challenge page.
+     * Answers a request for a page with the challenge page. Its short texts (the one the script shows while it computes,
+     * the one it shows when the check fails, and the one for a browser without JavaScript) are written in the language
+     * of {@code Accept-Language}, as the messages of the other pages are, and English without it. The language bundle
+     * that answers names its own language, so the page is not labelled with a language its texts are not in. Only the
+     * first language of the header is read, and the language that the user chose in the console is not: by design.
      *
      * @param helper the helper
      * @param request the request
@@ -171,17 +178,53 @@ public class BotChallengeFilter implements Filter {
             throws IOException {
         final String contextPath = getSafeContextPath(request);
         final String challenge = helper.createChallenge(request.getHeader("User-Agent"));
+        final Locale locale = LocaleUtil.toChineseRegionLocale(V2EnvelopeWriter.messageLocale(request));
         setNoStore(response);
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType("text/html;charset=UTF-8");
         response.setHeader("X-Robots-Tag", "noindex, nofollow");
         response.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'");
         response.getWriter()
-                .write("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex,nofollow\">"
+                .write("<!DOCTYPE html>\n<html lang=\"" + getPageText(locale, "labels.bot_challenge_lang")
+                        + "\"><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex,nofollow\">"
                         + "<title>Fess</title></head><body data-challenge=\"" + challenge + "\" data-bits=\"" + helper.getDifficultyBits()
-                        + "\" data-verify=\"" + contextPath + BotChallengeHelper.VERIFY_PATH + "\">"
-                        + "<noscript>JavaScript is required to continue.</noscript>" + "<script src=\"" + contextPath
+                        + "\" data-verify=\"" + contextPath + BotChallengeHelper.VERIFY_PATH + "\" data-checking=\""
+                        + getPageText(locale, "labels.bot_challenge_checking") + "\" data-failed=\""
+                        + getPageText(locale, "labels.bot_challenge_failed") + "\"><noscript>"
+                        + getPageText(locale, "labels.bot_challenge_noscript") + "</noscript><script src=\"" + contextPath
                         + BotChallengeHelper.SCRIPT_PATH + "\"></script></body></html>\n");
+    }
+
+    /**
+     * Gets a text of the challenge page, escaped to be written as HTML text or as the value of an attribute.
+     *
+     * @param locale the locale to read the text in
+     * @param key the key of the text
+     * @return the escaped text
+     */
+    private String getPageText(final Locale locale, final String key) {
+        return escapeHtml(getMessage(locale, key));
+    }
+
+    /**
+     * Gets a text of the challenge page as the label bundles have it.
+     *
+     * @param locale the locale to read the text in
+     * @param key the key of the text
+     * @return the text
+     */
+    protected String getMessage(final Locale locale, final String key) {
+        return ComponentUtil.getMessageManager().getMessage(locale, key);
+    }
+
+    /**
+     * Escapes a text to be written as HTML text or as the value of a double-quoted or single-quoted attribute.
+     *
+     * @param text the text
+     * @return the escaped text
+     */
+    protected String escapeHtml(final String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
     }
 
     /**
