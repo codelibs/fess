@@ -57,6 +57,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/cache.js", () => ({ att
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
 import * as i18n from "../../../../main/webapp/themes/bootstrap/assets/i18n.js";
 import * as auth from "../../../../main/webapp/themes/bootstrap/assets/auth.js";
+import * as chat from "../../../../main/webapp/themes/bootstrap/assets/chat.js";
 import * as router from "../../../../main/webapp/themes/bootstrap/assets/router.js";
 import * as search from "../../../../main/webapp/themes/bootstrap/assets/search.js";
 
@@ -99,6 +100,7 @@ async function open(path, config = {}) {
   session = ALICE;
   heldBack = false;
   await auth.probeMe();
+  chat.reset();
   router.navigate(path);
   await flush();
   vi.clearAllMocks();
@@ -149,6 +151,22 @@ describe("a change of the signed-in user found by a check", () => {
     expect(document.querySelectorAll(".chat-msg-wrap").length).toBe(0);
     ask("bob's question");
     expect(api.sseStream.mock.calls.at(-1)[1]).toEqual({ message: "bob's question" });
+  });
+
+  it("shows the page of the user a refused chat question finds, and sends nothing again", async () => {
+    await open("chat", { features: { rag_chat_enabled: true } });
+    const input = document.getElementById("standalone-chat-input");
+    input.value = "alice's question";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    session = BOB;
+
+    // The server refuses the token alice's page holds.
+    api.sseStream.mock.calls.at(-1)[3]({ httpStatus: 403, code: "forbidden" });
+    await flush();
+
+    expect(headerName()).toBe("bob");
+    expect(document.querySelectorAll(".chat-msg-wrap").length).toBe(0);
+    expect(api.sseStream).toHaveBeenCalledTimes(1);
   });
 
   it("only drops the previous user's page while another user's session has to change its password", async () => {

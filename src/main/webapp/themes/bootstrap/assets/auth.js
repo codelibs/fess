@@ -322,6 +322,48 @@ export async function endSession() {
   await rotateCsrf();
 }
 
+/** The signed-in user of an /auth/me answer, or null for a guest. */
+function userOf(env) {
+  return (env?.authenticated && env.user) || null;
+}
+
+/** True when `user`, null for a guest, is who the page holds. */
+function isPageUser(user) {
+  return user ? currentUser?.user_id === user.user_id : currentUser === null;
+}
+
+/**
+ * True for a 403 "forbidden" without a reason, which is how a write with a stale CSRF token is
+ * refused. Another refusal names its reason (e.g. chat_not_permitted).
+ */
+export function isCsrfRefusal(err) {
+  return err?.httpStatus === 403 && err.code === "forbidden" && !err.details?.reason;
+}
+
+/**
+ * Take a new CSRF token after such a refusal, unless somebody else is signed in now: then bring the
+ * page to them, as recheckUser() does. The server drops the token at every login, also when the
+ * same user logs in again in another tab.
+ *
+ * @returns {Promise<boolean>} true when the write may be sent once more
+ */
+export async function renewCsrfForSameUser() {
+  let env;
+  try {
+    env = await api.get("/auth/me");
+  } catch {
+    return false;
+  }
+  if (!isPageUser(userOf(env))) {
+    await recheckUser();
+    return false;
+  }
+  // Sent again it would be refused until the password is changed, and that would end the session.
+  if (env?.password_change_required) return false;
+  await rotateCsrf();
+  return true;
+}
+
 // Counts the logins and logouts of this tab, so that an answer about the session asked for before
 // one of them is ignored.
 let authGeneration = 0;
@@ -360,8 +402,8 @@ async function checkUser() {
     return;
   }
   if (isOutdated()) return;
-  const user = (env?.authenticated && env.user) || null;
-  if (user ? currentUser?.user_id === user.user_id : currentUser === null) return;
+  const user = userOf(env);
+  if (isPageUser(user)) return;
   // The session has to change its password first: whatever a page asked of it would be refused and
   // would end it, under the tab that is changing the password. A guest page is left alone; a page
   // of the previous user only drops what it shows.
