@@ -17,17 +17,31 @@ package org.codelibs.fess.helper;
 
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.dbflute.utflute.mocklet.MockletHttpServletRequest;
 import org.junit.jupiter.api.Test;
+import org.lastaflute.di.core.ExternalContext;
+import org.lastaflute.di.core.factory.SingletonLaContainerFactory;
 
 import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpSession;
 
 public class UserInfoHelperTest extends UnitFessTestCase {
 
@@ -253,6 +267,92 @@ public class UserInfoHelperTest extends UnitFessTestCase {
 
         String[] docIds = userInfoHelper.getResultDocIds("nonExistentQuery");
         assertEquals(0, docIds.length);
+    }
+
+    @Test
+    public void test_storeQueryId_parallelSearchesOfOneSessionKeepTheCacheBounded() throws Exception {
+        final UserInfoHelper userInfoHelper = new UserInfoHelper();
+        final MockletHttpServletRequest request = getMockRequest();
+        final HttpSession session = request.getSession(true);
+        final List<Map<String, Object>> documentItems = List.of(Map.of("doc_id", "doc1"));
+
+        runInParallel(request, 8, thread -> {
+            for (int i = 0; i < 20000; i++) {
+                userInfoHelper.storeQueryId(thread + "-" + i, documentItems);
+                userInfoHelper.getResultDocIds(thread + "-" + (i - 3));
+            }
+        });
+
+        final Map<?, ?> cache = (Map<?, ?>) session.getAttribute(Constants.RESULT_DOC_ID_CACHE);
+        assertEquals(20, cache.size());
+        assertEquals(20, new ArrayList<>(cache.keySet()).size());
+    }
+
+    @Test
+    public void test_storeQueryId_concurrentFirstSearchesShareOneCache() throws Exception {
+        final UserInfoHelper userInfoHelper = new UserInfoHelper();
+        final MockletHttpServletRequest base = getMockRequest();
+        final HttpSession session = base.getSession(true);
+        // both requests read the session before either has put a cache into it
+        final CyclicBarrier bothRead = new CyclicBarrier(2);
+        final ThreadLocal<Boolean> read = ThreadLocal.withInitial(() -> false);
+        final HttpSession racingSession = (HttpSession) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] { HttpSession.class }, (proxy, method, args) -> {
+                    try {
+                        final Object result = method.invoke(session, args);
+                        if ("getAttribute".equals(method.getName()) && !read.get()) {
+                            read.set(true);
+                            try {
+                                bothRead.await(5, TimeUnit.SECONDS);
+                            } catch (final BrokenBarrierException | TimeoutException e) {
+                                throw new IllegalStateException(e);
+                            }
+                        }
+                        return result;
+                    } catch (final InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+        final HttpServletRequest request = new HttpServletRequestWrapper(base) {
+            @Override
+            public HttpSession getSession(final boolean create) {
+                return racingSession;
+            }
+        };
+        final List<Map<String, Object>> documentItems = List.of(Map.of("doc_id", "doc1"));
+
+        runInParallel(request, 2, thread -> userInfoHelper.storeQueryId("query" + thread, documentItems));
+
+        final Map<?, ?> cache = (Map<?, ?>) session.getAttribute(Constants.RESULT_DOC_ID_CACHE);
+        assertEquals(2, cache.size());
+    }
+
+    private interface RequestTask {
+        void run(int thread);
+    }
+
+    private void runInParallel(final HttpServletRequest request, final int threads, final RequestTask task) throws Exception {
+        final ExternalContext externalContext = SingletonLaContainerFactory.getExternalContext();
+        final ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            final List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                final int thread = i;
+                futures.add(executor.submit(() -> {
+                    externalContext.setRequest(request);
+                    try {
+                        task.run(thread);
+                    } finally {
+                        externalContext.setRequest(null);
+                    }
+                }));
+            }
+            for (final Future<?> future : futures) {
+                future.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test
