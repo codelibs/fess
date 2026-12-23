@@ -155,7 +155,8 @@ public class BotChallengeFilter implements Filter {
         cookie.append("; Path=").append(getCookiePath(request));
         cookie.append("; Max-Age=").append(helper.getTtlSeconds());
         cookie.append("; HttpOnly; SameSite=Lax");
-        if (request.isSecure()) {
+        // as for the other cookies of Fess: a proxy that ends TLS says so in X-Forwarded-Proto
+        if (request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"))) {
             cookie.append("; Secure");
         }
         response.addHeader("Set-Cookie", cookie.toString());
