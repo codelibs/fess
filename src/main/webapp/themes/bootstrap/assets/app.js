@@ -5,6 +5,7 @@ import { sanitizeAdminHtml } from "./format.js";
 import * as auth from "./auth.js";
 import * as search from "./search.js";
 import { attachCandidates } from "./candidates.js";
+import { SEARCH_BOX_OPTIONS } from "./candidate-merge.js";
 import { createSearchHistoryProvider } from "./search-history.js";
 import { createSuggestProvider } from "./suggest.js";
 import * as chat from "./chat.js";
@@ -246,7 +247,7 @@ function attachHomeView() {
   // Deferred so it wins over showView()'s heading focus.
   if (input) { Promise.resolve().then(() => input.focus()); }
   // #1 (parity index.jsp:135-137): attach the candidate list to the home search box: the recent
-  // searches while it is empty, the suggest for typed text.
+  // searches while it is empty, the matching ones and the suggest for typed text.
   const homeSuggest = document.getElementById("home-suggest-dropdown");
   if (input && homeSuggest && !input.dataset.suggestAttached) {
     input.dataset.suggestAttached = "1";
@@ -263,7 +264,7 @@ function attachHomeView() {
           return sel ? Array.from(sel.selectedOptions).map(o => o.value).filter(v => v !== "") : [];
         }
       }),
-    ]);
+    ], SEARCH_BOX_OPTIONS);
     // A fetch still pending when the form is submitted or the route changes would open a list on the
     // next screen. The route does not matter: "/" is the home or the results page depending on q.
     // A login state change makes the recent searches of the previous user stale.

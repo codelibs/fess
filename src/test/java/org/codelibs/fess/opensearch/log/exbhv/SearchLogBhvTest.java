@@ -61,4 +61,38 @@ public class SearchLogBhvTest extends UnitFessTestCase {
         final SearchLog restored = new SearchLogBhv().createEntity(source, SearchLog.class);
         assertNull(restored.getSearchParams());
     }
+
+    @Test
+    public void test_originalSearchWord_roundTrip() {
+        final SearchLog searchLog = new SearchLog();
+        searchLog.setOriginalSearchWord("OpenSearch");
+
+        final Map<String, Object> source = searchLog.toSource();
+        assertEquals("OpenSearch", source.get("originalSearchWord"));
+        assertEquals("OpenSearch", new SearchLogBhv().createEntity(source, SearchLog.class).getOriginalSearchWord());
+    }
+
+    @Test
+    public void test_originalSearchWord_absent() {
+        final Map<String, Object> source = new SearchLog().toSource();
+
+        assertFalse(source.containsKey("originalSearchWord"));
+        assertNull(new SearchLogBhv().createEntity(source, SearchLog.class).getOriginalSearchWord());
+    }
+
+    @Test
+    public void test_toOriginalSearchWord_stripsSpacesAndDropsBlank() {
+        assertEquals("Fess Search", SearchLog.toOriginalSearchWord(" \u3000Fess Search\u3000 "));
+        assertNull(SearchLog.toOriginalSearchWord(null));
+        assertNull(SearchLog.toOriginalSearchWord(""));
+        assertNull(SearchLog.toOriginalSearchWord(" \u3000 "));
+    }
+
+    @Test
+    public void test_toOriginalSearchWord_cutsTo1000CharsWithoutSplittingSurrogatePair() {
+        assertEquals("a".repeat(1000), SearchLog.toOriginalSearchWord("a".repeat(1001)));
+        // U+20BB7 is a surrogate pair
+        assertEquals("a".repeat(998) + "\uD842\uDFB7", SearchLog.toOriginalSearchWord("a".repeat(998) + "\uD842\uDFB7b"));
+        assertEquals("a".repeat(999), SearchLog.toOriginalSearchWord("a".repeat(999) + "\uD842\uDFB7"));
+    }
 }

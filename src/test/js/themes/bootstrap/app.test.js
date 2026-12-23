@@ -87,6 +87,7 @@ import * as i18n from "../../../../main/webapp/themes/bootstrap/assets/i18n.js";
 import * as auth from "../../../../main/webapp/themes/bootstrap/assets/auth.js";
 import * as search from "../../../../main/webapp/themes/bootstrap/assets/search.js";
 import { attachCandidates } from "../../../../main/webapp/themes/bootstrap/assets/candidates.js";
+import { SEARCH_BOX_OPTIONS } from "../../../../main/webapp/themes/bootstrap/assets/candidate-merge.js";
 import * as chat from "../../../../main/webapp/themes/bootstrap/assets/chat.js";
 import * as router from "../../../../main/webapp/themes/bootstrap/assets/router.js";
 import * as errorView from "../../../../main/webapp/themes/bootstrap/assets/error.js";
@@ -156,6 +157,7 @@ beforeEach(() => {
   // clearAllMocks wipes implementations set inside the mock factory, so restore
   // the ones whose return values main()/handlers depend on.
   api.getConfig.mockReturnValue({ features: {} });
+  api.isAuthenticated.mockReturnValue(false);
   api.get.mockResolvedValue({ popular_words: [] });
   api.init.mockResolvedValue(undefined);
   i18n.init.mockResolvedValue(undefined);
@@ -581,6 +583,8 @@ describe("home search form", () => {
   });
 
   it("wires one candidate list for the recent searches and the suggest to the home box, once", () => {
+    api.getConfig.mockReturnValue({ features: { search_history: true } });
+    api.isAuthenticated.mockReturnValue(true);
     mountFullDom();
     document.getElementById("home-search-form").insertAdjacentHTML("beforeend", '<ul id="home-suggest-dropdown"></ul>');
     registerRoutes();
@@ -591,11 +595,12 @@ describe("home search form", () => {
     const input = document.getElementById("contentQuery");
     const dropdown = document.getElementById("home-suggest-dropdown");
     expect(attachCandidates).toHaveBeenCalledTimes(1);
-    expect(attachCandidates).toHaveBeenCalledWith(input, dropdown, expect.any(Array));
+    expect(attachCandidates).toHaveBeenCalledWith(input, dropdown, expect.any(Array), SEARCH_BOX_OPTIONS);
     const [, , providers] = attachCandidates.mock.calls[0];
     expect(providers).toHaveLength(2);
-    // The recent searches come first, and only the suggest takes typed text.
-    expect(providers.map((p) => p.accepts({ trigger: "input", query: "he" }))).toEqual([false, true]);
+    // The recent searches come first, and both take typed text.
+    expect(providers.map((p) => p.labelKey)).toEqual(["search_history.title", "aria.search_suggestions"]);
+    expect(providers.map((p) => p.accepts({ trigger: "input", query: "he" }))).toEqual([true, true]);
   });
 });
 

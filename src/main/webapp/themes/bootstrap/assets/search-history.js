@@ -33,10 +33,11 @@ function searchHistorySummary(entry) {
 }
 
 /**
- * The candidate provider of the recent searches (see attachCandidates() in candidates.js): offered when
- * the user clicks the empty box or presses ArrowDown in it, while features.search_history is on and the
- * user is logged in. Focus alone offers nothing, so the home view's autofocus stays quiet. Choosing an
- * entry re-runs that search with its conditions through the router.
+ * The candidate provider of the recent searches (see attachCandidates() in candidates.js), offered while
+ * features.search_history is on and the user is logged in. The empty box gets all of them when the user
+ * clicks it or presses ArrowDown in it; focus alone offers nothing, so the home view's autofocus stays
+ * quiet. Typed text gets those that start with it, on the same triggers as the suggest. Choosing an entry
+ * re-runs that search with its conditions through the router.
  *
  * @returns {import("./candidates.js").CandidateProvider}
  */
@@ -45,12 +46,17 @@ export function createSearchHistoryProvider() {
     icon: "fa-solid fa-clock-rotate-left",
     labelKey: "search_history.title",
     debounceMs: 0,
-    accepts: ({ trigger, query }) => query === ""
-      && (trigger === "click" || trigger === "ArrowDown")
-      && Boolean(api.getConfig()?.features?.search_history)
-      && api.isAuthenticated(),
-    fetch: async () => {
-      const { data } = await api.get("/search-history");
+    accepts: ({ trigger, query }) => {
+      const isOfferingTrigger = query === ""
+        ? trigger === "click" || trigger === "ArrowDown"
+        : trigger !== "click";
+      return isOfferingTrigger
+        && Boolean(api.getConfig()?.features?.search_history)
+        && api.isAuthenticated();
+    },
+    fetch: async (query, options) => {
+      const params = query === "" ? undefined : { q: query };
+      const { data } = await api.get("/search-history", params, options);
       // The session may have ended while the request was on the way.
       if (!api.isAuthenticated() || !Array.isArray(data)) return [];
       return data.map((entry) => ({

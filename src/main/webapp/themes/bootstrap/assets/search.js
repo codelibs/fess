@@ -3,6 +3,7 @@ import { t, languageLabel, getLocale } from "./i18n.js";
 import { escapeHtml, formatFileSize, formatDate, renderHighlightedSnippet, renderSnippetText, sanitizeAdminHtml } from "./format.js";
 import { historyState, navigate } from "./router.js";
 import { attachCandidates } from "./candidates.js";
+import { SEARCH_BOX_OPTIONS } from "./candidate-merge.js";
 import { createSearchHistoryProvider } from "./search-history.js";
 import { createSuggestProvider } from "./suggest.js";
 
@@ -2123,7 +2124,8 @@ export function attach() {
       navigate("search?" + params.toString());
     });
   }
-  // One list for the box: the recent searches while it is empty, the suggest for typed text.
+  // One list for the box: the recent searches while it is empty, the matching ones and the suggest for
+  // typed text.
   headerCandidates = attachCandidates(input, dropdown, [
     createSearchHistoryProvider(),
     createSuggestProvider({
@@ -2131,7 +2133,7 @@ export function attach() {
       lang: () => state.lang,
       label: () => state.fields?.label,
     }),
-  ]);
+  ], SEARCH_BOX_OPTIONS);
   // Geo filter apply/clear is handled by the drawer's main Search / Clear buttons
   // (geo inputs were migrated into #searchOptions); no separate geo buttons.
 
