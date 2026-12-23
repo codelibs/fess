@@ -773,6 +773,13 @@ public class ViewHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_replaceHighlightQueries_characterReferencesAreKept() {
+        assertEquals("&lt;b&gt; a &amp; b &#39;<strong>lt</strong>&#x27; <strong>amp</strong>", viewHelper
+                .replaceHighlightQueries("&lt;b&gt; a &amp; b &#39;lt&#x27; amp", new String[] { "lt", "gt", "amp", "39", "x27" }));
+        assertEquals("a &amp; b", viewHelper.replaceHighlightQueries("a &amp; b", new String[] { "&" }));
+    }
+
+    @Test
     public void test_replaceHighlightQueries_matchIsCaseInsensitive() {
         // the existing behavior renders the query text, not the matched text
         assertEquals("<strong>abc</strong> <strong>abc</strong>", viewHelper.replaceHighlightQueries("ABC aBc", new String[] { "abc" }));
