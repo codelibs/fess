@@ -391,7 +391,8 @@ public class QueryHelper {
         }).ifPresent(p -> searchRequestBuilder.setPreference(p)).orElse(() -> LaRequestUtil.getOptionalRequest().map(r -> {
             final HttpSession session = r.getSession(false);
             if (session != null) {
-                return session.getId();
+                // the session id logs its holder in, so it is not sent to the search engine as it is
+                return Integer.toString(session.getId().hashCode());
             }
             final String preference = r.getParameter("preference");
             if (preference != null) {

@@ -45,9 +45,12 @@ import org.codelibs.fess.query.WildcardQueryCommand;
 import org.codelibs.fess.query.parser.QueryParser;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.dbflute.optional.OptionalThing;
 import org.dbflute.util.DfTypeUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.codelibs.fesen.opensearch.action.search.SearchAction;
+import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.common.unit.Fuzziness;
@@ -1345,6 +1348,19 @@ public class QueryHelperTest extends UnitFessTestCase {
     @Test
     public void test_constant_preferenceQuery() {
         assertEquals("_query", QueryHelper.PREFERENCE_QUERY);
+    }
+
+    @Test
+    public void test_processSearchPreference_doesNotSendTheSessionId() {
+        final String sessionId = getMockRequest().getSession(true).getId();
+        final SearchRequestBuilder builder = new SearchRequestBuilder(null, SearchAction.INSTANCE);
+
+        queryHelper.processSearchPreference(builder, OptionalThing.empty(), "test");
+
+        // the session id logs its holder in, so only a hash of it may leave Fess; one session keeps one preference
+        final String preference = builder.request().preference();
+        assertEquals(Integer.toString(sessionId.hashCode()), preference);
+        assertFalse(preference.contains(sessionId));
     }
 
 }
