@@ -57,6 +57,7 @@ import org.codelibs.fess.app.service.AccessTokenService;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.exception.InvalidAccessTokenException;
 import org.codelibs.fess.mylasta.action.FessUserBean;
+import org.codelibs.fess.session.SessionStore;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalThing;
 
@@ -312,6 +313,11 @@ public class SearchApiV2Manager extends BaseApiManager {
             final String header = request.getHeader("X-Fess-CSRF-Token");
             final SessionCsrfTokenManager csrf = ComponentUtil.getSessionCsrfTokenManager();
             if (session == null || !csrf.verify(session, header)) {
+                if (session == null && "/auth/logout".equals(sub)) {
+                    // The session may not have been read rather than be gone. The client keeps its ID then, so end it
+                    // in the store as well; the Origin check above already refused another site.
+                    SessionStore.endUnread(request);
+                }
                 ComponentUtil.getV2EnvelopeWriter().writeError(response, V2ErrorCode.FORBIDDEN, "invalid csrf token");
                 return;
             }

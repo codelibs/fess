@@ -18,6 +18,7 @@ package org.codelibs.fess.tomcat.session;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import org.apache.tomcat.util.http.Rfc6265CookieProcessor;
 
@@ -30,6 +31,10 @@ import jakarta.servlet.http.HttpServletRequest;
  * cookie, so it is given a new session, and the cookie of that session would replace the one of the user, signing them
  * out. The request itself is served as usual. A login made by such a request, as with the SAML HTTP-POST binding,
  * sets {@link #LOGIN_ATTRIBUTE} and keeps its cookie.
+ * <p>
+ * The session cookie is also held back from a request whose session could not be read from the session store
+ * ({@link #setUnreadSession(Predicate)}): the client keeps its session ID and the stored session is used again if
+ * the store can be read before long.
  */
 public class SessionCookieProcessor extends Rfc6265CookieProcessor {
 
@@ -40,6 +45,9 @@ public class SessionCookieProcessor extends Rfc6265CookieProcessor {
 
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
 
+    /** Tells whether the session of an ID could not be read in the current request. */
+    private volatile Predicate<String> unreadSession = id -> false;
+
     /**
      * Creates the cookie processor.
      */
@@ -47,14 +55,27 @@ public class SessionCookieProcessor extends Rfc6265CookieProcessor {
         super();
     }
 
+    /**
+     * Sets how to tell that the session of an ID could not be read from the session store.
+     *
+     * @param unreadSession {@code true} for such an ID in the current request
+     */
+    public void setUnreadSession(final Predicate<String> unreadSession) {
+        this.unreadSession = unreadSession;
+    }
+
     @Override
     public String generateHeader(final Cookie cookie, final HttpServletRequest request) {
-        if (request != null && isSessionCookie(cookie, request) && !request.isRequestedSessionIdFromCookie()
-                && request.getAttribute(LOGIN_ATTRIBUTE) == null && isCrossSiteWrite(request)) {
+        if (request != null && isSessionCookie(cookie, request) && request.getAttribute(LOGIN_ATTRIBUTE) == null && isHeldBack(request)) {
             // Tomcat adds no header for null
             return null;
         }
         return super.generateHeader(cookie, request);
+    }
+
+    private boolean isHeldBack(final HttpServletRequest request) {
+        // an ID from the URL is not the cookie of the client, which the browser may have held back
+        return request.isRequestedSessionIdFromCookie() ? unreadSession.test(request.getRequestedSessionId()) : isCrossSiteWrite(request);
     }
 
     private static boolean isSessionCookie(final Cookie cookie, final HttpServletRequest request) {

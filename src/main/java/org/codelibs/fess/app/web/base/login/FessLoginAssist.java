@@ -39,6 +39,7 @@ import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.session.SessionStore;
 import org.codelibs.fess.sso.SsoAuthenticator;
 import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.util.ComponentUtil;
@@ -226,6 +227,16 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
         final FessUserBean userBean = super.saveLoginInfoToSession(user);
         sessionManager.removeAttribute(SessionCsrfTokenManager.SESSION_ATTR);
         return userBean;
+    }
+
+    /**
+     * Logs out. A session that could not be read from the session store in this request is ended there as well,
+     * see {@link SessionStore#endUnread}.
+     */
+    @Override
+    public void logout() {
+        LaRequestUtil.getOptionalRequest().ifPresent(SessionStore::endUnread);
+        super.logout();
     }
 
     /**
