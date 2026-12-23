@@ -1064,7 +1064,7 @@ public final class FessSetup {
         try {
             settings = RekeySettings.resolve(config, System::getenv, options.get("url"));
         } catch (final SetupException e) {
-            // without the file the engine is asked anonymously; a failure to read it is reported below
+            // without the file the engine is asked anonymously, with no certificates of its own
         }
         final String url = settings == null ? engineUrl(options) : settings.engineUrl();
         String engineType = "default";
@@ -1100,8 +1100,9 @@ public final class FessSetup {
             checks.addAll(dictionaryPaths(engine));
         } catch (final SetupException e) {
             // Every later engine check would repeat this one failure, so stop after saying it.
-            checks.add(new Diagnostics.Check(Diagnostics.Status.FAIL, "reachable", e.getMessage()
-                    + " (check SEARCH_ENGINE_HTTP_URL, search_engine.username and search_engine.password, and that the engine is up)"));
+            checks.add(new Diagnostics.Check(Diagnostics.Status.FAIL, "reachable",
+                    e.getMessage() + " (check SEARCH_ENGINE_HTTP_URL, search_engine.username, search_engine.password and "
+                            + "search_engine.http.ssl.certificate_authorities, and that the engine is up)"));
         }
         checks.forEach(check -> print(out, check));
 
