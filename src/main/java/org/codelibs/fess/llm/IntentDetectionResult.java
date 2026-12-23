@@ -26,6 +26,7 @@ public class IntentDetectionResult {
     private final String documentUrl;
     private final String reasoning;
     private final boolean fallback;
+    private final boolean truncated;
 
     private IntentDetectionResult(final ChatIntent intent, final String query, final String documentUrl, final String reasoning) {
         this(intent, query, documentUrl, reasoning, false);
@@ -33,11 +34,17 @@ public class IntentDetectionResult {
 
     private IntentDetectionResult(final ChatIntent intent, final String query, final String documentUrl, final String reasoning,
             final boolean fallback) {
+        this(intent, query, documentUrl, reasoning, fallback, false);
+    }
+
+    private IntentDetectionResult(final ChatIntent intent, final String query, final String documentUrl, final String reasoning,
+            final boolean fallback, final boolean truncated) {
         this.intent = intent;
         this.query = query;
         this.documentUrl = documentUrl;
         this.reasoning = reasoning;
         this.fallback = fallback;
+        this.truncated = truncated;
     }
 
     /**
@@ -85,6 +92,16 @@ public class IntentDetectionResult {
      */
     public boolean isFallback() {
         return fallback;
+    }
+
+    /**
+     * Returns whether this is a fallback result because the model stopped at its output
+     * token limit before the intent was complete.
+     *
+     * @return true if the intent response was truncated by the token limit
+     */
+    public boolean isTruncated() {
+        return truncated;
     }
 
     /**
@@ -138,6 +155,16 @@ public class IntentDetectionResult {
      */
     public static IntentDetectionResult fallbackSearch(final String originalMessage) {
         return new IntentDetectionResult(ChatIntent.SEARCH, originalMessage, null, "Fallback: using original message as query", true);
+    }
+
+    /**
+     * Creates a fallback search intent for a response that was truncated by the output token limit.
+     *
+     * @param originalMessage the original user message
+     * @return the fallback search intent result, marked as truncated
+     */
+    public static IntentDetectionResult truncatedFallbackSearch(final String originalMessage) {
+        return new IntentDetectionResult(ChatIntent.SEARCH, originalMessage, null, "Fallback: using original message as query", true, true);
     }
 
     @Override

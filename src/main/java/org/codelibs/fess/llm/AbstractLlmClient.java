@@ -1104,7 +1104,7 @@ public abstract class AbstractLlmClient implements LlmClient {
                         "[RAG:INTENT] Response truncated by output token limit (finishReason={}, contentLength={}, userMessageLength={}); cannot trust intent JSON. Falling back to search.",
                         response.getFinishReason(), response.getContent() != null ? response.getContent().length() : 0,
                         userMessage != null ? userMessage.length() : 0);
-                return IntentDetectionResult.fallbackSearch(userMessage);
+                return IntentDetectionResult.truncatedFallbackSearch(userMessage);
             }
             final IntentDetectionResult result = parseIntentResponse(response.getContent(), userMessage);
 
@@ -1152,7 +1152,7 @@ public abstract class AbstractLlmClient implements LlmClient {
                         "[RAG:INTENT] Response truncated by output token limit (finishReason={}, contentLength={}, userMessageLength={}); cannot trust intent JSON. Falling back to search.",
                         response.getFinishReason(), response.getContent() != null ? response.getContent().length() : 0,
                         userMessage != null ? userMessage.length() : 0);
-                return IntentDetectionResult.fallbackSearch(userMessage);
+                return IntentDetectionResult.truncatedFallbackSearch(userMessage);
             }
             final IntentDetectionResult result = parseIntentResponse(response.getContent(), userMessage);
 
@@ -1910,6 +1910,14 @@ public abstract class AbstractLlmClient implements LlmClient {
         try {
             final boolean hasRelevant = extractJsonBoolean(response, "has_relevant");
             if (!hasRelevant) {
+                // false is also what an unreadable reply gives. An empty reply stays "nothing relevant",
+                // but other text without a has_relevant value has not judged the results at all.
+                if (StringUtil.isNotBlank(response) && !containsJsonBoolean(response, "has_relevant")) {
+                    logger.warn(
+                            "[RAG:EVAL] No has_relevant value in evaluation response, falling back to all relevant. responseLength={}, responseHead={}",
+                            response.length(), truncateForLog(response));
+                    return fallbackAllRelevant(searchResults);
+                }
                 return RelevanceEvaluationResult.noRelevantResults();
             }
 
@@ -1924,12 +1932,22 @@ public abstract class AbstractLlmClient implements LlmClient {
         } catch (final Exception e) {
             logger.warn("[RAG:EVAL] Failed to parse evaluation response, falling back to all relevant. responseLength={}, responseHead={}",
                     response != null ? response.length() : 0, truncateForLog(response), e);
-            final List<String> allDocIds = searchResults.stream()
-                    .map(doc -> getStringValue(doc, "doc_id"))
-                    .filter(StringUtil::isNotBlank)
-                    .collect(Collectors.toList());
-            return RelevanceEvaluationResult.fallbackAllRelevant(allDocIds);
+            return fallbackAllRelevant(searchResults);
         }
+    }
+
+    private RelevanceEvaluationResult fallbackAllRelevant(final List<Map<String, Object>> searchResults) {
+        final List<String> allDocIds = searchResults.stream()
+                .map(doc -> getStringValue(doc, "doc_id"))
+                .filter(StringUtil::isNotBlank)
+                .collect(Collectors.toList());
+        return RelevanceEvaluationResult.fallbackAllRelevant(allDocIds);
+    }
+
+    private boolean containsJsonBoolean(final String json, final String key) {
+        return java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*(true|false)", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(json)
+                .find();
     }
 
     /**
