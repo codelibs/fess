@@ -5,8 +5,9 @@
 // errorCodeToText, buildPhaseStrip, buildFilterPanel) are exported for test and
 // exercised through the real, unmodified asset via a static import. The stateful
 // attach* entry points hold module-level singletons (currentStream, sessionId,
-// inlineMounted, standaloneMounted, routeListenerAttached) with no reset hook, so
-// those tests use vi.resetModules() + a dynamic import to get a fresh instance.
+// inlineMounted, standaloneMounted, routeListenerAttached), so those tests use
+// vi.resetModules() + a dynamic import to get a fresh instance. reset() is the one hook
+// that clears them in place (the app calls it when the user changes); it has its own tests.
 //
 // ./api.js is mocked so getConfig()/sseStream()/getCsrfToken() are controllable;
 // i18n.js/format.js/markdown.js run for real. With empty i18n messages, t(key)
@@ -584,6 +585,148 @@ describe("attachInline / attachStandalone submit", () => {
     expect(alert).not.toBeNull();
     expect(alert.textContent).toBe("chat.disabled");
     expect(document.getElementById("standalone-chat-input")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// reset() — the user changed (login, logout, a session that ended)
+// ---------------------------------------------------------------------------
+
+describe("reset", () => {
+  const enterKey = () => new KeyboardEvent("keydown", { key: "Enter", bubbles: true });
+  const standaloneInput = () => document.getElementById("standalone-chat-input");
+  const lastCall = () => apiMock.sseStream.mock.calls.at(-1);
+  const emit = (event) => lastCall()[2](event);
+  /** Type a question into `box` and send it with Enter. */
+  const ask = (box, q) => {
+    box.value = q;
+    box.dispatchEvent(enterKey());
+  };
+  const bubbles = () => document.querySelectorAll(".chat-msg-wrap").length;
+
+  async function mount() {
+    vi.resetModules();
+    apiMock.getConfig.mockReturnValue({ features: { rag_chat_enabled: true } });
+    const chat = await import(CHAT_PATH);
+    mountBody('<div id="chat-view" hidden></div><div id="chat-column" class="d-none"></div>');
+    return chat;
+  }
+
+  afterEach(() => {
+    history.replaceState(null, "", "/");
+  });
+
+  it("empties #chat-view, forgets the session id and builds the standalone view again", async () => {
+    const chat = await mount();
+    chat.attachStandalone();
+    const first = standaloneInput();
+    ask(first, "my secret question");
+    emit({ type: "done", data: { session_id: "sess-alice" } });
+    ask(first, "and a follow-up");
+    expect(lastCall()[1]).toEqual({ message: "and a follow-up", session_id: "sess-alice" });
+    emit({ type: "done", data: { session_id: "sess-alice" } });
+    expect(bubbles()).toBeGreaterThan(0);
+
+    chat.reset();
+    expect(document.getElementById("chat-view").childNodes.length).toBe(0);
+
+    // The route runs again for whoever is there now.
+    chat.attachStandalone();
+    expect(standaloneInput()).not.toBeNull();
+    expect(standaloneInput()).not.toBe(first);
+    expect(bubbles()).toBe(0);
+    ask(standaloneInput(), "a new user's question");
+    expect(lastCall()[1]).toEqual({ message: "a new user's question" });
+    expect(lastCall()[1]).not.toHaveProperty("session_id");
+  });
+
+  it("aborts the stream that is still running", async () => {
+    const chat = await mount();
+    const abort = vi.fn();
+    apiMock.sseStream.mockReturnValue({ abort });
+    chat.attachStandalone();
+    ask(standaloneInput(), "slow question");
+    expect(abort).not.toHaveBeenCalled();
+
+    chat.reset();
+    expect(abort).toHaveBeenCalledTimes(1);
+
+    // Nothing is left to abort afterwards.
+    chat.reset();
+    expect(abort).toHaveBeenCalledTimes(1);
+  });
+
+  it("empties #chat-column and builds the inline panel again", async () => {
+    const chat = await mount();
+    chat.attachInline();
+    const first = document.getElementById("chat-input-inline");
+    ask(first, "inline question");
+    emit({ type: "done", data: { session_id: "sess-alice" } });
+    expect(bubbles()).toBeGreaterThan(0);
+
+    chat.reset();
+    expect(document.getElementById("chat-column").childNodes.length).toBe(0);
+
+    chat.attachInline();
+    expect(document.getElementById("chat-input-inline")).not.toBe(first);
+    expect(bubbles()).toBe(0);
+    ask(document.getElementById("chat-input-inline"), "next");
+    expect(lastCall()[1]).toEqual({ message: "next" });
+  });
+
+  it("starts fresh even when the next user opens the same document", async () => {
+    history.replaceState(null, "", "/chat?doc_id=doc-A");
+    const chat = await mount();
+    chat.attachStandalone();
+    ask(standaloneInput(), "about A");
+    emit({ type: "done", data: { session_id: "sess-alice" } });
+    expect(bubbles()).toBeGreaterThan(0);
+
+    chat.reset();
+    chat.attachStandalone();
+
+    expect(bubbles()).toBe(0);
+    ask(standaloneInput(), "about A again");
+    expect(lastCall()[1]).toEqual({ message: "about A again", doc_id: "doc-A" });
+  });
+
+  it("shows the disabled notice again, not a blank view, when the next user has no chat either", async () => {
+    vi.resetModules();
+    apiMock.getConfig.mockReturnValue({ features: { rag_chat_enabled: false } });
+    const chat = await import(CHAT_PATH);
+    mountBody('<div id="chat-view" hidden></div>');
+    chat.attachStandalone();
+    expect(document.querySelector("#chat-view .alert.alert-warning")).not.toBeNull();
+
+    chat.reset();
+    expect(document.getElementById("chat-view").childNodes.length).toBe(0);
+
+    chat.attachStandalone();
+    expect(document.querySelector("#chat-view .alert.alert-warning").textContent).toBe("chat.disabled");
+  });
+
+  it("keeps a single fess:route:change listener, and it still aborts the stream afterwards", async () => {
+    const chat = await mount();
+    const add = vi.spyOn(document, "addEventListener");
+    chat.attachStandalone();
+    chat.reset();
+    chat.attachStandalone();
+    const routeListeners = () => add.mock.calls.filter(([type]) => type === "fess:route:change").length;
+    expect(routeListeners()).toBe(1);
+
+    const abort = vi.fn();
+    apiMock.sseStream.mockReturnValue({ abort });
+    ask(standaloneInput(), "question");
+    document.dispatchEvent(new CustomEvent("fess:route:change"));
+    expect(abort).toHaveBeenCalledTimes(1);
+    add.mockRestore();
+  });
+
+  it("is harmless before anything is mounted and when the containers are absent", async () => {
+    vi.resetModules();
+    const chat = await import(CHAT_PATH);
+    mountBody("<div></div>");
+    expect(() => chat.reset()).not.toThrow();
   });
 });
 
