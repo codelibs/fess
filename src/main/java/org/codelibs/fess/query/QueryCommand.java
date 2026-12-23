@@ -34,7 +34,9 @@ import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.util.LaRequestUtil;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.DisMaxQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.MatchBoolPrefixQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.MatchNoneQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.Operator;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 import org.codelibs.fesen.opensearch.search.sort.SortBuilder;
@@ -253,25 +255,32 @@ public abstract class QueryCommand {
 
     /**
      * Builds a match phrase query, with special handling for single CJK characters.
-     * For single CJK characters in title or content fields, uses prefix query instead.
+     * For single CJK characters in title or content fields, uses prefix queries instead.
      * @param f The field name.
      * @param text The text to search for.
      * @return The appropriate query builder.
      */
     protected QueryBuilder buildMatchPhraseQuery(final String f, final String text) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
-        if (text == null || text.length() != 1
+        if (text == null || text.codePointCount(0, text.length()) != 1
                 || !fessConfig.getIndexFieldTitle().equals(f) && !fessConfig.getIndexFieldContent().equals(f)) {
             return QueryBuilders.matchPhraseQuery(f, text);
         }
 
-        final UnicodeBlock block = UnicodeBlock.of(text.codePointAt(0));
-        if (block == UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS //
+        final int codePoint = text.codePointAt(0);
+        final UnicodeBlock block = UnicodeBlock.of(codePoint);
+        // the script also covers the ideographs outside the basic block: extensions and compatibility ideographs
+        if (Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN //
                 || block == UnicodeBlock.HIRAGANA //
                 || block == UnicodeBlock.KATAKANA //
                 || block == UnicodeBlock.HANGUL_SYLLABLES //
         ) {
-            return QueryBuilders.prefixQuery(f, text);
+            // A prefix query is not analyzed, so the analyzed one finds the characters that mapping.txt rewrites
+            // when a document is indexed. The plain one is kept: the analyzed one is not a prefix search for a
+            // character that has a synonym.
+            return QueryBuilders.disMaxQuery()
+                    .add(QueryBuilders.prefixQuery(f, text))
+                    .add(new MatchBoolPrefixQueryBuilder(f, text).operator(Operator.AND));
         }
         return QueryBuilders.matchPhraseQuery(f, text);
     }
