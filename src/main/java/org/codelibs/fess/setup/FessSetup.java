@@ -135,8 +135,9 @@ public final class FessSetup {
                   indices record, and the installed plugins. With search_engine.type=vanilla or
                   aws, read from fess_config.properties or its FESS_CONFIG_ variable (in the
                   container image, also SEARCH_ENGINE_TYPE), the stock plugins that such an
-                  engine needs are checked instead. Exit 0 when everything is in order, 1 when
-                  something is wrong.
+                  engine needs are checked instead. The engine is asked at the URL, as the user and
+                  trusting the certificates that Fess is configured with. Exit 0 when everything
+                  is in order, 1 when something is wrong.
 
               init [--admin-password <password>] [--cipher-key <key>] [--config <file>] [--force]
                   Set the initial password of the admin user (index.user.initial_password) and the
@@ -1058,9 +1059,14 @@ public final class FessSetup {
     private static int check(final Map<String, String> options, final Map<String, ComponentDefinition> definitions, final PrintStream out,
             final PrintStream err) throws SetupException {
         final List<Diagnostics.Check> checks = new ArrayList<>();
-        final String url = engineUrl(options);
-
         final Path config = rekeyConfig(ConfigInitializer.defaultConfig(Path.of(fessHome())), System::getenv, DOCKER_OVERRIDE);
+        RekeySettings settings = null;
+        try {
+            settings = RekeySettings.resolve(config, System::getenv, options.get("url"));
+        } catch (final SetupException e) {
+            // without the file the engine is asked anonymously; a failure to read it is reported below
+        }
+        final String url = settings == null ? engineUrl(options) : settings.engineUrl();
         String engineType = "default";
         try {
             engineType = searchEngineType(config, System::getenv);
@@ -1073,13 +1079,15 @@ public final class FessSetup {
 
         out.println("Engine  " + url + (pluginless ? "  (search_engine.type=" + engineType + ")" : ""));
         try {
-            Downloader.readString(URI.create(url));
+            final EngineClient engine = settings == null ? new EngineClient(url, "", "", null)
+                    : new EngineClient(url, settings.username(), settings.password(), settings.certificateAuthorities());
+            engine.ping();
             checks.add(new Diagnostics.Check(Diagnostics.Status.OK, "reachable", "yes"));
             final ComponentDefinition opensearch = definitions.get("opensearch");
-            final List<String> versions = Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/nodes?h=version")));
+            final List<String> versions = Diagnostics.distinctLines(engine.get("/_cat/nodes?h=version"));
             // no engine plugin is installed into a plugin-less engine, so it has no version to match
             checks.add(Diagnostics.engineVersion(versions, pluginless ? null : bundledPluginVersion(opensearch)));
-            final List<String> installed = Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/plugins?h=component")));
+            final List<String> installed = Diagnostics.distinctLines(engine.get("/_cat/plugins?h=component"));
             if (pluginless) {
                 // a managed service may name its plugins differently, so their absence is not certain there
                 checks.add(
@@ -1087,13 +1095,13 @@ public final class FessSetup {
             } else {
                 final List<String> required = opensearch.list("plugin.artifacts").stream().map(FessSetup::artifactIdOf).toList();
                 checks.add(Diagnostics.enginePlugins(required, installed));
-                checks.add(configsync(url));
+                checks.add(configsync(engine));
             }
-            checks.addAll(dictionaryPaths(url));
+            checks.addAll(dictionaryPaths(engine));
         } catch (final SetupException e) {
             // Every later engine check would repeat this one failure, so stop after saying it.
-            checks.add(new Diagnostics.Check(Diagnostics.Status.FAIL, "reachable",
-                    e.getMessage() + " (set SEARCH_ENGINE_HTTP_URL, or start the engine)"));
+            checks.add(new Diagnostics.Check(Diagnostics.Status.FAIL, "reachable", e.getMessage()
+                    + " (check SEARCH_ENGINE_HTTP_URL, search_engine.username and search_engine.password, and that the engine is up)"));
         }
         checks.forEach(check -> print(out, check));
 
@@ -1145,9 +1153,9 @@ public final class FessSetup {
         return type == null || type.isEmpty() ? "default" : type;
     }
 
-    private static Diagnostics.Check configsync(final String url) {
+    private static Diagnostics.Check configsync(final EngineClient engine) {
         try {
-            Downloader.readString(URI.create(url + "/_configsync/file"));
+            engine.get("/_configsync/file");
             return new Diagnostics.Check(Diagnostics.Status.OK, "configsync", "responding");
         } catch (final SetupException e) {
             return new Diagnostics.Check(Diagnostics.Status.FAIL, "configsync",
@@ -1155,12 +1163,10 @@ public final class FessSetup {
         }
     }
 
-    private static List<Diagnostics.Check> dictionaryPaths(final String url) {
+    private static List<Diagnostics.Check> dictionaryPaths(final EngineClient engine) {
         try {
-            final List<String> outsideConfig =
-                    Diagnostics.indicesOutsideConfig(Downloader.readString(URI.create(url + "/_cat/shards?h=index,unassigned.details")));
-            return Diagnostics.dictionaryPaths(
-                    Downloader.readString(URI.create(url + "/_settings/index.analysis.*?flat_settings=true&expand_wildcards=open,closed")),
+            final List<String> outsideConfig = Diagnostics.indicesOutsideConfig(engine.get("/_cat/shards?h=index,unassigned.details"));
+            return Diagnostics.dictionaryPaths(engine.get("/_settings/index.analysis.*?flat_settings=true&expand_wildcards=open,closed"),
                     outsideConfig);
         } catch (final SetupException e) {
             return List

@@ -103,6 +103,15 @@ final class EngineClient implements Engine {
         send("GET", "/", null, 200);
     }
 
+    /**
+     * @param path the path and query of the request
+     * @return the body of the answer
+     * @throws SetupException if the engine does not answer with HTTP 200
+     */
+    String get(final String path) throws SetupException {
+        return send("GET", path, null, 200).body();
+    }
+
     @Override
     public boolean exists(final String index) throws SetupException {
         return send("HEAD", "/" + index, null, 200, 404).status() == 200;
@@ -200,15 +209,15 @@ final class EngineClient implements Engine {
     }
 
     private Answer send(final String method, final String path, final Object body, final int... expected) throws SetupException {
-        final HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url + path))
-                .method(method,
-                        body == null ? HttpRequest.BodyPublishers.noBody()
-                                : HttpRequest.BodyPublishers.ofString(JsonWriter.write(body), StandardCharsets.UTF_8))
-                .header("Content-Type", "application/json");
-        if (authorization != null) {
-            request.header("Authorization", authorization);
-        }
         try {
+            final HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url + path))
+                    .method(method,
+                            body == null ? HttpRequest.BodyPublishers.noBody()
+                                    : HttpRequest.BodyPublishers.ofString(JsonWriter.write(body), StandardCharsets.UTF_8))
+                    .header("Content-Type", "application/json");
+            if (authorization != null) {
+                request.header("Authorization", authorization);
+            }
             final HttpResponse<String> response = client.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             for (final int status : expected) {
                 if (response.statusCode() == status) {
@@ -216,6 +225,8 @@ final class EngineClient implements Engine {
                 }
             }
             throw new SetupException("The search engine answered HTTP " + response.statusCode() + " to " + method + " " + path);
+        } catch (final IllegalArgumentException e) {
+            throw new SetupException(url + " is not an HTTP URL", e);
         } catch (final IOException e) {
             throw new SetupException(
                     "Failed to reach the search engine at " + url + ". Give its address with --url or SEARCH_ENGINE_HTTP_URL.", e);

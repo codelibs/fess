@@ -31,6 +31,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -70,8 +71,18 @@ public class FessSetupTest {
 
     /** Answers what "check" asks an engine of the given version that has the given plugins. */
     private static HttpServer startEngine(final String version, final String plugins) throws IOException {
+        return startEngine(version, plugins, null);
+    }
+
+    /** Refuses a request that does not carry the given Authorization header, unless it is null. */
+    private static HttpServer startEngine(final String version, final String plugins, final String authorization) throws IOException {
         final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
+            if (authorization != null && !authorization.equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                exchange.sendResponseHeaders(401, -1);
+                exchange.close();
+                return;
+            }
             final String body = switch (exchange.getRequestURI().getPath()) {
             case "/_cat/nodes" -> version + "\n";
             case "/_cat/plugins" -> plugins;
@@ -124,9 +135,13 @@ public class FessSetupTest {
 
     /** Runs "check" for an installation with the given fess_config.properties. */
     private int checkWithConfig(final String properties, final String plugins) throws IOException {
+        return checkWithConfig(properties, plugins, null);
+    }
+
+    private int checkWithConfig(final String properties, final String plugins, final String authorization) throws IOException {
         final Path classes = Files.createDirectories(tempDir.resolve("app/WEB-INF/classes"));
         Files.writeString(classes.resolve("fess_config.properties"), properties);
-        final HttpServer server = startEngine("3.0.0", plugins);
+        final HttpServer server = startEngine("3.0.0", plugins, authorization);
         final String original = System.getProperty("fess.home");
         System.setProperty("fess.home", tempDir.toString());
         try {
@@ -139,6 +154,17 @@ public class FessSetupTest {
                 System.setProperty("fess.home", original);
             }
         }
+    }
+
+    @Test
+    public void test_check_signsInWithTheUserFessIsConfiguredWith() throws Exception {
+        final String authorization = "Basic " + Base64.getEncoder().encodeToString("fess:secret".getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(0, checkWithConfig("search_engine.type=aws\nsearch_engine.username=fess\nsearch_engine.password=secret\n",
+                "analysis-kuromoji\nanalysis-nori\nanalysis-smartcn\nopensearch-knn\n", authorization), err());
+
+        assertTrue(out().contains("OK    reachable"), out());
+        assertFalse(out().contains("secret"), out());
     }
 
     @Test
