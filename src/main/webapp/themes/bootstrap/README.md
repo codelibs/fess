@@ -19,6 +19,7 @@ bootstrap/
 │   ├── auth.js           # login, logout, /auth/me probe
 │   ├── search.js         # search, facets, pagination, sort, favorite; header search box
 │   ├── candidates.js     # candidate dropdown controller of the header, home and advanced search boxes
+│   ├── candidate-merge.js # shares that dropdown between recent searches and suggest (no DOM, no API)
 │   ├── suggest.js        # suggest candidate provider
 │   ├── search-history.js # recent-searches candidate provider
 │   ├── advance.js        # advanced search view
@@ -68,6 +69,12 @@ of truth — third-party themes are encouraged to start by copying it.
 
 Result links go through `go/` rather than the API, so the click is logged by the same
 redirect the JSP pages use.
+
+The home and header search boxes show one candidate list. While a box is empty it holds the
+recent searches of the logged-in user. For typed text it holds the recent searches that start
+with that text (`GET /search-history?q=`), then the suggestions: at most ten rows, shared as
+`candidate-merge.js` describes. When both are requested at once, each is given up after one
+second; a single request is waited for. The advanced search offers the suggestions only.
 
 ## Streaming chat (`/chat/stream`)
 

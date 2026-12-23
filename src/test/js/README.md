@@ -55,6 +55,7 @@ src/test/js/
     ├── advance.test.js cache.test.js     help.test.js
     ├── profile.test.js search.test.js    app.test.js
     ├── candidates.test.js suggest.test.js search-history.test.js
+    ├── candidate-merge.test.js
 ```
 
 `src/test/js/admin/searchlog.test.js` additionally tests the admin search-log chart renderer

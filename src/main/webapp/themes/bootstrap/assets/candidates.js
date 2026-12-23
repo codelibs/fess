@@ -27,14 +27,23 @@ const BLUR_CLOSE_DELAY_MS = 150;
  * @property {number} debounceMs - quiet time after typing before fetch() is called
  * @property {(request: { trigger: Trigger, query: string }) => boolean} accepts - true when the provider
  *   has candidates to offer for `query` (the trimmed text of the box) on this trigger
- * @property {(query: string) => Promise<Candidate[]>} fetch
+ * @property {(query: string, options: { signal: AbortSignal }) => Promise<Candidate[]>} fetch - signal is
+ *   aborted when the candidates are no longer wanted or took too long
  * @property {(candidate: Candidate, context: { input: HTMLInputElement }) => void} choose - acts on a
  *   chosen candidate; its text is already in the box and the list is closed
  */
 
 /**
+ * @typedef {Object} CandidateEntry
+ * @property {CandidateProvider} provider - the provider the candidate came from
+ * @property {Candidate} candidate
+ */
+
+/**
  * Attach the candidate list to a text input. The candidates of every provider that accepts a trigger are
- * shown as one list, in the order of `providers`; candidates are built with createElement/textContent only.
+ * shown as one list, in the order of `providers` unless `options.arrange` says otherwise; candidates are
+ * built with createElement/textContent only. The list appears when every provider has answered, failed or
+ * run out of time. When all of them failed, a shown list stays only if it belongs to the text in the box.
  *
  * Keys: ArrowDown/ArrowUp on a shown list move the selection and write the selected candidate into the
  * box, with a "none" step holding the typed text between the last and the first candidate; on a closed
@@ -48,19 +57,27 @@ const BLUR_CLOSE_DELAY_MS = 150;
  * @param {HTMLInputElement} input    - the text field to attach to
  * @param {HTMLElement}      dropdown - a <ul role="listbox"> that will be populated with <li> candidates
  * @param {CandidateProvider[]} providers
+ * @param {{
+ *   arrange?: (entries: CandidateEntry[], query: string) => CandidateEntry[],
+ *   timeoutMs?: number
+ * }} [options] - arrange: the entries to show, made from those of the providers that succeeded for
+ *   `query`; timeoutMs: how long each provider may take when several are asked at once, so that a slow
+ *   one does not hold back the others. A single provider is waited for.
  * @returns {{ close: () => void, revert: () => void, destroy: () => void } | undefined}
  *   close: drop the list and every pending or in-flight request (call it when the form is submitted or the
  *   route changes); revert: close, and first put the typed text back over a candidate the keys wrote into
  *   the box (call it when the candidates may no longer be shown to whoever is at the page); destroy: close
  *   and remove all listeners, for an input that is thrown away
  */
-export function attachCandidates(input, dropdown, providers) {
+export function attachCandidates(input, dropdown, providers, { arrange = (entries) => entries, timeoutMs } = {}) {
   if (!input || !dropdown) return;
   const listeners = new AbortController();
   const { signal } = listeners;
 
-  // The shown list as { provider, candidate } pairs, in the order of its <li> elements.
+  // The shown list as CandidateEntry objects, in the order of its <li> elements.
   let entries = [];
+  // The query the shown list answers; null while there is no list.
+  let shownQuery = null;
   // The box's value from before the keys first wrote a candidate into it; null while they have not.
   let originalInput = null;
   // Only a selection made by the mouse is dropped when the mouse leaves the list.
@@ -70,6 +87,8 @@ export function attachCandidates(input, dropdown, providers) {
   // Number of the request whose response may still be shown. A transport may ignore an abort, so the
   // number is checked after the await.
   let seq = 0;
+  // Aborts the latest request.
+  let requestAbort = null;
   // { query, providers } of a request started by a click or an arrow key that is still wanted, so that
   // held or repeated keys do not pile up requests.
   let openingRequest = null;
@@ -87,6 +106,7 @@ export function attachCandidates(input, dropdown, providers) {
   const cancelPending = () => {
     clearTimeout(debounceTimer);
     seq++;
+    requestAbort?.abort();
     openingRequest = null;
   };
 
@@ -131,6 +151,7 @@ export function attachCandidates(input, dropdown, providers) {
   const clearList = () => {
     while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
     entries = [];
+    shownQuery = null;
   };
   const close = () => {
     // After destroy() the box may belong to a newer attach: this controller must not touch it.
@@ -195,9 +216,10 @@ export function attachCandidates(input, dropdown, providers) {
     });
     return li;
   };
-  const show = (nextEntries) => {
+  const show = (nextEntries, query) => {
     clearList();
     entries = nextEntries;
+    shownQuery = query;
     entries.forEach((entry, i) => dropdown.appendChild(createItem(entry, i)));
     dropdown.classList.remove("d-none");
     input.setAttribute("aria-expanded", "true");
@@ -206,7 +228,13 @@ export function attachCandidates(input, dropdown, providers) {
   // `byClick`: unlike typing or a key, a click event does not show that the box has the focus.
   const request = async (requestProviders, query, { byClick = false } = {}) => {
     const requestSeq = ++seq;
-    const results = await Promise.allSettled(requestProviders.map(async (p) => p.fetch(query)));
+    const abort = new AbortController();
+    requestAbort = abort;
+    const timeoutTimer = timeoutMs !== undefined && requestProviders.length > 1
+      ? setTimeout(() => abort.abort(), timeoutMs)
+      : undefined;
+    const results = await Promise.allSettled(requestProviders.map((p) => fetchUntilAbort(p, query, abort.signal)));
+    clearTimeout(timeoutTimer);
     if (requestSeq !== seq) return;
     openingRequest = null;
     // Compare with what the user typed, not with a candidate the arrow keys wrote over it while this
@@ -215,18 +243,22 @@ export function attachCandidates(input, dropdown, providers) {
     if (typedText.trim() !== query || !input.isConnected) return;
     // No list for a click on a box that is left: no blur would come to close it.
     if (byClick && isLeft()) return;
-    // When every provider failed, whatever is shown stays.
-    if (results.every((result) => result.status === "rejected")) return;
-    const nextEntries = results.flatMap((result, i) => result.status === "fulfilled"
+    if (results.every((result) => result.status === "rejected")) {
+      // A list for another query would pass for the candidates of this one.
+      if (shownQuery !== query) revert();
+      return;
+    }
+    const fetchedEntries = results.flatMap((result, i) => result.status === "fulfilled"
       ? result.value.map((candidate) => ({ provider: requestProviders[i], candidate }))
       : []);
+    const nextEntries = arrange(fetchedEntries, query);
     // The list the arrow keys were walking goes away: put the typed text back first.
     restoreSelection();
     if (nextEntries.length === 0) {
       close();
       return;
     }
-    show(nextEntries);
+    show(nextEntries, query);
   };
 
   /** Fetch without waiting, for a click or an arrow key. False when no provider has anything to offer. */
@@ -253,9 +285,10 @@ export function attachCandidates(input, dropdown, providers) {
     discardSelection();
     const query = input.value.trim();
     const accepting = acceptingProviders("input", query);
-    // Candidates of a provider that has nothing for the new text must not wait for the next response:
-    // the arrow keys would walk them.
-    if (entries.some((entry) => !accepting.includes(entry.provider))) close();
+    // Candidates of a provider that has nothing for the new text, or of an empty box once there is text
+    // (and the other way round), must not wait for the next response: the arrow keys would walk them.
+    const isEmptinessChanged = shownQuery !== null && (shownQuery === "") !== (query === "");
+    if (isEmptinessChanged || entries.some((entry) => !accepting.includes(entry.provider))) close();
     if (accepting.length === 0) return;
     const debounceMs = Math.max(...accepting.map((p) => p.debounceMs));
     debounceTimer = setTimeout(() => request(accepting, query), debounceMs);
@@ -338,6 +371,18 @@ export function attachCandidates(input, dropdown, providers) {
   input.addEventListener("focus", () => clearTimeout(blurTimer), { signal });
 
   return { close, revert, destroy };
+}
+
+/**
+ * provider.fetch(), rejected as soon as `signal` is aborted: a provider may ignore its signal, and the
+ * list must not wait for it.
+ */
+function fetchUntilAbort(provider, query, signal) {
+  return new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    // The async wrapper turns a synchronous throw of fetch() into a rejection.
+    (async () => provider.fetch(query, { signal }))().then(resolve, reject);
+  });
 }
 
 /**

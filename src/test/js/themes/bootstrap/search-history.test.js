@@ -38,6 +38,7 @@ import { navigate } from "../../../../main/webapp/themes/bootstrap/assets/router
 import { attachCandidates } from "../../../../main/webapp/themes/bootstrap/assets/candidates.js";
 import { createSearchHistoryProvider } from "../../../../main/webapp/themes/bootstrap/assets/search-history.js";
 import { createSuggestProvider } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
+import { SEARCH_BOX_OPTIONS } from "../../../../main/webapp/themes/bootstrap/assets/candidate-merge.js";
 
 const CFG = {
   features: { search_history: true },
@@ -58,6 +59,9 @@ const ENTRIES = [
 ];
 
 const historyCalls = () => api.get.mock.calls.filter((c) => c[0] === "/search-history");
+// GET /search-history narrows the entries to those that start with q.
+const answerHistory = (params) => ({ data: ENTRIES.filter(({ q }) => q.startsWith(params?.q ?? "")) });
+const REQUEST_OPTIONS = { signal: expect.any(AbortSignal) };
 const options = (dd) => [...dd.querySelectorAll('[role="option"]')];
 const historyItems = (dd) => [...dd.querySelectorAll('[data-candidate-type="history"]')];
 const historyItem = (dd) => dd.querySelector('[data-candidate-type="history"]');
@@ -102,7 +106,7 @@ describe("recent searches", () => {
     const { input, dd } = mount();
     await open(input);
 
-    expect(historyCalls()).toEqual([["/search-history"]]);
+    expect(historyCalls()).toEqual([["/search-history", undefined, REQUEST_OPTIONS]]);
     expect(dd.classList.contains("d-none")).toBe(false);
     expect(input.getAttribute("aria-expanded")).toBe("true");
     expect(dd.children.length).toBe(2); // the entries only, no heading
@@ -248,12 +252,9 @@ describe("recent searches", () => {
     expect(input.getAttribute("aria-activedescendant")).toBe("hq-history-0");
   });
 
-  it("does not open on ArrowDown when the box holds text, or when the key was already taken", async () => {
+  it("does not open on ArrowDown when the key was already taken", async () => {
     const { input } = mount();
     input.focus();
-    input.value = "fess";
-    key(input, "ArrowDown");
-    input.value = "";
     const taken = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
     taken.preventDefault();
     input.dispatchEvent(taken);
@@ -382,7 +383,7 @@ describe("recent searches", () => {
     expect(dd.classList.contains("d-none")).toBe(true);
   });
 
-  it("does not fetch when the box already holds a query", async () => {
+  it("does not fetch on a click when the box already holds a query", async () => {
     const { input } = mount();
     input.value = "fess";
     await open(input);
@@ -440,8 +441,17 @@ describe("createSearchHistoryProvider", () => {
     ["ArrowUp", "", false],
     ["input", "", false],
     ["click", "fess", false],
+    ["input", "fess", true],
+    ["ArrowDown", "fess", true],
+    ["ArrowUp", "fess", true],
   ])("accepts %s with query %j: %s", (trigger, query, expected) => {
     expect(createSearchHistoryProvider().accepts({ trigger, query })).toBe(expected);
+  });
+
+  it("asks for the searches that start with the typed text, with the signal of the request", async () => {
+    const options = { signal: new AbortController().signal };
+    await createSearchHistoryProvider().fetch("fe", options);
+    expect(historyCalls()).toEqual([["/search-history", { q: "fe" }, options]]);
   });
 
   it("turns an entry into a candidate that keeps its conditions", async () => {
@@ -610,12 +620,13 @@ describe("suggest next to the recent searches", () => {
     mountBody('<form><input id="hq" type="search"><ul id="hqd" class="list-group d-none" role="listbox"></ul></form>');
     const input = document.getElementById("hq");
     const dd = document.getElementById("hqd");
-    api.get.mockImplementation(async (path) => {
-      if (path === "/search-history") return { data: ENTRIES };
+    api.get.mockImplementation(async (path, params) => {
+      if (path === "/search-history") return answerHistory(params);
       if (path === "/suggest-words") return { suggest_words: [{ text: "sug1" }, { text: "sug2" }] };
       return {};
     });
-    attachCandidates(input, dd, [createSearchHistoryProvider(), createSuggestProvider({ submitOnSelect: true })]);
+    const providers = [createSearchHistoryProvider(), createSuggestProvider({ submitOnSelect: true })];
+    attachCandidates(input, dd, providers, SEARCH_BOX_OPTIONS);
     return { input, dd };
   }
 
@@ -629,13 +640,13 @@ describe("suggest next to the recent searches", () => {
     expect(historyItem(dd)).not.toBeNull();
   });
 
-  it("opens only the suggest on ArrowDown in a box with text", async () => {
+  it("shows the suggest alone on ArrowDown when no recent search starts with the text", async () => {
     const { input, dd } = mountBoth();
     input.focus();
     input.value = "he";
     key(input, "ArrowDown");
     await vi.advanceTimersByTimeAsync(0);
-    expect(historyCalls().length).toBe(0);
+    expect(historyCalls()).toEqual([["/search-history", { q: "he" }, REQUEST_OPTIONS]]);
     expect(suggestCalls().length).toBe(1);
     expect(historyItem(dd)).toBeNull();
     expect(texts(dd)).toEqual(["sug1", "sug2"]);
@@ -690,7 +701,7 @@ describe("suggest next to the recent searches", () => {
     key(input, "ArrowDown"); // within the suggest's debounce time
     await vi.advanceTimersByTimeAsync(0);
     expect(input.value).toBe(text); // no stale candidate written
-    expect(historyCalls().length).toBe(1);
+    expect(historyCalls().map((c) => c[1])).toEqual([{ q: "he" }, undefined]);
     expect(historyItem(dd)).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(500); // the emptied box's timer must not close or replace the history
@@ -741,8 +752,8 @@ describe("header search box", () => {
     const fresh = await import("../../../../main/webapp/themes/bootstrap/assets/search.js");
     freshApi.getConfig.mockReturnValue(CFG);
     freshApi.isAuthenticated.mockReturnValue(true);
-    freshApi.get.mockImplementation(async (path) => {
-      if (path === "/search-history") return { data: ENTRIES };
+    freshApi.get.mockImplementation(async (path, params) => {
+      if (path === "/search-history") return answerHistory(params);
       if (path === "/suggest-words") return { suggest_words: [{ text: "sug1" }, { text: "sug2" }] };
       return {};
     });
@@ -917,8 +928,11 @@ describe("header search box — history request in flight", () => {
     freshApi.getConfig.mockReturnValue(CFG);
     freshApi.isAuthenticated.mockReturnValue(true);
     const historyRequests = [];
-    freshApi.get.mockImplementation((path) => {
-      if (path === "/search-history") return new Promise((resolve) => historyRequests.push(resolve));
+    freshApi.get.mockImplementation((path, params) => {
+      if (path === "/search-history") {
+        if (params?.q) return Promise.resolve({ data: [] });
+        return new Promise((resolve) => historyRequests.push(resolve));
+      }
       if (path === "/suggest-words") return Promise.resolve({ suggest_words: [{ text: "sug1" }, { text: "sug2" }] });
       return Promise.resolve({});
     });
@@ -1138,8 +1152,11 @@ describe("home view (app.js) — history and suggest together", () => {
     freshApi.getConfig.mockReturnValue(CFG);
     freshApi.isAuthenticated.mockReturnValue(true);
     const historyRequests = [];
-    freshApi.get.mockImplementation((path) => {
-      if (path === "/search-history") return new Promise((resolve) => historyRequests.push(resolve));
+    freshApi.get.mockImplementation((path, params) => {
+      if (path === "/search-history") {
+        if (params?.q) return Promise.resolve({ data: [] });
+        return new Promise((resolve) => historyRequests.push(resolve));
+      }
       if (path === "/suggest-words") return Promise.resolve({ suggest_words: [{ text: "sug1" }, { text: "sug2" }] });
       return Promise.resolve({});
     });
@@ -1301,5 +1318,196 @@ describe("home view (app.js) — history and suggest together", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.dd.children.length).toBe(2);
     expect(options(h.dd).length).toBe(2);
+  });
+});
+
+// Typed text in the home and header boxes: the recent searches that start with it, then the suggest.
+describe.each([
+  ["home", "contentQuery", "home-search-form", "home-suggest-dropdown"],
+  ["header", "query", "search-form", "suggest-dropdown"],
+])("%s search box — matching recent searches and suggest", (screen, inputId, formId, dropdownId) => {
+  const SUGGEST_WORDS = [{ text: "Fess" }, { text: "fessa" }, { text: "OpenSearch" }];
+  const calls = (h, path) => h.api.get.mock.calls.filter((c) => c[0] === path);
+
+  async function attachBox() {
+    vi.resetModules();
+    const freshApi = await import("../../../../main/webapp/themes/bootstrap/assets/api.js");
+    const freshRouter = await import("../../../../main/webapp/themes/bootstrap/assets/router.js");
+    freshApi.getConfig.mockReturnValue(CFG);
+    freshApi.isAuthenticated.mockReturnValue(true);
+    freshApi.get.mockImplementation(async (path, params) => {
+      if (path === "/search-history") return answerHistory(params);
+      if (path === "/suggest-words") return { suggest_words: SUGGEST_WORDS };
+      return {};
+    });
+    setLocation("/");
+    const markup = `
+      <form id="${formId}">
+        <input id="${inputId}" type="search">
+        <ul id="${dropdownId}" class="list-group d-none" role="listbox"></ul>
+      </form>`;
+    if (screen === "header") {
+      const search = await import("../../../../main/webapp/themes/bootstrap/assets/search.js");
+      mountBody(markup);
+      search.attach();
+    } else {
+      // Keep app.js from running main() at import time (see app.test.js).
+      Object.defineProperty(document, "readyState", { configurable: true, get: () => "loading" });
+      let app;
+      try {
+        app = await import("../../../../main/webapp/themes/bootstrap/assets/app.js");
+      } finally {
+        delete document.readyState;
+      }
+      mountBody(`<section id="home-view" hidden>${markup}<div id="home-flash"></div></section>`);
+      app.registerRoutes();
+      freshRouter.register.mock.calls[1][1](); // the home route (index 0 is the error-meta route)
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    return {
+      api: freshApi,
+      navigate: freshRouter.navigate,
+      input: document.getElementById(inputId),
+      dd: document.getElementById(dropdownId),
+    };
+  }
+
+  async function type(h, text) {
+    h.input.focus();
+    h.input.value = text;
+    h.input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(150);
+  }
+
+  it("asks both once and shows the recent searches first, without the repeated suggestion", async () => {
+    const h = await attachBox();
+    await type(h, "f");
+
+    expect(calls(h, "/search-history")).toEqual([["/search-history", { q: "f" }, REQUEST_OPTIONS]]);
+    expect(calls(h, "/suggest-words"))
+      .toEqual([["/suggest-words", expect.objectContaining({ q: "f" }), REQUEST_OPTIONS]]);
+    // "fess" was searched with conditions, so the suggestion of the same word is another search.
+    expect(texts(h.dd)).toEqual(["fess", "Fess", "fessa", "OpenSearch"]);
+    expect(options(h.dd).map((li) => li.dataset.candidateType)).toEqual(["history", "suggest", "suggest", "suggest"]);
+  });
+
+  it("drops the suggestion that repeats a recent search without conditions", async () => {
+    const h = await attachBox();
+    await type(h, "o");
+    expect(texts(h.dd)).toEqual(["opensearch", "Fess", "fessa"]);
+  });
+
+  it.each(["ArrowDown", "ArrowUp"])("opens both on %s", async (arrow) => {
+    const h = await attachBox();
+    h.input.focus();
+    h.input.value = "f";
+    key(h.input, arrow);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(texts(h.dd)).toEqual(["fess", "Fess", "fessa", "OpenSearch"]);
+  });
+
+  it("stays closed on a click into a box with text", async () => {
+    const h = await attachBox();
+    h.input.value = "f";
+    h.input.focus();
+    click(h.input);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls(h, "/search-history")).toHaveLength(0);
+    expect(calls(h, "/suggest-words")).toHaveLength(0);
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+  });
+
+  it("walks from the recent searches into the suggestions", async () => {
+    const h = await attachBox();
+    await type(h, "f");
+    key(h.input, "ArrowDown");
+    expect(h.input.value).toBe("fess");
+    key(h.input, "ArrowDown");
+    expect(h.input.value).toBe("Fess");
+    key(h.input, "ArrowUp");
+    expect(h.input.getAttribute("aria-activedescendant")).toBe(inputId + "-history-0");
+  });
+
+  it("re-runs a chosen recent search with its conditions", async () => {
+    const h = await attachBox();
+    await type(h, "f");
+    mousedown(options(h.dd)[0]);
+    expect(h.navigate).toHaveBeenCalledTimes(1);
+    expect(params(h.navigate.mock.calls[0][0]).getAll("fields.label")).toEqual(["docs", "blog"]);
+  });
+
+  it.each([
+    ["a guest", (h) => h.api.isAuthenticated.mockReturnValue(false)],
+    ["a server without search history", (h) => h.api.getConfig.mockReturnValue({ features: { search_history: false } })],
+  ])("offers %s the suggest alone", async (_who, arrange) => {
+    const h = await attachBox();
+    arrange(h);
+    await type(h, "f");
+    expect(calls(h, "/search-history")).toHaveLength(0);
+    expect(texts(h.dd)).toEqual(["Fess", "fessa", "OpenSearch"]);
+  });
+
+  it.each([
+    ["/search-history", ["Fess", "fessa", "OpenSearch"]],
+    ["/suggest-words", ["fess"]],
+  ])("shows the other kind when %s fails", async (failing, expected) => {
+    const h = await attachBox();
+    h.api.get.mockImplementation(async (path, query) => {
+      if (path === failing) throw new Error("down");
+      return path === "/search-history" ? answerHistory(query) : { suggest_words: SUGGEST_WORDS };
+    });
+    await type(h, "f");
+    expect(texts(h.dd)).toEqual(expected);
+  });
+
+  it("aborts a recent-searches request after one second and shows the suggest", async () => {
+    const h = await attachBox();
+    h.api.get.mockImplementation((path) => (path === "/search-history"
+      ? new Promise(() => {})
+      : Promise.resolve({ suggest_words: SUGGEST_WORDS })));
+    await type(h, "f");
+    await vi.advanceTimersByTimeAsync(999);
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(texts(h.dd)).toEqual(["Fess", "fessa", "OpenSearch"]);
+    expect(calls(h, "/search-history")[0][2].signal.aborted).toBe(true);
+  });
+
+  it("aborts a suggest request after one second and shows the recent searches", async () => {
+    const h = await attachBox();
+    h.api.get.mockImplementation((path, query) => (path === "/suggest-words"
+      ? new Promise(() => {})
+      : Promise.resolve(answerHistory(query))));
+    await type(h, "f");
+    await vi.advanceTimersByTimeAsync(999);
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(texts(h.dd)).toEqual(["fess"]);
+    expect(calls(h, "/suggest-words")[0][2].signal.aborted).toBe(true);
+  });
+
+  it("closes the history of the empty box as soon as text is typed", async () => {
+    const h = await attachBox();
+    await open(h.input);
+    expect(options(h.dd)).toHaveLength(2);
+    h.input.value = "f";
+    h.input.dispatchEvent(new Event("input"));
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+    expect(h.dd.children.length).toBe(0);
+  });
+
+  it("shows no recent search that arrives after a logout", async () => {
+    const h = await attachBox();
+    let resolveHistory;
+    h.api.get.mockImplementation((path) => (path === "/search-history"
+      ? new Promise((resolve) => { resolveHistory = resolve; })
+      : Promise.resolve({ suggest_words: SUGGEST_WORDS })));
+    await type(h, "f");
+    h.api.isAuthenticated.mockReturnValue(false);
+    document.dispatchEvent(new CustomEvent("fess:auth:state"));
+    resolveHistory(answerHistory({ q: "f" }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.dd.classList.contains("d-none")).toBe(true);
+    expect(h.dd.children.length).toBe(0);
   });
 });

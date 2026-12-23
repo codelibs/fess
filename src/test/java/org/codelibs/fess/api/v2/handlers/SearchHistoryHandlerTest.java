@@ -35,9 +35,12 @@ import org.codelibs.fess.helper.VirtualHostHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.log.cbean.SearchLogCB;
+import org.codelibs.fess.opensearch.log.exbhv.SearchLogBhv;
 import org.codelibs.fess.opensearch.log.exentity.SearchLog;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.dbflute.bhv.readable.CBCall;
+import org.dbflute.cbean.result.ListResultBean;
 import org.junit.jupiter.api.Test;
 
 import jakarta.servlet.AsyncContext;
@@ -58,7 +61,8 @@ import jakarta.servlet.http.Part;
  *
  * <p>The search log query is stubbed by overriding {@link SearchHistoryHandler#selectSearchLogs},
  * so the tests run without a search engine. The condition bean the real query builds is pinned
- * separately through {@link SearchHistoryHandler#setUpConditionBean}.</p>
+ * separately through {@link SearchHistoryHandler#setUpConditionBean}, and one test replaces
+ * {@code SearchLogBhv} to check what the real {@code selectSearchLogs} asks it for.</p>
  */
 public class SearchHistoryHandlerTest extends UnitFessTestCase {
 
@@ -66,6 +70,7 @@ public class SearchHistoryHandlerTest extends UnitFessTestCase {
     private static class QueryCall {
         String userId;
         String virtualHostKey;
+        String searchWordPrefix;
         int fetchSize;
     }
 
@@ -92,10 +97,12 @@ public class SearchHistoryHandlerTest extends UnitFessTestCase {
         }
 
         @Override
-        protected List<SearchLog> selectSearchLogs(final String userId, final String virtualHostKey, final int fetchSize) {
+        protected List<SearchLog> selectSearchLogs(final String userId, final String virtualHostKey, final String searchWordPrefix,
+                final int fetchSize) {
             call = new QueryCall();
             call.userId = userId;
             call.virtualHostKey = virtualHostKey;
+            call.searchWordPrefix = searchWordPrefix;
             call.fetchSize = fetchSize;
             if (failure != null) {
                 throw failure;
@@ -110,11 +117,22 @@ public class SearchHistoryHandlerTest extends UnitFessTestCase {
         private final boolean historyEnabled;
         private final boolean searchLog;
         private final int size;
+        private final int maxLength;
 
         HistoryFessConfig(final boolean historyEnabled, final boolean searchLog, final int size) {
+            this(historyEnabled, searchLog, size, 1000);
+        }
+
+        HistoryFessConfig(final boolean historyEnabled, final boolean searchLog, final int size, final int maxLength) {
             this.historyEnabled = historyEnabled;
             this.searchLog = searchLog;
             this.size = size;
+            this.maxLength = maxLength;
+        }
+
+        @Override
+        public int getApiParamMaxLengthOrDefault() {
+            return maxLength;
         }
 
         @Override
@@ -213,7 +231,8 @@ public class SearchHistoryHandlerTest extends UnitFessTestCase {
         final boolean[] queried = { false };
         final SearchHistoryHandler handler = new SearchHistoryHandler() {
             @Override
-            protected List<SearchLog> selectSearchLogs(final String userId, final String virtualHostKey, final int fetchSize) {
+            protected List<SearchLog> selectSearchLogs(final String userId, final String virtualHostKey, final String searchWordPrefix,
+                    final int fetchSize) {
                 queried[0] = true;
                 return List.of();
             }
@@ -331,7 +350,7 @@ public class SearchHistoryHandlerTest extends UnitFessTestCase {
     @Test
     public void test_setUpConditionBean_filtersOnUserAccessTypeOffsetAndVirtualHost() {
         final SearchLogCB cb = new SearchLogCB();
-        new SearchHistoryHandler().setUpConditionBean(cb, "alice", "", 30);
+        new SearchHistoryHandler().setUpConditionBean(cb, "alice", "", null, 30);
         final String query = cb.query().getQuery().toString().replaceAll("\\s+", "");
         assertTrue(query.contains("{\"term\":{\"user\":{\"value\":\"alice\""), query);
         assertTrue(query.contains("{\"term\":{\"accessType\":{\"value\":\"json\""), query);
@@ -339,6 +358,7 @@ public class SearchHistoryHandlerTest extends UnitFessTestCase {
         // An empty virtual host key must still be filtered on: the writer stores "" for it.
         assertTrue(query.contains("{\"term\":{\"virtualHost\":{\"value\":\"\""), query);
         assertFalse(query.contains("searchParams"), query);
+        assertFalse(query.contains("originalSearchWord"), query);
         assertEquals("requestedAt", cb.query().getFieldSortBuilderList().get(0).getFieldName());
         assertEquals("DESC", cb.query().getFieldSortBuilderList().get(0).order().name());
         assertEquals(30, cb.getFetchSize());
@@ -346,6 +366,116 @@ public class SearchHistoryHandlerTest extends UnitFessTestCase {
         final SearchRequestBuilder builder = cb.build(new SearchRequestBuilder(new SearchEngineClient(), SearchAction.INSTANCE));
         assertEquals(List.of("requestedAt", "hitCount", "searchParams"), List.of(builder.request().source().fetchSource().includes()));
         assertEquals(0, builder.request().source().fetchSource().excludes().length);
+    }
+
+    @Test
+    public void test_setUpConditionBean_addsCaseInsensitivePrefixToTheOtherConditions() {
+        final SearchLogCB cb = new SearchLogCB();
+        new SearchHistoryHandler().setUpConditionBean(cb, "alice", "site1", "C++ \"a", 30);
+        final String query = cb.query().getQuery().toString().replaceAll("\\s+", "");
+        assertTrue(query.startsWith("{\"bool\":{\"must\":["), query);
+        assertFalse(query.contains("\"should\""), query);
+        assertTrue(query.contains("{\"term\":{\"user\":{\"value\":\"alice\""), query);
+        assertTrue(query.contains("{\"term\":{\"virtualHost\":{\"value\":\"site1\""), query);
+        assertTrue(query.contains("{\"prefix\":{\"originalSearchWord\":{\"value\":\"C++\\\"a\",\"case_insensitive\":true"), query);
+        assertEquals(30, cb.getFetchSize());
+    }
+
+    private static StubHandler handleWithQuery(final String q, final CapturingResponse res) throws IOException {
+        useVirtualHostKey(null);
+        final StubHandler handler = new StubHandler("alice", List.of());
+        handler.handle(new StubRequest("/api/v2/search-history", Map.of("q", new String[] { q })), res);
+        return handler;
+    }
+
+    @Test
+    public void test_q_isStrippedAndPassedToTheSearchLogQuery() throws Exception {
+        useConfig(true, true, 10);
+        final CapturingResponse res = new CapturingResponse();
+        final StubHandler handler = handleWithQuery(" \u3000OpenSearch\u3000 ", res);
+        assertEquals(200, res.status, res.body());
+        assertEquals("OpenSearch", handler.call.searchWordPrefix);
+        assertEquals(100, handler.call.fetchSize);
+    }
+
+    @Test
+    public void test_q_reachesTheSearchLogBehaviorAsPrefixCondition() throws Exception {
+        useConfig(true, true, 10);
+        useVirtualHostKey(null);
+        final List<SearchLogCB> queried = new ArrayList<>();
+        ComponentUtil.register(new SearchLogBhv() {
+            @Override
+            public ListResultBean<SearchLog> selectList(final CBCall<SearchLogCB> cbLambda) {
+                final SearchLogCB cb = new SearchLogCB();
+                cbLambda.callback(cb);
+                queried.add(cb);
+                return new ListResultBean<>();
+            }
+        }, SearchLogBhv.class.getCanonicalName());
+        final SearchHistoryHandler handler = new SearchHistoryHandler() {
+            @Override
+            protected String getUserId() {
+                return "alice";
+            }
+        };
+
+        final CapturingResponse res = new CapturingResponse();
+        handler.handle(new StubRequest("/api/v2/search-history", Map.of("q", new String[] { " Fes " })), res);
+
+        assertEquals(200, res.status, res.body());
+        assertEquals(1, queried.size());
+        final String query = queried.get(0).query().getQuery().toString().replaceAll("\\s+", "");
+        assertTrue(query.contains("{\"prefix\":{\"originalSearchWord\":{\"value\":\"Fes\""), query);
+    }
+
+    @Test
+    public void test_q_absentOrBlank_doesNotFilter() throws Exception {
+        useConfig(true, true, 10);
+        useVirtualHostKey(null);
+        final StubHandler absent = new StubHandler("alice", List.of());
+        absent.handle(new StubRequest("/api/v2/search-history"), new CapturingResponse());
+        assertNull(absent.call.searchWordPrefix);
+
+        for (final String q : new String[] { "", "  ", "\u3000" }) {
+            final CapturingResponse res = new CapturingResponse();
+            final StubHandler handler = handleWithQuery(q, res);
+            assertEquals(200, res.status, res.body());
+            assertNull(handler.call.searchWordPrefix);
+        }
+    }
+
+    @Test
+    public void test_q_lengthIsLimitedByApiParamMaxLength() throws Exception {
+        for (final int maxLength : new int[] { 1000, 5 }) {
+            ComponentUtil.setFessConfig(new HistoryFessConfig(true, true, 10, maxLength));
+
+            final CapturingResponse accepted = new CapturingResponse();
+            final StubHandler acceptedHandler = handleWithQuery("a".repeat(maxLength), accepted);
+            assertEquals(200, accepted.status, accepted.body());
+            assertEquals("a".repeat(maxLength), acceptedHandler.call.searchWordPrefix);
+
+            final CapturingResponse rejected = new CapturingResponse();
+            final StubHandler rejectedHandler = handleWithQuery("a".repeat(maxLength + 1), rejected);
+            assertEquals(400, rejected.status, rejected.body());
+            assertTrue(rejected.body().contains("\"code\":\"invalid_request\""), rejected.body());
+            assertNull(rejectedHandler.call);
+
+            // The limit is checked on the value as sent, before the whitespace is removed.
+            final CapturingResponse padded = new CapturingResponse();
+            final StubHandler paddedHandler = handleWithQuery("a".repeat(maxLength) + " ", padded);
+            assertEquals(400, padded.status, padded.body());
+            assertTrue(padded.body().contains("\"code\":\"invalid_request\""), padded.body());
+            assertNull(paddedHandler.call);
+        }
+    }
+
+    @Test
+    public void test_q_tooLong_anonymousStillRequiresAuth() throws Exception {
+        useConfig(true, true, 10);
+        final CapturingResponse res = new CapturingResponse();
+        new StubHandler(null, List.of()).handle(new StubRequest("/api/v2/search-history", Map.of("q", new String[] { "a".repeat(1001) })),
+                res);
+        assertEquals(401, res.status, res.body());
     }
 
     @Test

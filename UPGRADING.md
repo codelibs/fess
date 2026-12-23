@@ -393,6 +393,11 @@ it. A download of the Playwright crawler has the name that the browser gives it 
 changes it. To apply this to documents that are already indexed, run a crawl once with "Check Last Modified" of the
 General screen turned off.
 
+**The search box of the bundled theme shows matching recent searches while you type.** Searches made before the
+upgrade are not matched: the typed text is compared with the new `originalSearchWord` field of the search log, which
+only 15.11 writes. They are still listed when the empty box is clicked, and they match again once they are searched
+again. Fess adds the field to the existing search log index at startup.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

@@ -440,6 +440,12 @@ public class SearchEngineClientIndexSettingTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_searchLogMapping_originalSearchWordIsKeyword() throws Exception {
+        // The search history matches it with a prefix query on the whole value.
+        assertEquals(Map.of("type", "keyword"), readBundledProperties(SEARCH_LOG_MAPPING).get("originalSearchWord"));
+    }
+
+    @Test
     public void test_addMissingProperties_putsOnlyMissingFields() throws Exception {
         final PutRecordingClient client = new PutRecordingClient();
         final Map<String, Object> existing = readBundledProperties(SEARCH_LOG_MAPPING);
