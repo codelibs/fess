@@ -23,7 +23,6 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,8 +41,8 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Covers the Japanese spelling normalization that the bundled document index ships with: the
  * character mappings of {@code mapping.txt} (title, content and important_content) and
- * {@code ja/mapping.txt} (the {@code *_ja} fields), their inline copy in the {@code _vanilla} index
- * settings, and the {@code prolonged_sound_mark_filter} that turns dash-like characters written
+ * {@code ja/mapping.txt} (the {@code *_ja} fields), the inline copy of these and of
+ * {@code fa/mapping.txt} in the {@code _vanilla} index settings, and the {@code prolonged_sound_mark_filter} that turns dash-like characters written
  * after kana into a long vowel mark. The mappings are applied with Lucene's own
  * {@link MappingCharFilter} and the long vowel pattern with {@link PatternReplaceCharFilter}, the
  * classes the search engine runs for those char filters.
@@ -53,6 +52,8 @@ public class BundledJapaneseNormalizationTest extends UnitFessTestCase {
     private static final String ROOT_MAPPING = "fess_indices/fess/mapping.txt";
 
     private static final String JA_MAPPING = "fess_indices/fess/ja/mapping.txt";
+
+    private static final String FA_MAPPING = "fess_indices/fess/fa/mapping.txt";
 
     private static final String[] SETTINGS_JSON_PATHS = { "fess_indices/fess.json", "fess_indices/_vanilla/fess.json" };
 
@@ -127,12 +128,14 @@ public class BundledJapaneseNormalizationTest extends UnitFessTestCase {
 
     @Test
     public void test_inlineMappings_matchDictionaryFiles() throws IOException {
-        final Map<String, String> rootRules = kanaRules(readRules(ROOT_MAPPING));
-        final Map<String, String> jaRules = kanaRules(readRules(JA_MAPPING));
+        // the plugin-less index settings cannot read the dictionary files, so they carry every rule of them
+        final Map<String, Map<String, String>> fileRules = Map.of("mapping_filter", readRules(ROOT_MAPPING), "mapping_ja_filter",
+                readRules(JA_MAPPING), "mapping_fa_filter", readRules(FA_MAPPING));
         for (final String path : INLINE_SETTINGS_JSON_PATHS) {
             final JsonNode charFilters = readJson(path).path("settings").path("analysis").path("char_filter");
-            assertEquals(path, rootRules, kanaRules(inlineRules(charFilters.path("mapping_filter").path("mappings"))));
-            assertEquals(path, jaRules, kanaRules(inlineRules(charFilters.path("mapping_ja_filter").path("mappings"))));
+            for (final Map.Entry<String, Map<String, String>> entry : fileRules.entrySet()) {
+                assertEquals(path + " " + entry.getKey(), entry.getValue(), inlineRules(charFilters.path(entry.getKey()).path("mappings")));
+            }
         }
     }
 
@@ -227,16 +230,6 @@ public class BundledJapaneseNormalizationTest extends UnitFessTestCase {
         inputs.add("う" + COMBINING_VOICED_MARK);
         inputs.add("ｳﾞ");
         return inputs;
-    }
-
-    private static Map<String, String> kanaRules(final Map<String, String> rules) {
-        final Map<String, String> result = new HashMap<>();
-        rules.forEach((key, value) -> {
-            if (key.chars().anyMatch(c -> c >= '぀' && c <= 'ㇿ' || c >= 'ｦ' && c <= 'ﾟ')) {
-                result.put(key, value);
-            }
-        });
-        return result;
     }
 
     private Map<String, String> readRules(final String path) throws IOException {
