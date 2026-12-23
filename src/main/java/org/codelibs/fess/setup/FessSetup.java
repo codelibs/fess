@@ -18,7 +18,9 @@ package org.codelibs.fess.setup;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.io.Reader;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -27,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.function.Function;
 import java.util.Set;
 
@@ -45,6 +48,9 @@ public final class FessSetup {
 
     /** The definition holding where Fess plugins come from and go, rather than a download. */
     private static final String PLUGIN_COMPONENT = "plugin";
+
+    /** The {@code search_engine.type} values of an engine without the CodeLibs plugins. */
+    private static final Set<String> PLUGINLESS_ENGINE_TYPES = Set.of("vanilla", "aws", "cloud");
 
     /** The definition holding where themes come from and go, rather than a download. */
     private static final String THEME_COMPONENT = "theme";
@@ -126,8 +132,11 @@ public final class FessSetup {
 
               check [--url <engine url>] [--playwright] [--dest <dir>]
                   Report on the installation: the engine, its plugins, the dictionary paths its
-                  indices record, and the installed plugins. Exit 0 when everything is in order,
-                  1 when something is wrong.
+                  indices record, and the installed plugins. With search_engine.type=vanilla or
+                  aws, read from fess_config.properties or its FESS_CONFIG_ variable (in the
+                  container image, also SEARCH_ENGINE_TYPE), the stock plugins that such an
+                  engine needs are checked instead. Exit 0 when everything is in order, 1 when
+                  something is wrong.
 
               init [--admin-password <password>] [--cipher-key <key>] [--config <file>] [--force]
                   Set the initial password of the admin user (index.user.initial_password) and the
@@ -1051,18 +1060,35 @@ public final class FessSetup {
         final List<Diagnostics.Check> checks = new ArrayList<>();
         final String url = engineUrl(options);
 
-        out.println("Engine  " + url);
+        final Path config = rekeyConfig(ConfigInitializer.defaultConfig(Path.of(fessHome())), System::getenv, DOCKER_OVERRIDE);
+        String engineType = "default";
+        try {
+            engineType = searchEngineType(config, System::getenv);
+        } catch (final SetupException e) {
+            // the rest of the report does not depend on it, and a package keeps the file from other users
+            checks.add(new Diagnostics.Check(Diagnostics.Status.WARN, "search engine type",
+                    "not read, checked as default (" + e.getMessage() + ")"));
+        }
+        final boolean pluginless = PLUGINLESS_ENGINE_TYPES.contains(engineType);
+
+        out.println("Engine  " + url + (pluginless ? "  (search_engine.type=" + engineType + ")" : ""));
         try {
             Downloader.readString(URI.create(url));
             checks.add(new Diagnostics.Check(Diagnostics.Status.OK, "reachable", "yes"));
             final ComponentDefinition opensearch = definitions.get("opensearch");
-            checks.add(
-                    Diagnostics.engineVersion(Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/nodes?h=version"))),
-                            bundledPluginVersion(opensearch)));
-            final List<String> required = opensearch.list("plugin.artifacts").stream().map(FessSetup::artifactIdOf).toList();
-            checks.add(Diagnostics.enginePlugins(required,
-                    Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/plugins?h=component")))));
-            checks.add(configsync(url));
+            final List<String> versions = Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/nodes?h=version")));
+            // no engine plugin is installed into a plugin-less engine, so it has no version to match
+            checks.add(Diagnostics.engineVersion(versions, pluginless ? null : bundledPluginVersion(opensearch)));
+            final List<String> installed = Diagnostics.distinctLines(Downloader.readString(URI.create(url + "/_cat/plugins?h=component")));
+            if (pluginless) {
+                // a managed service may name its plugins differently, so their absence is not certain there
+                checks.add(
+                        Diagnostics.stockPlugins(installed, "aws".equals(engineType) ? Diagnostics.Status.WARN : Diagnostics.Status.FAIL));
+            } else {
+                final List<String> required = opensearch.list("plugin.artifacts").stream().map(FessSetup::artifactIdOf).toList();
+                checks.add(Diagnostics.enginePlugins(required, installed));
+                checks.add(configsync(url));
+            }
             checks.addAll(dictionaryPaths(url));
         } catch (final SetupException e) {
             // Every later engine check would repeat this one failure, so stop after saying it.
@@ -1089,6 +1115,34 @@ public final class FessSetup {
         }
         out.println(worst == Diagnostics.Status.WARN ? "Usable, with warnings." : "Everything checks out.");
         return EXIT_OK;
+    }
+
+    /**
+     * Returns the {@code search_engine.type} Fess gets: {@code SEARCH_ENGINE_TYPE} in the
+     * container image, which turns it into a JVM option, else the variable of the key, else the
+     * configuration file. An option added to {@code FESS_JAVA_OPTS} by hand is not seen.
+     *
+     * @param config the {@code fess_config.properties} Fess reads
+     * @param env the environment
+     * @return the type, {@code default} when none is set
+     * @throws SetupException if the file cannot be read
+     */
+    static String searchEngineType(final Path config, final Function<String, String> env) throws SetupException {
+        final String key = "search_engine.type";
+        String type = isDockerImage(env) ? env.apply("SEARCH_ENGINE_TYPE") : null;
+        if (type == null || type.isEmpty()) {
+            type = env.apply(RekeySettings.envName(key));
+        }
+        if ((type == null || type.isEmpty()) && Files.isRegularFile(config)) {
+            final Properties properties = new Properties();
+            try (Reader reader = Files.newBufferedReader(config, StandardCharsets.UTF_8)) {
+                properties.load(reader);
+            } catch (final IOException | IllegalArgumentException e) {
+                throw new SetupException(config + " cannot be read: " + e, e);
+            }
+            type = properties.getProperty(key, "").trim();
+        }
+        return type == null || type.isEmpty() ? "default" : type;
     }
 
     private static Diagnostics.Check configsync(final String url) {

@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -33,6 +34,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -63,11 +65,16 @@ public class FessSetupTest {
 
     /** Answers what "check" asks an engine of the given version that has the four plugins. */
     private static HttpServer startEngine(final String version) throws IOException {
+        return startEngine(version, "analysis-extension\nanalysis-fess\nconfigsync\nminhash\n");
+    }
+
+    /** Answers what "check" asks an engine of the given version that has the given plugins. */
+    private static HttpServer startEngine(final String version, final String plugins) throws IOException {
         final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             final String body = switch (exchange.getRequestURI().getPath()) {
             case "/_cat/nodes" -> version + "\n";
-            case "/_cat/plugins" -> "analysis-extension\nanalysis-fess\nconfigsync\nminhash\n";
+            case "/_cat/plugins" -> plugins;
             case "/_cat/shards" -> "";
             default -> "{}";
             };
@@ -108,6 +115,91 @@ public class FessSetupTest {
 
         assertTrue(out().contains("OK    engine version"), out());
         assertTrue(out().contains("Everything checks out."), out());
+    }
+
+    /** Runs "check" for an installation whose fess_config.properties names the engine type. */
+    private int checkPluginless(final String type, final String plugins) throws IOException {
+        return checkWithConfig("search_engine.type=" + type + "\n", plugins);
+    }
+
+    /** Runs "check" for an installation with the given fess_config.properties. */
+    private int checkWithConfig(final String properties, final String plugins) throws IOException {
+        final Path classes = Files.createDirectories(tempDir.resolve("app/WEB-INF/classes"));
+        Files.writeString(classes.resolve("fess_config.properties"), properties);
+        final HttpServer server = startEngine("3.0.0", plugins);
+        final String original = System.getProperty("fess.home");
+        System.setProperty("fess.home", tempDir.toString());
+        try {
+            return run("check", "--url", "http://127.0.0.1:" + server.getAddress().getPort(), "--dest", tempDir.toString());
+        } finally {
+            server.stop(0);
+            if (original == null) {
+                System.clearProperty("fess.home");
+            } else {
+                System.setProperty("fess.home", original);
+            }
+        }
+    }
+
+    @Test
+    public void test_check_expectsTheStockPluginsOfAnEngineWithoutTheCodeLibsPlugins() throws Exception {
+        for (final String type : new String[] { "vanilla", "aws", "cloud" }) {
+            out.reset();
+
+            assertEquals(0, checkPluginless(type, "analysis-kuromoji\nanalysis-nori\nanalysis-smartcn\nopensearch-knn\n"), err());
+
+            assertTrue(out().contains("search_engine.type=" + type), out());
+            assertTrue(out().contains("Everything checks out."), out());
+            assertFalse(out().contains("configsync"), out());
+        }
+    }
+
+    @Test
+    public void test_check_reportsAMissingStockPlugin() throws Exception {
+        assertEquals(1, checkPluginless("vanilla", "analysis-kuromoji\nanalysis-smartcn\nopensearch-knn\n"), out());
+
+        assertTrue(out().contains("missing: analysis-nori"), out());
+        assertFalse(out().contains("install opensearch-plugins"), out());
+    }
+
+    @Test
+    public void test_check_goesOnWhenTheConfigurationCannotBeRead() throws Exception {
+        // a package installs the file for the fess user only; a bad escape fails the same way here
+        assertEquals(0, checkWithConfig("search_engine.type=\\uZZZZ\n", "analysis-extension\nanalysis-fess\nconfigsync\nminhash\n"), err());
+
+        assertTrue(out().contains("WARN  search engine type"), out());
+        assertTrue(out().contains("checked as default"), out());
+        assertTrue(out().contains("OK    engine plugins"), out());
+    }
+
+    @Test
+    public void test_check_onlyWarnsAboutStockPluginsThatAmazonDoesNotReport() throws Exception {
+        assertEquals(0, checkPluginless("aws", "analysis-kuromoji\nopensearch-knn\n"), err());
+
+        assertTrue(out().contains("WARN  engine plugins"), out());
+        assertTrue(out().contains("missing: analysis-nori, analysis-smartcn"), out());
+    }
+
+    @Test
+    public void test_searchEngineType_followsWhatFessIsGiven() throws Exception {
+        final Path config = tempDir.resolve("fess_config.properties");
+        Files.writeString(config, "search_engine.type=vanilla\n");
+
+        assertEquals("vanilla", FessSetup.searchEngineType(config, Map.<String, String> of()::get));
+        assertEquals("aws", FessSetup.searchEngineType(config, Map.of("FESS_CONFIG_SEARCH_ENGINE_TYPE", "aws")::get));
+        // only the container image turns SEARCH_ENGINE_TYPE into the option that Fess reads
+        assertEquals("vanilla", FessSetup.searchEngineType(config, Map.of("SEARCH_ENGINE_TYPE", "aws")::get));
+        assertEquals("aws", FessSetup.searchEngineType(config,
+                Map.of("FESS_APP_TYPE", "docker", "SEARCH_ENGINE_TYPE", "aws", "FESS_CONFIG_SEARCH_ENGINE_TYPE", "default")::get));
+        assertEquals("default", FessSetup.searchEngineType(tempDir.resolve("missing.properties"), Map.<String, String> of()::get));
+    }
+
+    @Test
+    public void test_stockPlugins_areTheOnesFessLooksForAtStartup() throws Exception {
+        final Field field = SearchEngineClient.class.getDeclaredField("REQUIRED_ENGINE_PLUGINS");
+        field.setAccessible(true);
+
+        assertEquals(field.get(null), Diagnostics.STOCK_PLUGINS);
     }
 
     @Test
