@@ -23,6 +23,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -670,6 +671,29 @@ public class FessPropTest extends UnitFessTestCase {
         assertArrays(new String[] { "ja", "zh-cn" }, fessConfig.normalizeQueryLanguages(new String[] { "ja", "zh-cn" }));
         assertArrays(new String[] { "zh-cn" }, fessConfig.normalizeQueryLanguages(new String[] { "zh", "zh-cn" }));
         assertArrays(new String[] { "zh-tw" }, fessConfig.normalizeQueryLanguages(new String[] { "zh_TW" }));
+    }
+
+    // with search.use.browser.locale off (the default), the browser locale reaches the mapping as it is
+    @Test
+    public void test_getQueryLanguages_chineseRegions() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+
+        final Map<String, String> expected = Map.of("CN", "zh-cn", "SG", "zh-cn", "TW", "zh-tw", "HK", "zh-tw", "MO", "zh-tw", "MY", "zh");
+        expected.forEach((country, lang) -> assertArrays(new String[] { lang },
+                fessConfig.getQueryLanguages(Collections.enumeration(List.of(Locale.of("zh", country))), null)));
+    }
+
+    @Test
+    public void test_getQueryLanguages_chineseScripts() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+
+        final Map<Locale, String> expected = Map.of(Locale.forLanguageTag("zh-Hans-HK"), "zh-cn", Locale.forLanguageTag("zh-Hans-MO"),
+                "zh-cn", Locale.forLanguageTag("zh-Hant-SG"), "zh-tw", Locale.forLanguageTag("zh-Hans"), "zh-cn",
+                Locale.forLanguageTag("zh-Hant"), "zh-tw", Locale.of("zh", "", "HANT"), "zh-tw", Locale.of("zh"), "zh");
+        expected.forEach((locale, lang) -> assertArrays(new String[] { lang },
+                fessConfig.getQueryLanguages(Collections.enumeration(List.of(locale)), null)));
     }
 
     @Test

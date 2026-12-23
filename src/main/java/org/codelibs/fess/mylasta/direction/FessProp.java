@@ -67,6 +67,7 @@ import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.SecretKeyUtil;
 import org.codelibs.fess.util.ThemeSettingsUtil;
 import org.codelibs.fess.util.JvmUtil;
+import org.codelibs.fess.util.LocaleUtil;
 import org.codelibs.fess.util.PrunedTag;
 import org.dbflute.optional.OptionalThing;
 import org.dbflute.util.DfTypeUtil;
@@ -1560,7 +1561,7 @@ public interface FessProp {
             return StringUtil.EMPTY_STRINGS;
         }
 
-        return normalizeQueryLanguages(Collections.list(locales).stream().map(locale -> {
+        return normalizeQueryLanguages(Collections.list(locales).stream().map(LocaleUtil::toScriptLocale).map(locale -> {
             final String language = locale.getLanguage();
             final String country = locale.getCountry();
             if (StringUtil.isNotBlank(language)) {

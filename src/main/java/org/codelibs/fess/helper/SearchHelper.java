@@ -65,6 +65,7 @@ import org.codelibs.fess.rank.fusion.RankFusionProcessor;
 import org.codelibs.fess.util.BooleanFunction;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.DocumentUtil;
+import org.codelibs.fess.util.LocaleUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.QueryResponseList;
 import org.dbflute.optional.OptionalEntity;
@@ -423,7 +424,7 @@ public class SearchHelper {
             if (locales != null) {
                 while (locales.hasMoreElements()) {
                     final Locale locale = locales.nextElement();
-                    final String normalizeLang = systemHelper.normalizeLang(locale.toString());
+                    final String normalizeLang = systemHelper.normalizeLang(LocaleUtil.toScriptLocale(locale).toString());
                     if (normalizeLang != null) {
                         langSet.add(normalizeLang);
                     }
