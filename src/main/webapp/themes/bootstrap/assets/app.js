@@ -496,8 +496,46 @@ export function dispatchOrGate() {
   router.dispatch();
 }
 
-/** Fetch the config for the user who just logged in or out, then re-run the route. */
-async function refreshForUser() {
+/**
+ * True when running the route as a guest would leave for the identity provider: a page that
+ * requires login, or the profile, which asks for a login itself.
+ */
+function wouldLeaveForSso() {
+  const path = router.currentPath();
+  return api.getConfig()?.features?.sso_enabled === true
+    && (path === "/profile" || (auth.isLoginGateClosed() && isLoginGatedPath(path)));
+}
+
+/**
+ * For a page that may not leave for the identity provider by itself: say that it needs a login,
+ * and offer the way there.
+ */
+function showLoginRequired() {
+  const notice = document.createElement("div");
+  notice.className = "alert alert-info";
+  notice.setAttribute("role", "status");
+  notice.textContent = t("flash.login_required");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn-primary";
+  button.textContent = t("auth.login");
+  button.addEventListener("click", () => auth.promptLogin());
+  document.getElementById("error-view").replaceChildren(notice, button);
+  showView("error-view");
+  // The tab title still names what the previous user searched for.
+  setPageTitle();
+}
+
+/**
+ * Fetch the config for the user who just logged in or out, then re-run the route.
+ *
+ * @param {boolean} [background] a logout found by auth.recheckUser(), not made in this tab: offer
+ *   the login rather than leave the page for an identity provider, which may sign the user
+ *   straight back in
+ * @param {boolean} [heldBack] the session now has to change its password: offer the login and
+ *   leave the route alone
+ */
+async function refreshForUser(background = false, heldBack = false) {
   try {
     await api.init();
   } catch (e) {
@@ -505,6 +543,13 @@ async function refreshForUser() {
   }
   search.initSearchOptions();
   renderChatNavLink();
+  // Nor is a route run for a session that is held back: its requests would end that session.
+  if (heldBack || (background && wouldLeaveForSso())) {
+    // The header's search box still holds what the previous user searched for.
+    search.clearSearchState();
+    showLoginRequired();
+    return;
+  }
   dispatchOrGate();
 }
 
@@ -691,7 +736,9 @@ export async function main() {
         router.redirect("./", { replace: true });
         return;
       }
-      refreshForUser();
+      // Another user takes over: the login that follows fetches the config and runs the route.
+      if (ev.detail?.loginFollows) return;
+      refreshForUser(ev.detail?.background === true, ev.detail?.heldBack === true);
     });
     // A search answered auth_required: the session ended while the site requires login.
     document.addEventListener("fess:auth:required", async () => {
