@@ -64,6 +64,12 @@ public final class Diagnostics {
     public record Check(Status status, String name, String detail) {
     }
 
+    /**
+     * The stock plugins that the index definitions of a plugin-less engine use, the same list that
+     * {@code SearchEngineClient} checks at startup. This package may depend on the JDK only.
+     */
+    static final List<String> STOCK_PLUGINS = List.of("analysis-kuromoji", "analysis-nori", "analysis-smartcn", "knn");
+
     private Diagnostics() {
     }
 
@@ -96,7 +102,8 @@ public final class Diagnostics {
      * plugins of its own version, so this is a warning.</p>
      *
      * @param versions the distinct versions the nodes report
-     * @param pluginVersion the plugin version "install opensearch-plugins" installs without {@code --version}
+     * @param pluginVersion the plugin version "install opensearch-plugins" installs without {@code --version},
+     *            or null when the engine takes none of those plugins
      * @return the check
      */
     public static Check engineVersion(final List<String> versions, final String pluginVersion) {
@@ -108,7 +115,7 @@ public final class Diagnostics {
             return new Check(Status.WARN, "engine version", "nodes disagree: " + String.join(", ", versions));
         }
         final String version = versions.get(0);
-        if (!version.equals(pluginVersion)) {
+        if (pluginVersion != null && !version.equals(pluginVersion)) {
             return new Check(Status.WARN, "engine version", version + " (this Fess installs the engine plugins for OpenSearch "
                     + pluginVersion + "; for this engine, fess-setup install opensearch-plugins needs --version " + version + ")");
         }
@@ -127,8 +134,27 @@ public final class Diagnostics {
         if (missing.isEmpty()) {
             return new Check(Status.OK, "engine plugins", String.join(", ", required));
         }
-        return new Check(Status.FAIL, "engine plugins", "missing: " + String.join(", ", missing)
-                + " (install with: fess-setup install opensearch-plugins --opensearch-home <dir>)");
+        return new Check(Status.FAIL, "engine plugins",
+                "missing: " + String.join(", ", missing) + " (install with: fess-setup install opensearch-plugins --opensearch-home <dir>;"
+                        + " for an engine meant to run without them, set search_engine.type=vanilla in fess_config.properties)");
+    }
+
+    /**
+     * Reports which of the stock plugins that a plugin-less engine needs are installed.
+     *
+     * @param installed the component names the engine reports
+     * @param whenMissing the status to report when one is missing
+     * @return the check
+     */
+    public static Check stockPlugins(final List<String> installed, final Status whenMissing) {
+        // the stock k-NN plugin is reported as opensearch-knn
+        final List<String> names = installed.stream().map(name -> name.startsWith("opensearch-") ? name.substring(11) : name).toList();
+        final List<String> missing = STOCK_PLUGINS.stream().filter(name -> !names.contains(name)).toList();
+        if (missing.isEmpty()) {
+            return new Check(Status.OK, "engine plugins", String.join(", ", STOCK_PLUGINS));
+        }
+        return new Check(whenMissing, "engine plugins", "missing: " + String.join(", ", missing)
+                + " (install them into the search engine; on Amazon OpenSearch Service, associate the package)");
     }
 
     /**
