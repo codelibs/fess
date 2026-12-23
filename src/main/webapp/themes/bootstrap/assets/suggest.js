@@ -5,6 +5,7 @@
 
 import * as api from "./api.js";
 import { attachCandidates } from "./candidates.js";
+import { MAX_CANDIDATES } from "./candidate-merge.js";
 
 // Quiet time after the last keystroke before /suggest-words is requested.
 const DEBOUNCE_MS = 150;
@@ -37,13 +38,13 @@ export function createSuggestProvider(opts = {}) {
     // A click leaves the suggest closed: an empty box belongs to the recent searches, and typed text
     // gets its candidates from typing or the arrow keys.
     accepts: ({ trigger, query }) => query !== "" && trigger !== "click",
-    fetch: async (query) => {
-      const params = { q: query, num: 10, fn: ["_default", "content", "title"] };
+    fetch: async (query, options) => {
+      const params = { q: query, num: MAX_CANDIDATES, fn: ["_default", "content", "title"] };
       const lang = readFilter(opts.lang);
       if (lang.length > 0) params.lang = lang;
       const label = readFilter(opts.label);
       if (label.length > 0) params.label = label;
-      const env = await api.get("/suggest-words", params);
+      const env = await api.get("/suggest-words", params, options);
       return (env.suggest_words || []).map((word) => ({ type: "suggest", text: word.text || "", summary: "" }));
     },
     choose: (_candidate, { input }) => {

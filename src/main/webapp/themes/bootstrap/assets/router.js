@@ -77,7 +77,7 @@ export function historyState(state) {
 }
 
 /** Replace an entry from before the last logout with the top page; true when it did. */
-function dropStaleEntry() {
+export function dropStaleEntry() {
   const written = history.state?.logoutCount;
   if (written === undefined) {
     // A new address, typed or linked.

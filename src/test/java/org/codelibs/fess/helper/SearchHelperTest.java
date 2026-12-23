@@ -18,6 +18,7 @@ package org.codelibs.fess.helper;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -53,6 +54,8 @@ import org.junit.jupiter.api.TestInfo;
 import org.lastaflute.core.message.UserMessages;
 
 import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 
 public class SearchHelperTest extends UnitFessTestCase {
     private SearchHelper searchHelper;
@@ -329,6 +332,29 @@ public class SearchHelperTest extends UnitFessTestCase {
         String[] languages = searchHelper.getLanguages(getMockRequest(), params);
 
         assertTrue(languages.length >= 0);
+    }
+
+    // a Chinese browser locale that names a script is read by the script, whatever its region
+    @Test
+    public void test_getLanguages_chineseScriptInBrowserLocale() {
+        final SearchRequestParams params = createMockSearchRequestParams();
+        ((MockSearchRequestParams) params).setLanguages(null);
+        // the mock of this class knows "en" and "ja" only
+        final SystemHelper systemHelper = new SystemHelper();
+        systemHelper.supportedLanguages = new String[] { "zh_CN", "zh_TW", "zh" };
+        ComponentUtil.register(systemHelper, "systemHelper");
+
+        final Map<String, String> expected =
+                Map.of("zh-Hans-HK", "zh_CN", "zh-Hans-MO", "zh_CN", "zh-Hant-SG", "zh_TW", "zh-Hans", "zh_CN", "zh-MO", "zh_TW");
+        expected.forEach((tag, lang) -> {
+            final HttpServletRequest request = new HttpServletRequestWrapper(getMockRequest()) {
+                @Override
+                public Enumeration<Locale> getLocales() {
+                    return Collections.enumeration(List.of(Locale.forLanguageTag(tag)));
+                }
+            };
+            assertEquals(tag, lang, String.join(",", searchHelper.getLanguages(request, params)));
+        });
     }
 
     @Test

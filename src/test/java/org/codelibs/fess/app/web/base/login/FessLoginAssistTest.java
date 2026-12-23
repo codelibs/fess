@@ -15,14 +15,21 @@
  */
 package org.codelibs.fess.app.web.base.login;
 
+import jakarta.servlet.http.Cookie;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import java.util.function.Consumer;
+import org.codelibs.fess.api.v2.SessionCsrfTokenManager;
 import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.crypto.bcrypt.BCrypt;
 import org.codelibs.fess.entity.FessUser;
@@ -34,6 +41,8 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.cbean.UserCB;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.session.SessionStore;
+import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -42,8 +51,10 @@ import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.core.magic.async.AsyncManager;
 import org.lastaflute.core.time.TimeManager;
 import org.lastaflute.web.login.TypicalLoginAssist;
+import org.lastaflute.web.servlet.session.SessionManager;
 
 /**
  * Unit tests for {@link FessLoginAssist}, focusing on the BCrypt-aware local
@@ -590,6 +601,66 @@ public class FessLoginAssistTest extends UnitFessTestCase {
     public void test_needsSyncCheck_nullBackedUserBean_skipsCheck() {
         final FessUserBean bean = new FessUserBean(null);
         assertFalse(loginAssist.needsLoginSessionSyncCheck(bean, OptionalThing.empty(), NOW));
+    }
+
+    // ---------------------------------------------------------------------
+    // the CSRF token of the session before a login
+    // ---------------------------------------------------------------------
+
+    @Test
+    public void test_login_dropsTheCsrfTokenOfTheSessionBeforeIt() throws Exception {
+        final Map<String, Object> session = new HashMap<>();
+        session.put(SessionCsrfTokenManager.SESSION_ATTR, "token-before-the-login");
+        session.put("other", "kept");
+        final SessionManager sessionManager = (SessionManager) Proxy.newProxyInstance(SessionManager.class.getClassLoader(),
+                new Class<?>[] { SessionManager.class }, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                    case "regenerateSessionId":
+                        return null; // the attributes stay, as they do in the servlet container
+                    case "setAttribute":
+                        session.put((String) args[0], args[1]);
+                        return null;
+                    case "removeAttribute":
+                        session.remove(args[0]);
+                        return null;
+                    default:
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                });
+        final AsyncManager asyncManager = (AsyncManager) Proxy.newProxyInstance(AsyncManager.class.getClassLoader(),
+                new Class<?>[] { AsyncManager.class }, (proxy, method, args) -> null);
+        final FessLoginAssist assist = new FessLoginAssist();
+        setField(TypicalLoginAssist.class, assist, "sessionManager", sessionManager);
+        setField(TypicalLoginAssist.class, assist, "timeManager", newFixedTimeManager(NOW));
+        setField(FessLoginAssist.class, assist, "sessionManager", sessionManager);
+        setField(FessLoginAssist.class, assist, "asyncManager", asyncManager);
+
+        // the login form, single sign-on, the login API and passkeys all reach the session this way
+        assist.givenLogin(newLocalUser("alice"), op -> {});
+
+        assertFalse(session.containsKey(SessionCsrfTokenManager.SESSION_ATTR));
+        assertEquals("kept", session.get("other"));
+        assertTrue(session.values().stream().anyMatch(FessUserBean.class::isInstance));
+        // a login posted from another site still receives its session cookie
+        assertEquals(Boolean.TRUE, getMockRequest().getAttribute(SessionCookieProcessor.LOGIN_ATTRIBUTE));
+    }
+
+    @Test
+    public void test_logout_endsTheSessionThatCouldNotBeRead() throws Exception {
+        final List<String> ended = new ArrayList<>();
+        getMockRequest().getServletContext().setAttribute(SessionStore.END_UNREAD_ATTRIBUTE, (Consumer<String>) ended::add);
+        final SessionManager sessionManager = (SessionManager) Proxy.newProxyInstance(SessionManager.class.getClassLoader(),
+                new Class<?>[] { SessionManager.class }, (proxy, method, args) -> null);
+        final FessLoginAssist assist = new FessLoginAssist();
+        setField(TypicalLoginAssist.class, assist, "sessionManager", sessionManager);
+        setField(FessLoginAssist.class, assist, "sessionManager", sessionManager);
+        getMockRequest().addCookie(new Cookie("jsessionid", "asked"));
+        try {
+            assist.logout();
+            assertEquals(List.of("asked"), ended);
+        } finally {
+            getMockRequest().getServletContext().removeAttribute(SessionStore.END_UNREAD_ATTRIBUTE);
+        }
     }
 
     // ---------------------------------------------------------------------

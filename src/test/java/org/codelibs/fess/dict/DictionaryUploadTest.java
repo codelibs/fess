@@ -32,7 +32,9 @@ import java.util.stream.Stream;
 import org.codelibs.curl.CurlResponse;
 import org.codelibs.fess.dict.kuromoji.KuromojiFile;
 import org.codelibs.fess.dict.mapping.CharMappingFile;
+import org.codelibs.fess.dict.protwords.ProtwordsFile;
 import org.codelibs.fess.dict.stemmeroverride.StemmerOverrideFile;
+import org.codelibs.fess.dict.stopwords.StopwordsFile;
 import org.codelibs.fess.dict.synonym.SynonymFile;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -146,6 +148,12 @@ public class DictionaryUploadTest extends UnitFessTestCase {
     public void test_byteOrderMarkIsNotPartOfTheFirstLine() throws Exception {
         assertAccepted(mapping(), "\ufeff# comment\na=>b\n");
         assertFalse(Files.readString(file.toPath()).startsWith("\ufeff"));
+        assertAccepted(synonym(), "\ufeffx,y\n");
+        assertFalse(Files.readString(file.toPath()).contains("\ufeff"));
+        assertAccepted(stopwords(), "\ufeffthe\n");
+        assertFalse(Files.readString(file.toPath()).contains("\ufeff"));
+        assertAccepted(protwords(), "\ufeffrunning\n");
+        assertFalse(Files.readString(file.toPath()).contains("\ufeff"));
     }
 
     @Test
@@ -180,6 +188,18 @@ public class DictionaryUploadTest extends UnitFessTestCase {
 
     private Upload synonym() {
         final SynonymFile dictFile = new SynonymFile("1", file.getAbsolutePath(), new Date());
+        dictFile.manager(dictionaryManager);
+        return dictFile::update;
+    }
+
+    private Upload stopwords() {
+        final StopwordsFile dictFile = new StopwordsFile("1", file.getAbsolutePath(), new Date());
+        dictFile.manager(dictionaryManager);
+        return dictFile::update;
+    }
+
+    private Upload protwords() {
+        final ProtwordsFile dictFile = new ProtwordsFile("1", file.getAbsolutePath(), new Date());
         dictFile.manager(dictionaryManager);
         return dictFile::update;
     }

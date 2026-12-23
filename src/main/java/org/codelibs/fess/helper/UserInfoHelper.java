@@ -16,6 +16,7 @@
 package org.codelibs.fess.helper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -142,7 +143,6 @@ public class UserInfoHelper {
 
         userCode = createUserCodeFromUserId(userCode);
         request.setAttribute(Constants.USER_CODE, userCode);
-        deleteUserCodeFromCookie(request);
         return userCode;
     }
 
@@ -170,8 +170,10 @@ public class UserInfoHelper {
      * @param request the HTTP servlet request
      */
     public void deleteUserCodeFromCookie(final HttpServletRequest request) {
-        final String cookieValue = getUserCodeFromCookie(request);
-        if (cookieValue != null) {
+        // Whatever it holds: getUserCodeFromCookie() does not take the code of a logged-in user, which is the one
+        // that a logout has to remove.
+        final Cookie[] cookies = request.getCookies();
+        if (cookies != null && Arrays.stream(cookies).anyMatch(cookie -> cookieName.equals(cookie.getName()))) {
             updateCookie(StringUtil.EMPTY, 0);
         }
     }
@@ -324,7 +326,10 @@ public class UserInfoHelper {
 
             if (!docIdList.isEmpty()) {
                 final Map<String, String[]> resultDocIdsCache = getResultDocIdsCache(session);
-                resultDocIdsCache.put(queryId, docIdList.toArray(new String[docIdList.size()]));
+                // the map is not thread safe, and searches of one session run in parallel
+                synchronized (resultDocIdsCache) {
+                    resultDocIdsCache.put(queryId, docIdList.toArray(new String[docIdList.size()]));
+                }
             }
         });
     }
@@ -339,7 +344,11 @@ public class UserInfoHelper {
     public String[] getResultDocIds(final String queryId) {
         return LaRequestUtil.getOptionalRequest().map(req -> req.getSession(false)).map(session -> {
             final Map<String, String[]> resultUrlCache = getResultDocIdsCache(session);
-            final String[] urls = resultUrlCache.get(queryId);
+            final String[] urls;
+            // a lookup moves the entry, so it changes the map too
+            synchronized (resultUrlCache) {
+                urls = resultUrlCache.get(queryId);
+            }
             if (urls != null) {
                 return urls;
             }
@@ -354,12 +363,18 @@ public class UserInfoHelper {
      * @param session the HTTP session
      * @return the result document IDs cache map
      */
+    @SuppressWarnings("unchecked")
     private Map<String, String[]> getResultDocIdsCache(final HttpSession session) {
-        @SuppressWarnings("unchecked")
         Map<String, String[]> resultDocIdsCache = (Map<String, String[]>) session.getAttribute(Constants.RESULT_DOC_ID_CACHE);
         if (resultDocIdsCache == null) {
-            resultDocIdsCache = new LruHashMap<>(resultDocIdsCacheSize);
-            session.setAttribute(Constants.RESULT_DOC_ID_CACHE, resultDocIdsCache);
+            // requests of one session can find none at the same time, and only one map may be kept
+            synchronized (this) {
+                resultDocIdsCache = (Map<String, String[]>) session.getAttribute(Constants.RESULT_DOC_ID_CACHE);
+                if (resultDocIdsCache == null) {
+                    resultDocIdsCache = new LruHashMap<>(resultDocIdsCacheSize);
+                    session.setAttribute(Constants.RESULT_DOC_ID_CACHE, resultDocIdsCache);
+                }
+            }
         }
         return resultDocIdsCache;
     }

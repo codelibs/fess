@@ -4,7 +4,7 @@
 // attachStandalone() for the full-width /chat route.
 
 import * as api from "./api.js";
-import { promptLogin } from "./auth.js";
+import { isCsrfRefusal, promptLogin, renewCsrfForSameUser } from "./auth.js";
 import { t } from "./i18n.js";
 import { sanitizeHtml } from "./format.js";
 import { parseMarkdown } from "./markdown.js";
@@ -38,6 +38,33 @@ let standaloneEnabled = false;
  * switches the conversation instead of keeping the one that was built on first mount.
  */
 let applyDocumentContext = null;
+
+/** Whether the inline sidebar panel has been mounted at least once. */
+let inlineMounted = false;
+
+/**
+ * Drop the whole chat state: abort the running stream, forget the session id and the document
+ * context, and empty #chat-view and #chat-column so the next attachStandalone() / attachInline()
+ * builds from scratch. The SPA never reloads the page, so without this a conversation (and its
+ * session id) outlives the user it belongs to: app.js calls it whenever the user changes
+ * (login, logout, a session that ended). routeListenerAttached stays set: that listener is
+ * registered on the document once and must not be added twice.
+ */
+export function reset() {
+  if (currentStream) {
+    try { currentStream.abort(); } catch { /* ignore */ }
+    currentStream = null;
+  }
+  sessionId = null;
+  standaloneMounted = false;
+  standaloneEnabled = false;
+  applyDocumentContext = null;
+  inlineMounted = false;
+  for (const id of ["chat-view", "chat-column"]) {
+    const node = document.getElementById(id);
+    if (node) while (node.firstChild) node.removeChild(node.firstChild);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Utility helpers
@@ -967,7 +994,34 @@ function submitQuestion(question, uiRefs) {
     }
   }
 
+  let tokenRenewed = false;
+
+  function send() {
+    currentStream = api.sseStream("/chat/stream", body, onEvent, onError);
+  }
+
+  // A login in another tab leaves this page with a CSRF token the server no longer takes: send the
+  // question once more with a new one. Meanwhile `pending` stands for the stream, so that New chat,
+  // leaving the view or another user cancel the question as they cancel a stream.
+  async function resend(err) {
+    const pending = new AbortController();
+    currentStream = pending;
+    const renewed = await renewCsrfForSameUser();
+    if (currentStream !== pending) return;
+    if (renewed) send();
+    else showFailure(err);
+  }
+
   function onError(err) {
+    if (!tokenRenewed && isCsrfRefusal(err)) {
+      tokenRenewed = true;
+      resend(err);
+      return;
+    }
+    showFailure(err);
+  }
+
+  function showFailure(err) {
     currentStream = null;
     if (inputEl) inputEl.disabled = false;
     if (submitEl) submitEl.disabled = false;
@@ -996,14 +1050,12 @@ function submitQuestion(question, uiRefs) {
     if (activeBubble && activeBubble.wrap) activeBubble.wrap.remove();
   }
 
-  currentStream = api.sseStream("/chat/stream", body, onEvent, onError);
+  send();
 }
 
 // ---------------------------------------------------------------------------
 // Inline panel (sidebar) — renamed from attach()
 // ---------------------------------------------------------------------------
-
-let inlineMounted = false;
 
 /**
  * Attach the inline chat sidebar panel to #chat-column.
@@ -1483,13 +1535,11 @@ export function attachStandalone() {
     const oldSessionId = sessionId;
     sessionId = null;
     if (oldSessionId) {
-      try {
-        Promise.resolve(fetch("api/v2/chat/sessions/" + encodeURIComponent(oldSessionId), {
-          method: "DELETE",
-          credentials: "same-origin",
-          headers: { "X-Fess-CSRF-Token": api.getCsrfToken() || "" }
-        })).catch(() => { /* ignore network errors */ });
-      } catch { /* ignore */ }
+      const path = "/chat/sessions/" + encodeURIComponent(oldSessionId);
+      api.del(path)
+        // Refused for a stale CSRF token: once more with a new one, as a question is.
+        .catch(async e => { if (isCsrfRefusal(e) && await renewCsrfForSameUser()) await api.del(path); })
+        .catch(() => { /* the server drops an idle session by itself */ });
     }
     // Reset UI
     while (chatMessages.firstChild) chatMessages.removeChild(chatMessages.firstChild);

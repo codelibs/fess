@@ -64,12 +64,15 @@ const textProvider = (words) => fakeProvider("suggest", words, {
   accepts: ({ trigger, query }) => query !== "" && trigger !== "click",
 });
 
+const queriesOf = (provider) => provider.fetch.mock.calls.map(([query]) => query);
+
 /** Every fetch of `provider` stays open until requests[n].resolve(words) / .reject(). */
 function holdResponses(provider) {
   const requests = [];
-  provider.fetch.mockImplementation((query) => new Promise((resolve, reject) => {
+  provider.fetch.mockImplementation((query, { signal }) => new Promise((resolve, reject) => {
     requests.push({
       query,
+      signal,
       resolve: (words) => resolve(candidatesOf(provider.type, words)),
       reject: () => reject(new Error("down")),
     });
@@ -77,9 +80,9 @@ function holdResponses(provider) {
   return requests;
 }
 
-function setup(providers) {
+function setup(providers, options) {
   const box = mountBox();
-  const controller = attachCandidates(box.input, box.dd, providers);
+  const controller = attachCandidates(box.input, box.dd, providers, options);
   box.input.focus(); // blur() only acts on a box that has the focus
   return { ...box, controller };
 }
@@ -208,13 +211,35 @@ describe("one list from several providers", () => {
     expect(failing.choose).not.toHaveBeenCalled();
   });
 
-  it("leaves the shown list alone when every provider fails, also one that throws at once", async () => {
+  it("keeps the shown list when every provider fails for the same text", async () => {
+    const provider = fakeProvider("suggest", ["s1"]);
+    const { input, dd } = setup([provider]);
+    await typeAndShow(input);
+    provider.fetch.mockRejectedValue(new Error("down"));
+    await typeAndShow(input, " he ");
+    expect(texts(dd)).toEqual(["s1"]);
+  });
+
+  it("closes the list of another text when every provider fails, also one that throws at once", async () => {
     const provider = fakeProvider("suggest", ["s1"]);
     const { input, dd } = setup([provider]);
     await typeAndShow(input);
     provider.fetch.mockImplementation(() => { throw new Error("down"); });
     await typeAndShow(input, "hel");
-    expect(texts(dd)).toEqual(["s1"]);
+    expectClosed(input, dd);
+  });
+
+  it("puts the typed text back when it closes a list the arrows were walking", async () => {
+    const provider = textProvider(["s1"]);
+    const { input, dd } = setup([provider]);
+    await typeAndShow(input);
+    const requests = holdResponses(provider);
+    await typeAndShow(input, "hel");
+    pressKey(input, "ArrowDown");
+    requests[0].reject();
+    await flush();
+    expect(input.value).toBe("hel");
+    expectClosed(input, dd);
   });
 
   it("closes the list when the providers that succeeded have no candidate", async () => {
@@ -234,7 +259,7 @@ describe("one list from several providers", () => {
     const { input, dd } = setup([history, suggest]);
     await typeAndShow(input);
     expect(history.fetch).not.toHaveBeenCalled();
-    expect(suggest.fetch).toHaveBeenCalledWith("he");
+    expect(suggest.fetch).toHaveBeenCalledWith("he", { signal: expect.any(AbortSignal) });
 
     typeText(input, "");
     click(input);
@@ -332,8 +357,8 @@ describe("request timing", () => {
     expect(slow.fetch).not.toHaveBeenCalled();
     expect(quick.fetch).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(slow.fetch.mock.calls).toEqual([["he"]]);
-    expect(quick.fetch.mock.calls).toEqual([["he"]]);
+    expect(queriesOf(slow)).toEqual(["he"]);
+    expect(queriesOf(quick)).toEqual(["he"]);
   });
 
   it("an arrow key does not wait, and drops the request that typing scheduled", async () => {
@@ -404,6 +429,7 @@ describe("request timing", () => {
     input.value = "hel";
     pressKey(input, "ArrowDown");
     expect(requests.map((r) => r.query)).toEqual(["he", "hel"]);
+    expect(requests.map((r) => r.signal.aborted)).toEqual([true, false]);
     requests[0].resolve(["older"]);
     await flush();
     expect(isShown(dd)).toBe(false);
@@ -441,6 +467,140 @@ describe("request timing", () => {
   });
 });
 
+// --- arranging the entries -----------------------------------------------------------------------
+
+describe("options.arrange", () => {
+  it("decides which entries of the succeeding providers are shown, and in which order", async () => {
+    const history = fakeProvider("history", ["h1"]);
+    const suggest = fakeProvider("suggest", ["s1", "s2"]);
+    const failing = fakeProvider("other", []);
+    failing.fetch.mockRejectedValue(new Error("down"));
+    const arrange = vi.fn((entries) => [entries[2], entries[0]]);
+    const { input, dd } = setup([history, suggest, failing], { arrange });
+    await typeAndShow(input, " he ");
+
+    expect(arrange).toHaveBeenCalledWith([
+      { provider: history, candidate: { type: "history", text: "h1", summary: "" } },
+      { provider: suggest, candidate: { type: "suggest", text: "s1", summary: "" } },
+      { provider: suggest, candidate: { type: "suggest", text: "s2", summary: "" } },
+    ], "he");
+    expect(texts(dd)).toEqual(["s2", "h1"]);
+    expect(items(dd).map((li) => li.id)).toEqual(["q-suggest-0", "q-history-1"]);
+    pressKey(input, "ArrowDown");
+    pressKey(input, "Enter");
+    expect(suggest.choose).toHaveBeenCalledTimes(1);
+    expect(history.choose).not.toHaveBeenCalled();
+  });
+
+  it("closes the list when it leaves nothing", async () => {
+    let limit = 1;
+    const { input, dd } = setup([textProvider(["s1"])], { arrange: (entries) => entries.slice(0, limit) });
+    await typeAndShow(input);
+    limit = 0;
+    await typeAndShow(input, "hel");
+    expectClosed(input, dd);
+  });
+});
+
+// --- slow providers --------------------------------------------------------------------------------
+
+describe("options.timeoutMs", () => {
+  const TIMEOUT_MS = 1000;
+
+  function setupHeld(options = { timeoutMs: TIMEOUT_MS }) {
+    const history = fakeProvider("history", []);
+    const suggest = fakeProvider("suggest", []);
+    const historyRequests = holdResponses(history);
+    const suggestRequests = holdResponses(suggest);
+    return { ...setup([history, suggest], options), historyRequests, suggestRequests };
+  }
+
+  it("shows what arrived once a provider takes too long, aborts it and ignores its late answer", async () => {
+    const { input, dd, historyRequests, suggestRequests } = setupHeld();
+    await typeAndShow(input);
+    suggestRequests[0].resolve(["s1"]);
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+    expect(isShown(dd)).toBe(false);
+    expect(historyRequests[0].signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(texts(dd)).toEqual(["s1"]);
+    expect(historyRequests[0].signal.aborted).toBe(true);
+
+    historyRequests[0].resolve(["late"]);
+    await flush();
+    expect(texts(dd)).toEqual(["s1"]);
+  });
+
+  it.each([
+    ["keeps the list of the same text", "he", ["h1", "s1"]],
+    ["closes the list of another text", "hel", []],
+  ])("%s when every provider takes too long", async (_name, nextText, shownTexts) => {
+    const { input, dd, historyRequests, suggestRequests } = setupHeld();
+    await typeAndShow(input);
+    historyRequests[0].resolve(["h1"]);
+    suggestRequests[0].resolve(["s1"]);
+    await flush();
+    await typeAndShow(input, nextText);
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+    expect(texts(dd)).toEqual(shownTexts);
+    expect(isShown(dd)).toBe(shownTexts.length > 0);
+  });
+
+  it("waits for a provider that is asked alone", async () => {
+    const provider = textProvider([]);
+    const requests = holdResponses(provider);
+    const { input, dd } = setup([emptyBoxProvider([]), provider], { timeoutMs: TIMEOUT_MS });
+    await typeAndShow(input);
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS * 10);
+    expect(requests[0].signal.aborted).toBe(false);
+    requests[0].resolve(["s1"]);
+    await flush();
+    expect(texts(dd)).toEqual(["s1"]);
+  });
+
+  it("waits for every provider without the option", async () => {
+    const { input, dd, historyRequests, suggestRequests } = setupHeld({});
+    await typeAndShow(input);
+    suggestRequests[0].resolve(["s1"]);
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS * 10);
+    expect(isShown(dd)).toBe(false);
+    historyRequests[0].resolve(["h1"]);
+    await flush();
+    expect(texts(dd)).toEqual(["h1", "s1"]);
+  });
+
+  it("leaves no timer once the providers have answered", async () => {
+    const { input, historyRequests, suggestRequests } = setupHeld();
+    await typeAndShow(input);
+    const numTimersWhileWaiting = vi.getTimerCount();
+    historyRequests[0].resolve(["h1"]);
+    suggestRequests[0].resolve(["s1"]);
+    await flush();
+    expect(vi.getTimerCount()).toBe(numTimersWhileWaiting - 1);
+  });
+});
+
+// --- switching between the empty box and text ------------------------------------------------------
+
+describe("a provider for both the empty box and text", () => {
+  it("has its list of the empty box closed once there is text", async () => {
+    const provider = fakeProvider("history", ["h1"]);
+    const { input, dd } = setup([provider]);
+    click(input);
+    await flush();
+    typeText(input, "h");
+    expectClosed(input, dd);
+  });
+
+  it("has its list of a text closed once the box is emptied", async () => {
+    const provider = fakeProvider("history", ["h1"]);
+    const { input, dd } = setup([provider]);
+    await typeAndShow(input);
+    typeText(input, "");
+    expectClosed(input, dd);
+  });
+});
+
 // --- responses that are no longer wanted ----------------------------------------------------------
 
 const CANCELLERS = {
@@ -459,7 +619,17 @@ describe.each(Object.entries(CANCELLERS))("after %s", (name, cancel) => {
     cancel(box);
     await vi.advanceTimersByTimeAsync(1000);
     // typing schedules a request of its own
-    expect(provider.fetch.mock.calls).toEqual(name === "typing" ? [["hex"]] : []);
+    expect(queriesOf(provider)).toEqual(name === "typing" ? ["hex"] : []);
+  });
+
+  it("the signal of a request in flight is aborted", async () => {
+    const provider = textProvider([]);
+    const requests = holdResponses(provider);
+    const box = setup([provider]);
+    await typeAndShow(box.input);
+    expect(requests[0].signal.aborted).toBe(false);
+    cancel(box);
+    expect(requests[0].signal.aborted).toBe(true);
   });
 
   it("the response of a request in flight does not open the list", async () => {

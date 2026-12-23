@@ -44,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.MissingResourceException;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Properties;
@@ -547,7 +548,8 @@ public class SystemHelper {
         localeName = toChineseRegionTag(localeName);
 
         for (final String supportedLang : supportedLanguages) {
-            if (localeName.startsWith(supportedLang.toLowerCase(Locale.ENGLISH))) {
+            final String supportedName = supportedLang.toLowerCase(Locale.ENGLISH);
+            if (localeName.startsWith(supportedName) && !isAnotherLanguageCode(localeName, supportedName)) {
                 return supportedLang;
             }
         }
@@ -555,8 +557,33 @@ public class SystemHelper {
     }
 
     /**
+     * Returns whether a locale name that begins like a supported language is the three-letter code of a
+     * different language, such as fil (Filipino) for fi (Finnish) or jav (Javanese) for ja (Japanese).
+     * The three-letter codes of the supported language itself, such as eng or fra, are not.
+     *
+     * @param localeName The lower-cased locale name with underscores.
+     * @param supportedName The lower-cased supported language the locale name starts with.
+     * @return True if the locale name must not be taken as the supported language.
+     */
+    private static boolean isAnotherLanguageCode(final String localeName, final String supportedName) {
+        final String language = StringUtils.substringBefore(localeName, "_");
+        final String supported = StringUtils.substringBefore(supportedName, "_");
+        // "fre" is the bibliographic code of French; getISO3Language() returns the terminology code, "fra"
+        if (language.length() != 3 || language.equals(supported) || "fre".equals(language) && "fr".equals(supported)) {
+            return false;
+        }
+        try {
+            return !language.equals(Locale.of(supported).getISO3Language());
+        } catch (final MissingResourceException e) {
+            // supported.languages may hold a name that is not an ISO 639 code: it is matched by its beginning
+            return false;
+        }
+    }
+
+    /**
      * Rewrites a Chinese tag that names a script or a region by its script into the tag of the language
-     * list: a simplified script (zh-Hans) is zh_CN, and a traditional one (zh-Hant, or zh-HK) is zh_TW.
+     * list: a simplified script (zh-Hans, or zh-SG) is zh_CN, and a traditional one (zh-Hant, zh-HK, or
+     * zh-MO) is zh_TW. A script is read before a region.
      * A tag that is already of the form of the list, and any other language, is returned as it is.
      *
      * @param localeName The lower-cased locale name with underscores.
@@ -571,6 +598,12 @@ public class SystemHelper {
         }
         if (localeName.startsWith("zh_hk")) {
             return "zh_tw" + localeName.substring("zh_hk".length());
+        }
+        if (localeName.startsWith("zh_mo")) {
+            return "zh_tw" + localeName.substring("zh_mo".length());
+        }
+        if (localeName.startsWith("zh_sg")) {
+            return "zh_cn" + localeName.substring("zh_sg".length());
         }
         return localeName;
     }

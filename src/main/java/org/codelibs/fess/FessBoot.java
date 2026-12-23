@@ -35,12 +35,12 @@ import org.apache.tomcat.util.descriptor.web.FilterMap;
 import org.apache.catalina.core.StandardHost;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.tomcat.util.http.CookieProcessorBase;
-import org.apache.tomcat.util.http.Rfc6265CookieProcessor;
 import org.apache.tomcat.util.net.SSLHostConfig;
 import org.apache.tomcat.util.net.SSLHostConfigCertificate;
 import org.codelibs.fess.tomcat.session.FessSessionFilter;
 import org.codelibs.fess.tomcat.session.FessSessionManager;
 import org.codelibs.fess.tomcat.session.FessSessionValve;
+import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.tomcat.valve.SuppressErrorReportValve;
 import org.codelibs.fess.tomcat.webresources.FessWebResourceRoot;
 import org.dbflute.tomcat.TomcatBoot;
@@ -415,7 +415,7 @@ public class FessBoot extends TomcatBoot {
         final Context context = (Context) server.getHost().findChild(contextPath);
         if (context != null) {
             context.setResources(new FessWebResourceRoot(context));
-            context.setCookieProcessor(new Rfc6265CookieProcessor());
+            context.setCookieProcessor(new SessionCookieProcessor());
             setupSessionStore(context, System.getenv(FESS_SESSION_STORE));
         }
     }
@@ -497,6 +497,9 @@ public class FessBoot extends TomcatBoot {
         final String value = sessionStore.trim();
         if ("opensearch".equalsIgnoreCase(value)) {
             final FessSessionManager manager = new FessSessionManager();
+            if (context.getCookieProcessor() instanceof final SessionCookieProcessor cookieProcessor) {
+                cookieProcessor.setUnreadSession(manager::isKeptUnread);
+            }
             context.setManager(manager);
             context.getPipeline().addValve(new FessSessionValve());
             // saves the sessions before a response is committed, which the valve cannot do (see FessSessionFilter)

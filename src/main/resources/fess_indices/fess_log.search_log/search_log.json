@@ -38,6 +38,9 @@
       "searchWord": {
         "type": "keyword"
       },
+      "originalSearchWord": {
+        "type": "keyword"
+      },
       "requestedAt": {
         "type": "date",
         "format": "date_optional_time"

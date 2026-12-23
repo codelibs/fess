@@ -79,6 +79,12 @@ public class FessSessionManager extends ManagerBase {
     /** The ServletContext attribute that holds the function saving the sessions that hold a given value. */
     public static final String PERSIST_HOLDING_ATTRIBUTE = "fess.session.persistHolding";
 
+    /**
+     * The name of the servlet context attribute that holds {@link #endUnread(String)} as a {@code Consumer} of session
+     * IDs, for a logout.
+     */
+    public static final String END_UNREAD_ATTRIBUTE = "fess.session.endUnread";
+
     /** The bridge operation that reads a session. */
     public static final String OP_LOAD = "load";
 
@@ -113,6 +119,18 @@ public class FessSessionManager extends ManagerBase {
      */
     protected final ThreadLocal<Map<String, Session>> lookups = new ThreadLocal<>();
 
+    /**
+     * How long, in milliseconds, a client keeps a session ID whose reads keep failing. A login form and SSO keep their
+     * state in the session, so a client that kept such an ID for good could not log in with them.
+     */
+    protected long keepUnreadCookieMillis = 60_000L;
+
+    /** When the reads of each session ID that cannot be read started to fail. */
+    protected final Map<String, Long> unreadSince = boundedMap();
+
+    /** The session ID that could not be read from the store in this request, see {@link #isUnread(String)}. */
+    protected final ThreadLocal<String> unreadId = new ThreadLocal<>();
+
     /** The session ids whose store document could not be read and that Tomcat may re-create under the same id. */
     protected final Set<String> doNotPersistIds =
             Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<String, Boolean>() {
@@ -129,14 +147,28 @@ public class FessSessionManager extends ManagerBase {
      * request carrying the cookie would read the surviving document and bring the logged-out session back on this node.
      * Another node cannot know it and accepts the session until the document expires.
      */
-    protected final Set<String> revokedIds = Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<String, Boolean>() {
-        private static final long serialVersionUID = 1L;
+    protected final Set<String> revokedIds = boundedSet();
 
-        @Override
-        protected boolean removeEldestEntry(final Map.Entry<String, Boolean> eldest) {
-            return size() > DO_NOT_PERSIST_LIMIT;
-        }
-    }));
+    /**
+     * The session ids a logout ended without having read them, whose store document could not be deleted either. A
+     * client can name any id here, so they are kept apart from {@link #revokedIds}, which they must not push out.
+     */
+    protected final Set<String> endedUnreadIds = boundedSet();
+
+    private static Set<String> boundedSet() {
+        return Collections.newSetFromMap(boundedMap());
+    }
+
+    private static <V> Map<String, V> boundedMap() {
+        return Collections.synchronizedMap(new LinkedHashMap<String, V>() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected boolean removeEldestEntry(final Map.Entry<String, V> eldest) {
+                return size() > DO_NOT_PERSIST_LIMIT;
+            }
+        });
+    }
 
     private final Object[] locks = new Object[LOCK_STRIPES];
 
@@ -172,7 +204,7 @@ public class FessSessionManager extends ManagerBase {
         if (id == null) {
             return null;
         }
-        if (revokedIds.contains(id)) {
+        if (revokedIds.contains(id) || endedUnreadIds.contains(id)) {
             return null;
         }
         final Function<Map<String, Object>, Object> load = operation(OP_LOAD);
@@ -211,6 +243,32 @@ public class FessSessionManager extends ManagerBase {
     }
 
     /**
+     * Tells whether the session of the ID could not be read from the store in this request. It may well be there,
+     * so the client has to keep that ID and not take the one of a session this request creates.
+     *
+     * @param id the session ID
+     * @return {@code true} if the read of this ID failed
+     */
+    public boolean isUnread(final String id) {
+        return id != null && id.equals(unreadId.get());
+    }
+
+    /**
+     * Tells whether the client is to keep the ID of a session that could not be read in this request: it is, until the
+     * reads of the ID have failed for {@link #keepUnreadCookieMillis}.
+     *
+     * @param id the session ID
+     * @return {@code true} to keep the ID
+     */
+    public boolean isKeptUnread(final String id) {
+        if (!isUnread(id)) {
+            return false;
+        }
+        final Long since = unreadSince.get(id);
+        return since != null && System.currentTimeMillis() - since < keepUnreadCookieMillis;
+    }
+
+    /**
      * Reads a session unknown to this node from the store and creates it locally.
      *
      * @param id the session id
@@ -223,9 +281,14 @@ public class FessSessionManager extends ManagerBase {
             state = toMap(load.apply(idArgs(id)));
         } catch (final RuntimeException e) {
             doNotPersistIds.add(id);
+            if (lookups.get() != null) {
+                unreadId.set(id);
+                unreadSince.putIfAbsent(id, System.currentTimeMillis());
+            }
             warn("Failed to load the session from the session store. The session is kept in memory only.", e);
             return null;
         }
+        unreadSince.remove(id);
         if (state == null) {
             return null;
         }
@@ -431,6 +494,10 @@ public class FessSessionManager extends ManagerBase {
      * @param id the session id
      */
     protected void deleteFromStore(final String id) {
+        deleteFromStore(id, revokedIds);
+    }
+
+    private void deleteFromStore(final String id, final Set<String> refused) {
         final Function<Map<String, Object>, Object> delete = operation(OP_DELETE);
         if (delete == null) {
             return;
@@ -438,7 +505,7 @@ public class FessSessionManager extends ManagerBase {
         try {
             delete.apply(idArgs(id));
         } catch (final RuntimeException e) {
-            revokedIds.add(id);
+            refused.add(id);
             warn("Failed to delete the session from the session store. This node refuses the session from now on, "
                     + "but other nodes accept it until it expires.", e);
         }
@@ -455,6 +522,7 @@ public class FessSessionManager extends ManagerBase {
         }
         accessed.set(new ArrayList<>());
         lookups.set(new HashMap<>());
+        unreadId.remove();
         return true;
     }
 
@@ -465,6 +533,7 @@ public class FessSessionManager extends ManagerBase {
         final List<FessSession> touched = accessed.get();
         accessed.remove();
         lookups.remove();
+        unreadId.remove();
         if (touched != null) {
             for (final FessSession session : touched) {
                 persist(session);
@@ -525,6 +594,18 @@ public class FessSessionManager extends ManagerBase {
 
     private static boolean holdsAny(final FessSession session, final Predicate<Object> holds) {
         return session.snapshotAttributes().values().stream().anyMatch(holds);
+    }
+
+    /**
+     * Ends the session of the ID if it could not be read in this request, for a logout: the request cannot invalidate
+     * a session it did not get, and the client keeps its ID, so the next request would be logged in again.
+     *
+     * @param id the requested session ID
+     */
+    protected void endUnread(final String id) {
+        if (isUnread(id)) {
+            deleteFromStore(id, endedUnreadIds);
+        }
     }
 
     /**
@@ -602,6 +683,8 @@ public class FessSessionManager extends ManagerBase {
         if (context != null) {
             final Consumer<Predicate<Object>> persistHolding = this::persistHolding;
             context.getServletContext().setAttribute(PERSIST_HOLDING_ATTRIBUTE, persistHolding);
+            final Consumer<String> endUnread = this::endUnread;
+            context.getServletContext().setAttribute(END_UNREAD_ATTRIBUTE, endUnread);
         }
         setState(LifecycleState.STARTING);
     }
@@ -612,6 +695,7 @@ public class FessSessionManager extends ManagerBase {
         final Context context = getContext();
         if (context != null) {
             context.getServletContext().removeAttribute(PERSIST_HOLDING_ATTRIBUTE);
+            context.getServletContext().removeAttribute(END_UNREAD_ATTRIBUTE);
         }
         // Local copies only: expiry does not delete from the store, so the sessions stay usable on other nodes.
         for (final Session session : findSessions()) {

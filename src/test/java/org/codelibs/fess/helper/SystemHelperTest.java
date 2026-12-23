@@ -893,6 +893,35 @@ public class SystemHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_normalizeLang_threeLetterCode() {
+        // the three-letter codes of a supported language are that language
+        assertEquals("en", systemHelper.normalizeLang("eng"));
+        assertEquals("fr", systemHelper.normalizeLang("fra"));
+        assertEquals("fr", systemHelper.normalizeLang("fre"));
+        assertEquals("de", systemHelper.normalizeLang("deu"));
+        assertEquals("fi", systemHelper.normalizeLang("fin"));
+        assertEquals("zh", systemHelper.normalizeLang("zho"));
+        assertEquals("fr", systemHelper.normalizeLang("fra-CA"));
+        assertEquals("ckb_IQ", systemHelper.normalizeLang("ckb-IQ"));
+
+        // the code of another language is not the supported language it begins like
+        assertNull(systemHelper.normalizeLang("fil"));
+        assertNull(systemHelper.normalizeLang("jav"));
+        assertNull(systemHelper.normalizeLang("est"));
+        assertNull(systemHelper.normalizeLang("rum"));
+        assertNull(systemHelper.normalizeLang("arm"));
+        assertNull(systemHelper.normalizeLang("gle"));
+        assertNull(systemHelper.normalizeLang("fil-PH"));
+
+        // a language name is still read by its beginning
+        assertEquals("en", systemHelper.normalizeLang("english"));
+
+        // a configured name that is not an ISO 639 code is matched as it was
+        systemHelper.supportedLanguages = new String[] { "xx" };
+        assertEquals("xx", systemHelper.normalizeLang("xxx"));
+    }
+
+    @Test
     public void test_createSearchRole() {
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
@@ -1366,9 +1395,9 @@ public class SystemHelperTest extends UnitFessTestCase {
         assertEquals("test+space", result);
     }
 
-    // the tags that name a script (Safari sends zh-Hans-CN) or Hong Kong are not in the language list
+    // the tags that name a script (Safari sends zh-Hans-CN) or a region other than CN and TW are not in the language list
     @Test
-    public void test_normalizeLang_chineseScriptsAndHongKong() {
+    public void test_normalizeLang_chineseScriptsAndRegions() {
         assertEquals("zh_CN", systemHelper.normalizeLang("zh-Hans"));
         assertEquals("zh_CN", systemHelper.normalizeLang("zh-Hans-CN"));
         assertEquals("zh_CN", systemHelper.normalizeLang("zh_hans_sg"));
@@ -1376,8 +1405,15 @@ public class SystemHelperTest extends UnitFessTestCase {
         assertEquals("zh_TW", systemHelper.normalizeLang("zh-Hant-TW"));
         assertEquals("zh_TW", systemHelper.normalizeLang("zh-HK"));
         assertEquals("zh_TW", systemHelper.normalizeLang("ZH_hk"));
-        // a Chinese tag of any other kind is still the plain language
-        assertEquals("zh", systemHelper.normalizeLang("zh-SG"));
+        assertEquals("zh_CN", systemHelper.normalizeLang("zh-SG"));
+        assertEquals("zh_TW", systemHelper.normalizeLang("zh-MO"));
+        assertEquals("zh_TW", systemHelper.normalizeLang("zh_mo"));
+        // a script decides before the region
+        assertEquals("zh_TW", systemHelper.normalizeLang("zh-Hant-SG"));
+        assertEquals("zh_CN", systemHelper.normalizeLang("zh-Hans-MO"));
+        // a Chinese tag that names neither is still the plain language
+        assertEquals("zh", systemHelper.normalizeLang("zh"));
+        assertEquals("zh", systemHelper.normalizeLang("zh-MY"));
         assertEquals("zh_CN", systemHelper.normalizeLang("zh-CN"));
         assertEquals("zh_TW", systemHelper.normalizeLang("zh-TW"));
     }

@@ -15,6 +15,10 @@
  */
 package org.codelibs.fess.query;
 
+import org.codelibs.fesen.opensearch.index.query.PrefixQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.Operator;
+import org.codelibs.fesen.opensearch.index.query.MatchBoolPrefixQueryBuilder;
+import java.util.List;
 import org.apache.lucene.search.Query;
 import org.codelibs.fess.entity.QueryContext;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -24,7 +28,7 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.codelibs.fesen.opensearch.index.query.MatchPhraseQueryBuilder;
-import org.codelibs.fesen.opensearch.index.query.PrefixQueryBuilder;
+import org.codelibs.fesen.opensearch.index.query.DisMaxQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 
 public class QueryCommandTest extends UnitFessTestCase {
@@ -297,24 +301,44 @@ public class QueryCommandTest extends UnitFessTestCase {
         assertQueryBuilder("test", "아", MatchPhraseQueryBuilder.class);
         assertQueryBuilder("title", "test", MatchPhraseQueryBuilder.class);
         assertQueryBuilder("title", "a", MatchPhraseQueryBuilder.class);
-        assertQueryBuilder("title", "あ", PrefixQueryBuilder.class);
+        assertQueryBuilder("title", "あ", DisMaxQueryBuilder.class);
         assertQueryBuilder("title", "ああ", MatchPhraseQueryBuilder.class);
-        assertQueryBuilder("title", "ア", PrefixQueryBuilder.class);
+        assertQueryBuilder("title", "ア", DisMaxQueryBuilder.class);
         assertQueryBuilder("title", "アア", MatchPhraseQueryBuilder.class);
-        assertQueryBuilder("title", "亜", PrefixQueryBuilder.class);
+        assertQueryBuilder("title", "亜", DisMaxQueryBuilder.class);
         assertQueryBuilder("title", "亜亜", MatchPhraseQueryBuilder.class);
-        assertQueryBuilder("title", "아", PrefixQueryBuilder.class);
+        assertQueryBuilder("title", "아", DisMaxQueryBuilder.class);
         assertQueryBuilder("title", "아아", MatchPhraseQueryBuilder.class);
         assertQueryBuilder("content", "test", MatchPhraseQueryBuilder.class);
         assertQueryBuilder("content", "a", MatchPhraseQueryBuilder.class);
-        assertQueryBuilder("content", "あ", PrefixQueryBuilder.class);
+        assertQueryBuilder("content", "あ", DisMaxQueryBuilder.class);
         assertQueryBuilder("content", "ああ", MatchPhraseQueryBuilder.class);
-        assertQueryBuilder("content", "ア", PrefixQueryBuilder.class);
+        assertQueryBuilder("content", "ア", DisMaxQueryBuilder.class);
         assertQueryBuilder("content", "アア", MatchPhraseQueryBuilder.class);
-        assertQueryBuilder("content", "亜", PrefixQueryBuilder.class);
+        assertQueryBuilder("content", "亜", DisMaxQueryBuilder.class);
         assertQueryBuilder("content", "亜亜", MatchPhraseQueryBuilder.class);
-        assertQueryBuilder("content", "아", PrefixQueryBuilder.class);
+        assertQueryBuilder("content", "아", DisMaxQueryBuilder.class);
         assertQueryBuilder("content", "아아", MatchPhraseQueryBuilder.class);
+        // an ideograph of extension A, of extension B (a surrogate pair) and of the compatibility block
+        // and a variant that mapping.txt rewrites
+        assertQueryBuilder("content", "\u9ad9", DisMaxQueryBuilder.class);
+        assertQueryBuilder("content", "\u4dae", DisMaxQueryBuilder.class);
+        assertQueryBuilder("content", "\ud842\udfb7", DisMaxQueryBuilder.class);
+        assertQueryBuilder("content", "\ufa11", DisMaxQueryBuilder.class);
+        assertQueryBuilder("title", "\ud842\udfb7", DisMaxQueryBuilder.class);
+        assertQueryBuilder("content", "\ud842\udfb7\ud842\udfb7", MatchPhraseQueryBuilder.class);
+        assertQueryBuilder("content", "\ud83d\ude00", MatchPhraseQueryBuilder.class);
+    }
+
+    @Test
+    public void test_buildMatchPhraseQuery_singleCharacterSearchesRawAndAnalyzed() {
+        final DisMaxQueryBuilder queryBuilder = (DisMaxQueryBuilder) queryCommand.buildMatchPhraseQuery("content", "\u9ad9");
+        final List<QueryBuilder> queries = queryBuilder.innerQueries();
+        assertEquals(2, queries.size());
+        assertEquals("\u9ad9", ((PrefixQueryBuilder) queries.get(0)).value());
+        final MatchBoolPrefixQueryBuilder analyzed = (MatchBoolPrefixQueryBuilder) queries.get(1);
+        assertEquals("\u9ad9", analyzed.value());
+        assertEquals(Operator.AND, analyzed.operator());
     }
 
     private void assertQueryBuilder(String field, String value, Class<?> clazz) {

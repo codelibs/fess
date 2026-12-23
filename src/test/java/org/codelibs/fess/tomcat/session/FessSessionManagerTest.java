@@ -34,6 +34,7 @@ import org.apache.catalina.Session;
 import org.apache.catalina.core.StandardContext;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.util.StandardSessionIdGenerator;
+import org.codelibs.fess.session.SessionStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -595,6 +596,122 @@ public class FessSessionManagerTest {
         assertSame(reused, recovered);
         assertFalse(recovered.isDoNotPersist());
         assertEquals("alice", recovered.getAttribute("user"));
+    }
+
+    @Test
+    public void test_loadFailure_isReportedForTheRequestOnly() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager manager = newManager(store);
+        store.down = true;
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        assertTrue(manager.isUnread("asked"));
+        assertFalse(manager.isUnread("other"));
+        assertFalse(manager.isUnread(null));
+        manager.endRequest();
+        assertFalse(manager.isUnread("asked"));
+
+        // outside a request nothing is remembered
+        assertNull(manager.findSession("asked"));
+        assertFalse(manager.isUnread("asked"));
+    }
+
+    @Test
+    public void test_endUnread_endsTheStoredSessionThatCouldNotBeRead() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager nodeA = newManager(store);
+        final FessSessionManager nodeB = newManager(store);
+        final String readable = request(nodeA, null, true, s -> s.setAttribute("user", "alice")).getId();
+        final String unread = request(nodeA, null, true, s -> s.setAttribute("user", "bob")).getId();
+
+        assertTrue(nodeB.beginRequest());
+        store.down = true;
+        assertNull(nodeB.findSession(unread));
+        store.down = false;
+        // only the session this request could not read is ended
+        nodeB.endUnread(readable);
+        nodeB.endUnread(unread);
+        nodeB.endRequest();
+
+        assertTrue(store.docs.containsKey(readable));
+        assertFalse(store.docs.containsKey(unread));
+        assertNull(request(nodeA, unread, false, null));
+    }
+
+    @Test
+    public void test_endUnread_whileTheStoreIsStillDown_refusesTheSessionHere() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager nodeA = newManager(store);
+        final FessSessionManager nodeB = newManager(store);
+        final String id = request(nodeA, null, true, s -> s.setAttribute("user", "alice")).getId();
+
+        assertTrue(nodeB.beginRequest());
+        store.down = true;
+        assertNull(nodeB.findSession(id));
+        nodeB.endUnread(id);
+        nodeB.endRequest();
+
+        store.down = false;
+        assertNull(request(nodeB, id, false, null));
+    }
+
+    @Test
+    public void test_endUnread_doesNotPushOutTheSessionsRefusedForALogout() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager manager = newManager(store);
+        manager.revokedIds.add("logged-out");
+        store.down = true;
+        for (int i = 0; i <= FessSessionManager.DO_NOT_PERSIST_LIMIT; i++) {
+            assertTrue(manager.beginRequest());
+            assertNull(manager.findSession("id" + i));
+            manager.endUnread("id" + i);
+            manager.endRequest();
+        }
+        assertTrue(manager.revokedIds.contains("logged-out"));
+        assertEquals(FessSessionManager.DO_NOT_PERSIST_LIMIT, manager.endedUnreadIds.size());
+    }
+
+    @Test
+    public void test_keptUnread_endsOnceTheReadsKeepFailing() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager manager = newManager(store);
+        store.down = true;
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        assertTrue(manager.isKeptUnread("asked"));
+        assertFalse(manager.isKeptUnread("other"));
+        // once the reads have failed for longer than the limit, the client gets a cookie again
+        manager.keepUnreadCookieMillis = 0L;
+        assertFalse(manager.isKeptUnread("asked"));
+        // and a logout still ends the stored session
+        assertTrue(manager.isUnread("asked"));
+        manager.endRequest();
+    }
+
+    @Test
+    public void test_keptUnread_countsFromTheFirstFailureSinceTheLastRead() throws Exception {
+        final FakeSessionStore store = new FakeSessionStore();
+        final FessSessionManager manager = newManager(store);
+        store.down = true;
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        manager.endRequest();
+        manager.unreadSince.put("asked", 1L);
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        assertFalse(manager.isKeptUnread("asked"));
+        manager.endRequest();
+
+        store.down = false;
+        assertTrue(manager.beginRequest());
+        assertNull(manager.findSession("asked"));
+        manager.endRequest();
+        assertFalse(manager.unreadSince.containsKey("asked"));
+    }
+
+    @Test
+    public void test_endUnreadAttribute_isTheOneTheWebApplicationReads() {
+        assertEquals(SessionStore.END_UNREAD_ATTRIBUTE, FessSessionManager.END_UNREAD_ATTRIBUTE);
     }
 
     @Test

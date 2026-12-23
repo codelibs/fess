@@ -44,6 +44,7 @@ import {
   endSession,
   isSessionGone,
   isSessionEnded,
+  isCsrfRefusal,
   localizePasswordError,
   isPasskeyEnabled,
   isPasskeyLoginAvailable,
@@ -1373,5 +1374,20 @@ describe("localizePasswordError (positional substitution)", () => {
     expect(msg).toContain("8");
 
     vi.unstubAllGlobals();
+  });
+});
+
+describe("isCsrfRefusal", () => {
+  it("is true for a 403 forbidden without a reason", () => {
+    expect(isCsrfRefusal({ httpStatus: 403, code: "forbidden" })).toBe(true);
+  });
+
+  it.each([
+    ["another status", { httpStatus: 400, code: "forbidden" }],
+    ["another code", { httpStatus: 403, code: "password_change_required" }],
+    ["a refusal that names its reason", { httpStatus: 403, code: "forbidden", details: { reason: "chat_not_permitted" } }],
+    ["no error", undefined],
+  ])("is false for %s", (_name, err) => {
+    expect(isCsrfRefusal(err)).toBe(false);
   });
 });

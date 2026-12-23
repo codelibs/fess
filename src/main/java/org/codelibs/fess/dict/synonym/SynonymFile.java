@@ -17,6 +17,7 @@ package org.codelibs.fess.dict.synonym;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -312,8 +313,9 @@ public class SynonymFile extends DictionaryFile<SynonymItem> {
      * @throws IOException if an I/O error occurs.
      */
     public synchronized void update(final InputStream in) throws IOException {
+        final byte[] content = readUpload(in);
         try (SynonymUpdater updater = new SynonymUpdater(null)) {
-            reload(updater, in);
+            reload(updater, new ByteArrayInputStream(content));
         }
     }
 

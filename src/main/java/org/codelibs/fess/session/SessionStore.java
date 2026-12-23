@@ -49,6 +49,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Stores the HTTP sessions of the Fess web application in OpenSearch, so that the nodes behind a
@@ -94,6 +95,24 @@ public class SessionStore {
 
     /** The name of the {@link ServletContext} attribute through which the Tomcat side saves the sessions that hold a value. */
     public static final String PERSIST_HOLDING_ATTRIBUTE = "fess.session.persistHolding";
+
+    /** The name of the {@link ServletContext} attribute through which a logout ends a session that could not be read. */
+    public static final String END_UNREAD_ATTRIBUTE = "fess.session.endUnread";
+
+    /**
+     * For a logout: ends the session of the requested ID in the session store if this request could not read it. There
+     * is no session to invalidate then, and the client keeps its ID, so it would be logged in again once the store is
+     * readable. It does nothing for a session that was read, or without the session store.
+     *
+     * @param request the logout request
+     */
+    @SuppressWarnings("unchecked")
+    public static void endUnread(final HttpServletRequest request) {
+        final String id = request.getRequestedSessionId();
+        if (id != null && request.getServletContext().getAttribute(END_UNREAD_ATTRIBUTE) instanceof final Consumer<?> end) {
+            ((Consumer<String>) end).accept(id);
+        }
+    }
 
     /** The environment variable that selects the session store. */
     public static final String ENV_NAME = "FESS_SESSION_STORE";

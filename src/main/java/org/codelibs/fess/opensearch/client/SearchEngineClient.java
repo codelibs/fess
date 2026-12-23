@@ -236,6 +236,9 @@ public class SearchEngineClient implements Client {
 
     private static final String CONFIG_INDEX_PREFIX = "fess_config";
 
+    /** The index of the HTTP sessions, see {@code SessionStore}. */
+    private static final String SESSION_INDEX = "fess_config.session";
+
     /** OpenSearch client for executing operations */
     protected Client client;
 
@@ -1165,6 +1168,7 @@ public class SearchEngineClient implements Client {
     /**
      * Rebuilds configuration indices with the latest mappings.
      * Only indices matching the specified target prefixes are rebuilt.
+     * The index of the HTTP sessions is not rebuilt; it is only created when it is missing.
      * For each index: copies it to a backup index, deletes it, creates it again under the same name,
      * copies the documents back, recreates its aliases, then deletes the backup.
      * A backup index is kept when its documents cannot be confirmed to be back in the recreated index.
@@ -1231,6 +1235,13 @@ public class SearchEngineClient implements Client {
                     logger.warn("[Rebuild] Failed to set up index: {}", indexName, e);
                     success = false;
                 }
+                continue;
+            }
+
+            // Sessions are written while the rebuild runs: rebuilding their index ends login sessions, and a write
+            // between the delete and the create makes the create fail. What it holds is transient.
+            if (SESSION_INDEX.equals(configIndex)) {
+                logger.info("[Rebuild] Skipping the session index: {}", indexName);
                 continue;
             }
 
@@ -3419,8 +3430,11 @@ public class SearchEngineClient implements Client {
             searchRequestBuilder.setCollapse(getCollapseBuilder(fessConfig));
             if (collapseType.isCountable()) {
                 // The hit total counts documents; the pager counts the hosts the hits stand for.
+                // The default precision counts approximately from a few thousand hosts, which can add
+                // empty pages or drop the last ones; a value above 40000 has no further effect.
                 searchRequestBuilder.addAggregation(AggregationBuilders.cardinality(Constants.COLLAPSE_GROUP_COUNT_AGGREGATION)
-                        .field(collapseType.getField(fessConfig)));
+                        .field(collapseType.getField(fessConfig))
+                        .precisionThreshold(40000));
             }
         }
 

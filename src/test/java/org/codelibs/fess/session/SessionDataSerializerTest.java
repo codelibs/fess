@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.codelibs.core.collection.LruHashMap;
@@ -166,6 +167,25 @@ public class SessionDataSerializerTest extends UnitFessTestCase {
         cache.put("q2", new String[] { "d2" });
         serializer.toBytes(Map.of("cache", cache));
         assertEquals(List.of("q1", "q2"), new ArrayList<>(cache.keySet()));
+    }
+
+    @Test
+    public void test_toBytes_lruHashMap_waitsForTheLockOfTheMap() throws Exception {
+        final LruHashMap<String, String[]> cache = new LruHashMap<>(3);
+        cache.put("q1", new String[] { "d1" });
+        final AtomicReference<byte[]> bytes = new AtomicReference<>();
+        final Thread writer = new Thread(() -> bytes.set(serializer.toBytes(Map.of("cache", cache))));
+        // a request of the session that changes the map holds its lock
+        synchronized (cache) {
+            writer.start();
+            writer.join(1000L);
+            assertTrue(writer.isAlive(), "the map was read while it was being changed");
+        }
+        writer.join(10000L);
+        assertFalse(writer.isAlive());
+        @SuppressWarnings("unchecked")
+        final Map<String, String[]> restored = (Map<String, String[]>) serializer.fromBytes(bytes.get()).get("cache");
+        assertEquals(List.of("q1"), new ArrayList<>(restored.keySet()));
     }
 
     // ===================================================================================
@@ -951,6 +971,22 @@ public class SessionDataSerializerTest extends UnitFessTestCase {
         assertFalse(skipped.isEmpty());
         assertTrue(bytes.length <= SessionDataSerializer.MAX_PAYLOAD_BYTES);
         assertEquals(attributes.size() - skipped.size(), serializer.fromBytes(bytes).size());
+    }
+
+    @Test
+    public void test_payloadSize_aSkippedAttributeDoesNotCountForTheOnesAfterIt() {
+        final Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("big", new byte[SessionDataSerializer.MAX_PAYLOAD_BYTES / 4 * 3]);
+        attributes.put("overTheCap", new byte[SessionDataSerializer.MAX_PAYLOAD_BYTES / 2]);
+        attributes.put("small", "ok");
+        final java.util.Set<String> skipped = new java.util.TreeSet<>();
+        final byte[] bytes = serializer.toBytes(attributes, skipped);
+
+        assertEquals(java.util.Set.of("overTheCap"), skipped);
+        assertTrue(bytes.length <= SessionDataSerializer.MAX_PAYLOAD_BYTES);
+        final Map<String, Object> restored = serializer.fromBytes(bytes);
+        assertEquals(java.util.Set.of("big", "small"), restored.keySet());
+        assertEquals("ok", restored.get("small"));
     }
 
     @Test

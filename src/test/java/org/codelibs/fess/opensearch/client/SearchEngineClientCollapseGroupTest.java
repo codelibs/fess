@@ -205,7 +205,8 @@ public class SearchEngineClientCollapseGroupTest extends UnitFessTestCase {
         final String request = collapseRequest(useSearchEngineType("default"));
 
         assertTrue(request, request.contains("\"collapse\":{\"field\":\"host\""));
-        assertTrue(request, request.contains("\"collapse_group_count\":{\"cardinality\":{\"field\":\"host\"}}"));
+        assertTrue(request,
+                request.contains("\"collapse_group_count\":{\"cardinality\":{\"field\":\"host\",\"precision_threshold\":40000}}"));
     }
 
     @Test

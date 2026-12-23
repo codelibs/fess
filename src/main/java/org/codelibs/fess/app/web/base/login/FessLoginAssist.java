@@ -27,6 +27,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.annotation.Secured;
+import org.codelibs.fess.api.v2.SessionCsrfTokenManager;
 import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.app.web.login.LoginAction;
@@ -38,7 +39,9 @@ import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.user.exbhv.UserBhv;
 import org.codelibs.fess.opensearch.user.exentity.User;
+import org.codelibs.fess.session.SessionStore;
 import org.codelibs.fess.sso.SsoAuthenticator;
+import org.codelibs.fess.tomcat.session.SessionCookieProcessor;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalEntity;
@@ -209,6 +212,34 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
     }
 
     /**
+     * Saves the login to the session. The login form, single sign-on, {@code /api/v2/auth/login} and passkeys
+     * all pass here. The session keeps its attributes when its ID is renewed, so the CSRF token that was issued
+     * to it before the login is removed; the next request that needs one, such as {@code /api/v2/ui/config}
+     * when the theme loads, is given a new one.
+     *
+     * @param user the user entity that has logged in
+     * @return the user bean saved in the session
+     */
+    @Override
+    protected FessUserBean saveLoginInfoToSession(final FessUser user) {
+        // before the session ID is renewed: the cookie of the new ID goes out even to a login posted from another site
+        LaRequestUtil.getOptionalRequest().ifPresent(request -> request.setAttribute(SessionCookieProcessor.LOGIN_ATTRIBUTE, Boolean.TRUE));
+        final FessUserBean userBean = super.saveLoginInfoToSession(user);
+        sessionManager.removeAttribute(SessionCsrfTokenManager.SESSION_ATTR);
+        return userBean;
+    }
+
+    /**
+     * Logs out. A session that could not be read from the session store in this request is ended there as well,
+     * see {@link SessionStore#endUnread}.
+     */
+    @Override
+    public void logout() {
+        LaRequestUtil.getOptionalRequest().ifPresent(SessionStore::endUnread);
+        super.logout();
+    }
+
+    /**
      * Gets the cookie remember-me key for persistent login.
      * Currently returns empty as remember-me functionality is not enabled.
      *
@@ -244,6 +275,32 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
      */
     protected void insertLogin(final Object member) {
         // nothing
+    }
+
+    /**
+     * Gives the login a new session id. When a login or a logout of the same session has ended it meanwhile, there
+     * is nothing left to carry over, and the login goes on to store the user in a new session.
+     */
+    @Override
+    protected void regenerateSessionId() {
+        try {
+            super.regenerateSessionId();
+        } catch (final IllegalStateException e) {
+            if (!isSessionEnded()) {
+                throw e;
+            }
+            logger.debug("The session ended while its id was regenerated.", e);
+        }
+    }
+
+    /**
+     * Tells whether the request has no HTTP session any more, as after a login or a logout of the same session
+     * ended it.
+     *
+     * @return true if there is a request and it has no valid session
+     */
+    private boolean isSessionEnded() {
+        return LaRequestUtil.getOptionalRequest().map(request -> request.getSession(false) == null).orElse(false);
     }
 
     // ===================================================================================
@@ -411,10 +468,22 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
     /**
      * Gets the user bean of the login session as it is, without the password change check.
      *
+     * <p>A login or a logout ends the session while other requests of the same session may be reading it. Such a
+     * request has no login any more, so it gets the empty result, as it would if it had read the session a moment
+     * later. The failure is passed on while the request still has a session.</p>
+     *
      * @return the user bean in the session
      */
     protected OptionalThing<FessUserBean> getSessionUserBeanUnchecked() {
-        return super.getSavedUserBean();
+        try {
+            return super.getSavedUserBean();
+        } catch (final IllegalStateException e) {
+            if (!isSessionEnded()) {
+                throw e;
+            }
+            logger.debug("The session ended while the login user was read.", e);
+            return OptionalThing.empty();
+        }
     }
 
     /**
@@ -657,17 +726,18 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
     @Override
     protected void checkPermission(final LoginHandlingResource resource) throws LoginRequiredException {
         if (FessAdminAction.class.isAssignableFrom(resource.getActionClass())) {
-            getSavedUserBean().ifPresent(user -> {
-                if (user.hasRoles(fessConfig.getAuthenticationAdminRolesAsArray())) {
-                    return;
-                }
-                final Method executeMethod = resource.getExecuteMethod();
-                final Secured secured = executeMethod.getAnnotation(Secured.class);
-                if (secured != null && user.hasRoles(secured.value())) {
-                    return;
-                }
-                throw new UserRoleLoginException();
-            });
+            // Called once the login check has found a user, so there is none only when the session has ended since.
+            final FessUserBean user =
+                    getSavedUserBean().orElseThrow(() -> new LoginRequiredException("The login session has ended: " + resource));
+            if (user.hasRoles(fessConfig.getAuthenticationAdminRolesAsArray())) {
+                return;
+            }
+            final Method executeMethod = resource.getExecuteMethod();
+            final Secured secured = executeMethod.getAnnotation(Secured.class);
+            if (secured != null && user.hasRoles(secured.value())) {
+                return;
+            }
+            throw new UserRoleLoginException();
         }
     }
 

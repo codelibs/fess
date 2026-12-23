@@ -281,6 +281,7 @@ public class SearchLogHelper {
             if (context.userId != null && Constants.SEARCH_LOG_ACCESS_TYPE_JSON.equals(accessType)
                     && context.fessConfig.isSearchHistoryEnabled()) {
                 searchLog.setSearchParams(buildSearchParams(params));
+                searchLog.setOriginalSearchWord(SearchLog.toOriginalSearchWord(params.getQuery()));
             }
 
             final Object languages = context.request.getAttribute(Constants.REQUEST_LANGUAGES);
