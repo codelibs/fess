@@ -358,16 +358,20 @@ written when it fails. If Fess stops during a rebuild and saving keeps failing, 
 Run it only while no one is changing users or registering them in bulk: a write that arrives while an index is being
 recreated can stop the rebuild, with its documents left only in the backup index.
 
-**A document that is taken for a zip bomb is indexed without its content, and the ratio is 2.** 15.10 rejected a text
-of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it as a
-failure URL. 15.11 rejects it from 2 times and indexes the document without its content, with a WARN `Could not extract
-a text` in the crawler log. So an ordinary archive or office document that large is found by its name, not by its text.
-In `fess_config.properties`, set `crawler.document.tika.max.compression.ratio=100` to take its text as 15.10 did (this
-needs more crawler heap), or `crawler.ignore.zip.bomb.exception=false` to record it as a failure URL again. After a
-change, a document without content is read again only when the file changes: run a crawl once with "Check Last
-Modified" of the General screen turned off. A data store crawl handles such a document as its plugin handles a failed
-extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11 file and set the limits
-with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits and ignores these keys.
+**A document that is taken for a zip bomb is indexed with the beginning of its text, and the ratio is 2.** 15.10 rejected
+a text of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it
+as a failure URL. 15.11 takes it for a zip bomb from 2 times, stops the extraction there, and indexes the document with
+the first 1,000,000 characters of its text, with a WARN `The extracted text is truncated` in the crawler log. So an
+ordinary archive or office document that large is found by the words in those characters, not by the ones after them, and
+it is indexed without content when they hold no text. In `fess_config.properties`, set
+`crawler.document.tika.max.compression.ratio=100` to take its whole text as 15.10 did (this needs more crawler heap), or
+`crawler.ignore.zip.bomb.exception=false` to record it as a failure URL again. After a change, an indexed document is
+read again only when the file changes: run a crawl once with "Check Last Modified" of the General screen turned off. A
+data store crawl keeps the beginning of the text in the same way. With `crawler.ignore.zip.bomb.exception=false` or
+`crawler.ignore.content.exception=false`, none of the text is kept, and a data store crawl handles such a document as its
+plugin handles a failed extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11
+file and set the limits with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits, ignores these
+keys, and keeps none of the text of a document over those limits.
 
 **Portuguese (Brazil) plurals such as `ações` and `animais` are found by their singular after the index is rebuilt.**
 `brazilian_analyzer` now stems the singular of these plural endings as well as the word as written. An existing index

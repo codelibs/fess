@@ -4117,9 +4117,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'crawler.ignore.zip.bomb.exception'. <br>
      * The value is, e.g. true <br>
-     * comment: Whether a document that is taken for a zip bomb is indexed without its content (true) <br>
-     * or recorded as a failure URL (false). It is not indexed without content when <br>
-     * crawler.ignore.content.exception is false. <br>
+     * comment: Whether a document that is taken for a zip bomb is indexed with the first 1,000,000 characters of its text, <br>
+     * or without content when they hold none (true), or recorded as a failure URL (false). <br>
+     * It is also recorded as a failure URL when crawler.ignore.content.exception is false. <br>
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getCrawlerIgnoreZipBombException();
@@ -4127,9 +4127,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Is the property for the key 'crawler.ignore.zip.bomb.exception' true? <br>
      * The value is, e.g. true <br>
-     * comment: Whether a document that is taken for a zip bomb is indexed without its content (true) <br>
-     * or recorded as a failure URL (false). It is not indexed without content when <br>
-     * crawler.ignore.content.exception is false. <br>
+     * comment: Whether a document that is taken for a zip bomb is indexed with the first 1,000,000 characters of its text, <br>
+     * or without content when they hold none (true), or recorded as a failure URL (false). <br>
+     * It is also recorded as a failure URL when crawler.ignore.content.exception is false. <br>
      * @return The determination, true or false. (if not found, exception but basically no way)
      */
     boolean isCrawlerIgnoreZipBombException();
