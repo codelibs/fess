@@ -533,7 +533,8 @@ public class UiConfigHandler {
             // search_export: whether GET /api/v2/documents/export is available, so the theme shows the export links.
             features.put("search_export", cfg.isApiSearchExport());
             // similar_documents: whether GET /api/v2/documents/{doc_id}/similar is available.
-            features.put("similar_documents", cfg.isApiSearchSimilar());
+            // A plugin-less engine computes no content signature, so the endpoint finds nothing there.
+            features.put("similar_documents", cfg.isApiSearchSimilar() && !cfg.isFesenPluginless());
             // collapse_type: what the results are collapsed by (none, minhash or host), so the theme
             // words the link to the documents a hit stands for.
             features.put("collapse_type", cfg.getResultCollapseType().getValue());
