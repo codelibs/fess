@@ -116,6 +116,41 @@
           "type":       "keyword_marker",
           "keywords_path": "${fess.dictionary.path}pt-br/protwords.txt"
         },
+        "brazilian_plural_mae": {
+          "type":        "pattern_replace",
+          "pattern":     "^mães$",
+          "replacement": "mãe"
+        },
+        "brazilian_plural_ao": {
+          "type":        "pattern_replace",
+          "pattern":     "(ões|ães|ãos)$",
+          "replacement": "ão"
+        },
+        "brazilian_plural_al": {
+          "type":        "pattern_replace",
+          "pattern":     "(..)ais$",
+          "replacement": "$1al"
+        },
+        "brazilian_plural_el": {
+          "type":        "pattern_replace",
+          "pattern":     "éis$",
+          "replacement": "el"
+        },
+        "brazilian_plural_ol": {
+          "type":        "pattern_replace",
+          "pattern":     "óis$",
+          "replacement": "ol"
+        },
+        "brazilian_plural_m": {
+          "type":        "pattern_replace",
+          "pattern":     "(?<!^(?:co|i|tra|de|se|te|pe|me))ns$",
+          "replacement": "m"
+        },
+        "brazilian_plural_stemmer": {
+          "type":              "multiplexer",
+          "preserve_original": false,
+          "filters":           ["brazilian_stemmer", "brazilian_plural_mae, brazilian_plural_ao, brazilian_plural_al, brazilian_plural_el, brazilian_plural_ol, brazilian_plural_m, brazilian_stemmer"]
+        },
         "brazilian_stemmer": {
           "type":       "stemmer",
           "language":   "brazilian"
@@ -747,7 +782,7 @@
             "brazilian_stop",
             "brazilian_keywords",
             "brazilian_override",
-            "brazilian_stemmer"
+            "brazilian_plural_stemmer"
           ]
         },
         "bulgarian_analyzer": {
