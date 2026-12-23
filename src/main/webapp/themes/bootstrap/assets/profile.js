@@ -5,11 +5,31 @@
 import * as api from "./api.js";
 import {
   endSession, getCurrentUser, isPasskeyCancel, isPasskeyEnabled, isSessionEnded, localizePasswordError,
-  passkeyCredentialToJson, promptLogin, toPasskeyCreationOptions
+  passkeyCredentialToJson, promptLogin, toPasskeyCreationOptions, rotateCsrf
 } from "./auth.js";
 import { formatDate } from "./format.js";
 import { t } from "./i18n.js";
 import * as router from "./router.js";
+
+/**
+ * Run a write of this page. One refused because the CSRF token went stale under the open page (the
+ * same user logged in again in another tab) is tried once more with a new token, but not when
+ * another user is signed in now.
+ *
+ * @param {() => Promise<object>} write
+ */
+async function writeWithFreshToken(write) {
+  try {
+    return await write();
+  } catch (e) {
+    if (e?.httpStatus !== 403 || e.code !== "forbidden") throw e;
+    const env = await api.get("/auth/me").catch(() => null);
+    const userId = env && env.authenticated && env.user && env.user.user_id;
+    if (!userId || userId !== getCurrentUser()?.user_id) throw e;
+    await rotateCsrf();
+    return write();
+  }
+}
 
 /**
  * Helper: create an element with optional className and textContent.
@@ -208,7 +228,7 @@ function buildPasskeySection() {
     if (!window.confirm(t("profile.passkey_delete_confirm", [passkey.label || ""]))) return;
     button.disabled = true;
     try {
-      await api.del("/auth/passkey/" + encodeURIComponent(passkey.id));
+      await writeWithFreshToken(() => api.del("/auth/passkey/" + encodeURIComponent(passkey.id)));
       showSuccess(t("profile.passkey_deleted"));
     } catch (err) {
       if (await handleSessionGone(err)) return;
@@ -236,9 +256,11 @@ function buildPasskeySection() {
     addBtn.disabled = true;
     try {
       // The password is checked before any challenge is made; then the browser asks for the authenticator.
-      const options = await api.post("/auth/passkey/register/options", { current_password: currentPassword });
+      const options = await writeWithFreshToken(
+        () => api.post("/auth/passkey/register/options", { current_password: currentPassword }));
       const credential = await navigator.credentials.create({ publicKey: toPasskeyCreationOptions(options) });
-      await api.post("/auth/passkey/register/verify", { label, credential: passkeyCredentialToJson(credential) });
+      const registration = { label, credential: passkeyCredentialToJson(credential) };
+      await writeWithFreshToken(() => api.post("/auth/passkey/register/verify", registration));
       form.reset();
       showSuccess(t("profile.passkey_registered"));
       await loadList();
@@ -398,11 +420,11 @@ export function attach() {
 
     submitBtn.disabled = true;
     try {
-      const env = await api.post("/auth/password", {
+      const env = await writeWithFreshToken(() => api.post("/auth/password", {
         current_password: oldPw,
         new_password: newPw,
         confirm_password: confirmPw
-      });
+      }));
 
       successDiv.textContent = t("profile.success");
       successDiv.classList.remove("d-none");
