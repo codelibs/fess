@@ -366,8 +366,8 @@ with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits 
 
 **Portuguese (Brazil) plurals such as `ações` and `animais` are found by their singular after the index is rebuilt.**
 `brazilian_analyzer` now stems the singular of these plural endings as well as the word as written. An existing index
-keeps the old analyzer until it is rebuilt with Admin > Maintenance > reindex. A protected word with one of these
-endings can also be found by its singular.
+keeps the old analyzer until it is rebuilt with Admin > Maintenance > reindex. A protected word or a stemmer override
+result with one of these endings can also be found by its singular.
 
 **A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
 `authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported

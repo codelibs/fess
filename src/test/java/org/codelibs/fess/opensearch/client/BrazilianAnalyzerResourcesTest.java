@@ -108,8 +108,12 @@ public class BrazilianAnalyzerResourcesTest {
                 // too short for a stem, or not a plural of these kinds
                 Map.entry("mais", "mais"), Map.entry("acoes", "acoes"), Map.entry("trabalhamos", "trabalhamos"),
                 Map.entry("casas", "casas"),
-                // herói and heróis share the ending of lençóis, so both are read the same way
-                Map.entry("heróis", "herol"), Map.entry("herói", "herol"));
+                // dói must not become dol, the stem of dólar
+                Map.entry("dói", "dói"),
+                // short words that a wildcard query may start with: cons* must not take in com*
+                Map.entry("cons", "cons"), Map.entry("ins", "ins"), Map.entry("trans", "trans"), Map.entry("dens", "dens"),
+                Map.entry("sens", "sens"), Map.entry("tens", "tens"), Map.entry("bons", "bom"), Map.entry("trens", "trem"),
+                Map.entry("fins", "fim"));
         for (final String resource : FILES) {
             final Map<String, Object> analysis = analysis(resource);
             expected.forEach((plural, singular) -> assertEquals(singular, singular(analysis, plural), resource + " " + plural));

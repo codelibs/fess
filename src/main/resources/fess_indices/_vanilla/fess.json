@@ -134,12 +134,12 @@
         },
         "brazilian_plural_ol": {
           "type":        "pattern_replace",
-          "pattern":     "óis?$",
+          "pattern":     "óis$",
           "replacement": "ol"
         },
         "brazilian_plural_m": {
           "type":        "pattern_replace",
-          "pattern":     "ns$",
+          "pattern":     "(?<!^(?:co|i|tra|de|se|te|pe|me))ns$",
           "replacement": "m"
         },
         "brazilian_plural_stemmer": {
