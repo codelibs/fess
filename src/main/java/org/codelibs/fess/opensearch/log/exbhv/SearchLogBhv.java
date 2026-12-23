@@ -108,6 +108,10 @@ public class SearchLogBhv extends BsSearchLogBhv {
             if (searchParamsObj instanceof final String searchParams) {
                 result.setSearchParams(searchParams);
             }
+            final Object originalSearchWordObj = source.get("originalSearchWord");
+            if (originalSearchWordObj instanceof final String originalSearchWord) {
+                result.setOriginalSearchWord(originalSearchWord);
+            }
             return result;
         } catch (final Exception e) {
             final String msg = "Cannot create a new instance: " + entityType.getName();

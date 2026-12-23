@@ -390,7 +390,7 @@ describe("attach: all-words suggest", () => {
     input.dispatchEvent(new Event("input"));
     await vi.advanceTimersByTimeAsync(waitMs);
   };
-  const candidates = (dd) => [...dd.querySelectorAll("li")].map((li) => li.textContent);
+  const candidates = (dd) => [...dd.querySelectorAll(".candidate-text")].map((el) => el.textContent);
   const pressKey = (input, key) => {
     const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
     input.dispatchEvent(ev);

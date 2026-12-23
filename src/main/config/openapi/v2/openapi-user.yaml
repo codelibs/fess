@@ -1542,6 +1542,12 @@ paths:
         `search.history.size` entries are returned. A search appears once the
         search log has been written, which can take up to about a minute.
 
+        With `q`, only the searches whose query starts with it are listed. The
+        same ordering, duplicate collapsing and `search.history.size` limit
+        apply to the matches. Searches made before an upgrade to a version
+        that supports `q` do not match it, although they are still listed when
+        `q` is omitted.
+
         Callers without a logged-in user receive `auth_required` (401); an
         access token does not stand in for a login. When
         `search.history.enabled` or the search log is disabled, the endpoint
@@ -1549,6 +1555,18 @@ paths:
         same state in `features.search_history`.
       operationId: searchHistoryV2
       security: [{ sessionCookie: [] }]
+      parameters:
+        - name: q
+          in: query
+          description: |-
+            Prefix of the searched query. The case of ASCII letters and leading
+            and trailing whitespace are ignored, and an empty value is the same
+            as no value. The maximum length follows `api.param.max.length`
+            (1000 characters by default); a longer value is answered with
+            `invalid_request` (400). Only the first 1000 characters are used
+            for matching.
+          required: false
+          schema: { type: string, example: fes }
       responses:
         '200':
           description: Recent searches returned.

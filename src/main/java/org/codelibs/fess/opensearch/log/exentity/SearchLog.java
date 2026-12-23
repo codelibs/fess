@@ -41,6 +41,8 @@ public class SearchLog extends BsSearchLog implements SearchLogEvent {
 
     private static final long serialVersionUID = 1L;
 
+    private static final int MAX_ORIGINAL_SEARCH_WORD_LENGTH = 1000;
+
     private final List<Pair<String, String>> searchFieldLogList = new ArrayList<>();
 
     private final List<Pair<String, String>> headerList = new ArrayList<>();
@@ -50,6 +52,8 @@ public class SearchLog extends BsSearchLog implements SearchLogEvent {
     private Map<String, Object> fields;
 
     private String searchParams;
+
+    private String originalSearchWord;
 
     private final List<Map<String, Object>> documentList = new ArrayList<>();
 
@@ -93,6 +97,39 @@ public class SearchLog extends BsSearchLog implements SearchLogEvent {
 
     public void setSearchParams(final String searchParams) {
         this.searchParams = searchParams;
+    }
+
+    public String getOriginalSearchWord() {
+        return originalSearchWord;
+    }
+
+    public void setOriginalSearchWord(final String originalSearchWord) {
+        this.originalSearchWord = originalSearchWord;
+    }
+
+    /**
+     * Converts a query typed by a user into the form of the {@code originalSearchWord} field. The
+     * value recorded in the search log and the value searched for must both go through this method,
+     * so that one is a prefix of the other.
+     *
+     * @param query the query as typed, may be {@code null}
+     * @return the query without surrounding whitespace, cut to at most 1000 characters without
+     *         splitting a surrogate pair, or {@code null} when nothing is left
+     */
+    public static String toOriginalSearchWord(final String query) {
+        if (query == null) {
+            return null;
+        }
+        // strip() removes the ideographic space (U+3000) as well, unlike trim()
+        final String word = query.strip();
+        if (word.isEmpty()) {
+            return null;
+        }
+        if (word.length() <= MAX_ORIGINAL_SEARCH_WORD_LENGTH) {
+            return word;
+        }
+        final boolean splitsSurrogatePair = Character.isHighSurrogate(word.charAt(MAX_ORIGINAL_SEARCH_WORD_LENGTH - 1));
+        return word.substring(0, splitsSurrogatePair ? MAX_ORIGINAL_SEARCH_WORD_LENGTH - 1 : MAX_ORIGINAL_SEARCH_WORD_LENGTH);
     }
 
     public void setSearchQuery(final String query) {
@@ -148,6 +185,9 @@ public class SearchLog extends BsSearchLog implements SearchLogEvent {
         sourceMap.put("documents", documentList);
         if (StringUtil.isNotBlank(searchParams)) {
             sourceMap.put("searchParams", searchParams);
+        }
+        if (StringUtil.isNotBlank(originalSearchWord)) {
+            sourceMap.put("originalSearchWord", originalSearchWord);
         }
         return sourceMap;
     }

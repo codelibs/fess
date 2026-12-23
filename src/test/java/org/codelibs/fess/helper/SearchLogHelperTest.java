@@ -776,6 +776,20 @@ public class SearchLogHelperTest extends UnitFessTestCase {
         assertEquals("{\"q\":\"fess \\\"full text\\\"\",\"fields\":{\"label\":[\"docs\",\"blog\"],\"filetype\":[\"pdf\"]},"
                 + "\"ex_q\":[\"title:fess\"],\"sort\":\"last_modified.desc\",\"lang\":[\"ja\"]}", searchLog.getSearchParams());
         assertEquals(searchLog.getSearchParams(), searchLog.toSource().get("searchParams"));
+        assertEquals("fess \"full text\"", searchLog.getOriginalSearchWord());
+        assertEquals("fess \"full text\"", searchLog.toSource().get("originalSearchWord"));
+    }
+
+    @Test
+    public void test_createSearchLog_originalSearchWord_keepsCaseAndStripsSpaces() {
+        final SearchLog searchLog = createSearchLogForHistory("user001", true, new MockSearchRequestParams() {
+            @Override
+            public String getQuery() {
+                return "\u3000 OpenSearch ";
+            }
+        });
+
+        assertEquals("OpenSearch", searchLog.getOriginalSearchWord());
     }
 
     @Test
@@ -784,6 +798,7 @@ public class SearchLogHelperTest extends UnitFessTestCase {
 
         assertNull(searchLog.getSearchParams());
         assertFalse(searchLog.toSource().containsKey("searchParams"));
+        assertFalse(searchLog.toSource().containsKey("originalSearchWord"));
     }
 
     @Test
@@ -792,6 +807,7 @@ public class SearchLogHelperTest extends UnitFessTestCase {
 
         assertNull(searchLog.getSearchParams());
         assertFalse(searchLog.toSource().containsKey("searchParams"));
+        assertFalse(searchLog.toSource().containsKey("originalSearchWord"));
     }
 
     @Test
@@ -806,6 +822,7 @@ public class SearchLogHelperTest extends UnitFessTestCase {
             assertEquals("user001", searchLog.getUser());
             assertNull(searchLog.getSearchParams(), accessType);
             assertFalse(searchLog.toSource().containsKey("searchParams"), accessType);
+            assertFalse(searchLog.toSource().containsKey("originalSearchWord"), accessType);
         }
     }
 

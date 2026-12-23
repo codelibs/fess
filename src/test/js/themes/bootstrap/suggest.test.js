@@ -19,7 +19,8 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/api.js", () => ({
 }));
 
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
-import { attachSuggest, isImeKey } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
+import { isImeKey } from "../../../../main/webapp/themes/bootstrap/assets/candidates.js";
+import { attachSuggest, createSuggestProvider } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
 
 const DEBOUNCE_MS = 150;
 const BLUR_CLOSE_MS = 150;
@@ -100,7 +101,7 @@ function pressKey(input, key, init = {}) {
 }
 
 const items = (dd) => [...dd.querySelectorAll("li")];
-const texts = (dd) => items(dd).map((li) => li.textContent);
+const texts = (dd) => items(dd).map((li) => li.querySelector(".candidate-text").textContent);
 const isShown = (dd) => !dd.classList.contains("d-none");
 
 /** The list is closed the way close() leaves it: hidden, empty, collapsed, nothing referenced. */
@@ -351,7 +352,7 @@ describe("candidates", () => {
 
     expect(texts(dd)).toEqual(hostile);
     expect(dd.querySelector("img, script, b")).toBeNull();
-    expect(items(dd).every((li) => li.children.length === 0)).toBe(true);
+    expect([...dd.querySelectorAll(".candidate-text")].map((el) => el.children.length)).toEqual([0, 0, 0]);
     expect(window.__suggestXss).toBeUndefined();
   });
 
@@ -416,6 +417,38 @@ describe("confirming a candidate", () => {
 });
 
 // --- T-05: IME key detection ------------------------------------------------------------------
+
+describe("createSuggestProvider", () => {
+  it.each([
+    ["input", "he", true],
+    ["ArrowDown", "he", true],
+    ["ArrowUp", "he", true],
+    ["click", "he", false],
+    ["input", "", false],
+    ["ArrowDown", "", false],
+  ])("accepts %s with query %j: %s", (trigger, query, expected) => {
+    expect(createSuggestProvider().accepts({ trigger, query })).toBe(expected);
+  });
+
+  it("marks its candidates with the magnifying glass", async () => {
+    answer(["hello"]);
+    const { input, dd } = mountBox();
+    attachSuggest(input, dd);
+    await typeAndShow(input);
+
+    const [item] = items(dd);
+    expect(item.querySelector("i.fa-solid.fa-magnifying-glass").getAttribute("aria-hidden")).toBe("true");
+    expect(item.querySelector(".visually-hidden").textContent).toBe("aria.search_suggestions");
+  });
+
+  it("turns the suggest words into candidates", async () => {
+    api.get.mockResolvedValue({ suggest_words: [{ text: "hello" }, {}] });
+    await expect(createSuggestProvider().fetch("he")).resolves.toEqual([
+      { type: "suggest", text: "hello", summary: "" },
+      { type: "suggest", text: "", summary: "" },
+    ]);
+  });
+});
 
 describe("isImeKey", () => {
   it.each([

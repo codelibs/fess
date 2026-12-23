@@ -44,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.MissingResourceException;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Properties;
@@ -547,11 +548,36 @@ public class SystemHelper {
         localeName = toChineseRegionTag(localeName);
 
         for (final String supportedLang : supportedLanguages) {
-            if (localeName.startsWith(supportedLang.toLowerCase(Locale.ENGLISH))) {
+            final String supportedName = supportedLang.toLowerCase(Locale.ENGLISH);
+            if (localeName.startsWith(supportedName) && !isAnotherLanguageCode(localeName, supportedName)) {
                 return supportedLang;
             }
         }
         return null;
+    }
+
+    /**
+     * Returns whether a locale name that begins like a supported language is the three-letter code of a
+     * different language, such as fil (Filipino) for fi (Finnish) or jav (Javanese) for ja (Japanese).
+     * The three-letter codes of the supported language itself, such as eng or fra, are not.
+     *
+     * @param localeName The lower-cased locale name with underscores.
+     * @param supportedName The lower-cased supported language the locale name starts with.
+     * @return True if the locale name must not be taken as the supported language.
+     */
+    private static boolean isAnotherLanguageCode(final String localeName, final String supportedName) {
+        final String language = StringUtils.substringBefore(localeName, "_");
+        final String supported = StringUtils.substringBefore(supportedName, "_");
+        // "fre" is the bibliographic code of French; getISO3Language() returns the terminology code, "fra"
+        if (language.length() != 3 || language.equals(supported) || "fre".equals(language) && "fr".equals(supported)) {
+            return false;
+        }
+        try {
+            return !language.equals(Locale.of(supported).getISO3Language());
+        } catch (final MissingResourceException e) {
+            // supported.languages may hold a name that is not an ISO 639 code: it is matched by its beginning
+            return false;
+        }
     }
 
     /**

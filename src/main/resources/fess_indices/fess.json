@@ -660,7 +660,8 @@
         },
         "synonym_filter" : {
           "type" : "synonym_graph",
-          "synonyms_path": "${fess.dictionary.path}synonym.txt"
+          "synonyms_path": "${fess.dictionary.path}synonym.txt",
+          "lenient": true
         }
       },
       "tokenizer": {
@@ -1154,6 +1155,7 @@
             "lowercase",
             "cjk_bigram",
             "stopword_en_filter",
+            "possessive_stemmer_en_filter",
             "english_keywords",
             "english_override",
             "stemmer_en_filter"
@@ -1173,6 +1175,7 @@
             "cjk_bigram",
             "synonym_filter",
             "stopword_en_filter",
+            "possessive_stemmer_en_filter",
             "english_keywords",
             "english_override",
             "stemmer_en_filter"
