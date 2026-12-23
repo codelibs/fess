@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.LocaleUtils;
@@ -354,6 +355,20 @@ public class UiConfigHandler {
     }
 
     /**
+     * Runs an action on the session of the request, and runs it once more when a login or a logout of the same
+     * session has ended that session meanwhile. The action has to get the session with {@code getSession(true)},
+     * which then starts a new one.
+     */
+    private <T> T retryIfSessionEnded(final Supplier<T> action) {
+        try {
+            return action.get();
+        } catch (final IllegalStateException e) {
+            logger.debug("The session ended while it was used. Trying again with a new one.", e);
+            return action.get();
+        }
+    }
+
+    /**
      * Renders a locale as the BCP 47 tag the SPA reads, e.g. {@code pt-BR}.
      *
      * @param locale the locale, may be null
@@ -566,10 +581,9 @@ public class UiConfigHandler {
             // are retained for SPA backward compatibility; csrf_required is now always true
             // and a freshly-issued session-bound token is always returned. Using
             // getSession(true) ensures the session exists even on the very first request.
-            final HttpSession session = req.getSession(true);
-            final String uiLocale = toUiLocaleTag(resolveUiLocale(req, cfg));
+            final String uiLocale = toUiLocaleTag(retryIfSessionEnded(() -> resolveUiLocale(req, cfg)));
             final SessionCsrfTokenManager csrf = ComponentUtil.getComponent(SessionCsrfTokenManager.class);
-            final String csrfToken = csrf == null ? "" : csrf.issue(session);
+            final String csrfToken = csrf == null ? "" : retryIfSessionEnded(() -> csrf.issue(req.getSession(true)));
 
             // sort_options: conditionally include click_count and favorite_count entries.
             final List<Map<String, Object>> sortOptions = buildSortOptions(searchLogEnabled, userFavoriteEnabled);

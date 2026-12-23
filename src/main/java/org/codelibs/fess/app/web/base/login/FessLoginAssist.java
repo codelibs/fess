@@ -246,6 +246,32 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
         // nothing
     }
 
+    /**
+     * Gives the login a new session id. When a login or a logout of the same session has ended it meanwhile, there
+     * is nothing left to carry over, and the login goes on to store the user in a new session.
+     */
+    @Override
+    protected void regenerateSessionId() {
+        try {
+            super.regenerateSessionId();
+        } catch (final IllegalStateException e) {
+            if (!isSessionEnded()) {
+                throw e;
+            }
+            logger.debug("The session ended while its id was regenerated.", e);
+        }
+    }
+
+    /**
+     * Tells whether the request has no HTTP session any more, as after a login or a logout of the same session
+     * ended it.
+     *
+     * @return true if there is a request and it has no valid session
+     */
+    private boolean isSessionEnded() {
+        return LaRequestUtil.getOptionalRequest().map(request -> request.getSession(false) == null).orElse(false);
+    }
+
     // ===================================================================================
     //                                                                         Login Check
     //                                                                         ===========
@@ -411,10 +437,22 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
     /**
      * Gets the user bean of the login session as it is, without the password change check.
      *
+     * <p>A login or a logout ends the session while other requests of the same session may be reading it. Such a
+     * request has no login any more, so it gets the empty result, as it would if it had read the session a moment
+     * later. The failure is passed on while the request still has a session.</p>
+     *
      * @return the user bean in the session
      */
     protected OptionalThing<FessUserBean> getSessionUserBeanUnchecked() {
-        return super.getSavedUserBean();
+        try {
+            return super.getSavedUserBean();
+        } catch (final IllegalStateException e) {
+            if (!isSessionEnded()) {
+                throw e;
+            }
+            logger.debug("The session ended while the login user was read.", e);
+            return OptionalThing.empty();
+        }
     }
 
     /**
@@ -657,17 +695,18 @@ public class FessLoginAssist extends TypicalLoginAssist<String, FessUserBean, Fe
     @Override
     protected void checkPermission(final LoginHandlingResource resource) throws LoginRequiredException {
         if (FessAdminAction.class.isAssignableFrom(resource.getActionClass())) {
-            getSavedUserBean().ifPresent(user -> {
-                if (user.hasRoles(fessConfig.getAuthenticationAdminRolesAsArray())) {
-                    return;
-                }
-                final Method executeMethod = resource.getExecuteMethod();
-                final Secured secured = executeMethod.getAnnotation(Secured.class);
-                if (secured != null && user.hasRoles(secured.value())) {
-                    return;
-                }
-                throw new UserRoleLoginException();
-            });
+            // Called once the login check has found a user, so there is none only when the session has ended since.
+            final FessUserBean user =
+                    getSavedUserBean().orElseThrow(() -> new LoginRequiredException("The login session has ended: " + resource));
+            if (user.hasRoles(fessConfig.getAuthenticationAdminRolesAsArray())) {
+                return;
+            }
+            final Method executeMethod = resource.getExecuteMethod();
+            final Secured secured = executeMethod.getAnnotation(Secured.class);
+            if (secured != null && user.hasRoles(secured.value())) {
+                return;
+            }
+            throw new UserRoleLoginException();
         }
     }
 

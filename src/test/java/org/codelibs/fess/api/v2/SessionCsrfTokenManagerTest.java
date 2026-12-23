@@ -119,6 +119,20 @@ public class SessionCsrfTokenManagerTest extends UnitFessTestCase {
         assertTrue(m.verify(session, b));
     }
 
+    @Test
+    public void test_verify_rejectsASessionEndedMeanwhile() {
+        // A login or a logout of the same session can end it after the request has obtained it.
+        final SessionCsrfTokenManager m = new SessionCsrfTokenManager();
+        final HttpSession session = new StubHttpSession() {
+            @Override
+            public Object getAttribute(final String name) {
+                throw new IllegalStateException("getAttribute: Session already invalidated");
+            }
+        };
+
+        assertFalse(m.verify(session, "a-token"));
+    }
+
     // ── m-9: DEBUG log path does not throw ───────────────────────────────────────
 
     @Test

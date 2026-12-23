@@ -1113,6 +1113,52 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_sessionEndedWhileTheCsrfTokenIsRead_issuesOneInANewSession() throws Exception {
+        assertServedByANewSession(SessionCsrfTokenManager.SESSION_ATTR);
+    }
+
+    @Test
+    public void test_sessionEndedWhileTheLocaleIsRead_isServedByANewSession() throws Exception {
+        assertServedByANewSession(LastaWebKey.USER_LOCALE_KEY);
+    }
+
+    /**
+     * Runs the handler on a session that a login or a logout of the same session ends while the handler reads the given
+     * attribute, so that {@code getSession(true)} starts a new one, as Tomcat does.
+     */
+    private void assertServedByANewSession(final String attribute) throws Exception {
+        final StubSession next = new StubSession();
+        final java.util.concurrent.atomic.AtomicBoolean ended = new java.util.concurrent.atomic.AtomicBoolean();
+        final StubSession first = new StubSession() {
+            @Override
+            public Object getAttribute(final String name) {
+                if (attribute.equals(name)) {
+                    ended.set(true);
+                }
+                if (ended.get()) {
+                    throw new IllegalStateException("getAttribute: Session already invalidated");
+                }
+                return super.getAttribute(name);
+            }
+        };
+        final StubRequest request = new StubRequest("GET", "/api/v2/ui/config") {
+            @Override
+            public HttpSession getSession(final boolean create) {
+                return ended.get() ? next : first;
+            }
+        };
+        final CapturingResponse res = new CapturingResponse();
+
+        new UiConfigHandler().handle(request.withLocale(java.util.Locale.ENGLISH), res);
+
+        assertTrue(ended.get(), "the first session must have been read");
+        assertEquals(200, res.status, res.body());
+        final String token = (String) next.getAttribute(SessionCsrfTokenManager.SESSION_ATTR);
+        assertNotNull(token);
+        assertTrue(res.body().contains("\"csrf_token\":\"" + token + "\""), res.body());
+    }
+
+    @Test
     public void test_toUiLocaleTag() {
         assertEquals("", UiConfigHandler.toUiLocaleTag(null));
         assertEquals("", UiConfigHandler.toUiLocaleTag(java.util.Locale.ROOT));
