@@ -364,6 +364,11 @@ Modified" of the General screen turned off. A data store crawl handles such a do
 extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11 file and set the limits
 with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits and ignores these keys.
 
+**Portuguese (Brazil) plurals such as `ações` and `animais` are found by their singular after the index is rebuilt.**
+`brazilian_analyzer` now stems the singular of these plural endings as well as the word as written. An existing index
+keeps the old analyzer until it is rebuilt with Admin > Maintenance > reindex. A protected word with one of these
+endings can also be found by its singular.
+
 **A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
 `authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported
 that the user was saved or deleted or that the password was changed. Now the operation fails. Your commands have to exit
