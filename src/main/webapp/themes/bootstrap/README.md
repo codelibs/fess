@@ -17,8 +17,11 @@ bootstrap/
 │   ├── api.js            # centralised fetch wrapper (CSRF, envelope, SSE)
 │   ├── router.js         # client-side router (pushState, data-spa links)
 │   ├── auth.js           # login, logout, /auth/me probe
-│   ├── search.js         # search, facets, pagination, sort, favorite; header search box and recent searches
-│   ├── suggest.js        # suggest dropdown shared by the header, home and advanced search boxes
+│   ├── search.js         # search, facets, pagination, sort, favorite; header search box
+│   ├── candidates.js     # candidate dropdown controller of the header, home and advanced search boxes
+│   ├── candidate-merge.js # shares that dropdown between recent searches and suggest (no DOM, no API)
+│   ├── suggest.js        # suggest candidate provider
+│   ├── search-history.js # recent-searches candidate provider
 │   ├── advance.js        # advanced search view
 │   ├── cache.js          # cached-document view (sandboxed iframe)
 │   ├── chat.js           # optional RAG chat (rag_chat_enabled feature flag)
@@ -57,7 +60,8 @@ of truth — third-party themes are encouraged to start by copying it.
 | `api.js` | `GET /ui/config` |
 | `auth.js` | `GET /ui/config`, `GET /auth/me`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/password` |
 | `suggest.js` | `GET /suggest-words` |
-| `search.js` | `GET /search`, `GET /search-history`, `GET /labels`, `GET /popular-words`, `GET /related-queries`, `GET /related-content`, `GET /favorites`, `POST /documents/{id}/favorite`, `GET /tags`, `PUT /tags/{id}`, `DELETE /tags/{id}`, `GET /documents/{id}/tags`, `POST /documents/{id}/tags`, `DELETE /documents/{id}/tags/{tagId}` |
+| `search-history.js` | `GET /search-history` |
+| `search.js` | `GET /search`, `GET /labels`, `GET /popular-words`, `GET /related-queries`, `GET /related-content`, `GET /favorites`, `POST /documents/{id}/favorite`, `GET /tags`, `PUT /tags/{id}`, `DELETE /tags/{id}`, `GET /documents/{id}/tags`, `POST /documents/{id}/tags`, `DELETE /documents/{id}/tags/{tagId}` |
 | `app.js` | `GET /popular-words` |
 | `cache.js` | `GET /cache/{id}` |
 | `profile.js` | `POST /auth/password` |
@@ -65,6 +69,12 @@ of truth — third-party themes are encouraged to start by copying it.
 
 Result links go through `go/` rather than the API, so the click is logged by the same
 redirect the JSP pages use.
+
+The home and header search boxes show one candidate list. While a box is empty it holds the
+recent searches of the logged-in user. For typed text it holds the recent searches that start
+with that text (`GET /search-history?q=`), then the suggestions: at most ten rows, shared as
+`candidate-merge.js` describes. When both are requested at once, each is given up after one
+second; a single request is waited for. The advanced search offers the suggestions only.
 
 ## Streaming chat (`/chat/stream`)
 
@@ -129,6 +139,9 @@ All state-changing requests echo the token returned by `/ui/config` in
 the `X-Fess-CSRF-Token` HTTP header. The token rotates on login and
 logout; `auth.js` re-reads it from `/ui/config` after each change (or
 directly from the logout response body if the server embeds it there).
+A chat request refused because the token went stale (for example after a
+login in another tab) is sent once more with a new token, if `/auth/me`
+still names the same user.
 
 ## XSS-safety
 

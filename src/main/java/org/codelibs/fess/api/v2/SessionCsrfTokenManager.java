@@ -81,7 +81,8 @@ public class SessionCsrfTokenManager {
      *
      * @param session the HTTP session holding the stored token
      * @param provided the candidate token to validate (typically from a request header or form field)
-     * @return {@code true} when both tokens are non-empty and equal in constant time
+     * @return {@code true} when both tokens are non-empty and equal in constant time; {@code false} also
+     *         when the session has been ended, as by a login or a logout of the same session
      */
     public boolean verify(final HttpSession session, final String provided) {
         if (provided == null || provided.isEmpty()) {
@@ -91,7 +92,15 @@ public class SessionCsrfTokenManager {
             }
             return false;
         }
-        final Object stored = session.getAttribute(SESSION_ATTR);
+        final Object stored;
+        try {
+            stored = session.getAttribute(SESSION_ATTR);
+        } catch (final IllegalStateException e) {
+            if (logger.isDebugEnabled()) {
+                logger.debug("[csrf.verify] rejected: session ended; sessionIdHash={}", redactSessionId(session), e);
+            }
+            return false;
+        }
         if (!(stored instanceof final String s) || s.isEmpty()) {
             if (logger.isDebugEnabled()) {
                 logger.debug("[csrf.verify] rejected: no stored token in session; sessionIdHash={}", redactSessionId(session));

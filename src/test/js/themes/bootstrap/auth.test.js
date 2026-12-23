@@ -44,6 +44,7 @@ import {
   endSession,
   isSessionGone,
   isSessionEnded,
+  isCsrfRefusal,
   localizePasswordError,
   isPasskeyEnabled,
   isPasskeyLoginAvailable,
@@ -701,6 +702,32 @@ describe("attach — locked login modal", () => {
   });
 });
 
+// What shows data of the logged-in user drops it on this event, so it must not depend on the header
+// having #auth-controls.
+describe("fess:auth:state", () => {
+  let listener;
+  beforeEach(() => {
+    listener = vi.fn();
+    document.addEventListener("fess:auth:state", listener);
+  });
+  afterEach(() => document.removeEventListener("fess:auth:state", listener));
+
+  it.each([
+    ["a login", { authenticated: true, user: { name: "Al" } }],
+    ["a guest", { authenticated: false }],
+  ])("is sent for %s, also without #auth-controls", async (_what, me) => {
+    api.get.mockResolvedValueOnce(me);
+    await probeMe();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("is sent by endSession()", async () => {
+    api.get.mockResolvedValueOnce({ csrf_token: "fresh" });
+    await endSession();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("endSession", () => {
   it("shows the guest login link and takes a CSRF token for the new session", async () => {
     document.body.innerHTML = '<ul id="auth-controls"></ul>';
@@ -1347,5 +1374,20 @@ describe("localizePasswordError (positional substitution)", () => {
     expect(msg).toContain("8");
 
     vi.unstubAllGlobals();
+  });
+});
+
+describe("isCsrfRefusal", () => {
+  it("is true for a 403 forbidden without a reason", () => {
+    expect(isCsrfRefusal({ httpStatus: 403, code: "forbidden" })).toBe(true);
+  });
+
+  it.each([
+    ["another status", { httpStatus: 400, code: "forbidden" }],
+    ["another code", { httpStatus: 403, code: "password_change_required" }],
+    ["a refusal that names its reason", { httpStatus: 403, code: "forbidden", details: { reason: "chat_not_permitted" } }],
+    ["no error", undefined],
+  ])("is false for %s", (_name, err) => {
+    expect(isCsrfRefusal(err)).toBe(false);
   });
 });

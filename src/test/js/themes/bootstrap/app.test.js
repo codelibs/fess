@@ -56,17 +56,17 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/search.js", () => ({
   runFromUrl: vi.fn(),
   refresh: vi.fn(),
   clearSearchState: vi.fn(),
-  attachSearchHistory: vi.fn(),
   renderPopularWords: vi.fn(),
   initSearchOptions: vi.fn(),
   forgetNum: vi.fn(),
   cancelSearch: vi.fn(),
 }));
-vi.mock("../../../../main/webapp/themes/bootstrap/assets/suggest.js", () => ({ attachSuggest: vi.fn() }));
+vi.mock("../../../../main/webapp/themes/bootstrap/assets/candidates.js", () => ({ attachCandidates: vi.fn(() => ({ close: () => {} })) }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/chat.js", () => ({
   attach: vi.fn(),
   attachInline: vi.fn(),
   attachStandalone: vi.fn(),
+  reset: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/router.js", () => ({
   historyState: vi.fn((s) => ({ ...s })),
@@ -87,7 +87,8 @@ import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
 import * as i18n from "../../../../main/webapp/themes/bootstrap/assets/i18n.js";
 import * as auth from "../../../../main/webapp/themes/bootstrap/assets/auth.js";
 import * as search from "../../../../main/webapp/themes/bootstrap/assets/search.js";
-import { attachSuggest } from "../../../../main/webapp/themes/bootstrap/assets/suggest.js";
+import { attachCandidates } from "../../../../main/webapp/themes/bootstrap/assets/candidates.js";
+import { SEARCH_BOX_OPTIONS } from "../../../../main/webapp/themes/bootstrap/assets/candidate-merge.js";
 import * as chat from "../../../../main/webapp/themes/bootstrap/assets/chat.js";
 import * as router from "../../../../main/webapp/themes/bootstrap/assets/router.js";
 import * as errorView from "../../../../main/webapp/themes/bootstrap/assets/error.js";
@@ -104,9 +105,9 @@ const { renderHomeFlash, hasSearchQuery, updateAdvanceLinks, registerRoutes, mai
   "../../../../main/webapp/themes/bootstrap/assets/app.js"
 );
 
-// suggest.js is mocked for the rest of this file; the home suggest tests below switch the mock over to
+// candidates.js is mocked for the rest of this file; the home suggest tests below switch the mock over to
 // the real implementation, so the wiring app.js does is checked against the real thing.
-const actualSuggest = await vi.importActual("../../../../main/webapp/themes/bootstrap/assets/suggest.js");
+const actualCandidates = await vi.importActual("../../../../main/webapp/themes/bootstrap/assets/candidates.js");
 
 /** Let queued microtasks (deferred focus, async awaits) settle. */
 const flush = () => new Promise((r) => setTimeout(r));
@@ -157,6 +158,7 @@ beforeEach(() => {
   // clearAllMocks wipes implementations set inside the mock factory, so restore
   // the ones whose return values main()/handlers depend on.
   api.getConfig.mockReturnValue({ features: {} });
+  api.isAuthenticated.mockReturnValue(false);
   api.get.mockResolvedValue({ popular_words: [] });
   api.init.mockResolvedValue(undefined);
   i18n.init.mockResolvedValue(undefined);
@@ -581,7 +583,9 @@ describe("home search form", () => {
     expect(document.querySelector("#home-search-form button[type=submit]").disabled).toBe(false);
   });
 
-  it("wires the suggest and the recent searches to the home box once", () => {
+  it("wires one candidate list for the recent searches and the suggest to the home box, once", () => {
+    api.getConfig.mockReturnValue({ features: { search_history: true } });
+    api.isAuthenticated.mockReturnValue(true);
     mountFullDom();
     document.getElementById("home-search-form").insertAdjacentHTML("beforeend", '<ul id="home-suggest-dropdown"></ul>');
     registerRoutes();
@@ -591,23 +595,29 @@ describe("home search form", () => {
 
     const input = document.getElementById("contentQuery");
     const dropdown = document.getElementById("home-suggest-dropdown");
-    expect(attachSuggest).toHaveBeenCalledTimes(1);
-    expect(search.attachSearchHistory).toHaveBeenCalledTimes(1);
-    expect(search.attachSearchHistory).toHaveBeenCalledWith(input, dropdown);
+    expect(attachCandidates).toHaveBeenCalledTimes(1);
+    expect(attachCandidates).toHaveBeenCalledWith(input, dropdown, expect.any(Array), SEARCH_BOX_OPTIONS);
+    const [, , providers] = attachCandidates.mock.calls[0];
+    expect(providers).toHaveLength(2);
+    // The recent searches come first, and both take typed text.
+    expect(providers.map((p) => p.labelKey)).toEqual(["search_history.title", "aria.search_suggestions"]);
+    expect(providers.map((p) => p.accepts({ trigger: "input", query: "he" }))).toEqual([true, true]);
   });
 });
 
-// The home box with the real suggest.js (api.js is still the mock). attachSearchHistory stays a stub
-// whose close() is watched: the history list itself is tested in search-history.test.js.
+// The home box with the real candidates.js and suggest.js (api.js is still the mock). The controller's close()
+// is watched; the history list itself is tested in search-history.test.js.
 describe("home suggest (real suggest.js)", () => {
-  let historyClose;
+  let closeList;
   let requests;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    attachSuggest.mockImplementation(actualSuggest.attachSuggest);
-    historyClose = vi.fn();
-    search.attachSearchHistory.mockImplementation(() => ({ close: historyClose }));
+    attachCandidates.mockImplementation((...args) => {
+      const controller = actualCandidates.attachCandidates(...args);
+      closeList = vi.fn(controller.close);
+      return { ...controller, close: closeList };
+    });
     requests = [];
     api.get.mockImplementation((path, params) => {
       if (path !== "/suggest-words") return Promise.resolve({ popular_words: [] });
@@ -618,8 +628,7 @@ describe("home suggest (real suggest.js)", () => {
     });
   });
   afterEach(() => {
-    attachSuggest.mockReset();
-    search.attachSearchHistory.mockReset();
+    attachCandidates.mockReset();
     vi.useRealTimers();
   });
 
@@ -647,7 +656,7 @@ describe("home suggest (real suggest.js)", () => {
     input.dispatchEvent(new Event("input"));
     await vi.advanceTimersByTimeAsync(waitMs);
   };
-  const candidates = (dd) => [...dd.querySelectorAll("li")].map((li) => li.textContent);
+  const candidates = (dd) => [...dd.querySelectorAll(".candidate-text")].map((el) => el.textContent);
   const pressKey = (input, key) => {
     const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
     input.dispatchEvent(ev);
@@ -746,14 +755,14 @@ describe("home suggest (real suggest.js)", () => {
       expect(home.dd.classList.contains("d-none")).toBe(true);
     });
 
-    it("closes an open list and the recent searches too", async () => {
+    it("closes an open list", async () => {
       mountFullDom();
       const home = await visitHome();
       await showCandidates(home);
-      historyClose.mockClear();
+      closeList.mockClear();
       leave(home);
       expect(home.dd.children.length).toBe(0);
-      expect(historyClose).toHaveBeenCalledTimes(1);
+      expect(closeList).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -762,7 +771,7 @@ describe("home suggest (real suggest.js)", () => {
     const home = await visitHome();
     await home.visit();
     await home.visit();
-    expect(attachSuggest).toHaveBeenCalledTimes(1);
+    expect(attachCandidates).toHaveBeenCalledTimes(1);
 
     await typeIn(home.input, "he");
     expect(requests).toHaveLength(1);
@@ -774,14 +783,14 @@ describe("home suggest (real suggest.js)", () => {
     expect(router.navigate).toHaveBeenCalledTimes(1);
   });
 
-  it("closes the history once per submit however often the home view was visited", async () => {
+  it("closes the list once per submit however often the home view was visited", async () => {
     mountFullDom();
     const home = await visitHome();
     await home.visit();
     await home.visit();
-    historyClose.mockClear();
+    closeList.mockClear();
     home.form.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(historyClose).toHaveBeenCalledTimes(1);
+    expect(closeList).toHaveBeenCalledTimes(1);
   });
 });
 

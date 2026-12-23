@@ -388,10 +388,12 @@ public class SessionDataSerializer {
                     scratch.reset();
                     kryo.writeClassAndObject(scratch, value);
                     final byte[] bytes = scratch.toBytes();
-                    total += bytes.length + name.length() * 3 + 10;
-                    if (total > MAX_PAYLOAD_BYTES - 64) {
+                    final int newTotal = total + bytes.length + name.length() * 3 + 10;
+                    if (newTotal > MAX_PAYLOAD_BYTES - 64) {
                         throw new KryoException("The stored session would exceed " + MAX_PAYLOAD_BYTES + " bytes.");
                     }
+                    // counted only once it is kept, so that a skipped attribute takes no room from the next ones
+                    total = newTotal;
                     entries.put(name, bytes);
                 } catch (final RuntimeException e) {
                     kryo.reset();
@@ -850,20 +852,23 @@ public class SessionDataSerializer {
         public void write(final Kryo kryo, final Output output, final LruHashMap<Object, Object> map) {
             final List<Object> keys = new ArrayList<>();
             final List<Object> values = new ArrayList<>();
-            // The map is not thread safe and a request of the same session may change it meanwhile.
+            // The map is not thread safe and a request of the same session may change it meanwhile, which
+            // UserInfoHelper does under the lock of the map.
             // Entries are visited, not looked up, because a lookup of this map moves the entry.
-            for (int attempt = 1;; attempt++) {
-                keys.clear();
-                values.clear();
-                try {
-                    for (final Map.Entry<Object, Object> entry : map.entrySet()) {
-                        keys.add(entry.getKey());
-                        values.add(entry.getValue());
-                    }
-                    break;
-                } catch (final ConcurrentModificationException e) {
-                    if (attempt >= SNAPSHOT_RETRY) {
-                        throw e;
+            synchronized (map) {
+                for (int attempt = 1;; attempt++) {
+                    keys.clear();
+                    values.clear();
+                    try {
+                        for (final Map.Entry<Object, Object> entry : map.entrySet()) {
+                            keys.add(entry.getKey());
+                            values.add(entry.getValue());
+                        }
+                        break;
+                    } catch (final ConcurrentModificationException e) {
+                        if (attempt >= SNAPSHOT_RETRY) {
+                            throw e;
+                        }
                     }
                 }
             }

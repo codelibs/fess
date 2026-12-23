@@ -2,7 +2,10 @@ import * as api from "./api.js";
 import { t, languageLabel, getLocale } from "./i18n.js";
 import { escapeHtml, formatFileSize, formatDate, renderHighlightedSnippet, renderSnippetText, sanitizeAdminHtml } from "./format.js";
 import { historyState, navigate } from "./router.js";
-import { attachSuggest, isImeKey } from "./suggest.js";
+import { attachCandidates } from "./candidates.js";
+import { SEARCH_BOX_OPTIONS } from "./candidate-merge.js";
+import { createSearchHistoryProvider } from "./search-history.js";
+import { createSuggestProvider } from "./suggest.js";
 
 /** Guard: prevent duplicate event-listener registration on hot-reload. */
 let attached = false;
@@ -1649,16 +1652,19 @@ async function runSearch() {
   }
 }
 
-/** Guard: prevent duplicate fess:route:change listener registration. */
-let routeListenerAttached = false;
-/** The header's suggest and recent-searches controllers (see attach()); closed on submit and route change. */
-let headerSuggest;
-let headerSearchHistory;
+/** Guard: prevent duplicate registration of the listeners that close the header's candidate list. */
+let closeListenersAttached = false;
+/** The candidate list of the header search box (see attach()); closed on submit and route change, reverted on login state change. */
+let headerCandidates;
 
-/** Drop the header's suggest list, recent-searches list and every request still pending for them. */
-function closeHeaderSuggest() {
-  if (headerSuggest) headerSuggest.close();
-  if (headerSearchHistory) headerSearchHistory.close();
+/** Drop the header's candidate list and every request still pending for it. */
+function closeHeaderCandidates() {
+  headerCandidates?.close();
+}
+
+/** Like closeHeaderCandidates(), and take back a candidate the keys wrote into the box: a login state change. */
+function revertHeaderCandidates() {
+  headerCandidates?.revert();
 }
 
 /** How long after a header search the same search submitted again counts as a double submit. */
@@ -1685,188 +1691,19 @@ export function isRepeatedSubmit(query) {
   return false;
 }
 
-/** The search URL that re-runs a /search-history entry, with the parameter names runFromUrl() reads. */
-function searchHistoryUrl(entry) {
-  const params = new URLSearchParams();
-  params.set("q", entry.q);
-  for (const [name, values] of Object.entries(entry.fields || {})) {
-    (values || []).forEach(v => params.append("fields." + name, v));
-  }
-  (entry.ex_q || []).forEach(v => params.append("ex_q", v));
-  if (entry.sort) params.set("sort", entry.sort);
-  (entry.lang || []).forEach(v => params.append("lang", v));
-  return "search?" + params.toString();
-}
-
-/** A one-line summary of a /search-history entry's conditions; "" when it has none. */
-function searchHistorySummary(entry) {
-  const parts = [];
-  Object.values(entry.fields || {}).forEach(values => parts.push(...(values || [])));
-  parts.push(...(entry.ex_q || []));
-  if (entry.sort) {
-    const opt = ((api.getConfig() || {}).sort_options || []).find(o => o.value === entry.sort);
-    parts.push(opt && opt.label_key ? t(opt.label_key) : entry.sort);
-  }
-  (entry.lang || []).forEach(v => parts.push(languageLabel(v)));
-  return parts.join(", ");
-}
-
 /**
- * Show the logged-in user's recent searches (GET /search-history) in a search box's suggest
- * dropdown when the user clicks the empty box or presses ArrowDown in it, and re-run the chosen
- * one with its conditions through the router. Focus alone does not open the list, so the home
- * view's autofocus and other programmatic focus stay quiet. Keyboard handling
- * (ArrowUp/ArrowDown/Enter/Escape), blur-to-close and the ARIA attributes mirror the suggest
- * of suggest.js. Typing closes the list so the normal suggest takes over. The request is made only
- * when features.search_history is on and the user is logged in; an empty list or a failed
- * request leaves the dropdown closed. The suggest's keyboard handler stands aside while
- * the dropdown holds history entries (.search-history-item).
- *
- * A request in flight carries a generation number: closing the list (typing, Escape, blur, the
- * owner's close()) moves it on, and a response of an older generation is dropped, so it cannot
- * open the list afterwards.
- *
- * @param {HTMLInputElement} input    - the search box
- * @param {HTMLElement}      dropdown - the box's suggest <ul role="listbox">
- * @returns {{ close: () => void } | undefined} close: close the list and drop the request in flight
- *   (the owner calls it when the form is submitted or the route changes)
+ * H.4: Subscribe once to the events that make the header's candidate list stale. Any navigation closes
+ * it: the route does not matter, as "/" is the home or the results page depending on q, and the event
+ * fires before the new route's handler runs, so it cannot close a list the new page has opened. A login
+ * state change closes it too, so that the recent searches of one user are not left for the next one.
+ * The guard prevents double-registration if attach() is ever called a second time (the `attached` flag
+ * above normally stops that, but the guard is cheap insurance).
  */
-export function attachSearchHistory(input, dropdown) {
-  if (!input || !dropdown) return;
-  let entries = [];
-  let index = -1;
-  let loading = false;
-  let generation = 0;
-  const items = () => dropdown.querySelectorAll(".search-history-item");
-  // The box is left when something else has the focus, and also when the tab or window was switched:
-  // blur fires then, but the input stays the activeElement and only document.hasFocus() tells.
-  const isLeft = () => !document.hasFocus() || document.activeElement !== input;
-  // The entries in the dropdown are the state: a suggest render replaces them, and
-  // the suggest's close() removes them.
-  const isOpen = () => items().length > 0 && !dropdown.classList.contains("d-none");
-  // A request in flight is not in the DOM yet, so it is dropped here, not by what close() finds there.
-  // Resetting `loading` lets an open() that follows at once start, whatever the old request still does.
-  const cancelRequest = () => {
-    generation++;
-    loading = false;
-  };
-  const close = () => {
-    cancelRequest();
-    if (!dropdown.querySelector(".search-history-heading, .search-history-item")) return;
-    while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
-    dropdown.classList.add("d-none");
-    input.setAttribute("aria-expanded", "false");
-    input.removeAttribute("aria-activedescendant");
-    entries = [];
-    index = -1;
-  };
-  const choose = (entry) => {
-    close();
-    navigate(searchHistoryUrl(entry));
-  };
-  const render = () => {
-    while (dropdown.firstChild) dropdown.removeChild(dropdown.firstChild);
-    // The heading is not a .list-group-item (the suggest's key handling treats those as
-    // choosable), so it has no display:block to suppress the <li> bullet: list-unstyled does.
-    dropdown.appendChild(el("li", {
-      className: "search-history-heading list-unstyled px-3 py-1 small text-body-secondary",
-      text: t("search_history.title"),
-      attrs: { role: "presentation" }
-    }));
-    entries.forEach((entry, i) => {
-      const li = el("li", {
-        className: "list-group-item search-history-item",
-        attrs: { role: "option", id: input.id + "-history-" + i, "aria-selected": "false" }
-      });
-      li.appendChild(el("span", { className: "search-history-query", text: entry.q }));
-      const summary = searchHistorySummary(entry);
-      if (summary) {
-        li.appendChild(el("small", { className: "search-history-conditions text-body-secondary ms-2", text: summary }));
-      }
-      // Defensive: stopPropagation keeps a mousedown handler further up from treating a history
-      // entry as a suggest candidate (the dropdown has none today).
-      li.addEventListener("mousedown", e => { e.preventDefault(); e.stopPropagation(); choose(entry); });
-      dropdown.appendChild(li);
-    });
-    dropdown.classList.remove("d-none");
-    input.setAttribute("aria-expanded", "true");
-    input.removeAttribute("aria-activedescendant");
-    index = -1;
-  };
-  const open = async () => {
-    if (loading || isOpen() || input.value.trim() !== "") return;
-    if (!api.getConfig()?.features?.search_history || !api.isAuthenticated()) return;
-    loading = true;
-    const requestGeneration = generation;
-    let data;
-    try {
-      data = (await api.get("/search-history")).data;
-    } catch {
-      return; // best-effort, like suggest: no error banner
-    } finally {
-      if (requestGeneration === generation) loading = false;
-    }
-    if (requestGeneration !== generation) return;
-    if (!Array.isArray(data) || data.length === 0) return;
-    // The user may have typed or left the box while the request was in flight.
-    if (isLeft() || input.value.trim() !== "") return;
-    entries = data;
-    render();
-  };
-  input.addEventListener("click", open);
-  input.addEventListener("input", close);
-  input.addEventListener("keydown", ev => {
-    if (isImeKey(ev)) return;
-    if (!isOpen()) {
-      // A request in flight has opened nothing yet: Escape still has to drop it. The key itself is left alone.
-      if (ev.key === "Escape") cancelRequest();
-      // ArrowDown in the empty box opens the list, unless the suggest already took the key.
-      if (ev.key === "ArrowDown" && !ev.defaultPrevented && input.value.trim() === "") {
-        ev.preventDefault();
-        open();
-      }
-      return;
-    }
-    const list = items();
-    if (ev.key === "ArrowDown") {
-      ev.preventDefault();
-      index = index >= list.length - 1 ? 0 : index + 1;
-    } else if (ev.key === "ArrowUp") {
-      ev.preventDefault();
-      index = index <= 0 ? list.length - 1 : index - 1;
-    } else if (ev.key === "Enter" && index >= 0) {
-      ev.preventDefault();
-      choose(entries[index]);
-      return;
-    } else if (ev.key === "Escape") {
-      close();
-      return;
-    } else {
-      return;
-    }
-    list.forEach((it, i) => {
-      const active = i === index;
-      it.classList.toggle("active", active);
-      it.setAttribute("aria-selected", active ? "true" : "false");
-    });
-    input.setAttribute("aria-activedescendant", list[index].id);
-  });
-  input.addEventListener("blur", () => setTimeout(() => { if (isLeft()) close(); }, 150));
-  return { close };
-}
-
-/**
- * H.4: Subscribe once to the fess:route:change event so that any navigation closes the header's
- * suggest lists and drops what is pending for them. The route does not matter: "/" is the home or
- * the results page depending on q, and the event fires before the new route's handler runs, so
- * it cannot close a list the new page has opened. The guard prevents double-registration if
- * attach() is ever called a second time (the `attached` flag above normally
- * stops that, but the guard is cheap insurance).
- */
-function ensureRouteListener() {
-  if (routeListenerAttached) return;
-  routeListenerAttached = true;
-  document.addEventListener("fess:route:change", closeHeaderSuggest);
+function ensureCloseListeners() {
+  if (closeListenersAttached) return;
+  closeListenersAttached = true;
+  document.addEventListener("fess:route:change", closeHeaderCandidates);
+  document.addEventListener("fess:auth:state", revertHeaderCandidates);
 }
 
 // ─── Phase 3: Search option selects ──────────────────────────────────────────
@@ -2173,7 +2010,7 @@ export function attach() {
   }
   attached = true;
   ensureOsddLink();
-  ensureRouteListener(); // H.4: close the suggest lists when navigating
+  ensureCloseListeners(); // H.4: close the candidate list when navigating or the login state changes
   const form = document.getElementById("search-form");
   const input = document.getElementById("query");
   const dropdown = document.getElementById("suggest-dropdown");
@@ -2187,7 +2024,7 @@ export function attach() {
       state.fields = {};
       state.facetQueries = [];
       // A fetch that typing scheduled just before Enter would open the list over the results.
-      closeHeaderSuggest();
+      closeHeaderCandidates();
       // C.16: keep home-search-input in sync when submitting from the header
       syncSearchInputs(q);
       // Reflect the query in the address bar: build the /search URL from the new
@@ -2287,13 +2124,16 @@ export function attach() {
       navigate("search?" + params.toString());
     });
   }
-  headerSuggest = attachSuggest(input, dropdown, {
-    submitOnSelect: true,
-    lang: () => state.lang,
-    label: () => state.fields?.label,
-  });
-  // Recent searches of the logged-in user, shown in the same dropdown while #query is empty.
-  headerSearchHistory = attachSearchHistory(input, dropdown);
+  // One list for the box: the recent searches while it is empty, the matching ones and the suggest for
+  // typed text.
+  headerCandidates = attachCandidates(input, dropdown, [
+    createSearchHistoryProvider(),
+    createSuggestProvider({
+      submitOnSelect: true,
+      lang: () => state.lang,
+      label: () => state.fields?.label,
+    }),
+  ], SEARCH_BOX_OPTIONS);
   // Geo filter apply/clear is handled by the drawer's main Search / Clear buttons
   // (geo inputs were migrated into #searchOptions); no separate geo buttons.
 

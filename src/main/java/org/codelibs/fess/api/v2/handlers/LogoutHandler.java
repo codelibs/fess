@@ -99,6 +99,8 @@ public class LogoutHandler {
                 // FessLoginAssist.logout() may have already invalidated the session.
             }
         }
+        // As LogoutAction does: the cookie of the user code must not stay in the browser after the login ended.
+        ComponentUtil.getUserInfoHelper().deleteUserCodeFromCookie(req);
         final Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("ok", true);
         if (StringUtil.isNotBlank(redirectUrl)) {

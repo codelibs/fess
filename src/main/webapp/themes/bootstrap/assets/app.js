@@ -4,7 +4,10 @@ import { t, setPageTitle } from "./i18n.js";
 import { sanitizeAdminHtml } from "./format.js";
 import * as auth from "./auth.js";
 import * as search from "./search.js";
-import { attachSuggest } from "./suggest.js";
+import { attachCandidates } from "./candidates.js";
+import { SEARCH_BOX_OPTIONS } from "./candidate-merge.js";
+import { createSearchHistoryProvider } from "./search-history.js";
+import { createSuggestProvider } from "./suggest.js";
 import * as chat from "./chat.js";
 import * as router from "./router.js";
 import * as errorView from "./error.js";
@@ -243,32 +246,33 @@ function attachHomeView() {
   // Autofocus the search box when the home view is revealed (parity with index.jsp).
   // Deferred so it wins over showView()'s heading focus.
   if (input) { Promise.resolve().then(() => input.focus()); }
-  // #1 (parity index.jsp:135-137): attach the shared suggest dropdown to the home
-  // search box, forwarding the selected home languages as the suggest lang filter.
+  // #1 (parity index.jsp:135-137): attach the candidate list to the home search box: the recent
+  // searches while it is empty, the matching ones and the suggest for typed text.
   const homeSuggest = document.getElementById("home-suggest-dropdown");
   if (input && homeSuggest && !input.dataset.suggestAttached) {
     input.dataset.suggestAttached = "1";
-    const suggest = attachSuggest(input, homeSuggest, {
-      // submitOnSelect: true — clicking a suggestion on the home page submits the search
-      // form immediately, matching default-JSP suggestor.js and results-page header behavior.
-      submitOnSelect: true,
-      get lang() {
-        // Home and results share the single #searchOptions drawer (JSP parity),
-        // so the suggest lang filter reads the drawer's #langSearchOption select.
-        const sel = document.getElementById("langSearchOption");
-        return sel ? Array.from(sel.selectedOptions).map(o => o.value).filter(v => v !== "") : [];
-      }
-    });
-    // Recent searches of the logged-in user, shown in the same dropdown while the box is empty.
-    const searchHistory = search.attachSearchHistory(input, homeSuggest);
+    const candidates = attachCandidates(input, homeSuggest, [
+      createSearchHistoryProvider(),
+      createSuggestProvider({
+        // submitOnSelect: true — clicking a suggestion on the home page submits the search
+        // form immediately, matching default-JSP suggestor.js and results-page header behavior.
+        submitOnSelect: true,
+        get lang() {
+          // Home and results share the single #searchOptions drawer (JSP parity),
+          // so the suggest lang filter reads the drawer's #langSearchOption select.
+          const sel = document.getElementById("langSearchOption");
+          return sel ? Array.from(sel.selectedOptions).map(o => o.value).filter(v => v !== "") : [];
+        }
+      }),
+    ], SEARCH_BOX_OPTIONS);
     // A fetch still pending when the form is submitted or the route changes would open a list on the
     // next screen. The route does not matter: "/" is the home or the results page depending on q.
-    const closeHomeSuggest = () => {
-      suggest?.close();
-      searchHistory?.close();
-    };
-    form?.addEventListener("submit", closeHomeSuggest);
-    document.addEventListener("fess:route:change", closeHomeSuggest);
+    // A login state change makes the recent searches of the previous user stale.
+    const closeHomeCandidates = () => candidates.close();
+    form?.addEventListener("submit", closeHomeCandidates);
+    document.addEventListener("fess:route:change", closeHomeCandidates);
+    // A login state change also takes back a query of the previous user that the keys wrote into the box.
+    document.addEventListener("fess:auth:state", () => candidates.revert());
   }
   // The home options Clear button is the shared drawer #searchOptionsClearButton,
   // wired in search.js attach(); no separate home clear handler is needed.
@@ -492,8 +496,46 @@ export function dispatchOrGate() {
   router.dispatch();
 }
 
-/** Fetch the config for the user who just logged in or out, then re-run the route. */
-async function refreshForUser() {
+/**
+ * True when running the route as a guest would leave for the identity provider: a page that
+ * requires login, or the profile, which asks for a login itself.
+ */
+function wouldLeaveForSso() {
+  const path = router.currentPath();
+  return api.getConfig()?.features?.sso_enabled === true
+    && (path === "/profile" || (auth.isLoginGateClosed() && isLoginGatedPath(path)));
+}
+
+/**
+ * For a page that may not leave for the identity provider by itself: say that it needs a login,
+ * and offer the way there.
+ */
+function showLoginRequired() {
+  const notice = document.createElement("div");
+  notice.className = "alert alert-info";
+  notice.setAttribute("role", "status");
+  notice.textContent = t("flash.login_required");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn-primary";
+  button.textContent = t("auth.login");
+  button.addEventListener("click", () => auth.promptLogin());
+  document.getElementById("error-view").replaceChildren(notice, button);
+  showView("error-view");
+  // The tab title still names what the previous user searched for.
+  setPageTitle();
+}
+
+/**
+ * Fetch the config for the user who just logged in or out, then re-run the route.
+ *
+ * @param {boolean} [background] a logout found by auth.recheckUser(), not made in this tab: offer
+ *   the login rather than leave the page for an identity provider, which may sign the user
+ *   straight back in
+ * @param {boolean} [heldBack] the session now has to change its password: offer the login and
+ *   leave the route alone
+ */
+async function refreshForUser(background = false, heldBack = false) {
   try {
     await api.init();
   } catch (e) {
@@ -501,6 +543,13 @@ async function refreshForUser() {
   }
   search.initSearchOptions();
   renderChatNavLink();
+  // Nor is a route run for a session that is held back: its requests would end that session.
+  if (heldBack || (background && wouldLeaveForSso())) {
+    // The header's search box still holds what the previous user searched for.
+    search.clearSearchState();
+    showLoginRequired();
+    return;
+  }
   dispatchOrGate();
 }
 
@@ -665,8 +714,15 @@ export async function main() {
     // intentionally not called. (#chat-column stays d-none as defined in index.html.)
     // The config depends on the user (label options, default labels and sort), so fetch it
     // again after a login or logout and run the current route for the new user.
-    document.addEventListener("fess:auth:login", () => refreshForUser());
+    // The chat keeps its conversation and session id in the page, which never reloads: drop them
+    // whenever the user changes (login, logout, a session that ended), so that the next /chat is
+    // not the previous user's conversation sent under the previous user's session id.
+    document.addEventListener("fess:auth:login", () => {
+      chat.reset();
+      refreshForUser();
+    });
     document.addEventListener("fess:auth:logout", ev => {
+      chat.reset();
       // JSP parity: the page size was remembered in the session that just ended.
       search.forgetNum();
       // Leaving for the identity provider's logout: do not reload or re-gate this page, which
@@ -680,10 +736,13 @@ export async function main() {
         router.redirect("./", { replace: true });
         return;
       }
-      refreshForUser();
+      // Another user takes over: the login that follows fetches the config and runs the route.
+      if (ev.detail?.loginFollows) return;
+      refreshForUser(ev.detail?.background === true, ev.detail?.heldBack === true);
     });
     // A search answered auth_required: the session ended while the site requires login.
     document.addEventListener("fess:auth:required", async () => {
+      chat.reset();
       if (!auth.isLoginRequired()) return;
       await auth.endSession();
       showLoginGate();

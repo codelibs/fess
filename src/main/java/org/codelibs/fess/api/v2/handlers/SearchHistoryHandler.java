@@ -30,6 +30,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.api.v2.V2ErrorCode;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -54,6 +55,11 @@ import tools.jackson.databind.ObjectMapper;
  * conditions, extra queries, sort and explicitly requested languages), restricted to first-page
  * searches made through {@code /api/v2/search} on the current virtual host.</p>
  *
+ * <p>The optional {@code q} parameter restricts the result to the searches whose typed query
+ * starts with it, ignoring the case of ASCII letters. It is matched against the
+ * {@code originalSearchWord} field, so searches logged without that field never match. Leading and
+ * trailing whitespace of {@code q} is ignored, and a blank value is the same as no value.</p>
+ *
  * <p>The response payload is:</p>
  *
  * <pre>{@code
@@ -73,6 +79,7 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>Both {@code search.history.enabled} and the search log must be enabled.</li>
  *   <li>A user must be logged in. The user id is taken from the login session only; the
  *       client-suppliable user code is never used as an identity here.</li>
+ *   <li>{@code q} must not be longer than {@code api.param.max.length}.</li>
  * </ol>
  *
  * <p>MJ-30 i18n contract: {@code error.message} values are developer-facing
@@ -125,6 +132,8 @@ public class SearchHistoryHandler {
                 ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.AUTH_REQUIRED, "no user session");
                 return;
             }
+            final String q = V2ParamValidator.checkMaxLength(req.getParameter("q"), fessConfig.getApiParamMaxLengthOrDefault(), "q");
+            final String searchWordPrefix = SearchLog.toOriginalSearchWord(q);
             final int size = fessConfig.getSearchHistorySizeAsInteger();
             final List<Map<String, Object>> data = new ArrayList<>();
             if (size > 0) {
@@ -132,7 +141,7 @@ public class SearchHistoryHandler {
                 final String virtualHostKey = ComponentUtil.getVirtualHostHelper().getVirtualHostKey();
                 final List<SearchLog> logs =
                         selectSearchLogs(userId, StringUtil.isNotBlank(virtualHostKey) ? virtualHostKey : StringUtil.EMPTY,
-                                (int) Math.min((long) size * FETCH_SIZE_FACTOR, MAX_FETCH_SIZE));
+                                searchWordPrefix, (int) Math.min((long) size * FETCH_SIZE_FACTOR, MAX_FETCH_SIZE));
                 final Set<String> seen = new HashSet<>();
                 for (final SearchLog searchLog : logs) {
                     if (data.size() >= size) {
@@ -152,6 +161,8 @@ public class SearchHistoryHandler {
             payload.put("record_count", data.size());
             payload.put("data", data);
             ComponentUtil.getV2EnvelopeWriter().writeSuccess(res, payload);
+        } catch (final InvalidRequestParameterException e) {
+            ComponentUtil.getV2EnvelopeWriter().writeInvalidRequest(res, e, V2EnvelopeWriter.messageLocale(req));
         } catch (final Exception e) {
             ComponentUtil.getV2EnvelopeWriter().writeInternalError(res, e, logger, "/api/v2/search-history GET");
         }
@@ -173,11 +184,14 @@ public class SearchHistoryHandler {
      *
      * @param userId the logged-in user id
      * @param virtualHostKey the current virtual host key, {@code ""} when none matched
+     * @param searchWordPrefix the prefix the typed query must start with, {@code null} for any query
      * @param fetchSize the maximum number of entries to read
      * @return the entries, newest first
      */
-    protected List<SearchLog> selectSearchLogs(final String userId, final String virtualHostKey, final int fetchSize) {
-        return ComponentUtil.getComponent(SearchLogBhv.class).selectList(cb -> setUpConditionBean(cb, userId, virtualHostKey, fetchSize));
+    protected List<SearchLog> selectSearchLogs(final String userId, final String virtualHostKey, final String searchWordPrefix,
+            final int fetchSize) {
+        return ComponentUtil.getComponent(SearchLogBhv.class)
+                .selectList(cb -> setUpConditionBean(cb, userId, virtualHostKey, searchWordPrefix, fetchSize));
     }
 
     /**
@@ -189,14 +203,20 @@ public class SearchHistoryHandler {
      * @param cb the condition bean to set up
      * @param userId the logged-in user id
      * @param virtualHostKey the current virtual host key, {@code ""} when none matched
+     * @param searchWordPrefix the prefix the typed query must start with, {@code null} for any query
      * @param fetchSize the maximum number of entries to read
      */
-    protected void setUpConditionBean(final SearchLogCB cb, final String userId, final String virtualHostKey, final int fetchSize) {
+    protected void setUpConditionBean(final SearchLogCB cb, final String userId, final String virtualHostKey, final String searchWordPrefix,
+            final int fetchSize) {
         cb.query().setUser_Equal(userId);
         cb.query().setAccessType_Equal(Constants.SEARCH_LOG_ACCESS_TYPE_JSON);
         cb.query().setQueryOffset_Equal(0);
         // setVirtualHost_Equal rejects an empty value, which is what the writer stores without a virtual host.
         cb.query().addQuery(QueryBuilders.termQuery("virtualHost", virtualHostKey));
+        // Filtered by the search engine so that fetchSize counts matching entries only.
+        if (searchWordPrefix != null) {
+            cb.query().addQuery(QueryBuilders.prefixQuery("originalSearchWord", searchWordPrefix).caseInsensitive(true));
+        }
         cb.query().addOrderBy_RequestedAt_Desc();
         // Skip the large "documents" array and the rest of the log: only these fields reach the response.
         cb.specify().columnRequestedAt();

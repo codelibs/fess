@@ -17,6 +17,7 @@ package org.codelibs.fess.dict.stopwords;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -232,8 +233,9 @@ public class StopwordsFile extends DictionaryFile<StopwordsItem> {
      * @throws IOException if an I/O error occurs.
      */
     public synchronized void update(final InputStream in) throws IOException {
+        final byte[] content = readUpload(in);
         try (StopwordsUpdater updater = new StopwordsUpdater(null)) {
-            reload(updater, in);
+            reload(updater, new ByteArrayInputStream(content));
         }
     }
 

@@ -69,11 +69,11 @@ installation must start with another password: run `bin/fess-setup init`, or set
 (for example with the environment variable `FESS_CONFIG_INDEX_USER_INITIAL_PASSWORD`) before the first start,
 which creates the `admin` user. Calls of the admin API with an access token are not affected.
 
-Login sessions stay across the upgrade, including those in the OpenSearch session store
-(`FESS_SESSION_STORE=opensearch`), and nodes of both versions share them. A session opened before the upgrade
-with such a password is not held. While nodes of both versions run, a 15.10 node does not hold such a session
-either, and a session it has stored is no longer held. Change the password of such an account after the
-upgrade.
+With the OpenSearch session store (`FESS_SESSION_STORE=opensearch`), login sessions stay across the upgrade and
+nodes of both versions share them. With the default in-memory sessions, the restart logs everyone out. A stored
+session opened before the upgrade with such a password is not held. While nodes of both versions run, a 15.10
+node does not hold such a session either, and a session it has stored is no longer held. Change the password of
+such an account after the upgrade.
 
 **Fess warns at start while the `admin` user still has a password that `password.invalid.admin.passwords` lists**
 (the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it
@@ -220,6 +220,11 @@ The analyzers are kept in an index that is only created when it does not exist, 
 installation with Korean documents, stop Fess, delete the index (`fess_suggest_analyzer` with the default names),
 start Fess and run the Suggest Indexer.
 
+**`zh-SG` is read as simplified Chinese, `zh-MO` as traditional Chinese.** Such pages are indexed as `zh-cn` or
+`zh-tw` once they are crawled again, so a search limited to `lang:zh` no longer finds them. If your
+`fess_config.properties` is carried over or sets `query.language.mapping`, add those of `zh-sg=zh-cn`, `zh-hk=zh-tw`
+and `zh-mo=zh-tw` that it lacks; a key may appear only once.
+
 **IPv6 clients are limited per /64 network.** Until 15.10, the limits that count by client address counted each IPv6
 address on its own, although one host normally has a whole /64. With the default `rate.limit.ipv6.prefix.length=64`,
 clients in one IPv6 /64 now share the per-address login limit and its lockout, the request limits and blocks
@@ -364,6 +369,11 @@ Modified" of the General screen turned off. A data store crawl handles such a do
 extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11 file and set the limits
 with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits and ignores these keys.
 
+**Portuguese (Brazil) plurals such as `ações` and `animais` are found by their singular after the index is rebuilt.**
+`brazilian_analyzer` now stems the singular of these plural endings as well as the word as written. An existing index
+keeps the old analyzer until it is rebuilt with Admin > Maintenance > reindex. A protected word or a stemmer override
+result with one of these endings can also be found by its singular.
+
 **A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
 `authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported
 that the user was saved or deleted or that the password was changed. Now the operation fails. Your commands have to exit
@@ -392,6 +402,11 @@ it. A download of the Playwright crawler has the name that the browser gives it 
 `/get.php`). The name is taken before path mapping, so a mapping that changes the last segment of a URL no longer
 changes it. To apply this to documents that are already indexed, run a crawl once with "Check Last Modified" of the
 General screen turned off.
+
+**The search box of the bundled theme shows matching recent searches while you type.** Searches made before the
+upgrade are not matched: the typed text is compared with the new `originalSearchWord` field of the search log, which
+only 15.11 writes. They are still listed when the empty box is clicked, and they match again once they are searched
+again. Fess adds the field to the existing search log index at startup.
 
 ## Upgrading to 15.10
 

@@ -127,6 +127,9 @@ public class ViewHelper {
     /** Cache key for cache message */
     protected static final String CACHE_MSG = "cache_msg";
 
+    /** A character reference of HTML, such as {@code &amp;} or {@code &#39;}. */
+    private static final Pattern CHARACTER_REFERENCE_PATTERN = Pattern.compile("&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);");
+
     /** Pattern for matching local file paths */
     protected static final Pattern LOCAL_PATH_PATTERN = Pattern.compile("^file:/+[a-zA-Z]:");
 
@@ -251,11 +254,12 @@ public class ViewHelper {
      * @param fessConfig the configuration holding the session cookie settings
      */
     protected void configureSessionCookie(final ServletContext servletContext, final FessConfig fessConfig) {
-        servletContext.setSessionTrackingModes(
-                fessConfig.getSessionTrackingModesAsSet().stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
+        // first, so that a tracking mode that cannot be read does not leave the cookie without it
         if (fessConfig.isSessionCookieSecureEnabled()) {
             servletContext.getSessionCookieConfig().setSecure(true);
         }
+        servletContext.setSessionTrackingModes(
+                fessConfig.getSessionTrackingModesAsSet().stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
     }
 
     /**
@@ -765,8 +769,20 @@ public class ViewHelper {
     }
 
     private String highlightSegment(final Pattern queryPattern, final Map<String, String> queryMap, final String segment) {
+        // only the text between character references: a term such as "lt" or "amp" must not split "&lt;" or "&amp;"
+        final StringBuilder buf = new StringBuilder(segment.length());
+        final Matcher m = CHARACTER_REFERENCE_PATTERN.matcher(segment);
+        int start = 0;
+        while (m.find()) {
+            buf.append(highlightText(queryPattern, queryMap, segment.substring(start, m.start()))).append(m.group());
+            start = m.end();
+        }
+        return buf.append(highlightText(queryPattern, queryMap, segment.substring(start))).toString();
+    }
+
+    private String highlightText(final Pattern queryPattern, final Map<String, String> queryMap, final String text) {
         // a single pass, so that the highlight tags inserted here are never scanned again
-        return queryPattern.matcher(segment).replaceAll(r -> {
+        return queryPattern.matcher(text).replaceAll(r -> {
             final String matched = r.group();
             final String query = queryMap.getOrDefault(foldAsciiCase(matched), matched);
             return Matcher.quoteReplacement(highlightTagPre + query + highlightTagPost);
