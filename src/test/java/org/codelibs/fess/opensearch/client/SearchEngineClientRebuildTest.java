@@ -153,6 +153,32 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_reindexConfigIndices_keepsSessionIndex() {
+        testClient.addIndexConfig("fess_config.session/session");
+
+        assertTrue(testClient.reindexConfigIndices(true, allTargetPrefixes()));
+
+        // the sessions are written while the rebuild runs, so their index is neither copied nor deleted
+        assertTrue(testClient.createdIndices.stream().noneMatch(index -> index.startsWith("fess_config.session")),
+                testClient.createdIndices.toString());
+        assertTrue(testClient.deletedIndices.stream().noneMatch(index -> index.startsWith("fess_config.session")),
+                testClient.deletedIndices.toString());
+        assertTrue(testClient.reindexPairs.stream().noneMatch(pair -> pair[0].startsWith("fess_config.session")));
+        // the other indices are still rebuilt
+        assertEquals(8, testClient.reindexPairs.size());
+    }
+
+    @Test
+    public void test_reindexConfigIndices_createsMissingSessionIndex() {
+        testClient.addIndexConfig("fess_config.session/session");
+        testClient.existsIndexResult = false;
+
+        assertTrue(testClient.reindexConfigIndices(false, allTargetPrefixes()));
+
+        assertTrue(testClient.createdIndices.contains("fess_config.session"), testClient.createdIndices.toString());
+    }
+
+    @Test
     public void test_reindexConfigIndices_normalRebuildFlow() {
         testClient.existsIndexResult = true;
         testClient.createIndexResult = true;

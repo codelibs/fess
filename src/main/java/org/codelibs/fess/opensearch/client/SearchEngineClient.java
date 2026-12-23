@@ -236,6 +236,9 @@ public class SearchEngineClient implements Client {
 
     private static final String CONFIG_INDEX_PREFIX = "fess_config";
 
+    /** The index of the HTTP sessions, see {@code SessionStore}. */
+    private static final String SESSION_INDEX = "fess_config.session";
+
     /** OpenSearch client for executing operations */
     protected Client client;
 
@@ -1165,6 +1168,7 @@ public class SearchEngineClient implements Client {
     /**
      * Rebuilds configuration indices with the latest mappings.
      * Only indices matching the specified target prefixes are rebuilt.
+     * The index of the HTTP sessions is not rebuilt; it is only created when it is missing.
      * For each index: copies it to a backup index, deletes it, creates it again under the same name,
      * copies the documents back, recreates its aliases, then deletes the backup.
      * A backup index is kept when its documents cannot be confirmed to be back in the recreated index.
@@ -1231,6 +1235,13 @@ public class SearchEngineClient implements Client {
                     logger.warn("[Rebuild] Failed to set up index: {}", indexName, e);
                     success = false;
                 }
+                continue;
+            }
+
+            // Sessions are written while the rebuild runs: rebuilding their index ends login sessions, and a write
+            // between the delete and the create makes the create fail. What it holds is transient.
+            if (SESSION_INDEX.equals(configIndex)) {
+                logger.info("[Rebuild] Skipping the session index: {}", indexName);
                 continue;
             }
 
