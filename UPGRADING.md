@@ -378,6 +378,13 @@ keys, and keeps none of the text of a document over those limits.
 keeps the old analyzer until it is rebuilt with Admin > Maintenance > reindex. A protected word or a stemmer override
 result with one of these endings can also be found by its singular.
 
+**On a plain OpenSearch, the character mappings match the dictionary files after the index is rebuilt.** With
+`search_engine.type=vanilla` or `aws` (or the deprecated `cloud`), the index settings carry their own copy of
+`mapping.txt`, and it had fallen behind: `report.pdf` or a domain name stayed one word in `title` and `content`, so
+`report` did not find it; variant kanji such as `濵`, `渊` and `貮` did not match their common forms; and `①②` was read
+as `12`. An existing index keeps the old copy until you run Admin > Maintenance > Reindex with "Replace Aliases"
+checked. No re-crawl is needed. The default search engine type is not affected.
+
 **A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
 `authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported
 that the user was saved or deleted or that the password was changed. Now the operation fails. Your commands have to exit
