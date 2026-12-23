@@ -16,6 +16,7 @@
 package org.codelibs.fess.helper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -142,7 +143,6 @@ public class UserInfoHelper {
 
         userCode = createUserCodeFromUserId(userCode);
         request.setAttribute(Constants.USER_CODE, userCode);
-        deleteUserCodeFromCookie(request);
         return userCode;
     }
 
@@ -170,8 +170,10 @@ public class UserInfoHelper {
      * @param request the HTTP servlet request
      */
     public void deleteUserCodeFromCookie(final HttpServletRequest request) {
-        final String cookieValue = getUserCodeFromCookie(request);
-        if (cookieValue != null) {
+        // Whatever it holds: getUserCodeFromCookie() does not take the code of a logged-in user, which is the one
+        // that a logout has to remove.
+        final Cookie[] cookies = request.getCookies();
+        if (cookies != null && Arrays.stream(cookies).anyMatch(cookie -> cookieName.equals(cookie.getName()))) {
             updateCookie(StringUtil.EMPTY, 0);
         }
     }
