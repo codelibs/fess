@@ -2641,7 +2641,8 @@ components:
                       type: boolean
                       description: |-
                         `true` when `GET /documents/{docId}/similar` is available
-                        (`api.search.similar`).
+                        (`api.search.similar`). Always `false` with `search_engine.type=vanilla`
+                        or `aws`, where the endpoint returns no document.
                     collapse_type:
                       type: string
                       enum: [none, minhash, host]
