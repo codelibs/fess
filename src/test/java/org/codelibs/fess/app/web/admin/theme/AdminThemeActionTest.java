@@ -779,27 +779,6 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         assertTokenVerified();
     }
 
-    // ── Final review Task 3: install refuses the built-in theme name ─────────────
-
-    @Test
-    public void test_upload_builtInThemeName_localizesToThemeIsBuiltin() {
-        // The installer refuses to let an upload overwrite the bundled theme (Code.BUILT_IN,
-        // symmetric with the existing delete-side guard); the upload mapper must route it to
-        // the same errors.theme_is_builtin key delete uses, not the generic
-        // errors.failed_to_upload_theme fallback.
-        final StaticThemeInstaller.InstallException ex = new StaticThemeInstaller.InstallException(
-                StaticThemeInstaller.InstallException.Code.BUILT_IN, "Cannot overwrite the built-in theme: bootstrap");
-        final FessMessages msgs = new FessMessages();
-        AdminThemeAction.mapInstallExceptionToMessage(msgs, ex);
-        final boolean hasExpectedKey = msgs.toPropertySet().stream().flatMap(p -> {
-            final java.util.Iterator<org.lastaflute.core.message.UserMessage> it = msgs.accessByIteratorOf(p);
-            final java.util.List<org.lastaflute.core.message.UserMessage> list = new java.util.ArrayList<>();
-            it.forEachRemaining(list::add);
-            return list.stream();
-        }).anyMatch(um -> "errors.theme_is_builtin".equals(um.getMessageKey()));
-        assertTrue(hasExpectedKey, "Code.BUILT_IN must map to errors.theme_is_builtin but got: " + msgs);
-    }
-
     // ── Final review Task 7: the admin JSP's delete guard matches ThemeRegistry.BUILT_IN_THEME_NAME ──
 
     @Test

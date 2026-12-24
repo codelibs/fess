@@ -19,6 +19,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -38,6 +39,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -209,7 +211,7 @@ public class StaticThemeInstaller {
             INVALID_NAME,
             /** Refused because the theme is the currently active default. */
             ACTIVE_DEFAULT,
-            /** Refused because the theme is bundled with the WAR and is the last-resort fallback. */
+            /** Deletion refused because the theme is bundled with the WAR and is the last-resort fallback. */
             BUILT_IN,
             /** Theme directory not found under the themes root. */
             NOT_FOUND,
@@ -319,13 +321,6 @@ public class StaticThemeInstaller {
                 } catch (final ThemeManifestException tme) {
                     throw new InstallException(InstallException.Code.MANIFEST_INVALID, "Invalid theme.yml: " + tme.getMessage(), tme);
                 }
-            }
-            if (ThemeRegistry.BUILT_IN_THEME_NAME.equals(m.getName())) {
-                // Symmetric with delete()'s guard: the bundled theme is the last-resort
-                // fallback ThemeRegistry.resolveActiveTheme(String) falls back to, and delete()
-                // already refuses to remove it. Without this guard an upload named "bootstrap"
-                // could overwrite it here and then never be removable via delete().
-                throw new InstallException(InstallException.Code.BUILT_IN, "Cannot overwrite the built-in theme: " + m.getName());
             }
             final String productVersion = resolveProductVersion();
             if (!isFessVersionCompatible(m.getMinFessVersion(), productVersion)) {
@@ -546,8 +541,8 @@ public class StaticThemeInstaller {
     }
 
     /**
-     * Atomically moves {@code source} to {@code dest}. Falls back to a plain
-     * replacing move on filesystems that do not support {@code ATOMIC_MOVE}.
+     * Atomically moves the directory {@code source} to {@code dest}. When the filesystem
+     * cannot rename it, copies it to {@code dest} and then deletes {@code source}.
      *
      * <p>Exposed as an instance method (rather than a {@code static} helper) so
      * unit tests can subclass and inject failure modes to exercise the
@@ -559,12 +554,27 @@ public class StaticThemeInstaller {
      */
     protected void moveDir(final Path source, final Path dest) throws IOException {
         try {
-            Files.move(source, dest, StandardCopyOption.ATOMIC_MOVE);
+            move(source, dest, StandardCopyOption.ATOMIC_MOVE);
         } catch (final java.nio.file.AtomicMoveNotSupportedException ex) {
-            // Some filesystems (e.g. tmpfs across mount boundaries) don't
-            // support ATOMIC_MOVE; fall back to a plain move.
-            Files.move(source, dest, StandardCopyOption.REPLACE_EXISTING);
+            // A rename is refused across mounts, and by overlayfs for a directory that came with a
+            // container image, such as the bundled theme of the Docker image. Files.move() cannot
+            // move such a directory while it has content.
+            FileUtils.copyDirectory(source.toFile(), dest.toFile());
+            FileUtils.deleteDirectory(source.toFile());
         }
+    }
+
+    /**
+     * Moves {@code source} to {@code dest} with {@link Files#move}. Tests override it to act like a
+     * filesystem that refuses a rename.
+     *
+     * @param source path to move
+     * @param dest destination path
+     * @param options the copy options
+     * @throws IOException if the move fails
+     */
+    protected void move(final Path source, final Path dest, final CopyOption... options) throws IOException {
+        Files.move(source, dest, options);
     }
 
     /**
