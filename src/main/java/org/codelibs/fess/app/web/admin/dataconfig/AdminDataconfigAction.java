@@ -36,6 +36,7 @@ import org.codelibs.fess.app.service.RoleTypeService;
 import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.ds.DataStoreFactory;
+import org.codelibs.fess.ds.DataStoreTemplate;
 import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.helper.SystemHelper;
@@ -469,6 +470,27 @@ public class AdminDataconfigAction extends FessAdminAction {
         RenderDataUtil.register(data, "handlerNameItems", itemList);
     }
 
+    /**
+     * Get the example settings of the data stores which ship one.
+     * @return One item per handler name, in the order of the handler names.
+     */
+    protected List<Map<String, String>> getDataStoreTemplateItems() {
+        final Map<String, DataStoreTemplate> templates = dataStoreFactory.getDataStoreTemplates();
+        final List<Map<String, String>> itemList = new ArrayList<>();
+        for (final String name : dataStoreFactory.getDataStoreNames()) {
+            final DataStoreTemplate template = templates.get(name);
+            if (template != null) {
+                final Map<String, String> map = new HashMap<>();
+                map.put("handlerName", name);
+                map.put("parameters", template.getParameters());
+                map.put("script", template.getScript());
+                map.put("clearDefaultPermission", Boolean.toString(template.isClearDefaultPermission()));
+                itemList.add(map);
+            }
+        }
+        return itemList;
+    }
+
     // ===================================================================================
     //                                                                        Small Helper
     //                                                                        ============
@@ -497,6 +519,8 @@ public class AdminDataconfigAction extends FessAdminAction {
         return asHtml(path_AdminDataconfig_AdminDataconfigEditJsp).renderWith(data -> {
             registerRolesAndLabels(data);
             registerHandlerNames(data);
+            RenderDataUtil.register(data, "dataStoreTemplateItems", getDataStoreTemplateItems());
+            RenderDataUtil.register(data, "defaultPermission", fessConfig.getSearchDefaultDisplayPermission());
         });
     }
 

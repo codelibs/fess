@@ -71,6 +71,21 @@ ${fe:html(true)}
                                                 <la:option value="${f:u(hn.value)}">${f:h(hn.label)}</la:option>
                                             </c:forEach>
                                         </la:select>
+                                        <c:forEach var="tpl" items="${dataStoreTemplateItems}">
+                                            <template data-handler="${f:h(tpl.handlerName)}"
+                                                      data-parameters="${f:h(tpl.parameters)}"
+                                                      data-script="${f:h(tpl.script)}"
+                                                      data-clear-permission="${f:h(tpl.clearDefaultPermission)}"></template>
+                                        </c:forEach>
+                                        <div class="mt-2" id="insertExampleBox" hidden>
+                                            <button type="button" class="btn btn-default btn-sm" id="insertExample"
+                                                    data-default-permission="${f:h(defaultPermission)}">
+                                                <la:message key="labels.handler_insert_example"/>
+                                            </button>
+                                        </div>
+                                        <div class="small text-muted mt-1" id="insertExampleRefused" role="status" hidden>
+                                            <la:message key="labels.handler_example_not_inserted"/>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="form-group row">
@@ -107,6 +122,9 @@ ${fe:html(true)}
                                         <la:textarea styleId="permissions" property="permissions"
                                                      styleClass="form-control"
                                                      rows="5"/>
+                                        <div class="small text-muted mt-1" id="permissionsCleared" role="status" hidden>
+                                            <la:message key="labels.handler_example_permission_cleared"/>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="form-group row">
