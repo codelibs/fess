@@ -319,6 +319,8 @@ function setLoggedOut() {
  */
 export async function endSession() {
   setLoggedOut();
+  // No logout or login event follows: what keeps data of that user drops it on this one.
+  document.dispatchEvent(new CustomEvent("fess:auth:ended"));
   await rotateCsrf();
 }
 
