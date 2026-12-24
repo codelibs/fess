@@ -413,16 +413,18 @@ function sanitizeNode(node, allowedTags, admin = false) {
         }
         continue;
       }
-      if (tag === "A" && name === "href") {
-        if (!isSafeHref(attr.value)) {
-          node.removeAttribute("href");
-        } else if (/^https?:\/\//i.test(attr.value.trim())) {
-          node.setAttribute("target", "_blank");
-          // nofollow matches the legacy JSP chat link policy (js/chat.js rel hook);
-          // noopener/noreferrer are the theme's added hardening. parity-r3.
-          node.setAttribute("rel", "nofollow noopener noreferrer");
-        }
+      if (tag === "A" && name === "href" && !isSafeHref(attr.value)) {
+        node.removeAttribute("href");
       }
+    }
+
+    // External links open in a new tab. Set after the loop above: it would remove a target or rel
+    // set inside it when the source HTML already carried one.
+    if (!admin && tag === "A" && /^https?:\/\//i.test((node.getAttribute("href") || "").trim())) {
+      node.setAttribute("target", "_blank");
+      // nofollow matches the legacy JSP chat link policy (js/chat.js rel hook);
+      // noopener/noreferrer are the theme's added hardening. parity-r3.
+      node.setAttribute("rel", "nofollow noopener noreferrer");
     }
 
     // The administrator chose the target; a new tab must not reach back into this page.

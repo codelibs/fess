@@ -61,6 +61,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/advance.js", () => ({ a
 vi.mock("../../../../main/webapp/themes/bootstrap/assets/cache.js", () => ({ attach: vi.fn() }));
 
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
+import * as auth from "../../../../main/webapp/themes/bootstrap/assets/auth.js";
 import * as chat from "../../../../main/webapp/themes/bootstrap/assets/chat.js";
 
 Object.defineProperty(document, "readyState", { configurable: true, get: () => "loading" });
@@ -137,6 +138,16 @@ describe("the chat when the user changes", () => {
     await flush();
 
     expect(api.post).toHaveBeenCalledWith("/auth/logout", {});
+    expect(view().childNodes.length).toBe(0);
+    expectFreshChat(box);
+  });
+
+  // A changed password ends the session with endSession(): no logout or login event follows.
+  it("drops it when endSession() ends the session", async () => {
+    const box = holdConversation();
+
+    await auth.endSession();
+
     expect(view().childNodes.length).toBe(0);
     expectFreshChat(box);
   });

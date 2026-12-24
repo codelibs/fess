@@ -182,6 +182,20 @@ describe("sanitizeHtml: attribute and scheme filtering", () => {
     expect(out).toContain('target="_blank"');
   });
 
+  // The Markdown of a streaming answer already carries target and rel, the server's html_content
+  // carries rel="nofollow": either way the link must end up with both.
+  it.each([
+    ["target and rel", '<a href="https://example.com" target="_blank" rel="nofollow noopener noreferrer">x</a>'],
+    ["a rel only", '<a href="https://example.com" rel="nofollow">x</a>'],
+    ["a target of its own", '<a href="https://example.com" target="_self">x</a>'],
+  ])("marks an external link that came with %s", (_name, html) => {
+    const host = document.createElement("div");
+    host.appendChild(sanitizeHtml(html));
+    const a = host.querySelector("a");
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toBe("nofollow noopener noreferrer");
+  });
+
   it("keeps a safe non-external href without adding target/rel", () => {
     // A relative link is safe but not external, so it gets neither target
     // nor rel (exercises the non-external branch of the href handler).

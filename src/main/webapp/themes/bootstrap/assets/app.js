@@ -740,6 +740,8 @@ export async function main() {
       if (ev.detail?.loginFollows) return;
       refreshForUser(ev.detail?.background === true, ev.detail?.heldBack === true);
     });
+    // endSession() (a changed password) ends the session without a logout or login event.
+    document.addEventListener("fess:auth:ended", () => chat.reset());
     // A search answered auth_required: the session ended while the site requires login.
     document.addEventListener("fess:auth:required", async () => {
       chat.reset();
