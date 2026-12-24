@@ -35,6 +35,7 @@ bootstrap/
 │   │                     # keeps the page hidden until app.js has set it up
 │   ├── logo.png          # home page logo
 │   ├── logo-head.png     # header logo
+│   ├── favicon.svg       # tab icon
 │   ├── styles.css        # overrides on top of vendor/bootstrap/bootstrap.min.css
 │   └── vendor/           # the theme's own copies of Bootstrap 5.3.9, Popper 2.11.8 and
 │                         # Font Awesome Free 7.3.1 (solid + regular + v4 shims)

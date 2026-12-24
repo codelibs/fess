@@ -5,6 +5,8 @@ ${fe:html(true)}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title><la:message key="labels.login.title" /></title>
+<link href="${fe:url('/favicon.ico')}" rel="icon" sizes="32x32" />
+<link href="${fe:url('/images/favicon.svg')}" rel="icon" type="image/svg+xml" />
 <link href="${fe:url('/css/admin/fontawesome/css/fontawesome.min.css')}" rel="stylesheet" type="text/css" />
 <link href="${fe:url('/css/admin/fontawesome/css/solid.min.css')}" rel="stylesheet" type="text/css" />
 <link href="${fe:url('/css/admin/fontawesome/css/regular.min.css')}" rel="stylesheet" type="text/css" />

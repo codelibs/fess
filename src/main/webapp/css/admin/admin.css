@@ -763,7 +763,7 @@ a[data-toggle="collapse"][href="#listSearchForm"][aria-expanded="true"] { color:
 .login-page { display: grid; place-items: center; min-height: 100vh; padding: 1.5rem 1rem; }
 .login-box { width: min(380px, 100%); }
 .login-logo { margin-bottom: 1.25rem; text-align: center; }
-.login-logo img { max-width: 100%; }
+.login-logo img { max-width: 100%; max-height: 3rem; }
 .login-card-body { padding: 1.75rem 1.5rem; }
 .login-box-msg { margin: 0 0 1.25rem; text-align: center; color: var(--ink-2); font-size: 1.05rem; font-weight: 600; }
 

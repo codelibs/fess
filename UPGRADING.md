@@ -33,6 +33,10 @@ With a 15.10 theme left in place:
   reloaded, searches fail although the page still looks signed in;
 - with the bot challenge enabled, the first search from the home page ends in an error.
 
+**If you replaced `favicon.ico`, replace the SVG icons as well.** The admin pages now also link
+`app/images/favicon.svg`, and the themes link their own `assets/favicon.svg`. Browsers that support SVG icons use these
+instead of `favicon.ico`.
+
 **`theme.yml` takes one value per field.** A theme whose `theme.yml` gives a list or a mapping to a field such as
 `author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
 `Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
