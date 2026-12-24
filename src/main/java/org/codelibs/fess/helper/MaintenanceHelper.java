@@ -281,7 +281,7 @@ public class MaintenanceHelper {
             return alreadyRunning(coordinator, CONFIG_READ_ONLY);
         }
 
-        new Thread(() -> {
+        final Runnable rebuild = () -> {
             try {
                 boolean success = true;
                 if (!settingPrefixes.isEmpty()) {
@@ -303,8 +303,28 @@ public class MaintenanceHelper {
             } finally {
                 coordinator.completeOperation(REINDEX_CONFIG);
             }
-        }, "rebuild-config-indices").start();
+        };
+        try {
+            newRebuildThread(rebuild).start();
+        } catch (final RuntimeException | Error e) {
+            // no thread will release them, and the lease would be renewed for as long as this node runs
+            if (!settingPrefixes.isEmpty()) {
+                coordinator.completeLease(CONFIG_READ_ONLY);
+            }
+            coordinator.completeOperation(REINDEX_CONFIG);
+            throw e;
+        }
         return started();
+    }
+
+    /**
+     * Creates the thread that rebuilds the configuration indices.
+     *
+     * @param rebuild the rebuild
+     * @return the thread, which is not started
+     */
+    protected Thread newRebuildThread(final Runnable rebuild) {
+        return new Thread(rebuild, "rebuild-config-indices");
     }
 
     /**

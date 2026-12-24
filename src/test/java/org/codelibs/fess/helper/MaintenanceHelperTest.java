@@ -632,6 +632,34 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_rebuildConfigIndices_threadFailsToStart_releasesBothLocks() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected Thread newRebuildThread(final Runnable rebuild) {
+                return new Thread(rebuild) {
+                    @Override
+                    public void start() {
+                        throw new OutOfMemoryError("unable to create native thread");
+                    }
+                };
+            }
+        };
+
+        assertThrows(OutOfMemoryError.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+
+        coordinator.released.clear();
+        assertThrows(OutOfMemoryError.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_log")));
+        assertEquals(List.of("reindex_config"), coordinator.released);
+    }
+
+    @Test
     public void test_isReadOnly_followsTheReadOnlyLease() {
         final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
         final MaintenanceHelper helper = helperWith(coordinator, new SearchEngineClient());
