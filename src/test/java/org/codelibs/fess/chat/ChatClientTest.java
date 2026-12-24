@@ -24,10 +24,16 @@ import java.util.Map;
 import org.codelibs.fess.entity.ChatMessage;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
 import org.codelibs.fess.entity.ChatSession;
+import org.codelibs.fess.entity.SearchRenderData;
+import org.codelibs.fess.entity.SearchRequestParams;
+import org.codelibs.fess.helper.SearchHelper;
 import org.codelibs.fess.llm.LlmMessage;
+import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
@@ -1000,6 +1006,26 @@ public class ChatClientTest extends UnitFessTestCase {
 
         final List<Map<String, Object>> result = chatClient.testSearchWithQuery("nonexistent");
         assertTrue(result.isEmpty());
+    }
+
+    // ========== searchByUrl tests ==========
+
+    @Test
+    public void test_searchByUrl_failureLogHidesUserInfo() {
+        ComponentUtil.register(new SearchHelper() {
+            @Override
+            public void search(final SearchRequestParams searchRequestParams, final SearchRenderData data,
+                    final OptionalThing<FessUserBean> userBean) {
+                throw new IllegalStateException("search failure");
+            }
+        }, "searchHelper");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ChatClient.class);
+        try {
+            assertTrue(chatClient.searchByUrl("http://alice:secret@example.com/doc").getDocuments().isEmpty());
+            assertEquals(List.of("Failed to search documents by URL: url=http://example.com/doc"), appender.warnings());
+        } finally {
+            appender.detach();
+        }
     }
 
     // ========== Testable subclass ==========

@@ -47,6 +47,7 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.timer.TimeoutManager;
 import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.lastaflute.web.LastaWebKey;
 import org.lastaflute.web.util.LaRequestUtil;
 
@@ -2008,7 +2009,7 @@ public abstract class AbstractLlmClient implements LlmClient {
         final java.util.regex.Pattern p = java.util.regex.Pattern.compile(pattern);
         final java.util.regex.Matcher m = p.matcher(stripCodeFences(json));
         if (m.find()) {
-            return m.group(1).replace("\\\"", "\"").replace("\\\\", "\\");
+            return m.group(1).replace("\\\"", "\"").replace("\\/", "/").replace("\\\\", "\\");
         }
         return "";
     }
@@ -2151,7 +2152,10 @@ public abstract class AbstractLlmClient implements LlmClient {
      * Returns a bounded prefix of an LLM response suitable for WARN-level logging.
      * Limits operator log volume and reduces accidental exposure of user-supplied
      * text or retrieved context that may appear inside a malformed response. The
-     * full payload remains available at DEBUG via the surrounding callers.
+     * full payload remains available at DEBUG via the surrounding callers. The
+     * userinfo of URLs is removed before the cut, which could otherwise drop the
+     * {@code @} that marks it. A reply is often JSON, which may write {@code /} as
+     * {@code \/}; it is unescaped first so that such a URL is found as well.
      *
      * @param response the raw LLM response (may be null)
      * @return a truncated, log-safe prefix; "null" when response is null
@@ -2160,10 +2164,11 @@ public abstract class AbstractLlmClient implements LlmClient {
         if (response == null) {
             return "null";
         }
-        if (response.length() <= LOG_RESPONSE_HEAD_MAX_CHARS) {
-            return response;
+        final String text = CredentialUrlUtil.removeUserInfoInText(response.replace("\\/", "/"));
+        if (text.length() <= LOG_RESPONSE_HEAD_MAX_CHARS) {
+            return text;
         }
-        return response.substring(0, LOG_RESPONSE_HEAD_MAX_CHARS) + "...(truncated)";
+        return text.substring(0, LOG_RESPONSE_HEAD_MAX_CHARS) + "...(truncated)";
     }
 
     /**

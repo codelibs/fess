@@ -1212,6 +1212,32 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_truncateForLog_removesUserInfo() {
+        assertEquals("{\"url\":\"http://example.com/doc\"}",
+                client.testTruncateForLog("{\"url\":\"http://alice:secret@example.com/doc\"}"));
+    }
+
+    @Test
+    public void test_truncateForLog_removesUserInfoOfJsonEscapedUrl() {
+        assertEquals("{\"url\":\"http://example.com/doc\"}",
+                client.testTruncateForLog("{\"url\":\"http:\\/\\/alice:secret@example.com\\/doc\"}"));
+    }
+
+    @Test
+    public void test_extractJsonString_malformedReplyUnescapesSlashes() {
+        // the trailing comma makes the reply unparseable, so the value is read by the fallback
+        assertEquals("http://alice:secret@example.com/doc",
+                client.extractJsonString("{\"url\":\"http:\\/\\/alice:secret@example.com\\/doc\",}", "url"));
+    }
+
+    @Test
+    public void test_truncateForLog_removesUserInfoBeforeCut() {
+        // the '@' is the 201st character, so a cut made first would leave the password with nothing to mark it
+        final String prefix = "a".repeat(180) + " http://";
+        assertEquals(prefix + "example.com/...(truncated)", client.testTruncateForLog(prefix + "alice:secret@example.com/doc"));
+    }
+
+    @Test
     public void test_parseIntentResponse_largeResponse_doesNotLeakFullContent() {
         // Sanity: a long malformed response should still fall back without throwing,
         // and the truncation helper handles arbitrarily long inputs.
