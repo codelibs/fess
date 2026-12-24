@@ -21,6 +21,7 @@ import java.net.URLEncoder;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -28,12 +29,14 @@ import org.codelibs.core.net.URLUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.app.web.base.FessSearchAction;
+import org.codelibs.fess.crawler.exception.MaxLengthExceededException;
 import org.codelibs.fess.crawler.util.CharUtil;
 import org.codelibs.fess.helper.PathMappingHelper;
 import org.codelibs.fess.helper.SearchLogHelper;
 import org.codelibs.fess.helper.ViewHelper;
 import org.codelibs.fess.opensearch.log.exentity.ClickLog;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocumentUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.util.DfTypeUtil;
@@ -172,6 +175,15 @@ public class GoAction extends FessSearchAction {
             // the catch below would swallow that throw as "failed to load" too.
             response = viewHelper.asContentResponse(doc);
         } catch (final Exception e) {
+            if (ExceptionUtils.indexOfType(e, MaxLengthExceededException.class) != -1) {
+                // The crawler indexes such a file by its name, so a result links to it. The limit is kept here, and
+                // refusing the file is not a server error.
+                logger.warn("Not delivered as it is over the maximum content length: docId={}, url={}", form.docId,
+                        CredentialUrlUtil.removeUserInfo(url));
+                logger.debug("Over the maximum content length: docId={}", form.docId, e);
+                saveErrorDetailKey("errors.not_load_from_server");
+                throw responseManager.new404("Over the maximum content length: " + form.docId);
+            }
             logger.warn("Failed to load: {}", doc, e);
             saveErrorDetailKey("errors.not_load_from_server");
             // sendError hands the response to the container's error page (ErrorPageServlet) while

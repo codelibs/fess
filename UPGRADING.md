@@ -410,7 +410,9 @@ failure URL and did not index it. 15.11 indexes it without its content, with the
 record it as a failure URL again. A sitemap over the limit stays a failure, and data store crawls are not changed. If
 the General screen has a "Failure Count" of 0 or more, delete the failure URLs of such files, or the crawler keeps
 skipping them. A document without content is read again only when the file changes: after raising a limit, run a crawl
-once with "Check Last Modified" of the General screen turned off.
+once with "Check Last Modified" of the General screen turned off. The limit also
+applies when Fess delivers a file from a search result (`search.file.proxy`, on by default): such a link answers 404 and
+the file is not sent.
 
 **The crawler client decides the file name of a document.** The `filename` field, the title of a document without
 one, the name of a download and the resource name given to the text extractor come from it. A web server that sends
