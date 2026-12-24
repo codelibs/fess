@@ -205,7 +205,10 @@ public class InstallResolvesBeforeDownloadingTest {
                 tempDir.resolve("dest").toString());
 
         assertEquals(1, exit);
-        assertTrue(err.toString(StandardCharsets.UTF_8).contains("cannot be used as a file name"), err.toString(StandardCharsets.UTF_8));
+        assertTrue(
+                err.toString(StandardCharsets.UTF_8)
+                        .contains("fess-ds-bad-build: The snapshot build published for " + VERSION + " cannot be used as a file name."),
+                err.toString(StandardCharsets.UTF_8));
         assertEquals(List.of(), installed());
         assertTrue(requested.stream().allMatch(path -> path.endsWith("/maven-metadata.xml")), "only metadata may be fetched: " + requested);
     }

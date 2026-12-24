@@ -1269,7 +1269,23 @@ public final class FessSetup {
         }
         final String metadata =
                 Downloader.readString(URI.create(PluginRepository.versionMetadataUrl(sources.repositoryOf(version), artifactId, version)));
-        return new Resolved(version, PluginRepository.snapshotFileVersion(metadata, version));
+        try {
+            return new Resolved(version, PluginRepository.snapshotFileVersion(metadata, version));
+        } catch (final SetupException e) {
+            throw withArtifactName(artifactId, e);
+        }
+    }
+
+    /**
+     * Names the artifact in a failure that only reports versions, as one command may resolve
+     * several artifacts.
+     *
+     * @param artifactId the artifact name
+     * @param e the failure
+     * @return the failure with the artifact name in front of its message
+     */
+    private static SetupException withArtifactName(final String artifactId, final SetupException e) {
+        return new SetupException(artifactId + ": " + e.getMessage(), e);
     }
 
     /**
@@ -1306,7 +1322,11 @@ public final class FessSetup {
         if (versions.isEmpty()) {
             throw new SetupException("Failed to read the published versions of " + artifactId + ": " + String.join("; ", problems));
         }
-        return PluginRepository.selectVersion(versions, productVersion, development);
+        try {
+            return PluginRepository.selectVersion(versions, productVersion, development);
+        } catch (final SetupException e) {
+            throw withArtifactName(artifactId, e);
+        }
     }
 
     /**
