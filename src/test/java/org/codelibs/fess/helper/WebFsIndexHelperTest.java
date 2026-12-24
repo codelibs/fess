@@ -56,7 +56,8 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
             createHelperWithoutBoostRules().doCrawl("sessionId", Collections.emptyList(), Collections.emptyList());
             fail();
         } catch (final FessSystemException e) {
-            assertSame(error, e.getCause());
+            assertNull(e.getCause());
+            assertTrue(e.getMessage().contains("Connection reset"), e.getMessage());
         }
     }
 
@@ -136,7 +137,8 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
             helper.doCrawl("sessionId", List.of(webConfig), Collections.emptyList());
             fail();
         } catch (final FessSystemException e) {
-            assertSame(error, e.getCause());
+            assertNull(e.getCause());
+            assertTrue(e.getMessage().contains("Connection reset"), e.getMessage());
         }
         assertEquals(1, deletedList.size());
     }
@@ -676,7 +678,8 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
             createHelperWithoutBoostRules().doCrawl("sessionId", Collections.emptyList(), Collections.emptyList());
             fail();
         } catch (final FessSystemException e) {
-            assertSame(error, e.getCause());
+            assertNull(e.getCause());
+            assertTrue(e.getMessage().contains("Connection reset"), e.getMessage());
         } finally {
             CrawlerLogHelper.clearEngineFailure();
         }

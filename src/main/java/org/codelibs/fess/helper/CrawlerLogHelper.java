@@ -160,7 +160,10 @@ public class CrawlerLogHelper extends LogHelperImpl {
     protected void processProcessChildUrlByException(final Object... objs) {
         super.processProcessChildUrlByException(objs);
         if (objs.length > 3 && objs[3] instanceof final Throwable t && keepEngineFailure(t)) {
-            logger.warn("Failed to queue a child URL: url={}", CredentialUrlUtil.removeUserInfo((String) objs[2]), t);
+            final String url = CredentialUrlUtil.removeUserInfo((String) objs[2]);
+            // the message of the engine can quote the URL, so only the masked text is written above DEBUG
+            logger.warn("Failed to queue a child URL: url={}, error={}", url, CredentialUrlUtil.removeUserInfoInText(t.toString()));
+            logger.debug("Failed to queue a child URL: url={}", url, t);
         }
         if (objs.length > 1 && objs[1] instanceof final UrlQueue<?> urlQueue) {
             ComponentUtil.getCrawlerStatsHelper().record(urlQueue, StatsAction.CHILD_URL);

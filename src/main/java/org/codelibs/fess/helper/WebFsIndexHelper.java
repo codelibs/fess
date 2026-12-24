@@ -546,7 +546,9 @@ public class WebFsIndexHelper {
         }
         final Throwable crawlFailure = CrawlerLogHelper.getEngineFailure();
         if (crawlFailure != null) {
-            throw new FessSystemException("Some URLs were not crawled because a request to the search engine failed.", crawlFailure);
+            logger.debug("A request to the search engine failed while URLs were crawled.", crawlFailure);
+            throw new FessSystemException("Some URLs were not crawled because a request to the search engine failed: "
+                    + CredentialUrlUtil.removeUserInfoInText(crawlFailure.toString()));
         }
     }
 
