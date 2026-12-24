@@ -17,9 +17,11 @@ package org.codelibs.fess.ds;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
@@ -505,5 +507,62 @@ public class DataStoreFactoryTest extends UnitFessTestCase {
         // Due to synchronized method, only one thread should reload
         // The count might be 2 (one initial + one reload) or slightly higher due to timing
         assertTrue(loadCount[0] <= 3, "Load count should be small due to synchronization");
+    }
+
+    @Test
+    public void test_getDataStoreTemplates_readsTheExamplesInThePluginJar() throws Exception {
+        final File jar = jarFile(Map.of("fess_ds++.xml", componentsXml("SyncedDataStore", "PlainDataStore", "BareDataStore"),
+                "fess_ds_template/SyncedDataStore/parameters.txt", "url=\nname=\u65e5\u672c\n",
+                "fess_ds_template/SyncedDataStore/script.txt", "url=url\n", "fess_ds_template/SyncedDataStore/template.properties",
+                "clearDefaultPermission=true\n", "fess_ds_template/PlainDataStore/parameters.txt", "a=1\n",
+                "fess_ds_template/NotDeclaredDataStore/parameters.txt", "b=2\n"));
+
+        final Map<String, DataStoreTemplate> templates = factoryOf(jar).getDataStoreTemplates();
+
+        assertEquals(Set.of("SyncedDataStore", "PlainDataStore"), templates.keySet());
+        assertEquals("url=\nname=\u65e5\u672c\n", templates.get("SyncedDataStore").getParameters());
+        assertEquals("url=url\n", templates.get("SyncedDataStore").getScript());
+        assertTrue(templates.get("SyncedDataStore").isClearDefaultPermission());
+        assertEquals("", templates.get("PlainDataStore").getScript());
+        assertFalse(templates.get("PlainDataStore").isClearDefaultPermission());
+    }
+
+    @Test
+    public void test_getDataStoreTemplates_aTemplateWhichCannotBeReadKeepsTheDataStore() throws Exception {
+        final File jar = jarFile(Map.of("fess_ds++.xml", componentsXml("BrokenDataStore", "PlainDataStore"),
+                "fess_ds_template/BrokenDataStore/parameters.txt/not-a-file", "", "fess_ds_template/PlainDataStore/script.txt", "a=b"));
+        final DataStoreFactory factory = factoryOf(jar);
+
+        assertEquals(List.of("BrokenDataStore", "PlainDataStore"), List.of(factory.getDataStoreNames()));
+        assertEquals(Set.of("PlainDataStore"), factory.getDataStoreTemplates().keySet());
+    }
+
+    private static DataStoreFactory factoryOf(final File... jarFiles) {
+        return new DataStoreFactory() {
+            @Override
+            protected File[] getDataStoreJarFiles() {
+                return jarFiles;
+            }
+        };
+    }
+
+    private static String componentsXml(final String... names) {
+        final StringBuilder buf = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<components>\n");
+        for (final String name : names) {
+            buf.append("<component class=\"org.codelibs.fess.ds.test.").append(name).append("\"/>\n");
+        }
+        return buf.append("</components>\n").toString();
+    }
+
+    private File jarFile(final Map<String, String> entries) throws Exception {
+        final File jar = new File(tempDir, "fess-ds-test.jar");
+        try (JarOutputStream out = new JarOutputStream(new FileOutputStream(jar))) {
+            for (final Map.Entry<String, String> entry : entries.entrySet()) {
+                out.putNextEntry(new JarEntry(entry.getKey()));
+                out.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+        }
+        return jar;
     }
 }

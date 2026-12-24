@@ -764,8 +764,101 @@
     });
   }
 
+  // ---- data store example ----------------------------------------------------------------------
+  // The data store screen offers the example of the selected handler. It fills only fields which are empty
+  // or still hold what it put there itself, so typed text is never replaced. An example of a data store which
+  // syncs permissions also empties the default permission, which would leave its documents public.
+  function normalize(text) {
+    return String(text || "").replace(/\r\n?/g, "\n").trim();
+  }
+
+  function initDataStoreExample(root) {
+    var button = root.querySelector("#insertExample");
+    var handler = root.querySelector("#handlerName");
+    var parameters = root.querySelector("#handlerParameter");
+    var script = root.querySelector("#handlerScript");
+    var permissions = root.querySelector("#permissions");
+    if (!button || !handler || !parameters || !script || !permissions) {
+      return;
+    }
+    // the box is hidden, not the button: the style of .btn overrides the hidden attribute
+    var box = root.querySelector("#insertExampleBox");
+    var refused = root.querySelector("#insertExampleRefused");
+    var cleared = root.querySelector("#permissionsCleared");
+    var defaultPermission = normalize(button.getAttribute("data-default-permission"));
+    var insertedParameters = null;
+    var insertedScript = null;
+    var permissionRemoved = false;
+
+    function selected() {
+      return Array.prototype.filter.call(root.querySelectorAll("template[data-handler]"), function(template) {
+        return template.getAttribute("data-handler") === handler.value;
+      })[0];
+    }
+
+    // the script_type line of a new data config is not text the operator typed
+    function scriptTypeLines() {
+      return normalize(parameters.value).split("\n").filter(function(line) {
+        return line.indexOf("script_type=") === 0;
+      });
+    }
+
+    function parametersUntouched() {
+      var value = normalize(parameters.value);
+      return value === insertedParameters || value.split("\n").every(function(line) {
+        return !line.trim() || line.indexOf("script_type=") === 0;
+      });
+    }
+
+    function scriptUntouched() {
+      var value = normalize(script.value);
+      return !value || value === insertedScript;
+    }
+
+    function refresh() {
+      box.hidden = !selected();
+      refused.hidden = true;
+    }
+
+    button.addEventListener("click", function() {
+      var template = selected();
+      if (!template) {
+        return;
+      }
+      if (!parametersUntouched() || !scriptUntouched()) {
+        refused.hidden = false;
+        return;
+      }
+      refused.hidden = true;
+      parameters.value = scriptTypeLines().concat(normalize(template.getAttribute("data-parameters"))).join("\n");
+      script.value = normalize(template.getAttribute("data-script"));
+      insertedParameters = normalize(parameters.value);
+      insertedScript = normalize(script.value);
+
+      if (template.getAttribute("data-clear-permission") === "true") {
+        if (defaultPermission && normalize(permissions.value) === defaultPermission) {
+          permissions.value = "";
+          permissionRemoved = true;
+        }
+        cleared.hidden = !(permissionRemoved && !normalize(permissions.value));
+      } else {
+        if (permissionRemoved && !normalize(permissions.value)) {
+          permissions.value = defaultPermission;
+        }
+        permissionRemoved = false;
+        cleared.hidden = true;
+      }
+    });
+    permissions.addEventListener("input", function() {
+      cleared.hidden = true;
+    });
+    handler.addEventListener("change", refresh);
+    refresh();
+  }
+
   function init() {
     initFormLayout(document);
+    initDataStoreExample(document);
     initRangePickers(document);
     linkErrorsToFields(document);
     initMenuState();

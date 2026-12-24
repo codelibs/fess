@@ -16,16 +16,22 @@
 package org.codelibs.fess.ds;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -62,6 +68,9 @@ public class DataStoreFactory {
     /** Logger instance for this factory class. */
     private static final Logger logger = LogManager.getLogger(DataStoreFactory.class);
 
+    /** The directory of a plugin jar which holds the example settings, one directory per data store. */
+    private static final String TEMPLATE_DIR = "fess_ds_template";
+
     /**
      * Map containing registered data store instances indexed by their names and class simple names.
      * All keys are stored in lowercase for case-insensitive lookup.
@@ -80,6 +89,9 @@ public class DataStoreFactory {
      * Volatile to ensure visibility across threads.
      */
     protected volatile long lastLoadedTime = 0;
+
+    /** The example settings of the data stores which ship one, loaded together with the names. */
+    private volatile Map<String, DataStoreTemplate> dataStoreTemplates = Collections.emptyMap();
 
     /**
      * Creates a new instance of DataStoreFactory.
@@ -144,6 +156,29 @@ public class DataStoreFactory {
     }
 
     /**
+     * Returns the example settings which data store plugins ship for the admin screen.
+     *
+     * <p>A plugin jar holds them as text files, because the web application does not load the classes of
+     * data store plugins: {@code fess_ds_template/<class simple name>/parameters.txt} and {@code script.txt},
+     * and optionally {@code template.properties} with {@code clearDefaultPermission=true}.</p>
+     *
+     * @return the templates keyed by data store name, never null
+     */
+    public synchronized Map<String, DataStoreTemplate> getDataStoreTemplates() {
+        getDataStoreNames();
+        return dataStoreTemplates;
+    }
+
+    /**
+     * Returns the data store plugin jars.
+     *
+     * @return the jar files, or null if the plugin directory cannot be listed
+     */
+    protected File[] getDataStoreJarFiles() {
+        return ResourceUtil.getPluginJarFiles(PluginHelper.ArtifactType.DATA_STORE.getId());
+    }
+
+    /**
      * Loads the list of available data store names by scanning plugin JAR files.
      * This method searches for 'fess_ds++.xml' configuration files within JAR files
      * in the data store plugin directory and extracts component class names.
@@ -156,7 +191,8 @@ public class DataStoreFactory {
      */
     protected List<String> loadDataStoreNameList() {
         final Set<String> nameSet = new HashSet<>();
-        final File[] jarFiles = ResourceUtil.getPluginJarFiles(PluginHelper.ArtifactType.DATA_STORE.getId());
+        final Map<String, DataStoreTemplate> templates = new HashMap<>();
+        final File[] jarFiles = getDataStoreJarFiles();
         if (jarFiles == null) {
             return nameSet.stream().sorted().collect(Collectors.toList());
         }
@@ -188,7 +224,9 @@ public class DataStoreFactory {
                                 final String value = classAttr.getNodeValue();
                                 if (StringUtil.isNotBlank(value)) {
                                     final String[] values = value.split("\\.");
-                                    nameSet.add(values[values.length - 1]);
+                                    final String name = values[values.length - 1];
+                                    nameSet.add(name);
+                                    loadTemplate(fs, name, templates);
                                 }
                             }
                         }
@@ -198,7 +236,33 @@ public class DataStoreFactory {
                 logger.warn("Failed to load DataStore plugin: path={}", jarFile.getAbsolutePath(), e);
             }
         }
+        dataStoreTemplates = Collections.unmodifiableMap(templates);
         return nameSet.stream().sorted().collect(Collectors.toList());
+    }
+
+    private void loadTemplate(final FileSystem fs, final String name, final Map<String, DataStoreTemplate> templates) {
+        final Path dir = fs.getPath(TEMPLATE_DIR, name);
+        final Path parameters = dir.resolve("parameters.txt");
+        final Path script = dir.resolve("script.txt");
+        if (!Files.exists(parameters) && !Files.exists(script)) {
+            return;
+        }
+        try {
+            final DataStoreTemplate template = new DataStoreTemplate(readTemplateFile(parameters), readTemplateFile(script));
+            final Path settings = dir.resolve("template.properties");
+            if (Files.exists(settings)) {
+                final Properties properties = new Properties();
+                properties.load(new StringReader(readTemplateFile(settings)));
+                template.setClearDefaultPermission(Constants.TRUE.equals(properties.getProperty("clearDefaultPermission")));
+            }
+            templates.put(name, template);
+        } catch (final Exception e) {
+            logger.warn("Failed to load the template of a data store: name={}", name, e);
+        }
+    }
+
+    private String readTemplateFile(final Path path) throws IOException {
+        return Files.exists(path) ? Files.readString(path, StandardCharsets.UTF_8) : StringUtil.EMPTY;
     }
 
 }
