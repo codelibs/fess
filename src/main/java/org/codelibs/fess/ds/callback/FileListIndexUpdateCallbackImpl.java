@@ -476,6 +476,10 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
                 if (responseProcessor instanceof DefaultResponseProcessor) {
                     final Transformer transformer = ((DefaultResponseProcessor) responseProcessor).getTransformer();
                     final ResultData resultData = transformer.transform(responseData);
+                    if (resultData == null) {
+                        logger.warn("No data for url={}, mimetype={}", CredentialUrlUtil.removeUserInfo(url), responseData.getMimeType());
+                        return null;
+                    }
                     final Object rawData = resultData.getRawData();
                     if (rawData != null) {
                         @SuppressWarnings("unchecked")

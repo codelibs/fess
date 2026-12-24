@@ -298,6 +298,9 @@ public class DocumentHelper {
             }
             final Transformer transformer = ((DefaultResponseProcessor) responseProcessor).getTransformer();
             final ResultData resultData = transformer.transform(responseData);
+            if (resultData == null) {
+                return null;
+            }
             final Object rawData = resultData.getRawData();
             if (rawData != null) {
                 return (Map<String, Object>) rawData;
