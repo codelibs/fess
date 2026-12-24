@@ -985,14 +985,29 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
         final String relevant = "{\"index\":1,\"has_relevant\":true}";
         final String irrelevant = "{\"index\":2,\"has_relevant\":false}";
         for (final String reply : List.of("[" + relevant + "," + irrelevant + "]", "[" + irrelevant + "," + relevant + "]",
-                "```json\n[" + irrelevant + "," + irrelevant + "]\n```", "{\"results\":[" + relevant + "," + irrelevant + "]}",
-                "Here is my evaluation: [" + irrelevant + "," + relevant + "]", irrelevant + "\n" + relevant)) {
+                "{\"results\":[" + relevant + "," + irrelevant + "]}", "Here is my evaluation: [" + irrelevant + "," + relevant + "]",
+                irrelevant + "\n" + relevant)) {
             client.setChatResponse(reply, "stop");
 
             final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
 
             assertTrue(reply, result.isHasRelevantResults());
             assertEquals(reply, List.of("doc-1", "doc-2"), result.getRelevantDocIds());
+        }
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_explicitFalseInArray_remainsNoRelevant() {
+        final String irrelevant = "{\"index\":1,\"has_relevant\":false}";
+        final String requested = "{\"relevant_indexes\":[],\"has_relevant\":false}";
+        for (final String reply : List.of("[" + requested + "]", "```json\n[" + irrelevant + "," + irrelevant + "]\n```",
+                "[1] is off topic. " + requested)) {
+            client.setChatResponse(reply, "stop");
+
+            final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+            assertFalse(reply, result.isHasRelevantResults());
+            assertEquals(reply, List.of(), result.getRelevantDocIds());
         }
     }
 

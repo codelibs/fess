@@ -1951,10 +1951,9 @@ public abstract class AbstractLlmClient implements LlmClient {
         return RelevanceEvaluationResult.fallbackAllRelevant(allDocIds);
     }
 
-    // A per-document array, or flags that disagree, is not a "false" for the whole result set.
+    // Flags that disagree, as in a per-document reply, are not a "false" for the whole result set.
     private boolean isExplicitlyNotRelevant(final String response) {
-        return !stripCodeFences(response).startsWith("[") && containsJsonValue(response, "has_relevant", "\"?false")
-                && !containsJsonValue(response, "has_relevant", "\"?true");
+        return containsJsonValue(response, "has_relevant", "\"?false") && !containsJsonValue(response, "has_relevant", "\"?true");
     }
 
     private boolean containsJsonValue(final String json, final String key, final String valueRegex) {
