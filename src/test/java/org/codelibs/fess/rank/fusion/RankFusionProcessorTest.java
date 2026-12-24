@@ -1556,10 +1556,18 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
             assertEquals(2, warnings.size(), warnings.toString());
             assertTrue(warnings.get(0).startsWith("content_chunker.search.enabled was removed"), warnings.get(0));
             assertTrue(warnings.get(1).startsWith("rank.fusion.engine.enabled was removed"), warnings.get(1));
-            assertTrue(warnings.get(1).contains("If semantic search was enabled"), warnings.get(1));
         } finally {
             ComponentUtil.getSystemProperties().remove("content_chunker.search.enabled");
         }
+    }
+
+    @Test
+    public void test_getConfigurationWarnings_removedEngineKeyDoesNotAdviseHybridForEveryone() throws Exception {
+        // an installation that only had the engine key on searched by keyword, so hybrid is not the answer for it
+        RankFusionModes.use("keyword", "true");
+        final List<String> warnings = new RankFusionProcessor().getConfigurationWarnings();
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("If semantic search or a searcher added by a plugin was in use"), warnings.get(0));
     }
 
     @Test
