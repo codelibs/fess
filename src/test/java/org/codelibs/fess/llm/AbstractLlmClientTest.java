@@ -948,6 +948,25 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
         assertEquals(0, result.getRelevantDocIds().size());
     }
 
+    @Test
+    public void test_evaluateResults_normalFinish_wrappedHasRelevantTrue_fallsBackToAllRelevant() {
+        client.setChatResponse("{\"result\":{\"has_relevant\":true,\"relevant_indexes\":[1]}}", "stop");
+
+        final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+        assertTrue(result.isHasRelevantResults());
+        assertEquals(List.of("doc-1", "doc-2"), result.getRelevantDocIds());
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_quotedFalse_remainsNoRelevant() {
+        client.setChatResponse("{\"has_relevant\":\"false\"}", "stop");
+
+        final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+        assertFalse(result.isHasRelevantResults());
+    }
+
     private static List<Map<String, Object>> twoDocs() {
         final List<Map<String, Object>> searchResults = new ArrayList<>();
         for (final String id : new String[] { "doc-1", "doc-2" }) {

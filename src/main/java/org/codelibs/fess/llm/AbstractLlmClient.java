@@ -1910,11 +1910,11 @@ public abstract class AbstractLlmClient implements LlmClient {
         try {
             final boolean hasRelevant = extractJsonBoolean(response, "has_relevant");
             if (!hasRelevant) {
-                // false is also what an unreadable reply gives. An empty reply stays "nothing relevant",
-                // but other text without a has_relevant value has not judged the results at all.
-                if (StringUtil.isNotBlank(response) && !containsJsonBoolean(response, "has_relevant")) {
+                // false is also what an unreadable reply gives. Only an empty reply or an explicit
+                // false means "nothing relevant"; any other reply has not judged the results.
+                if (StringUtil.isNotBlank(response) && !containsJsonFalse(response, "has_relevant")) {
                     logger.warn(
-                            "[RAG:EVAL] No has_relevant value in evaluation response, falling back to all relevant. responseLength={}, responseHead={}",
+                            "[RAG:EVAL] No readable has_relevant value in evaluation response, falling back to all relevant. responseLength={}, responseHead={}",
                             response.length(), truncateForLog(response));
                     return fallbackAllRelevant(searchResults);
                 }
@@ -1944,8 +1944,8 @@ public abstract class AbstractLlmClient implements LlmClient {
         return RelevanceEvaluationResult.fallbackAllRelevant(allDocIds);
     }
 
-    private boolean containsJsonBoolean(final String json, final String key) {
-        return java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*(true|false)", java.util.regex.Pattern.CASE_INSENSITIVE)
+    private boolean containsJsonFalse(final String json, final String key) {
+        return java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*\"?false", java.util.regex.Pattern.CASE_INSENSITIVE)
                 .matcher(json)
                 .find();
     }
