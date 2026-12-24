@@ -710,4 +710,45 @@ public class FileListIndexUpdateCallbackImplTest extends UnitFessTestCase {
         assertEquals(List.of("http://example.com/start", "http://example.com/public/a"), fetchedUrls(Map.of("http://example.com/start",
                 "http://example.com/public/a", "http://example.com/public/a", "http://example.com/private/b")));
     }
+
+    @Test
+    public void test_getFailure_delegates() {
+        final RuntimeException failure = new RuntimeException("all");
+        final RuntimeException configFailure = new RuntimeException("config");
+        final IndexUpdateCallback delegate = new IndexUpdateCallback() {
+            @Override
+            public void store(final DataStoreParams paramMap, final Map<String, Object> dataMap) {
+                // not used
+            }
+
+            @Override
+            public long getDocumentSize() {
+                return 0;
+            }
+
+            @Override
+            public long getExecuteTime() {
+                return 0;
+            }
+
+            @Override
+            public void commit() {
+                // not used
+            }
+
+            @Override
+            public Throwable getFailure() {
+                return failure;
+            }
+
+            @Override
+            public Throwable getFailure(final String configId) {
+                return "1".equals(configId) ? configFailure : null;
+            }
+        };
+        final IndexUpdateCallback callback = new FileListIndexUpdateCallbackImpl(delegate, null, 1);
+        assertSame(failure, callback.getFailure());
+        assertSame(configFailure, callback.getFailure("1"));
+        assertNull(callback.getFailure("2"));
+    }
 }

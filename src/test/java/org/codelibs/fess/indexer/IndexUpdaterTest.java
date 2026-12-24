@@ -15,6 +15,9 @@
  */
 package org.codelibs.fess.indexer;
 
+import org.codelibs.fess.crawler.entity.ResultData;
+import org.codelibs.fess.crawler.entity.ResponseData;
+import org.codelibs.fess.crawler.exception.OpenSearchAccessException;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -243,6 +246,105 @@ public class IndexUpdaterTest extends UnitFessTestCase {
         // Thread may still be alive in test environment, just check no errors
         // // Thread may still be alive in test environment
         // assertFalse(indexUpdater.isAlive());
+    }
+
+    private OpenSearchAccessResult newAccessResult(final RuntimeException dataFailure) {
+        final AccessResultDataImpl<String> data = new AccessResultDataImpl<>();
+        data.setTransformerName("testTransformer");
+        final OpenSearchAccessResult accessResult = new OpenSearchAccessResult() {
+            @Override
+            public AccessResultData<String> getAccessResultData() {
+                if (dataFailure != null) {
+                    throw dataFailure;
+                }
+                return data;
+            }
+        };
+        accessResult.setUrl("http://example.com/");
+        accessResult.setHttpStatusCode(200);
+        accessResult.setCreateTime(0L);
+        return accessResult;
+    }
+
+    // the engine fails to return the content of a page: the page is left out, so the crawl is not a success
+    @Test
+    public void test_run_unreadContentByAFailedRequest_isAFailure() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        registerSystemHelperInContainer();
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        final TestDataService testDataService = (TestDataService) dataService;
+        final OpenSearchAccessException failure = new OpenSearchAccessException("Failed to read");
+        final OpenSearchResultList<OpenSearchAccessResult> page = newPage(1);
+        page.add(newAccessResult(failure));
+        testDataService.accessResultQueue.add(page);
+        testDataService.accessResultQueue.add(newPage(0));
+        indexUpdater.setFinishCrawling(false);
+
+        indexUpdater.start();
+        for (int i = 0; i < 50 && testDataService.getCalls.get() < 2; i++) {
+            Thread.sleep(100);
+        }
+        indexUpdater.setFinishCrawling(true);
+        indexUpdater.join(5000);
+
+        assertSame(failure, indexUpdater.getFailure());
+    }
+
+    // documents that are not sent yet have their access results marked as done: a failed read must not drop them
+    @Test
+    public void test_run_keepsUnsentDocumentsAfterAFailedRead() throws Exception {
+        ComponentUtil.setFessConfig(fessConfig);
+        registerSystemHelperInContainer();
+        SingletonLaContainerFactory.getContainer().register(new Transformer() {
+            @Override
+            public String getName() {
+                return "testTransformer";
+            }
+
+            @Override
+            public ResultData transform(final ResponseData responseData) {
+                return null;
+            }
+
+            @Override
+            public Object getData(final AccessResultData<?> accessResultData) {
+                final Map<String, Object> map = new HashMap<>();
+                map.put("url", "http://example.com/");
+                return map;
+            }
+        }, "testTransformer");
+        final List<Object> sentList = Collections.synchronizedList(new ArrayList<>());
+        indexUpdater.indexingHelper = new TestIndexingHelper() {
+            @Override
+            public void sendDocuments(final SearchEngineClient client, final DocList docList) {
+                docList.forEach(doc -> sentList.add(doc.get("url")));
+                docList.clear();
+            }
+        };
+        indexUpdater.setSessionIdList(Arrays.asList("session1"));
+        final TestDataService testDataService = (TestDataService) dataService;
+        final OpenSearchResultList<OpenSearchAccessResult> page = newPage(1);
+        page.add(newAccessResult(null));
+        testDataService.accessResultQueue.add(page);
+        // the read after the page fails, and the page is not returned again
+        testDataService.accessResultQueue.add(new OpenSearchResultList<OpenSearchAccessResult>() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public long getTotalHits() {
+                throw new OpenSearchAccessException("Failed to read");
+            }
+        });
+        testDataService.accessResultQueue.add(newPage(0));
+
+        indexUpdater.start();
+        for (int i = 0; i < 50 && sentList.isEmpty(); i++) {
+            Thread.sleep(100);
+        }
+        indexUpdater.setFinishCrawling(true);
+        indexUpdater.join(5000);
+
+        assertEquals(List.of("http://example.com/"), sentList);
     }
 
     private OpenSearchResultList<OpenSearchAccessResult> newPage(final long totalHits, final String... unreadableIds) {

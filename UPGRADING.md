@@ -254,14 +254,17 @@ value wins over `-Dfess.system.rag.chat.permissions` and `FESS_SYSTEM_RAG_CHAT_P
 labels. If you set one of these options and `system.properties` has the empty line, remove the line while Fess is
 stopped. 15.11 no longer writes it.
 
-**A crawl that loses documents on an error of the indexer now fails.** `IndexUpdater` adds the documents of a web or
-file crawl to the index. When it ended on an error such as `OutOfMemoryError` or after repeated errors of the search
-engine, or when a request that sends documents to the search engine failed, the crawler still ended normally: the job
-was recorded as successful although documents had not been indexed. Now the crawler exits with status 1, so the job is
-recorded as failed, and the crawling session has a failed status. After a failed request, the indexer goes on with the
-other documents. Documents that the search engine rejects in a request that it answers are not counted as such a failure,
-and a data store crawl is not affected. Errors that repeat still end the indexer, as before. Stopping a job and the
-`QueueTimeout` of the indexer are reported as before.
+**A crawl that loses documents on an error of the search engine or the indexer now fails.** Until 15.10, the crawler
+ended normally, and the job was recorded as successful although documents had not been indexed, when `IndexUpdater`
+ended on an error such as `OutOfMemoryError` or after repeated errors, when a request that sends documents failed (web,
+file and data store crawls), or when a request to the search engine failed while a URL was crawled. Now the crawler
+exits with status 1, so the job is recorded as failed, and the crawling session has a failed status. The crawl goes on
+with the other documents. No failure URL is stored for a failed request. Data store documents that the search engine
+rejects inside a bulk response still get failure URLs, as before. A data store configuration whose documents were left
+out does not delete its old documents, and keeps the document count of its previous crawl. A document that the search
+engine rejects with status `400` is the problem of the document and does not fail the job; a rejection with another
+status, for example because a shard is not available or the index is read-only, does. Errors that repeat still end the
+indexer, as before. Stopping a job and the `QueueTimeout` of the indexer are reported as before.
 
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths

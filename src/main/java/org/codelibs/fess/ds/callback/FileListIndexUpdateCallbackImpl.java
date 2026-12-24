@@ -642,6 +642,16 @@ public class FileListIndexUpdateCallbackImpl implements IndexUpdateCallback {
         return indexUpdateCallback.getExecuteTime();
     }
 
+    @Override
+    public Throwable getFailure() {
+        return indexUpdateCallback.getFailure();
+    }
+
+    @Override
+    public Throwable getFailure(final String configId) {
+        return indexUpdateCallback.getFailure(configId);
+    }
+
     /**
      * Sets the maximum size of the delete document cache.
      *

@@ -420,6 +420,9 @@ public class WebFsIndexHelper {
             crawlerStatusList.add(Constants.READY);
         }
 
+        // the crawlers are not started yet
+        CrawlerLogHelper.clearEngineFailure();
+
         // run index update
         final IndexUpdater indexUpdater = ComponentUtil.getIndexUpdater();
         indexUpdater.setName("IndexUpdater");
@@ -540,6 +543,13 @@ public class WebFsIndexHelper {
         final Throwable indexFailure = indexUpdater.getFailure();
         if (indexFailure != null) {
             throw new FessSystemException("IndexUpdater could not index all the documents.", indexFailure);
+        }
+        // a forced stop, such as the QueueTimeout of the indexer, interrupts requests to the search engine
+        final Throwable crawlFailure = CrawlerLogHelper.getEngineFailure();
+        if (crawlFailure != null && !systemHelper.isForceStop()) {
+            logger.debug("A request to the search engine failed while URLs were crawled.", crawlFailure);
+            throw new FessSystemException("Some URLs were not crawled because a request to the search engine failed: "
+                    + CredentialUrlUtil.removeUserInfoInText(crawlFailure.toString()));
         }
     }
 

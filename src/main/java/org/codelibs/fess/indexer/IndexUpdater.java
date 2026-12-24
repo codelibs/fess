@@ -52,6 +52,7 @@ import org.codelibs.fess.opensearch.log.exbhv.FavoriteLogBhv;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocList;
+import org.codelibs.fess.util.EngineFailureUtil;
 import org.codelibs.fess.util.MemoryUtil;
 import org.codelibs.fess.util.ThreadDumpUtil;
 import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
@@ -282,7 +283,8 @@ public class IndexUpdater extends Thread {
                     final int sessionIdListSize = finishedSessionIdList.size();
                     intervalControlHelper.setCrawlerRunning(true);
 
-                    docList.clear();
+                    // docList is not cleared here: after a failed request it has documents that are not sent yet,
+                    // and their access results may be marked as done already
                     accessResultList.clear();
 
                     updateTime = systemHelper.getCurrentTimeAsLong() - updateTime;
@@ -484,6 +486,7 @@ public class IndexUpdater extends Thread {
                     }
                 } catch (final Exception e) {
                     logger.warn("Failed to add document: url={}", CredentialUrlUtil.removeUserInfo(accessResult.getUrl()), e);
+                    keepEngineFailure(e);
                 }
             } else if (logger.isDebugEnabled()) {
                 logger.debug("Skipped indexing (no content): url={}", CredentialUrlUtil.removeUserInfo(accessResult.getUrl()));
@@ -494,7 +497,8 @@ public class IndexUpdater extends Thread {
 
     /**
      * Sends the documents. A failed request loses all of them, so it is kept as the failure of the indexer, which
-     * goes on with the next documents. Rejected documents are not: the search engine indexed the others.
+     * goes on with the next documents. Rejected documents are kept in the same way unless each of them was rejected
+     * for what it is: the search engine indexed the others.
      *
      * @param docList the documents to send
      */
@@ -502,10 +506,17 @@ public class IndexUpdater extends Thread {
         try {
             indexingHelper.sendDocuments(searchEngineClient, docList);
         } catch (final BulkRejectedException e) {
+            keepEngineFailure(e);
             throw e;
         } catch (final RuntimeException e) {
             failure = e;
             throw e;
+        }
+    }
+
+    private void keepEngineFailure(final Exception e) {
+        if (EngineFailureUtil.isEngineFailure(e)) {
+            failure = e;
         }
     }
 
@@ -521,6 +532,7 @@ public class IndexUpdater extends Thread {
             return accessResult.getAccessResultData();
         } catch (final Exception e) {
             logger.warn("Failed to get data: url={}", CredentialUrlUtil.removeUserInfo(accessResult.getUrl()), e);
+            keepEngineFailure(e);
         }
         return null;
     }
@@ -778,7 +790,7 @@ public class IndexUpdater extends Thread {
 
     /**
      * Gets the error that left documents out of the index: the one that ended the indexer,
-     * or a failed request to send documents.
+     * or a failed request to the search engine.
      *
      * @return the error, or null if there is none
      */

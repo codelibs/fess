@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.ds.callback;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -93,5 +95,46 @@ public class CountingIndexUpdateCallbackTest extends PlainTestCase {
         assertEquals(List.of("commit"), calls);
         assertEquals(42L, callback.getDocumentSize());
         assertEquals(99L, callback.getExecuteTime());
+    }
+
+    @Test
+    public void test_getFailure_delegates() {
+        final RuntimeException failure = new RuntimeException("all");
+        final RuntimeException configFailure = new RuntimeException("config");
+        final IndexUpdateCallback delegate = new IndexUpdateCallback() {
+            @Override
+            public void store(final DataStoreParams paramMap, final Map<String, Object> dataMap) {
+                // not used
+            }
+
+            @Override
+            public long getDocumentSize() {
+                return 0;
+            }
+
+            @Override
+            public long getExecuteTime() {
+                return 0;
+            }
+
+            @Override
+            public void commit() {
+                // not used
+            }
+
+            @Override
+            public Throwable getFailure() {
+                return failure;
+            }
+
+            @Override
+            public Throwable getFailure(final String configId) {
+                return "1".equals(configId) ? configFailure : null;
+            }
+        };
+        final IndexUpdateCallback callback = new CountingIndexUpdateCallback(delegate, new AtomicLong());
+        assertSame(failure, callback.getFailure());
+        assertSame(configFailure, callback.getFailure("1"));
+        assertNull(callback.getFailure("2"));
     }
 }

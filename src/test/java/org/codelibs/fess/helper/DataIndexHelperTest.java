@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.helper;
 
+import java.util.Collections;
+import org.codelibs.fess.exception.FessSystemException;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -367,6 +369,10 @@ public class DataIndexHelperTest extends UnitFessTestCase {
     }
 
     private boolean runProcessAndCheckSweep(final DataStore dataStore) {
+        return runProcessAndCheckSweep(dataStore, new FastMockIndexUpdateCallback());
+    }
+
+    private boolean runProcessAndCheckSweep(final DataStore dataStore, final IndexUpdateCallback callback) {
         ComponentUtil.register(new DataStoreFactory() {
             @Override
             public DataStore getDataStore(final String name) {
@@ -386,7 +392,7 @@ public class DataIndexHelperTest extends UnitFessTestCase {
         final DataStoreParams params = new DataStoreParams();
         params.put(Constants.SESSION_ID, "session1");
 
-        new DataIndexHelper.DataCrawlingThread(dataConfig, new FastMockIndexUpdateCallback(), params) {
+        new DataIndexHelper.DataCrawlingThread(dataConfig, callback, params) {
             @Override
             protected void deleteOldDocs() {
                 swept.set(true);
@@ -394,6 +400,39 @@ public class DataIndexHelperTest extends UnitFessTestCase {
         }.process();
 
         return swept.get();
+    }
+
+    // a data store that goes on after a failed request to index returns normally
+    @Test
+    public void test_process_keepsStaleDocumentsAfterAFailedIndexingRequest() {
+        final IndexUpdateCallback callback = new FastMockIndexUpdateCallback() {
+            @Override
+            public Throwable getFailure(final String configId) {
+                return new IllegalStateException("500");
+            }
+        };
+
+        assertFalse("stale documents must not be deleted", runProcessAndCheckSweep(new FastMockDataStore(), callback));
+    }
+
+    @Test
+    public void test_doCrawl_failedIndexingRequestFailsTheCrawl() {
+        final IllegalStateException failure = new IllegalStateException("500");
+        ComponentUtil.register(new FastMockIndexUpdateCallback() {
+            @Override
+            public Throwable getFailure() {
+                return failure;
+            }
+        }, IndexUpdateCallback.class.getCanonicalName());
+        ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
+        ComponentUtil.register(new CrawlingConfigHelper(), "crawlingConfigHelper");
+
+        try {
+            dataIndexHelper.doCrawl("session1", Collections.emptyList());
+            fail();
+        } catch (final FessSystemException e) {
+            assertSame(failure, e.getCause());
+        }
     }
 
     // Fast mock implementations to minimize overhead
