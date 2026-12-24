@@ -1441,4 +1441,161 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         helper.poll();
         assertEquals(2, dispatchCount.get());
     }
+
+    // ===================================================================================
+    //                                                                              Lease
+    //                                                                              =====
+
+    @Test
+    public void test_tryStartLease_expiresWithTheHeartbeatTtl() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+        final long before = System.currentTimeMillis();
+
+        assertTrue(helper.tryStartLease("config_read_only"));
+
+        assertEquals(1, requests.size());
+        assertTrue(requests.get(0).startsWith("PUT /fess_config.coordinator/_create/config_read_only"), requests.get(0));
+        final long expiredTime = expiredTimeOf(requests.get(0));
+        assertTrue(expiredTime >= before + 180000 && expiredTime <= System.currentTimeMillis() + 180000, requests.get(0));
+    }
+
+    @Test
+    public void test_renewLeases_extendsAHeldLeaseOnTheReadVersion() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+        assertTrue(helper.tryStartLease("config_read_only"));
+        requests.clear();
+        final long before = System.currentTimeMillis();
+
+        helper.renewLeases();
+
+        assertEquals(2, requests.size());
+        assertTrue(requests.get(0).startsWith("GET /fess_config.coordinator/_doc/config_read_only"), requests.get(0));
+        assertTrue(
+                requests.get(1).startsWith("PUT /fess_config.coordinator/_doc/config_read_only?refresh=true&if_seq_no=5&if_primary_term=2"),
+                requests.get(1));
+        assertTrue(expiredTimeOf(requests.get(1)) >= before + 180000, requests.get(1));
+    }
+
+    @Test
+    public void test_renewLeases_leavesAReleasedLease() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+        assertTrue(helper.tryStartLease("config_read_only"));
+        helper.completeLease("config_read_only");
+        requests.clear();
+
+        helper.renewLeases();
+
+        assertEquals(List.of(), requests);
+    }
+
+    @Test
+    public void test_renewLeases_stopsAfterTheOperationTtl() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 0);
+        assertTrue(helper.tryStartLease("config_read_only"));
+        requests.clear();
+
+        helper.renewLeases();
+        helper.renewLeases();
+
+        assertEquals(List.of(), requests);
+    }
+
+    @Test
+    public void test_renewLeases_leavesALeaseOfAnotherInstance() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node2@host2", 7200000);
+        assertTrue(helper.tryStartLease("config_read_only"));
+        requests.clear();
+
+        helper.renewLeases();
+
+        assertEquals(1, requests.size());
+        assertTrue(requests.get(0).startsWith("GET "), requests.get(0));
+    }
+
+    private long expiredTimeOf(final String request) {
+        return ((Number) coordinatorHelper.parseJson(request.substring(request.indexOf('{'))).get("expiredTime")).longValue();
+    }
+
+    /** A helper of node1@host1 whose requests are recorded; the stored lease belongs to the given instance. */
+    private CoordinatorHelper createLeaseHelper(final List<String> requests, final String storedOwner, final int operationTtl) {
+        final FessConfig base = ComponentUtil.getFessConfig();
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexConfigIndex() {
+                return base.getIndexConfigIndex();
+            }
+
+            @Override
+            public Integer getCoordinatorHeartbeatTtlAsInteger() {
+                return 180000;
+            }
+
+            @Override
+            public Integer getCoordinatorOperationTtlAsInteger() {
+                return operationTtl;
+            }
+
+            @Override
+            public Integer getCoordinatorOperationRetryAsInteger() {
+                return 3;
+            }
+        });
+        createCapturingHelper("node1@host1", null, null, null);
+        ComponentUtil.register(new CurlHelper() {
+            @Override
+            public CurlRequest get(final String path) {
+                return record("GET " + path, 200, "{\"found\":true,\"_seq_no\":5,\"_primary_term\":2,\"_source\":{\"instanceId\":\""
+                        + storedOwner + "\",\"expiredTime\":1}}");
+            }
+
+            @Override
+            public CurlRequest put(final String path) {
+                return record("PUT " + path, path.contains("/_create/") ? 201 : 200, "{}");
+            }
+
+            @Override
+            public CurlRequest delete(final String path) {
+                return record("DELETE " + path, 200, "{}");
+            }
+
+            private CurlRequest record(final String request, final int status, final String response) {
+                return new CurlRequest(org.codelibs.curl.Curl.Method.GET, "http://localhost:9200") {
+                    private String requestBody = "";
+
+                    @Override
+                    public CurlRequest body(final String body) {
+                        requestBody = body;
+                        return this;
+                    }
+
+                    @Override
+                    public CurlResponse execute() {
+                        requests.add(request + " " + requestBody);
+                        return createMockResponse(status, response);
+                    }
+                };
+            }
+        }, "curlHelper");
+        final CoordinatorHelper helper = new CoordinatorHelper();
+        try {
+            final Field field = CoordinatorHelper.class.getDeclaredField("instanceId");
+            field.setAccessible(true);
+            field.set(helper, "node1@host1");
+        } catch (final Exception e) {
+            throw new RuntimeException(e);
+        }
+        return helper;
+    }
 }

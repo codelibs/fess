@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -74,6 +75,11 @@ public class MaintenanceHelper {
 
     /** Name of the lock of the rebuild of the configuration indices. */
     public static final String REINDEX_CONFIG = "reindex_config";
+
+    /** Name of the lease held while the configuration and user indices are rebuilt. */
+    public static final String CONFIG_READ_ONLY = "config_read_only";
+
+    private static final String LOG_PREFIX = "fess_log";
 
     private static final String[] CAT_NAMES =
             { "aliases", "allocation", "count", "fielddata", "health", "indices", "master", "nodeattrs", "nodes", "pending_tasks",
@@ -268,9 +274,28 @@ public class MaintenanceHelper {
             return alreadyRunning(coordinator, REINDEX_CONFIG);
         }
 
+        final Set<String> settingPrefixes = targetPrefixes.stream().filter(p -> !LOG_PREFIX.equals(p)).collect(Collectors.toSet());
+        // acquired here, so that every node refuses changes by the time the request is answered
+        if (!settingPrefixes.isEmpty() && !coordinator.tryStartLease(CONFIG_READ_ONLY)) {
+            coordinator.completeOperation(REINDEX_CONFIG);
+            return alreadyRunning(coordinator, CONFIG_READ_ONLY);
+        }
+
         new Thread(() -> {
             try {
-                if (!searchEngineClient().reindexConfigIndices(loadBulkData, targetPrefixes)) {
+                boolean success = true;
+                if (!settingPrefixes.isEmpty()) {
+                    try {
+                        success = searchEngineClient().reindexConfigIndices(loadBulkData, settingPrefixes);
+                    } finally {
+                        coordinator.completeLease(CONFIG_READ_ONLY);
+                    }
+                }
+                // the log indices are written by the system all the time, and rebuilding them can take long
+                if (targetPrefixes.contains(LOG_PREFIX)) {
+                    success &= searchEngineClient().reindexConfigIndices(loadBulkData, Set.of(LOG_PREFIX));
+                }
+                if (!success) {
                     logger.warn("Failed to rebuild config indices");
                 }
             } catch (final Exception e) {
@@ -280,6 +305,16 @@ public class MaintenanceHelper {
             }
         }, "rebuild-config-indices").start();
         return started();
+    }
+
+    /**
+     * Tells whether the settings and users must not be changed now, because a node is rebuilding the
+     * configuration or user indices.
+     *
+     * @return true while the indices are rebuilt
+     */
+    public boolean isReadOnly() {
+        return coordinator().isOperationRunning(CONFIG_READ_ONLY);
     }
 
     /**

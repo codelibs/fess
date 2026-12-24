@@ -24,6 +24,7 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.ScheduledJobException;
 import org.codelibs.fess.exception.ScriptEngineException;
 import org.codelibs.fess.helper.JobHelper;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.job.JobExecutor;
 import org.codelibs.fess.opensearch.config.exentity.JobLog;
@@ -79,6 +80,17 @@ public class ScriptExecutorJob implements LaJob {
         final String target = scheduledJob.getTarget();
         if (!ComponentUtil.getFessConfig().isSchedulerTarget(target)) {
             logger.info("Ignoring job: name={}, id={}, target={}", scheduledJob.getName(), id, scheduledJob.getTarget());
+            return;
+        }
+
+        // Checked before isAvailable(), which unregisters a job that it cannot find while its index is rebuilt.
+        if (ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
+            final String message = "Job is not started while the configuration indices are rebuilt: name={}, id={}";
+            if (scheduledJob.isLoggingEnabled()) {
+                logger.warn(message, scheduledJob.getName(), id);
+            } else {
+                logger.info(message, scheduledJob.getName(), id);
+            }
             return;
         }
 

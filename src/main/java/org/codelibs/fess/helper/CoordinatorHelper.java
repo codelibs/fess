@@ -70,6 +70,9 @@ public class CoordinatorHelper {
 
     private final Map<String, List<Consumer<EventInfo>>> eventHandlers = new ConcurrentHashMap<>();
 
+    /** The leases held by this instance, and the time after which each one is no longer renewed. */
+    private final Map<String, Long> leases = new ConcurrentHashMap<>();
+
     /**
      * Default constructor.
      */
@@ -252,8 +255,12 @@ public class CoordinatorHelper {
      * @return {@code true} if the lock was acquired.
      */
     protected boolean tryStartOperation(final String operationName, final String data, final int remainingRetries) {
+        return tryStartOperation(operationName, data, ComponentUtil.getFessConfig().getCoordinatorOperationTtlAsInteger().longValue(),
+                remainingRetries);
+    }
+
+    private boolean tryStartOperation(final String operationName, final String data, final long ttl, final int remainingRetries) {
         final long now = System.currentTimeMillis();
-        final long ttl = ComponentUtil.getFessConfig().getCoordinatorOperationTtlAsInteger().longValue();
         final String hostname = ComponentUtil.getSystemHelper().getHostname();
 
         final Map<String, Object> bodyMap = new java.util.LinkedHashMap<>();
@@ -290,7 +297,7 @@ public class CoordinatorHelper {
         }
 
         // Document already exists - check if it's stale
-        return tryCleanupAndRetry(operationName, data, remainingRetries);
+        return tryCleanupAndRetry(operationName, data, ttl, remainingRetries);
     }
 
     /**
@@ -302,6 +309,11 @@ public class CoordinatorHelper {
      * @return {@code true} if the lock was acquired after cleanup.
      */
     protected boolean tryCleanupAndRetry(final String operationName, final String data, final int remainingRetries) {
+        return tryCleanupAndRetry(operationName, data, ComponentUtil.getFessConfig().getCoordinatorOperationTtlAsInteger().longValue(),
+                remainingRetries);
+    }
+
+    private boolean tryCleanupAndRetry(final String operationName, final String data, final long ttl, final int remainingRetries) {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .get("/" + getIndexName() + "/_doc/" + operationName) //
                 .execute()) {
@@ -334,7 +346,7 @@ public class CoordinatorHelper {
                             logger.info("Cleaned up stale operation: operation={}, previousOwner={}", operationName, ownerInstanceId);
                         }
                         // Retry creation
-                        return tryStartOperation(operationName, data, remainingRetries - 1);
+                        return tryStartOperation(operationName, data, ttl, remainingRetries - 1);
                     }
                 }
             }
@@ -342,6 +354,87 @@ public class CoordinatorHelper {
             logger.warn("Failed to check existing operation: operation={}", operationName, e);
         }
         return false;
+    }
+
+    // ===================================================================================
+    //                                                                              Lease
+    //                                                                              =====
+
+    /**
+     * Acquires a lease, which is an operation lock that expires after {@code coordinator.heartbeat.ttl} unless
+     * this instance renews it. The poll loop renews it until {@link #completeLease(String)} is called, or for
+     * {@code coordinator.operation.ttl} at most. It therefore ends by itself soon after the instance that holds
+     * it stops.
+     *
+     * @param leaseName the lease name used as the lock document ID.
+     * @return {@code true} if the lease was acquired.
+     */
+    public boolean tryStartLease(final String leaseName) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final long deadline = System.currentTimeMillis() + fessConfig.getCoordinatorOperationTtlAsInteger().longValue();
+        if (!tryStartOperation(leaseName, null, fessConfig.getCoordinatorHeartbeatTtlAsInteger().longValue(),
+                fessConfig.getCoordinatorOperationRetryAsInteger())) {
+            return false;
+        }
+        leases.put(leaseName, deadline);
+        return true;
+    }
+
+    /**
+     * Releases a lease. It is no longer renewed even if the lock document cannot be deleted.
+     *
+     * @param leaseName the lease name.
+     */
+    public synchronized void completeLease(final String leaseName) {
+        // synchronized with renewLeases(), so that a renewal does not change the document while it is deleted
+        leases.remove(leaseName);
+        completeOperation(leaseName);
+    }
+
+    /**
+     * Extends the expiry of the leases held by this instance.
+     */
+    protected synchronized void renewLeases() {
+        final long now = System.currentTimeMillis();
+        leases.forEach((leaseName, deadline) -> {
+            if (now >= deadline) {
+                logger.warn("Stopped renewing a lease held longer than coordinator.operation.ttl: lease={}", leaseName);
+                leases.remove(leaseName);
+            } else {
+                renewLease(leaseName, now);
+            }
+        });
+    }
+
+    private void renewLease(final String leaseName, final long now) {
+        try (CurlResponse response = ComponentUtil.getCurlHelper() //
+                .get("/" + getIndexName() + "/_doc/" + leaseName) //
+                .execute()) {
+            if (response.getHttpStatusCode() != 200) {
+                logger.warn("Failed to read a lease: lease={}, status={}", leaseName, response.getHttpStatusCode());
+                return;
+            }
+            final Map<String, Object> result = parseJson(response.getContentAsString());
+            final Map<String, Object> source = getMapValue(result, "_source");
+            if (source == null || !instanceId.equals(getStringValue(source, "instanceId"))) {
+                logger.warn("Lease is not held by this instance: lease={}", leaseName);
+                return;
+            }
+            final Map<String, Object> bodyMap = new java.util.LinkedHashMap<>(source);
+            bodyMap.put("expiredTime", now + ComponentUtil.getFessConfig().getCoordinatorHeartbeatTtlAsInteger().longValue());
+            try (CurlResponse putResponse = ComponentUtil.getCurlHelper() //
+                    .put("/" + getIndexName() + "/_doc/" + leaseName //
+                            + "?refresh=true&if_seq_no=" + getLongValue(result, "_seq_no") //
+                            + "&if_primary_term=" + getLongValue(result, "_primary_term")) //
+                    .body(toJson(bodyMap))
+                    .execute()) {
+                if (putResponse.getHttpStatusCode() != 200) {
+                    logger.warn("Failed to renew a lease: lease={}, status={}", leaseName, putResponse.getHttpStatusCode());
+                }
+            }
+        } catch (final Exception e) {
+            logger.warn("Failed to renew a lease: lease={}", leaseName, e);
+        }
     }
 
     /**
@@ -583,13 +676,19 @@ public class CoordinatorHelper {
     //                                                                         ===========
 
     /**
-     * Periodic poll that sends a heartbeat, processes new events, and cleans up expired documents.
+     * Periodic poll that sends a heartbeat, renews leases, processes new events, and cleans up expired documents.
      */
     protected void poll() {
         try {
             sendHeartbeat();
         } catch (final Exception e) {
             logger.debug("Failed to send heartbeat in poll.", e);
+        }
+
+        try {
+            renewLeases();
+        } catch (final Exception e) {
+            logger.warn("Failed to renew leases in poll.", e);
         }
 
         try {

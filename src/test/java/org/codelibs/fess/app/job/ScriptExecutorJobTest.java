@@ -31,6 +31,7 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.exception.ScriptEngineException;
 import org.codelibs.fess.helper.JobHelper;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.job.JobExecutor;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -63,6 +64,55 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
         ComponentUtil.register(new SystemHelper(), "systemHelper");
+        registerReadOnly(false);
+    }
+
+    private static void registerReadOnly(final boolean readOnly) {
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return readOnly;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
+    }
+
+    @Test
+    public void test_process_doesNotStartAJobWhileTheSettingsAreReadOnly() {
+        for (final boolean logging : new boolean[] { true, false }) {
+            final ScheduledJob scheduledJob = createTestScheduledJob("readonly-" + logging, logging);
+            final AtomicReference<JobLog> storedJobLog = new AtomicReference<>();
+            final List<String> executed = new ArrayList<>();
+            registerComponents(scheduledJob, storedJobLog, new JobExecutor() {
+                @Override
+                public Object execute(final String scriptType, final String script) {
+                    executed.add(script);
+                    return "OK";
+                }
+            });
+            ComponentUtil.register(new JobHelper() {
+                @Override
+                public boolean isAvailable(final String id) {
+                    throw new AssertionError("the index of the jobs may not exist now");
+                }
+            }, "jobHelper");
+            registerReadOnly(true);
+
+            final LogCapturingAppender appender = LogCapturingAppender.attach(ScriptExecutorJob.class);
+            try {
+                runJob(scheduledJob);
+
+                final List<LogEvent> events = appender.events()
+                        .stream()
+                        .filter(e -> e.getMessage().getFormattedMessage().startsWith("Job is not started"))
+                        .toList();
+                assertEquals(1, events.size());
+                assertEquals(logging ? Level.WARN : Level.INFO, events.get(0).getLevel());
+            } finally {
+                appender.detach();
+            }
+            assertTrue(executed.isEmpty());
+            assertNull(storedJobLog.get());
+        }
     }
 
     public void test_ScriptExecutorJob_implementsLaJob() {
