@@ -31,6 +31,7 @@ import org.codelibs.fess.app.web.api.ApiResult.Status;
 import org.codelibs.fess.app.service.AccessTokenService;
 import org.codelibs.fess.entity.FessUser;
 import org.codelibs.fess.helper.ActivityHelper;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.helper.ViewHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
@@ -379,6 +380,12 @@ public class FessApiAdminActionTest extends UnitFessTestCase {
 
         public void put$setting() {
         }
+
+        public void delete$setting() {
+        }
+
+        public void get$settings() {
+        }
     }
 
     static class TestUser implements FessUser {
@@ -410,5 +417,36 @@ public class FessApiAdminActionTest extends UnitFessTestCase {
         public String[] getPermissions() {
             return new String[0];
         }
+    }
+
+    @Test
+    public void test_hookBefore_refusesAChangeWhileTheSettingsAreReadOnly() throws Exception {
+        ComponentUtil.register(new SystemHelper(), "systemHelper"); // ApiResult reads the product version
+        registerReadOnly(true);
+        final FessApiAdminAction action = createAction(new ArrayList<>(), OptionalThing.empty(), true);
+
+        for (final String execute : new String[] { "post$setting", "put$setting", "delete$setting" }) {
+            final ActionResponse response = action.hookBefore(new TestActionRuntime("/api/admin/labeltype/setting", execute));
+
+            assertTrue(execute, response instanceof JsonResponse);
+            assertEquals(execute, Integer.valueOf(503), ((JsonResponse<?>) response).getHttpStatus().get());
+        }
+        assertTrue(action.hookBefore(new TestActionRuntime("/api/admin/labeltype/settings", "get$settings")).isUndefined());
+    }
+
+    @Test
+    public void test_hookBefore_acceptsAChangeWhileTheSettingsAreWritable() {
+        final FessApiAdminAction action = createAction(new ArrayList<>(), OptionalThing.empty(), true);
+
+        assertTrue(action.hookBefore(new TestActionRuntime("/api/admin/labeltype/setting", "post$setting")).isUndefined());
+    }
+
+    private static void registerReadOnly(final boolean readOnly) {
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return readOnly;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
     }
 }

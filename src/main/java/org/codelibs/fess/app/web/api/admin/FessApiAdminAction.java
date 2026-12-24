@@ -24,6 +24,7 @@ import org.codelibs.fess.app.web.api.ApiResult.Status;
 import org.codelibs.fess.app.web.api.FessApiAction;
 import org.codelibs.fess.exception.InvalidAccessTokenException;
 import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.util.ComponentUtil;
 import org.lastaflute.web.response.ActionResponse;
@@ -170,6 +171,9 @@ public abstract class FessApiAdminAction extends FessApiAction {
         if (requiresEnginePlugins() && fessConfig.isFesenPluginless()) {
             return asPluginsRequiredResponse();
         }
+        if (isRefusedWhileReadOnly(runtime.getExecuteMethod().getName())) {
+            return asReadOnlyResponse();
+        }
         return super.hookBefore(runtime);
     }
 
@@ -183,6 +187,35 @@ public abstract class FessApiAdminAction extends FessApiAction {
         return asJson(new ApiErrorResponse().message("This API is not available when the search engine runs without the CodeLibs plugins.")
                 .status(Status.FAILED)
                 .result()).httpStatus(HttpServletResponse.SC_NOT_FOUND);
+    }
+
+    /**
+     * Tells whether an operation can run while the configuration or user indices are rebuilt, although it is
+     * not a read.
+     *
+     * @param executeName the name of the execute method
+     * @return false by default
+     */
+    protected boolean isAllowedWhileReadOnly(final String executeName) {
+        return false;
+    }
+
+    private boolean isRefusedWhileReadOnly(final String executeName) {
+        final boolean change = executeName.startsWith("post$") || executeName.startsWith("put$") || executeName.startsWith("delete$");
+        return change && !isAllowedWhileReadOnly(executeName) && ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly();
+    }
+
+    /**
+     * Creates the answer to a request for a change while the configuration or user indices are rebuilt.
+     *
+     * @return JSON response with HTTP 503
+     */
+    protected JsonResponse<ApiResult> asReadOnlyResponse() {
+        return asJson(new ApiErrorResponse()
+                .message(
+                        "Changes are not accepted while the configuration indices are being rebuilt. Try again after the rebuild finishes.")
+                .status(Status.FAILED)
+                .result()).httpStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
     }
 
     /**

@@ -16,6 +16,8 @@
 package org.codelibs.fess.api.v2;
 
 import java.io.IOException;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -56,6 +58,7 @@ import org.codelibs.fess.api.v2.handlers.UiConfigHandler;
 import org.codelibs.fess.app.service.AccessTokenService;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.exception.InvalidAccessTokenException;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.session.SessionStore;
 import org.codelibs.fess.util.ComponentUtil;
@@ -88,6 +91,10 @@ public class SearchApiV2Manager extends BaseApiManager {
     // their per-request collaborators via ComponentUtil. The container injects these fields
     // after construction; unit tests that instantiate this manager directly (e.g.
     // {@code new SearchApiV2Manager()}) must set the handler fields they exercise.
+
+    /** The paths whose unsafe methods change a password, a favorite, a tag or a passkey. */
+    private static final Pattern SETTING_CHANGE_PATHS = Pattern.compile("/auth/password|/auth/passkey/register/[^/]+"
+            + "|/auth/passkey/[^/]+|/documents/[^/]+/(favorite|tags(/[^/]+)?)|/tags(/[^/]+)?");
 
     /** Handles {@code GET /api/v2/search}. */
     @Resource
@@ -344,6 +351,16 @@ public class SearchApiV2Manager extends BaseApiManager {
             // needed: the refusal is thrown and answered below.
             if ("/chat".equals(sub) || "/chat/stream".equals(sub) || sub.startsWith("/chat/sessions/")) {
                 hasValidAccessToken(request);
+            }
+
+            // Changes of the caller's password, favorites, tags and passkeys are refused while the indices that
+            // hold the settings and users are rebuilt; search, chat and login go on.
+            if (CsrfRequirement.isUnsafeMethod(request.getMethod()) && SETTING_CHANGE_PATHS.matcher(sub).matches()
+                    && ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
+                ComponentUtil.getV2EnvelopeWriter()
+                        .writeSearchEngineUnavailable(response, "changes are not accepted while the configuration indices are rebuilt",
+                                Map.of("reason", "rebuild_in_progress"));
+                return;
             }
 
             // Path components that vary (docId) are matched before the static switch so the

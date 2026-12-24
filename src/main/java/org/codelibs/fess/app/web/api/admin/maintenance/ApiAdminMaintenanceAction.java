@@ -179,4 +179,10 @@ public class ApiAdminMaintenanceAction extends FessApiAdminAction {
         }
         return map;
     }
+
+    @Override
+    protected boolean isAllowedWhileReadOnly(final String executeName) {
+        return true;
+    }
+
 }

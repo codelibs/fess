@@ -446,7 +446,8 @@ public class AdminSchedulerAction extends FessAdminAction {
         verifyCrudMode(form.crudMode, CrudMode.DETAILS, this::asListHtml);
         final String id = form.id;
         validate(form, messages -> {}, () -> asDetailsHtml(id));
-        verifyToken(() -> asDetailsHtml(id));
+        // a running job can be stopped while the indices are rebuilt
+        verifyTokenWhileReadOnly(() -> asDetailsHtml(id));
         scheduledJobService.getScheduledJob(id).ifPresent(entity -> {
             try {
                 entity.stop();

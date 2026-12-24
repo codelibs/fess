@@ -364,12 +364,17 @@ long on a page is skipped there with a warning in `fess.log`.
 **The storage screen and `/api/admin/storage` refuse object names with control characters.** Fess can no longer
 upload, download, tag or delete an object with, for example, a tab or a line break in its name.
 
-**Users, roles, groups and passkeys cannot be changed while the user indices are rebuilt.** Admin > Maintenance >
-"Rebuild Config Index" now blocks writes to each `fess_user.*` index while it is copied, so a change made then is no longer
-lost: saving it fails, and so does a passkey sign-in. A part of the change, such as the LDAP entry, may already be
-written when it fails. If Fess stops during a rebuild and saving keeps failing, run the rebuild again.
-Run it only while no one is changing users or registering them in bulk: a write that arrives while an index is being
-recreated can stop the rebuild, with its documents left only in the backup index.
+**Changes are refused while the configuration or user indices are rebuilt.** While Admin > Maintenance > "Rebuild Config
+Index" rebuilds them, every node refuses changes: the admin screens show an error, the admin API and the password,
+favorite, tag and passkey requests of `/api/v2` answer HTTP 503, and the password cannot be changed on the login screen.
+Search, chat and signing in with a password go on. A passkey sign-in can fail, because it is recorded in the passkey index,
+which also blocks writes while it is copied.
+
+A node of an earlier release does not know this state, so update every node before you rebuild. On such a node, or for a
+change that was already being saved when the rebuild started, saving a user, role, group or passkey fails instead of being
+lost, and a part of the change, such as the LDAP entry, may already be written. A write that arrives while an index is
+being recreated can stop the rebuild, with its documents left only in the backup index, so rebuild while no one is changing
+users or registering them in bulk. If Fess stops during a rebuild and saving keeps failing, run the rebuild again.
 
 **Scheduled jobs do not start while the configuration or user indices are rebuilt.** A job that is due then is not run
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`

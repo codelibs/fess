@@ -21,6 +21,7 @@ import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.entity.FessUser;
 import org.codelibs.fess.helper.PasswordHashHelper;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.action.FessUserBean;
@@ -192,6 +193,70 @@ public class LoginActionTest extends UnitFessTestCase {
         assertValidationError(() -> changeAction.changePassword(form)).handle(data -> {
             data.requiredMessageOf("_global", "errors.no_user_for_changing_password");
         });
+    }
+
+    @Test
+    public void test_changePassword_isRefusedWhileTheSettingsAreReadOnly() throws Exception {
+        suppressBindingOf(FessLoginAssist.class);
+        suppressBindingOf(UserService.class);
+        suppressBindingOf(PasskeyService.class);
+        final LoginAction changeAction = new LoginAction() {
+            {
+                fessConfig = ComponentUtil.getFessConfig();
+            }
+
+            @Override
+            protected OptionalThing<FessUserBean> getUserBean() {
+                return OptionalThing.of(new FessUserBean(new FessUser() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public String getName() {
+                        return "admin";
+                    }
+
+                    @Override
+                    public String[] getRoleNames() {
+                        return new String[0];
+                    }
+
+                    @Override
+                    public String[] getGroupNames() {
+                        return new String[0];
+                    }
+
+                    @Override
+                    public String[] getPermissions() {
+                        return new String[0];
+                    }
+                }));
+            }
+        };
+        inject(changeAction);
+        final java.lang.reflect.Field sysField = org.codelibs.fess.app.web.base.FessBaseAction.class.getDeclaredField("systemHelper");
+        sysField.setAccessible(true);
+        final SystemHelper systemHelper = new SystemHelper();
+        sysField.set(changeAction, systemHelper);
+        ComponentUtil.register(systemHelper, "systemHelper");
+        ComponentUtil.register(new PasswordHashHelper(), "passwordHashHelper");
+        final PasswordForm form = new PasswordForm();
+        form.password = "Abcdefg1234";
+        form.confirmPassword = "Abcdefg1234";
+
+        registerReadOnly(true);
+        mockTokenRequested(changeAction.getClass());
+        assertValidationError(() -> changeAction.changePassword(form)).handle(data -> {
+            data.requiredMessageOf("_global", "errors.read_only_during_rebuild");
+        });
+    }
+
+    private static void registerReadOnly(final boolean readOnly) {
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return readOnly;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
     }
 
     /**

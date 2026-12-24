@@ -1099,6 +1099,7 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
 
   /auth/passkey/register/verify:
     post:
@@ -1137,6 +1138,7 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
 
   /auth/passkey/{credentialId}:
     delete:
@@ -1166,6 +1168,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
 
   /click:
     post:
@@ -1629,6 +1632,7 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
 
   /tags:
     get:
@@ -1734,6 +1738,7 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
     delete:
       x-state: experimental
       tags: [tag]
@@ -1762,6 +1767,7 @@ paths:
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
 
   /documents/{docId}/tags:
     parameters:
@@ -1860,6 +1866,7 @@ paths:
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
 
   /cache/{docId}:
     get:
@@ -2032,6 +2039,10 @@ components:
         `503`). That is not a fault of the request: `error.code` is
         `service_unavailable`. The `Retry-After` header carries the number of
         seconds after which the same request is worth repeating.
+        A request that changes a password, a favorite, a tag or a passkey is
+        answered the same way, with `error.details.reason`
+        `rebuild_in_progress`, while the configuration or user indices are
+        rebuilt. Such a rebuild can take longer than `Retry-After`.
       headers:
         Retry-After:
           description: Seconds the caller should wait before retrying.

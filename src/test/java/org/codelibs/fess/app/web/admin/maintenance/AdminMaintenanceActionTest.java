@@ -18,11 +18,13 @@ package org.codelibs.fess.app.web.admin.maintenance;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationResult;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.validation.VaErrorHook;
@@ -159,5 +161,33 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
         assertEquals("on", form.rebuildConfigIndex);
         assertEquals("on", form.rebuildUserIndex);
         assertEquals("on", form.rebuildLogIndex);
+    }
+
+    // ===================================================================================
+    //                                                                  During a rebuild
+    //                                                                  ================
+
+    @Test
+    public void test_verifyToken_passesWhileTheSettingsAreReadOnly() {
+        registerReadOnly();
+        suppressBindingOf(FessLoginAssist.class);
+        final AdminMaintenanceAction action = new AdminMaintenanceAction();
+        inject(action);
+        mockTokenRequested(AdminMaintenanceAction.class);
+
+        action.verifyToken(() -> {
+            throw new AssertionError("the maintenance operations stay available");
+        });
+
+        assertTokenVerified();
+    }
+
+    private static void registerReadOnly() {
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return true;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
     }
 }

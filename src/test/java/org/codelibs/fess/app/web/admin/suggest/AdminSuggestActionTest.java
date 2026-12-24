@@ -20,9 +20,11 @@ import java.util.List;
 import java.util.function.Function;
 
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SuggestHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.web.LastaWebKey;
 import org.lastaflute.web.response.HtmlResponse;
@@ -95,6 +97,25 @@ public class AdminSuggestActionTest extends UnitFessTestCase {
     @Test
     public void test_deleteQueryWords_withAnInvalidTokenDeletesNothing() throws Exception {
         assertRefusedWithInvalidToken(AdminSuggestAction::deleteQueryWords);
+    }
+
+    /** Every change of the admin screens goes through verifyToken(), which refuses it during a rebuild. */
+    @Test
+    public void test_deleteAllWords_whileTheSettingsAreReadOnlyDeletesNothing() throws Exception {
+        final List<String> deleted = new ArrayList<>();
+        final AdminSuggestAction action = createAction(deleted);
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return true;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
+        mockTokenRequested(action.getClass());
+
+        assertValidationError(() -> action.deleteAllWords())
+                .handle(data -> data.requiredMessageOf("_global", "errors.read_only_during_rebuild"));
+
+        assertTrue(deleted.isEmpty());
     }
 
     private void assertRefusedWithoutToken(final Function<AdminSuggestAction, HtmlResponse> call) throws Exception {

@@ -261,4 +261,10 @@ public class ApiAdminSchedulerAction extends FessApiAdminAction {
         return body;
     }
 
+    @Override
+    protected boolean isAllowedWhileReadOnly(final String executeName) {
+        // a running job can be stopped
+        return "put$stop".equals(executeName);
+    }
+
 }

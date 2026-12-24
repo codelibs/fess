@@ -31,6 +31,7 @@ import org.codelibs.fess.api.v2.handlers.PasswordChangeHandler;
 import org.codelibs.fess.api.v2.handlers.SearchHandler;
 import org.codelibs.fess.api.v2.handlers.UiConfigHandler;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.opensearch.user.exentity.User;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -55,6 +56,8 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
     private FessUserBean userBean;
 
     private boolean hasSession;
+
+    private String httpMethod;
 
     private final List<String> handled = new ArrayList<>();
 
@@ -81,6 +84,7 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
         userBean.setPasswordChangeRequired(true);
         hasSession = true;
         handled.clear();
+        httpMethod = "GET";
     }
 
     @Test
@@ -137,6 +141,48 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
         assertTrue(handled.isEmpty(), handled.toString());
     }
 
+    @Test
+    public void test_changesAreRefusedWhileTheSettingsAreReadOnly() throws Exception {
+        userBean.setPasswordChangeRequired(false);
+        ComponentUtil.register(new SessionCsrfTokenManager() {
+            @Override
+            public boolean verify(final HttpSession session, final String token) {
+                return true;
+            }
+        }, "sessionCsrfTokenManager");
+        registerReadOnly(true);
+        httpMethod = "POST";
+        for (final String path : new String[] { "/api/v2/auth/password", "/api/v2/documents/abc/favorite", "/api/v2/documents/abc/tags",
+                "/api/v2/documents/abc/tags/t1", "/api/v2/tags", "/api/v2/tags/t1", "/api/v2/auth/passkey/register/options",
+                "/api/v2/auth/passkey/register/verify", "/api/v2/auth/passkey/c1" }) {
+            final Captured res = process(path);
+            assertEquals(503, res.status, path + " -> " + res.body());
+            assertEquals(path, "5", res.retryAfter);
+            assertTrue(res.body().contains("\"reason\":\"rebuild_in_progress\""), path + " -> " + res.body());
+            assertTrue(handled.isEmpty(), path + " reached " + handled);
+        }
+        // search and login go on
+        for (final String path : new String[] { "/api/v2/search", "/api/v2/auth/login", "/api/v2/auth/logout" }) {
+            handled.clear();
+            final Captured res = process(path);
+            assertEquals(res.body(), List.of(path), handled);
+        }
+        // and so do reads
+        httpMethod = "GET";
+        handled.clear();
+        process("/api/v2/auth/password");
+        assertEquals(List.of("/api/v2/auth/password"), handled);
+    }
+
+    private static void registerReadOnly(final boolean readOnly) {
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return readOnly;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
+    }
+
     // ---------------------------------------------------------------------
     // Fakes
     // ---------------------------------------------------------------------
@@ -189,7 +235,7 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
                 (proxy, method, args) -> defaultValue(method.getReturnType()));
         final InvocationHandler h = (proxy, method, args) -> switch (method.getName()) {
         case "getServletPath", "getRequestURI" -> servletPath;
-        case "getMethod" -> "GET";
+        case "getMethod" -> httpMethod;
         case "getSession" -> hasSession ? session : null;
         case "getParameterMap" -> java.util.Collections.emptyMap();
         case "getParameterNames" -> java.util.Collections.enumeration(java.util.Collections.emptyList());
@@ -222,6 +268,8 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
     private static class Captured {
         int status = 200;
 
+        String retryAfter;
+
         private final StringWriter writer = new StringWriter();
 
         private final PrintWriter printWriter = new PrintWriter(writer);
@@ -236,6 +284,12 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
                     new Class<?>[] { HttpServletResponse.class }, (p, method, args) -> switch (method.getName()) {
                     case "setStatus", "sendError" -> {
                         status = (Integer) args[0];
+                        yield null;
+                    }
+                    case "setHeader" -> {
+                        if ("Retry-After".equals(args[0])) {
+                            retryAfter = (String) args[1];
+                        }
                         yield null;
                     }
                     case "getStatus" -> status;
