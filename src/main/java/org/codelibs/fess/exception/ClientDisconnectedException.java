@@ -20,7 +20,7 @@ package org.codelibs.fess.exception;
  * of an answer nobody will read. It is a control-flow signal, not a failure: the layers it passes
  * through let it propagate without reporting an error.
  */
-public class ClientDisconnectedException extends RuntimeException {
+public class ClientDisconnectedException extends FessSystemException {
 
     private static final long serialVersionUID = 1L;
 
@@ -28,6 +28,6 @@ public class ClientDisconnectedException extends RuntimeException {
      * Constructs a new exception without a stack trace.
      */
     public ClientDisconnectedException() {
-        super("client disconnected", null, true, false);
+        super("client disconnected", true, false);
     }
 }
