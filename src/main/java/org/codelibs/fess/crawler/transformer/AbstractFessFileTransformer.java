@@ -137,7 +137,12 @@ public abstract class AbstractFessFileTransformer extends AbstractTransformer im
         final ResultData resultData = new ResultData();
         resultData.setTransformerName(getName());
         try {
-            resultData.setRawData(generateData(responseData));
+            final Map<String, Object> dataMap = generateData(responseData);
+            if (dataMap == null) {
+                // a document that is skipped, such as a blank one with crawler.document.file.ignore.empty.content
+                return null;
+            }
+            resultData.setRawData(dataMap);
             resultData.setSerializer(dataSerializer::fromObjectToBinary);
         } catch (final Exception e) {
             // the message of a failed extraction says what failed (for example, reason=zipBombDetected): it is the first line of

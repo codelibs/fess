@@ -490,6 +490,17 @@ public class AbstractFessFileTransformerTest extends UnitFessTestCase {
         assertNotNull(generateDataWith("application/pdf", new HashMap<>(), "", new HashMap<>(), null));
     }
 
+    /** The skipped document gives no result, so that the crawler skips it instead of recording a failure. */
+    @Test
+    public void test_transform_blankContent_ignoreEmptyContent() {
+        extractedContent = " ";
+        final Extraction extraction =
+                prepareExtraction("application/pdf", new HashMap<>(), "", new HashMap<>(), createFessConfigIgnoringEmptyContent());
+        extraction.transformer().dataSerializer = new DataSerializer();
+
+        assertNull(extraction.transformer().transform(extraction.responseData()));
+    }
+
     @Test
     public void test_generateData_content_ignoreEmptyContent() {
         assertNotNull(generateDataWith("application/pdf", new HashMap<>(), "", new HashMap<>(), createFessConfigIgnoringEmptyContent()));
