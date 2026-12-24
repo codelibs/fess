@@ -57,6 +57,8 @@ import org.codelibs.fess.helper.MaintenanceHelper.OperationStatus;
 import org.codelibs.fess.helper.MaintenanceHelper.Outcome;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
+import org.codelibs.fess.opensearch.config.exentity.JobLog;
+import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.BooleanFunction;
 import org.codelibs.fess.util.ComponentUtil;
@@ -393,6 +395,16 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             protected SearchEngineClient searchEngineClient() {
                 return client;
             }
+
+            @Override
+            protected List<JobLog> getRunningJobLogList() {
+                return List.of();
+            }
+
+            @Override
+            protected List<ScheduledJob> getExecutingJobList() {
+                return List.of();
+            }
         };
     }
 
@@ -641,6 +653,11 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             }
 
             @Override
+            protected List<String> getRunningJobNames() {
+                return List.of();
+            }
+
+            @Override
             protected Thread newRebuildThread(final Runnable rebuild) {
                 return new Thread(rebuild) {
                     @Override
@@ -657,6 +674,136 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         coordinator.released.clear();
         assertThrows(OutOfMemoryError.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_log")));
         assertEquals(List.of("reindex_config"), coordinator.released);
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_isNotStartedWhileJobsAreRunning() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final List<List<String>> lockedAtLookup = new ArrayList<>();
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected List<String> getRunningJobNames() {
+                lockedAtLookup.add(new ArrayList<>(coordinator.requested));
+                return List.of("Default Crawler", "Suggest Indexer");
+            }
+
+            @Override
+            protected Thread newRebuildThread(final Runnable rebuild) {
+                throw new AssertionError("nothing must be rebuilt");
+            }
+        };
+
+        for (final Set<String> targetPrefixes : List.of(Set.of("fess_config"), Set.of("fess_user"), Set.of("fess_config", "fess_log"))) {
+            coordinator.requested.clear();
+            coordinator.released.clear();
+            lockedAtLookup.clear();
+
+            final OperationResult result = helper.rebuildConfigIndices(false, targetPrefixes);
+
+            assertEquals(Outcome.JOBS_RUNNING, result.outcome());
+            assertEquals("Default Crawler, Suggest Indexer", result.jobNames());
+            // no node starts a job once the lease is taken, so it is taken before the jobs are looked up
+            assertEquals(List.of(List.of("reindex_config", "config_read_only")), lockedAtLookup);
+            assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+        }
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_jobsCannotBeLookedUp_releasesBothLocks() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected List<String> getRunningJobNames() {
+                throw new IllegalStateException("no search engine");
+            }
+
+            @Override
+            protected Thread newRebuildThread(final Runnable rebuild) {
+                throw new AssertionError("nothing must be rebuilt");
+            }
+        };
+
+        assertThrows(IllegalStateException.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_logIndicesOnlyDoesNotLookUpJobs() throws Exception {
+        final CountDownLatch done = new CountDownLatch(1);
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public void completeOperation(final String operationName) {
+                super.completeOperation(operationName);
+                done.countDown();
+            }
+        };
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected SearchEngineClient searchEngineClient() {
+                return new SearchEngineClient() {
+                    @Override
+                    public boolean reindexConfigIndices(final boolean loadBulkData, final Set<String> targetPrefixes) {
+                        return true;
+                    }
+                };
+            }
+
+            @Override
+            protected List<String> getRunningJobNames() {
+                throw new AssertionError("the job logs are not in the log indices");
+            }
+        };
+
+        assertEquals(Outcome.STARTED, helper.rebuildConfigIndices(false, Set.of("fess_log")).outcome());
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void test_getRunningJobNames_mergesJobLogsAndTheJobsOfThisInstance() {
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected List<JobLog> getRunningJobLogList() {
+                // two instances run the crawler
+                return List.of(jobLog("Default Crawler"), jobLog("Default Crawler"), jobLog("Remote Job"));
+            }
+
+            @Override
+            protected List<ScheduledJob> getExecutingJobList() {
+                return List.of(scheduledJob("Default Crawler", true, true), scheduledJob("Unlogged Crawler", false, true),
+                        scheduledJob("Thumbnail Purger", true, false), scheduledJob("Search Engine Monitor", false, false));
+            }
+        };
+
+        assertEquals(List.of("Default Crawler", "Remote Job", "Thumbnail Purger", "Unlogged Crawler"), helper.getRunningJobNames());
+    }
+
+    private static JobLog jobLog(final String name) {
+        final JobLog jobLog = new JobLog();
+        jobLog.setJobName(name);
+        return jobLog;
+    }
+
+    private static ScheduledJob scheduledJob(final String name, final boolean logging, final boolean crawler) {
+        final ScheduledJob scheduledJob = new ScheduledJob();
+        scheduledJob.setName(name);
+        scheduledJob.setJobLogging(logging ? Constants.T : Constants.F);
+        scheduledJob.setCrawler(crawler ? Constants.T : Constants.F);
+        return scheduledJob;
     }
 
     @Test

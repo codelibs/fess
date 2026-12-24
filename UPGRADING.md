@@ -410,6 +410,9 @@ users or registering them in bulk. If Fess stops during a rebuild and saving kee
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
 index as it is, because every node writes to it all the time.
 
+**These indices are not rebuilt while a job is running**: the maintenance screen and `/api/admin/maintenance/rebuild`
+name the running jobs instead, and the rebuild can be run after they have finished or been stopped.
+
 **A document that is taken for a zip bomb is indexed with the beginning of its text, and the ratio is 2.** 15.10 rejected
 a text of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it
 as a failure URL. 15.11 takes it for a zip bomb from 2 times, stops the extraction there, and indexes the document with

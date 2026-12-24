@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -44,11 +45,15 @@ import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequ
 import org.codelibs.fesen.opensearch.action.support.IndicesOptions;
 import org.codelibs.fesen.opensearch.core.action.ActionListener;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.app.service.JobLogService;
 import org.codelibs.fess.app.web.admin.backup.AdminBackupAction;
 import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
+import org.codelibs.fess.opensearch.config.exbhv.ScheduledJobBhv;
+import org.codelibs.fess.opensearch.config.exentity.JobLog;
+import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.IpAddressUtil;
@@ -99,6 +104,8 @@ public class MaintenanceHelper {
         STARTED,
         /** The operation is already running, so nothing was started. */
         ALREADY_RUNNING,
+        /** Nothing was started, because the operation cannot run while scheduled jobs are running. */
+        JOBS_RUNNING,
         /** The operation could not be started. */
         FAILED
     }
@@ -110,8 +117,9 @@ public class MaintenanceHelper {
      * @param hostname the host running the operation when it is already running, otherwise null
      * @param fromIndex the source index of a reindex that could not be started, otherwise null
      * @param toIndex the destination index of a reindex that could not be started, otherwise null
+     * @param jobNames the names of the jobs that kept a rebuild from starting, otherwise null
      */
-    public record OperationResult(Outcome outcome, String hostname, String fromIndex, String toIndex) {
+    public record OperationResult(Outcome outcome, String hostname, String fromIndex, String toIndex, String jobNames) {
     }
 
     /**
@@ -148,7 +156,7 @@ public class MaintenanceHelper {
             final String toIndex = docIndex + "." + new SimpleDateFormat(Constants.DOCUMENT_INDEX_SUFFIX_PATTERN).format(new Date());
             if (!client.createIndex(docIndex, toIndex, numberOfShards, autoExpandReplicas, resetDictionaries)) {
                 coordinator.completeOperation(REINDEX);
-                return new OperationResult(Outcome.FAILED, null, fromIndex, toIndex);
+                return new OperationResult(Outcome.FAILED, null, fromIndex, toIndex, null);
             }
             client.admin()
                     .cluster()
@@ -262,7 +270,8 @@ public class MaintenanceHelper {
     }
 
     /**
-     * Rebuilds the selected configuration indices with the latest mappings in a background thread.
+     * Rebuilds the selected configuration indices with the latest mappings in a background thread. The
+     * configuration and user indices are not rebuilt while a job is running.
      *
      * @param loadBulkData whether to load the bundled bulk data
      * @param targetPrefixes the prefixes of the indices to rebuild, which must not be empty
@@ -275,10 +284,25 @@ public class MaintenanceHelper {
         }
 
         final Set<String> settingPrefixes = targetPrefixes.stream().filter(p -> !LOG_PREFIX.equals(p)).collect(Collectors.toSet());
-        // acquired here, so that every node refuses changes by the time the request is answered
-        if (!settingPrefixes.isEmpty() && !coordinator.tryStartLease(CONFIG_READ_ONLY)) {
-            coordinator.completeOperation(REINDEX_CONFIG);
-            return alreadyRunning(coordinator, CONFIG_READ_ONLY);
+        if (!settingPrefixes.isEmpty()) {
+            // acquired here, so that every node refuses changes by the time the request is answered
+            if (!coordinator.tryStartLease(CONFIG_READ_ONLY)) {
+                coordinator.completeOperation(REINDEX_CONFIG);
+                return alreadyRunning(coordinator, CONFIG_READ_ONLY);
+            }
+            // looked up under the lease, so that a job starting meanwhile is either found or does not run
+            final List<String> jobNames;
+            try {
+                jobNames = getRunningJobNames();
+            } catch (final RuntimeException | Error e) {
+                releaseRebuildLocks(coordinator, settingPrefixes);
+                throw e;
+            }
+            if (!jobNames.isEmpty()) {
+                releaseRebuildLocks(coordinator, settingPrefixes);
+                logger.info("Did not rebuild the indices, because jobs are running: jobs={}", jobNames);
+                return new OperationResult(Outcome.JOBS_RUNNING, null, null, null, String.join(", ", jobNames));
+            }
         }
 
         final Runnable rebuild = () -> {
@@ -308,13 +332,57 @@ public class MaintenanceHelper {
             newRebuildThread(rebuild).start();
         } catch (final RuntimeException | Error e) {
             // no thread will release them, and the lease would be renewed for as long as this node runs
-            if (!settingPrefixes.isEmpty()) {
-                coordinator.completeLease(CONFIG_READ_ONLY);
-            }
-            coordinator.completeOperation(REINDEX_CONFIG);
+            releaseRebuildLocks(coordinator, settingPrefixes);
             throw e;
         }
         return started();
+    }
+
+    private void releaseRebuildLocks(final CoordinatorHelper coordinator, final Set<String> settingPrefixes) {
+        if (!settingPrefixes.isEmpty()) {
+            coordinator.completeLease(CONFIG_READ_ONLY);
+        }
+        coordinator.completeOperation(REINDEX_CONFIG);
+    }
+
+    /**
+     * Returns the names of the jobs that keep the configuration and user indices from being rebuilt, because what
+     * they write while an index is copied is lost. These are the jobs with a running job log, on any instance, and
+     * the jobs executed by this instance that write a job log or run a crawler. Other jobs without a job log, such
+     * as the ones run every minute by default, are not counted.
+     *
+     * @return the job names in alphabetical order, empty if no such job is running
+     */
+    protected List<String> getRunningJobNames() {
+        return Stream.concat(getRunningJobLogList().stream().map(JobLog::getJobName),
+                getExecutingJobList().stream().filter(job -> job.isLoggingEnabled() || job.isCrawlerJob()).map(ScheduledJob::getName))
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    /**
+     * Returns the logs of the jobs that are running on any instance.
+     *
+     * @return the job logs
+     */
+    protected List<JobLog> getRunningJobLogList() {
+        return ComponentUtil.getComponent(JobLogService.class).getRunningJobLogList();
+    }
+
+    /**
+     * Returns the scheduled jobs that this instance is executing.
+     *
+     * @return the scheduled jobs
+     */
+    protected List<ScheduledJob> getExecutingJobList() {
+        final List<ScheduledJob> jobList = new ArrayList<>();
+        ComponentUtil.getComponent(ScheduledJobBhv.class).selectCursor(cb -> cb.query().matchAll(), scheduledJob -> {
+            if (scheduledJob.isRunning()) {
+                jobList.add(scheduledJob);
+            }
+        });
+        return jobList;
     }
 
     /**
@@ -361,12 +429,12 @@ public class MaintenanceHelper {
     }
 
     private OperationResult started() {
-        return new OperationResult(Outcome.STARTED, null, null, null);
+        return new OperationResult(Outcome.STARTED, null, null, null, null);
     }
 
     private OperationResult alreadyRunning(final CoordinatorHelper coordinator, final String name) {
         final String hostname = coordinator.getOperationInfo(name).map(info -> info.hostname).orElse("unknown");
-        return new OperationResult(Outcome.ALREADY_RUNNING, hostname, null, null);
+        return new OperationResult(Outcome.ALREADY_RUNNING, hostname, null, null, null);
     }
 
     /**

@@ -115,6 +115,34 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
         }
     }
 
+    @Test
+    public void test_process_doesNotRunAJobWhenARebuildStartsWhileItsLogIsStored() {
+        final ScheduledJob scheduledJob = createTestScheduledJob("readonly-race", true);
+        final AtomicReference<JobLog> storedJobLog = new AtomicReference<>();
+        final List<String> executed = new ArrayList<>();
+        registerComponents(scheduledJob, storedJobLog, new JobExecutor() {
+            @Override
+            public Object execute(final String scriptType, final String script) {
+                executed.add(script);
+                return "OK";
+            }
+        });
+        // the rebuild takes the lease after the first check and does not see the job log that is not stored yet
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return storedJobLog.get() != null;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
+
+        runJob(scheduledJob);
+
+        assertTrue(executed.isEmpty());
+        assertEquals(Constants.FAIL, storedJobLog.get().getJobStatus());
+        assertEquals("The job was not started because the configuration indices are being rebuilt.", storedJobLog.get().getScriptResult());
+        assertNotNull(storedJobLog.get().getEndTime());
+    }
+
     public void test_ScriptExecutorJob_implementsLaJob() {
         final ScriptExecutorJob job = new ScriptExecutorJob();
         assertTrue(job instanceof LaJob);

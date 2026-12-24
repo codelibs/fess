@@ -85,12 +85,7 @@ public class ScriptExecutorJob implements LaJob {
 
         // Checked before isAvailable(), which unregisters a job that it cannot find while its index is rebuilt.
         if (ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
-            final String message = "Job is not started while the configuration indices are rebuilt: name={}, id={}";
-            if (scheduledJob.isLoggingEnabled()) {
-                logger.warn(message, scheduledJob.getName(), id);
-            } else {
-                logger.info(message, scheduledJob.getName(), id);
-            }
+            reportNotStartedDuringRebuild(scheduledJob);
             return;
         }
 
@@ -126,6 +121,14 @@ public class ScriptExecutorJob implements LaJob {
             if (scheduledJob.isLoggingEnabled()) {
                 jobHelper.store(jobLog);
                 task = jobHelper.startMonitorTask(jobLog);
+                // A rebuild can have started since the check above. It takes the lease before it looks for running
+                // jobs, so one that did not see the job log stored here is seen now.
+                if (ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
+                    reportNotStartedDuringRebuild(scheduledJob);
+                    jobLog.setJobStatus(Constants.FAIL);
+                    jobLog.setScriptResult("The job was not started because the configuration indices are being rebuilt.");
+                    return;
+                }
             }
 
             if (isStopRequested(runtime)) {
@@ -185,6 +188,20 @@ public class ScriptExecutorJob implements LaJob {
                     task.cancel();
                 }
             }
+        }
+    }
+
+    /**
+     * Reports a job that is not started because the configuration indices are being rebuilt.
+     *
+     * @param scheduledJob the job
+     */
+    protected void reportNotStartedDuringRebuild(final ScheduledJob scheduledJob) {
+        final String message = "Job is not started while the configuration indices are rebuilt: name={}, id={}";
+        if (scheduledJob.isLoggingEnabled()) {
+            logger.warn(message, scheduledJob.getName(), scheduledJob.getId());
+        } else {
+            logger.info(message, scheduledJob.getName(), scheduledJob.getId());
         }
     }
 
