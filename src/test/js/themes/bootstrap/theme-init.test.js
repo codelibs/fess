@@ -28,12 +28,18 @@ async function run() {
 
 const root = document.documentElement;
 
+// Every run of theme-init.js starts the timer that shows the page. With fake timers it never
+// outlives its test.
 beforeEach(() => {
+  vi.useFakeTimers();
   root.setAttribute("data-bs-theme", "light");
   root.removeAttribute("data-theme");
+  root.removeAttribute("data-fess-loading");
 });
 
 afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -86,5 +92,24 @@ describe("theme-init.js", () => {
     vi.stubGlobal("matchMedia", undefined);
     await run();
     expect(root.getAttribute("data-bs-theme")).toBe("light");
+  });
+});
+
+describe("theme-init.js while app.js sets the page up", () => {
+  beforeEach(() => {
+    stubMatchMedia(false);
+  });
+
+  it("marks the page as loading", async () => {
+    await run();
+    expect(root.hasAttribute("data-fess-loading")).toBe(true);
+  });
+
+  it("shows the page after 5000 ms when app.js has not done so", async () => {
+    await run();
+    vi.advanceTimersByTime(4999);
+    expect(root.hasAttribute("data-fess-loading")).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(root.hasAttribute("data-fess-loading")).toBe(false);
   });
 });
