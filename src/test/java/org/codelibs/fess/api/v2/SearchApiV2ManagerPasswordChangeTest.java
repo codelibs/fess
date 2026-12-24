@@ -157,7 +157,7 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
                 "/api/v2/auth/passkey/register/verify", "/api/v2/auth/passkey/c1" }) {
             final Captured res = process(path);
             assertEquals(503, res.status, path + " -> " + res.body());
-            assertEquals("5", res.retryAfter, path);
+            assertEquals(path, "5", res.retryAfter);
             assertTrue(res.body().contains("\"reason\":\"rebuild_in_progress\""), path + " -> " + res.body());
             assertTrue(handled.isEmpty(), path + " reached " + handled);
         }

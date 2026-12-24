@@ -135,7 +135,7 @@ public class AdminSchedulerActionTest extends UnitFessTestCase {
         }, MaintenanceHelper.class.getCanonicalName());
         final List<String> stopped = new ArrayList<>();
         final AdminSchedulerAction action = schedulerAction();
-        action.scheduledJobService = new ScheduledJobService() {
+        final ScheduledJobService service = new ScheduledJobService() {
             @Override
             public OptionalEntity<ScheduledJob> getScheduledJob(final String id) {
                 return OptionalEntity.of(new ScheduledJob() {
@@ -148,6 +148,9 @@ public class AdminSchedulerActionTest extends UnitFessTestCase {
                 });
             }
         };
+        final Field serviceField = AdminSchedulerAction.class.getDeclaredField("scheduledJobService");
+        serviceField.setAccessible(true);
+        serviceField.set(action, service);
         final EditForm form = new EditForm();
         form.crudMode = CrudMode.DETAILS;
         form.id = "job1";
