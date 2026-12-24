@@ -168,6 +168,34 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
         assertFalse(storedVector.isEmpty(), "the client's smuggled empty vector list must be dropped");
     }
 
+    @Test
+    public void test_put$doc_skippedDocumentGivenContent_dropsChunkStatus() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = skippedEntity();
+        final ApiAdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+
+        final EditBody body = newEditBody();
+        body.doc.put("content", "new content");
+
+        action.put$doc(body);
+
+        assertNotNull(client.lastStoredDoc, "put$doc must have reached store()");
+        assertEquals("new content", client.lastStoredDoc.get("content"));
+        assertFalse(client.lastStoredDoc.containsKey(Constants.CONTENT_CHUNK_STATUS_FIELD));
+    }
+
+    @Test
+    public void test_put$doc_skippedDocumentLeftWithoutContent_keepsChunkStatus() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = skippedEntity();
+        final ApiAdminSearchlistAction action = createInjectedAction(client, buildFullFessConfig());
+
+        action.put$doc(newEditBody());
+
+        assertNotNull(client.lastStoredDoc, "put$doc must have reached store()");
+        assertEquals(Constants.SKIPPED, client.lastStoredDoc.get(Constants.CONTENT_CHUNK_STATUS_FIELD));
+    }
+
     // ===================================================================================
     //                                                              post$doc regression
     //                                                                           =========
@@ -282,6 +310,15 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
         entity.put(Constants.CONTENT_CHUNK_VECTOR_FIELD, List.of(Map.of("vector", List.of(0.1, 0.2))));
         entity.put("_seq_no", 5L);
         entity.put("_primary_term", 1L);
+        return entity;
+    }
+
+    /** A document the content chunk job skipped for its blank content. */
+    private static Map<String, Object> skippedEntity() {
+        final Map<String, Object> entity = chunkedEntity();
+        entity.put("content", "");
+        entity.put(Constants.CONTENT_CHUNK_STATUS_FIELD, Constants.SKIPPED);
+        entity.remove(Constants.CONTENT_CHUNK_VECTOR_FIELD);
         return entity;
     }
 
@@ -460,6 +497,11 @@ public class ApiAdminSearchlistActionTest extends UnitFessTestCase {
             @Override
             public String getIndexFieldPrimaryTerm() {
                 return "_primary_term";
+            }
+
+            @Override
+            public String getIndexFieldContent() {
+                return "content";
             }
 
             @Override

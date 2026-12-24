@@ -16,6 +16,7 @@
 package org.codelibs.fess.app.web.api.admin.searchlist;
 
 import static org.codelibs.fess.app.web.admin.searchlist.AdminSearchlistAction.getDoc;
+import static org.codelibs.fess.app.web.admin.searchlist.AdminSearchlistAction.resetSkippedChunkStatus;
 import static org.codelibs.fess.app.web.admin.searchlist.AdminSearchlistAction.stripSystemManagedFields;
 import static org.codelibs.fess.app.web.admin.searchlist.AdminSearchlistAction.validateFields;
 
@@ -213,6 +214,7 @@ public class ApiAdminSearchlistAction extends FessApiAdminAction {
             try {
                 stripSystemManagedFields(entity, body.doc);
                 entity.putAll(fessConfig.convertToStorableDoc(body.doc));
+                resetSkippedChunkStatus(entity);
 
                 final String newId = ComponentUtil.getCrawlingInfoHelper().generateId(entity);
                 final String oldId = (String) entity.get(fessConfig.getIndexFieldId());

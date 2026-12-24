@@ -501,7 +501,8 @@ public class ChunkVectorHelper {
      * when {@link #JOB_RETRY_FAILED_PROPERTY} is set, which is the operator's in-product way to
      * retry after fixing the root cause (there is deliberately no attempt counter and no automatic
      * retry). {@code "skipped"} is never reprocessed either way: it is a property of the document's
-     * current content, cleared by the next recrawl.</p>
+     * current content, cleared by the next recrawl, or by an edit in the admin screen or API that
+     * leaves content.</p>
      *
      * @param embeddingActive whether embedding is active for this run
      * @return the query builder
@@ -1773,8 +1774,9 @@ public class ChunkVectorHelper {
      * {@link #buildPendingQuery(boolean)}'s pending set (which excludes any document whose
      * {@code content_chunk_status} is set, other than "chunked" on embedding runs), so it is no longer re-fetched every run — preventing
      * perpetual reprocessing and, once such documents exceed the per-run cap, starvation of genuinely
-     * pending documents. A later recrawl clears the status (full {@code _source} replace), so a document
-     * whose content later becomes chunkable is reprocessed.
+     * pending documents. A later recrawl clears the status (full {@code _source} replace), and so does an
+     * edit in the admin screen or API that leaves content, so a document whose content later becomes
+     * chunkable is reprocessed.
      *
      * <p>Never throws and never routes into {@link #handleFailure}: "skipped" is a permanent property of
      * the document's current content, not a transient failure, so it must not be marked failed. A lost CAS

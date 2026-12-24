@@ -1316,6 +1316,61 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_update_skippedDocumentGivenContent_dropsChunkStatus() throws Exception {
+        assertNull(updateContent(Constants.SKIPPED, null, "new content").get(Constants.CONTENT_CHUNK_STATUS_FIELD));
+        assertNull(updateContent(Constants.SKIPPED, "  ", "new content").get(Constants.CONTENT_CHUNK_STATUS_FIELD));
+    }
+
+    @Test
+    public void test_update_skippedDocumentLeftWithoutContent_keepsChunkStatus() throws Exception {
+        assertEquals(Constants.SKIPPED, updateContent(Constants.SKIPPED, null, null).get(Constants.CONTENT_CHUNK_STATUS_FIELD));
+        // the screen does not store a cleared field, so the blank content stays
+        assertEquals(Constants.SKIPPED, updateContent(Constants.SKIPPED, "  ", "").get(Constants.CONTENT_CHUNK_STATUS_FIELD));
+    }
+
+    @Test
+    public void test_update_failedDocumentGivenContent_keepsChunkStatus() throws Exception {
+        assertEquals(Constants.FAIL, updateContent(Constants.FAIL, "old content", "new content").get(Constants.CONTENT_CHUNK_STATUS_FIELD));
+    }
+
+    /** Runs update() on a document with the given chunk status and content, and returns the stored document. */
+    private Map<String, Object> updateContent(final String status, final String storedContent, final String editedContent)
+            throws Exception {
+        final FessConfig testConfig = buildFullFessConfig();
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        final Map<String, Object> fetched = new HashMap<>();
+        fetched.put("doc_id", "d1");
+        fetched.put("_id", "d1-id");
+        fetched.put("url", "https://example.com/a");
+        if (storedContent != null) {
+            fetched.put("content", storedContent);
+        }
+        fetched.put(Constants.CONTENT_CHUNK_STATUS_FIELD, status);
+        fetched.put("_seq_no", 5L);
+        fetched.put("_primary_term", 1L);
+        client.documentToReturn = fetched;
+        final AdminSearchlistAction action = createInjectedAction(client, testConfig);
+        mockTokenRequested(action.getClass());
+
+        final EditForm form = new EditForm();
+        form.crudMode = CrudMode.EDIT;
+        form.doc = new HashMap<>();
+        form.doc.put("doc_id", "d1");
+        form.doc.put("url", "https://example.com/a");
+        form.doc.put("title", "Title");
+        form.doc.put("role", "Rguest");
+        form.doc.put("boost", "1.0");
+        if (editedContent != null) {
+            form.doc.put("content", editedContent);
+        }
+        form.q = "test-query";
+        action.update(form);
+
+        assertNotNull(client.lastStoredDoc);
+        return client.lastStoredDoc;
+    }
+
+    @Test
     public void test_stripSystemManagedFields_removesTagField() {
         final Map<String, Object> doc = new HashMap<>();
         doc.put("url", "https://example.com");
@@ -1639,6 +1694,11 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
             @Override
             public String getIndexFieldPrimaryTerm() {
                 return "_primary_term";
+            }
+
+            @Override
+            public String getIndexFieldContent() {
+                return "content";
             }
 
             @Override

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
@@ -120,6 +121,22 @@ public class AdminSearchlistAction extends FessAdminAction {
         systemManagedFields().forEach(doc::remove);
         if (entity != null && entity.get("content") instanceof List<?>) {
             doc.remove("content");
+        }
+    }
+
+    /**
+     * Drops the {@code skipped} content chunk status of an edited document that has content. The status was
+     * set for the content the document had before, and the content chunk job never selects a skipped
+     * document, so the job would not look at the new content. Other statuses are left as they are.
+     *
+     * <p>Shared with {@code ApiAdminSearchlistAction}'s {@code put$doc}.</p>
+     *
+     * @param entity the document to store, with the edited values applied (mutated in place)
+     */
+    public static void resetSkippedChunkStatus(final Map<String, Object> entity) {
+        if (Constants.SKIPPED.equals(entity.get(Constants.CONTENT_CHUNK_STATUS_FIELD))
+                && StringUtil.isNotBlank(Objects.toString(entity.get(ComponentUtil.getFessConfig().getIndexFieldContent()), null))) {
+            entity.remove(Constants.CONTENT_CHUNK_STATUS_FIELD);
         }
     }
 
@@ -476,6 +493,7 @@ public class AdminSearchlistAction extends FessAdminAction {
             try {
                 stripSystemManagedFields(entity, form.doc);
                 overlayOnStoredDoc(entity, fessConfig.convertToStorableDoc(form.doc));
+                resetSkippedChunkStatus(entity);
 
                 final String newId = ComponentUtil.getCrawlingInfoHelper().generateId(entity);
                 final String oldId = (String) entity.get(fessConfig.getIndexFieldId());
