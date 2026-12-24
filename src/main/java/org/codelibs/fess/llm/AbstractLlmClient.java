@@ -2009,7 +2009,7 @@ public abstract class AbstractLlmClient implements LlmClient {
         final java.util.regex.Pattern p = java.util.regex.Pattern.compile(pattern);
         final java.util.regex.Matcher m = p.matcher(stripCodeFences(json));
         if (m.find()) {
-            return m.group(1).replace("\\\"", "\"").replace("\\\\", "\\");
+            return m.group(1).replace("\\\"", "\"").replace("\\/", "/").replace("\\\\", "\\");
         }
         return "";
     }

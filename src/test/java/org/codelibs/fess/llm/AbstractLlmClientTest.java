@@ -1224,6 +1224,13 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_extractJsonString_malformedReplyUnescapesSlashes() {
+        // the trailing comma makes the reply unparseable, so the value is read by the fallback
+        assertEquals("http://alice:secret@example.com/doc",
+                client.extractJsonString("{\"url\":\"http:\\/\\/alice:secret@example.com\\/doc\",}", "url"));
+    }
+
+    @Test
     public void test_truncateForLog_removesUserInfoBeforeCut() {
         // the '@' is the 201st character, so a cut made first would leave the password with nothing to mark it
         final String prefix = "a".repeat(180) + " http://";
