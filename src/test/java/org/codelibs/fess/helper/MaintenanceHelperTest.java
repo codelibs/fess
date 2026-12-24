@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -742,27 +743,35 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_rebuildConfigIndices_jobsCannotBeLookedUp_releasesBothLocks() {
-        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
-        final MaintenanceHelper helper = new MaintenanceHelper() {
-            @Override
-            protected CoordinatorHelper coordinator() {
-                return coordinator;
-            }
+    public void test_rebuildConfigIndices_jobsCannotBeLookedUp_releasesTheLocks() {
+        // the jobs are looked up before the lease is taken and again under it
+        for (final int failingLookup : new int[] { 1, 2 }) {
+            final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+            final AtomicInteger lookups = new AtomicInteger();
+            final MaintenanceHelper helper = new MaintenanceHelper() {
+                @Override
+                protected CoordinatorHelper coordinator() {
+                    return coordinator;
+                }
 
-            @Override
-            protected List<String> getRunningJobNames() {
-                throw new IllegalStateException("no search engine");
-            }
+                @Override
+                protected List<String> getRunningJobNames() {
+                    if (lookups.incrementAndGet() == failingLookup) {
+                        throw new IllegalStateException("no search engine");
+                    }
+                    return List.of();
+                }
 
-            @Override
-            protected Thread newRebuildThread(final Runnable rebuild) {
-                throw new AssertionError("nothing must be rebuilt");
-            }
-        };
+                @Override
+                protected Thread newRebuildThread(final Runnable rebuild) {
+                    throw new AssertionError("nothing must be rebuilt");
+                }
+            };
 
-        assertThrows(IllegalStateException.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
-        assertEquals(List.of("reindex_config"), coordinator.released);
+            assertThrows(IllegalStateException.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
+            assertEquals(failingLookup == 1 ? List.of("reindex_config") : List.of("config_read_only", "reindex_config"),
+                    coordinator.released);
+        }
     }
 
     @Test
