@@ -1556,6 +1556,7 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
             assertEquals(2, warnings.size(), warnings.toString());
             assertTrue(warnings.get(0).startsWith("content_chunker.search.enabled was removed"), warnings.get(0));
             assertTrue(warnings.get(1).startsWith("rank.fusion.engine.enabled was removed"), warnings.get(1));
+            assertTrue(warnings.get(1).contains("If semantic search was enabled"), warnings.get(1));
         } finally {
             ComponentUtil.getSystemProperties().remove("content_chunker.search.enabled");
         }
