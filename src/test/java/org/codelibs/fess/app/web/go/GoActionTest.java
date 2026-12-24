@@ -22,6 +22,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.logging.log4j.Level;
+import org.codelibs.fess.crawler.exception.CrawlingAccessException;
+import org.codelibs.fess.crawler.exception.MaxLengthExceededException;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.helper.PathMappingHelper;
@@ -693,6 +695,38 @@ public class GoActionTest extends UnitFessTestCase {
                         + " @Execute method by RedCardableAssist#assertExecuteMethodResponseDefined, and asEmptyBody() is"
                         + " what pins \"no body, no forward\": a plain HtmlResponse.fromRedirectPathAsIs(...) is also"
                         + " !isUndefined() but is not an empty body");
+    }
+
+    @Test
+    public void test_go_fileOverMaxContentLength_is404WithDetailKey() throws Exception {
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("url", "file:///tmp/large.txt");
+        goAction.setSearchHelper(new StubSearchHelper(doc));
+        final MaxLengthExceededException tooLong = new MaxLengthExceededException("The content length is over the limit.");
+        // as a client throws it, and as one that wraps what it caught does
+        for (final RuntimeException failure : new RuntimeException[] { tooLong,
+                new CrawlingAccessException("Could not access", tooLong) }) {
+            ComponentUtil.register(new ViewHelper() {
+                @Override
+                public StreamResponse asContentResponse(final Map<String, Object> requestedDoc) {
+                    throw failure;
+                }
+            }, "viewHelper");
+
+            final LogCapturingAppender appender = LogCapturingAppender.attach(GoAction.class);
+            try {
+                goAction.index(newGoForm());
+                fail("expected a 404");
+            } catch (final Exception e) {
+                assertClientError(404, e);
+                assertEquals(
+                        java.util.List.of("Not delivered as it is over the maximum content length: docId=doc1, url=file:///tmp/large.txt"),
+                        appender.messagesAt(Level.WARN));
+            } finally {
+                appender.detach();
+            }
+            assertEquals("errors.not_load_from_server", getMockRequest().getAttribute(Constants.ERROR_DETAIL_KEY));
+        }
     }
 
     private String redirectLocation(final String url) throws Exception {

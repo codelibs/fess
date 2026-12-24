@@ -241,6 +241,7 @@ public class IndexingHelperTest extends UnitFessTestCase {
         assertTrue(rejected.get(0).reason().startsWith("status=BAD_REQUEST, type=mapper_parsing_exception, reason=failed to parse"),
                 rejected.get(0).reason());
         assertFalse(((BulkRejectedException) e).isRecorded());
+        assertFalse(((BulkRejectedException) e).isEngineFailure());
     }
 
     @Test
@@ -1124,5 +1125,21 @@ public class IndexingHelperTest extends UnitFessTestCase {
 
         long size = indexingHelper.calculateDocumentSize(docMap);
         assertTrue(size > 0);
+    }
+
+    @Test
+    public void test_sendDocuments_rejectionByTheEngine() throws Exception {
+        documentSizeByQuery = 0L;
+        final BulkItemResponse[] items = new BulkItemResponse[] { failedItem(0, "001",
+                "{\"type\":\"unavailable_shards_exception\",\"reason\":\"not active\"}", RestStatus.SERVICE_UNAVAILABLE) };
+        final SearchEngineClient client = clientReturning(new BulkResponse(items, 0L));
+        ComponentUtil.register(client, "searchEngineClient");
+        final DocList docList = new DocList();
+        docList.add(new HashMap<>(Map.of("_id", "001", "config_id", "W01", "url", "http://test.com/001")));
+
+        final BulkRejectedException e =
+                Assertions.assertThrows(BulkRejectedException.class, () -> indexingHelper.sendDocuments(client, docList));
+
+        assertTrue(e.isEngineFailure());
     }
 }

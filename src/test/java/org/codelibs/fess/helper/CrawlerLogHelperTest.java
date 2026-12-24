@@ -15,6 +15,10 @@
  */
 package org.codelibs.fess.helper;
 
+import org.codelibs.fess.helper.CrawlerStatsHelper.StatsAction;
+import org.codelibs.fess.crawler.exception.OpenSearchAccessException;
+import org.codelibs.fess.crawler.exception.CrawlingAccessException;
+import org.codelibs.curl.CurlException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,6 +56,12 @@ public class CrawlerLogHelperTest extends UnitFessTestCase {
 
     private CrawlerLogHelper createHelper() {
         storedDetails.clear();
+        ComponentUtil.register(new CrawlerStatsHelper() {
+            @Override
+            public void record(final Object keyObj, final StatsAction action) {
+                // no statistics
+            }
+        }, "crawlerStatsHelper");
         ComponentUtil.register(new FailureUrlService() {
             @Override
             public FailureUrl store(final CrawlingConfig config, final String errorName, final String url, final Throwable e,
@@ -226,5 +236,53 @@ public class CrawlerLogHelperTest extends UnitFessTestCase {
         } finally {
             helperAppender.detach();
         }
+    }
+
+    @Test
+    public void test_log_engineFailureIsKeptAndNotStoredAsAFailureUrl() {
+        CrawlerLogHelper.clearEngineFailure();
+        final CrawlerLogHelper helper = createHelper();
+        final CurlException e = new CurlException("Connection reset");
+
+        helper.processCrawlingException(new CrawlerContext(), urlQueue(PAGE_URL), e);
+
+        assertTrue(storedDetails.isEmpty());
+        assertSame(e, CrawlerLogHelper.getEngineFailure());
+        CrawlerLogHelper.clearEngineFailure();
+    }
+
+    @Test
+    public void test_log_engineFailureInAnAccessExceptionIsKept() {
+        CrawlerLogHelper.clearEngineFailure();
+        final CrawlerLogHelper helper = createHelper();
+        final CrawlingAccessException e = new CrawlingAccessException("failed", new CurlException("Connection reset"));
+
+        helper.processCrawlingAccessException(new CrawlerContext(), urlQueue(PAGE_URL), e);
+
+        assertTrue(storedDetails.isEmpty());
+        assertSame(e, CrawlerLogHelper.getEngineFailure());
+        CrawlerLogHelper.clearEngineFailure();
+    }
+
+    @Test
+    public void test_log_fetchFailureIsStoredAsAFailureUrl() {
+        CrawlerLogHelper.clearEngineFailure();
+        final CrawlerLogHelper helper = createHelper();
+
+        helper.processCrawlingException(new CrawlerContext(), urlQueue(PAGE_URL), new IllegalStateException("broken file"));
+
+        assertEquals(1, storedDetails.size());
+        assertNull(CrawlerLogHelper.getEngineFailure());
+    }
+
+    @Test
+    public void test_log_systemErrorByTheEngineIsKept() {
+        CrawlerLogHelper.clearEngineFailure();
+        final OpenSearchAccessException e = new OpenSearchAccessException("Failed to delete");
+
+        createHelper().processSystemError(e);
+
+        assertSame(e, CrawlerLogHelper.getEngineFailure());
+        CrawlerLogHelper.clearEngineFailure();
     }
 }

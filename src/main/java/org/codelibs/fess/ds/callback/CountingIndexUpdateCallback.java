@@ -63,4 +63,14 @@ public class CountingIndexUpdateCallback implements IndexUpdateCallback {
     public void commit() {
         delegate.commit();
     }
+
+    @Override
+    public Throwable getFailure() {
+        return delegate.getFailure();
+    }
+
+    @Override
+    public Throwable getFailure(final String configId) {
+        return delegate.getFailure(configId);
+    }
 }

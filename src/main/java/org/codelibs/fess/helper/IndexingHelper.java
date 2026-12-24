@@ -39,6 +39,7 @@ import org.codelibs.fess.thumbnail.ThumbnailManager;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.DocList;
+import org.codelibs.fess.util.EngineFailureUtil;
 import org.codelibs.fess.util.MemoryUtil;
 import org.codelibs.fesen.opensearch.action.admin.indices.refresh.RefreshResponse;
 import org.codelibs.fesen.opensearch.action.bulk.BulkItemResponse;
@@ -157,7 +158,10 @@ public class IndexingHelper {
                     // a caller may log this failure for the document that filled the batch, so the rejected ones are named here
                     throw new BulkRejectedException(
                             "Rejected documents: " + getRejectedUrls(docList, response) + "\n" + buildFailureMessage(response),
-                            getRejectedDocuments(docList, response));
+                            getRejectedDocuments(docList, response),
+                            Arrays.stream(response.getItems())
+                                    .anyMatch(item -> item.isFailed() && item.getFailure() != null
+                                            && EngineFailureUtil.isEngineFailure(item.getFailure().getStatus())));
                 }
             }
             if (logger.isInfoEnabled()) {

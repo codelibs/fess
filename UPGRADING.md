@@ -33,6 +33,10 @@ With a 15.10 theme left in place:
   reloaded, searches fail although the page still looks signed in;
 - with the bot challenge enabled, the first search from the home page ends in an error.
 
+**If you replaced `favicon.ico`, replace the SVG icons as well.** The admin pages now also link
+`app/images/favicon.svg`, and the themes link their own `assets/favicon.svg`. Browsers that support SVG icons use these
+instead of `favicon.ico`.
+
 **`theme.yml` takes one value per field.** A theme whose `theme.yml` gives a list or a mapping to a field such as
 `author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
 `Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
@@ -254,14 +258,17 @@ value wins over `-Dfess.system.rag.chat.permissions` and `FESS_SYSTEM_RAG_CHAT_P
 labels. If you set one of these options and `system.properties` has the empty line, remove the line while Fess is
 stopped. 15.11 no longer writes it.
 
-**A crawl that loses documents on an error of the indexer now fails.** `IndexUpdater` adds the documents of a web or
-file crawl to the index. When it ended on an error such as `OutOfMemoryError` or after repeated errors of the search
-engine, or when a request that sends documents to the search engine failed, the crawler still ended normally: the job
-was recorded as successful although documents had not been indexed. Now the crawler exits with status 1, so the job is
-recorded as failed, and the crawling session has a failed status. After a failed request, the indexer goes on with the
-other documents. Documents that the search engine rejects in a request that it answers are not counted as such a failure,
-and a data store crawl is not affected. Errors that repeat still end the indexer, as before. Stopping a job and the
-`QueueTimeout` of the indexer are reported as before.
+**A crawl that loses documents on an error of the search engine or the indexer now fails.** Until 15.10, the crawler
+ended normally, and the job was recorded as successful although documents had not been indexed, when `IndexUpdater`
+ended on an error such as `OutOfMemoryError` or after repeated errors, when a request that sends documents failed (web,
+file and data store crawls), or when a request to the search engine failed while a URL was crawled. Now the crawler
+exits with status 1, so the job is recorded as failed, and the crawling session has a failed status. The crawl goes on
+with the other documents. No failure URL is stored for a failed request. Data store documents that the search engine
+rejects inside a bulk response still get failure URLs, as before. A data store configuration whose documents were left
+out does not delete its old documents, and keeps the document count of its previous crawl. A document that the search
+engine rejects with status `400` is the problem of the document and does not fail the job; a rejection with another
+status, for example because a shard is not available or the index is read-only, does. Errors that repeat still end the
+indexer, as before. Stopping a job and the `QueueTimeout` of the indexer are reported as before.
 
 **A crawl follows only the protocols of its configuration type.** Until 15.10, `crawler.web.protocols` (default
 `http,https`) and `crawler.file.protocols` (default `file,smb,smb1,ftp`) were applied to the start URLs and paths
@@ -373,6 +380,10 @@ users or registering them in bulk. If Fess stops during a rebuild and saving kee
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
 index as it is, because every node writes to it all the time.
 
+**Scheduled jobs do not start while the configuration or user indices are rebuilt.** A job that is due then is not run
+later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
+index as it is, because every node writes to it all the time.
+
 **A document that is taken for a zip bomb is indexed with the beginning of its text, and the ratio is 2.** 15.10 rejected
 a text of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it
 as a failure URL. 15.11 takes it for a zip bomb from 2 times, stops the extraction there, and indexes the document with
@@ -419,7 +430,9 @@ failure URL and did not index it. 15.11 indexes it without its content, with the
 record it as a failure URL again. A sitemap over the limit stays a failure, and data store crawls are not changed. If
 the General screen has a "Failure Count" of 0 or more, delete the failure URLs of such files, or the crawler keeps
 skipping them. A document without content is read again only when the file changes: after raising a limit, run a crawl
-once with "Check Last Modified" of the General screen turned off.
+once with "Check Last Modified" of the General screen turned off. The limit also
+applies when Fess delivers a file from a search result (`search.file.proxy`, on by default): such a link answers 404 and
+the file is not sent.
 
 **The crawler client decides the file name of a document.** The `filename` field, the title of a document without
 one, the name of a download and the resource name given to the text extractor come from it. A web server that sends

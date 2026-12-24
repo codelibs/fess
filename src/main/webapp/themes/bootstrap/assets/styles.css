@@ -134,8 +134,8 @@ button.tag-chip:hover { background: var(--bs-secondary-bg); }
 /* A row keeps the tag name and its count together; the switch and the buttons wrap under them on a phone. */
 .my-tag-main { min-width: 0; flex-basis: 12rem; }
 .my-tag-rename-form { max-width: 24rem; }
-/* Brand logo (D.1) */
-.brand-logo { height: 24px; }
+/* Brand logo (D.1): the images are drawn larger than they are shown, for high-density screens. */
+.navbar-brand img { height: 28px; width: auto; }
 /* Facet item keyboard accessibility (C.13) */
 .facet-item { display: flex; justify-content: space-between; padding: .15rem 0; font-size: .875rem; text-decoration: none; color: var(--bs-body-color); background: none; border: none; }
 .facet-item:hover { background: var(--bs-tertiary-bg); }
@@ -272,6 +272,7 @@ legend { display: none; }
 #home-view .searchFormBox { margin-top: 8em; margin-bottom: 4em; }
 /* JSP .mainLogo spacing. */
 #home-view .mainLogo { margin-bottom: 1em; }
+#home-view .home-logo { max-width: 280px; max-height: 60px; }
 /* JSP .notification sizing. */
 #home-view .notification { font-size: 1.2em; margin: 0.2em; }
 /* JSP .searchButtonBox spacing above the Search/Options button group. */
@@ -282,9 +283,9 @@ legend { display: none; }
 #home-popular-words a, #results-popular-words a, #popular-words a { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; }
 /* JSP .form-control { border-radius: 0 } — the home search input has square corners. */
 #home-view .form-control { border-radius: 0; }
-/* JSP mobile rules: cap the logo width and reduce the top margin under 576px. */
+/* JSP mobile rules: reduce the logo and the top margin under 576px. */
 @media (max-width: 575.98px) {
-  #home-view .mainLogo img { width: 200px; }
+  #home-view .mainLogo img { max-width: 200px; max-height: 50px; }
   #home-view .searchFormBox { margin-top: 4em; }
 }
 /* ---- Sticky footer (index.jsp + css/style.css parity) ----
