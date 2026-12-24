@@ -5,6 +5,12 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.11
 
+**A data store crawl that fails or is stopped keeps the documents it did not reach.** Until 15.10, the sweep of old
+documents also ran after such a crawl, so with "Delete old documents" set to `-1`, or with `keep_expires_docs=false`, an
+unreachable data source removed every document of its configuration. They are now deleted by the next crawl that
+completes. A data store plugin that logs its own errors and returns normally still counts as completed. Documents that
+have an expiration date are not affected: they are removed when it passes, as before.
+
 **Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess
 does not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`),
 `fess-webapp-classic-api` (`/json`) or `fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their
