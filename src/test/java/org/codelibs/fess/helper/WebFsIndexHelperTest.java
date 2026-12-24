@@ -56,8 +56,7 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
             createHelperWithoutBoostRules().doCrawl("sessionId", Collections.emptyList(), Collections.emptyList());
             fail();
         } catch (final FessSystemException e) {
-            assertNull(e.getCause());
-            assertTrue(e.getMessage().contains("Connection reset"), e.getMessage());
+            assertSame(error, e.getCause());
         }
     }
 
@@ -137,8 +136,7 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
             helper.doCrawl("sessionId", List.of(webConfig), Collections.emptyList());
             fail();
         } catch (final FessSystemException e) {
-            assertNull(e.getCause());
-            assertTrue(e.getMessage().contains("Connection reset"), e.getMessage());
+            assertSame(error, e.getCause());
         }
         assertEquals(1, deletedList.size());
     }
