@@ -53,6 +53,7 @@ import org.codelibs.fess.llm.LlmStreamCallback;
 import org.codelibs.fess.llm.RelevanceEvaluationResult;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.util.LaRequestUtil;
@@ -1440,7 +1441,7 @@ public class ChatClient {
                 return new ChatSearchResult(docs, data.getQueryId(), data.getRequestedTime());
             }
         } catch (final Exception e) {
-            logger.warn("Failed to search documents by URL: url={}", url, e);
+            logger.warn("Failed to search documents by URL: url={}", CredentialUrlUtil.removeUserInfoInText(url), e);
         }
 
         return new ChatSearchResult(Collections.emptyList(), null, 0L);
