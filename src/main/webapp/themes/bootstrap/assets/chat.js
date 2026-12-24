@@ -17,6 +17,9 @@ import { historyState } from "./router.js";
 /** AbortController for the active stream; null when idle. */
 let currentStream = null;
 
+/** Gives back the input, the status and the pending bubble held by currentStream. */
+let releaseStream = null;
+
 /** Guard: prevent duplicate fess:route:change listener registration. */
 let routeListenerAttached = false;
 
@@ -64,6 +67,17 @@ export function reset() {
     const node = document.getElementById(id);
     if (node) while (node.firstChild) node.removeChild(node.firstChild);
   }
+}
+
+/**
+ * Stop the running stream when its view is left. An aborted stream reports nothing, so the view
+ * is given back here.
+ */
+function interruptStream() {
+  if (!currentStream) return;
+  try { currentStream.abort(); } catch { /* ignore */ }
+  currentStream = null;
+  releaseStream();
 }
 
 // ---------------------------------------------------------------------------
@@ -540,7 +554,7 @@ function appendAssistantBubble(log, initialText) {
   const header = el("div", { className: "chat-bubble-header d-flex justify-content-end mb-1" });
   const copyBtn = el("button", {
     className: "btn btn-link btn-sm p-0 chat-copy-btn",
-    attrs: { type: "button", "aria-label": t("labels.chat_copied") }
+    attrs: { type: "button", "aria-label": t("labels.chat_copy") }
   });
   const copyIcon = el("i", { className: "fa fa-copy", attrs: { "aria-hidden": "true" } });
   copyBtn.appendChild(copyIcon);
@@ -910,21 +924,9 @@ function submitQuestion(question, uiRefs) {
       if (inputEl) inputEl.disabled = false;
       if (submitEl) submitEl.disabled = false;
       statusLozenge.setStatus("error");
-      const code = data && data.error_code;
-
-      if (code === "auth_error") {
-        const authMsg = t("labels.chat_auth_required");
-        const loginModal = document.getElementById("login-modal");
-        if (loginModal && window.bootstrap && window.bootstrap.Modal) {
-          window.bootstrap.Modal.getOrCreateInstance(loginModal).show();
-        }
-        errorBanner.show(authMsg);
-        // #D (parity js/chat.js:646-651): remove the assistant bubble, show banner only.
-        if (activeBubble && activeBubble.wrap) activeBubble.wrap.remove();
-        return;
-      }
-
-      const msg = errorCodeToText(code);
+      // auth_error here means the model refused the server's credentials. A visitor who may not chat
+      // is refused with an HTTP status before the stream (see showFailure).
+      const msg = errorCodeToText(data && data.error_code);
       errorBanner.show(msg);
       // #D (parity js/chat.js:646-651): remove the assistant bubble, show banner only.
       if (activeBubble && activeBubble.wrap) activeBubble.wrap.remove();
@@ -1021,6 +1023,16 @@ function submitQuestion(question, uiRefs) {
     showFailure(err);
   }
 
+  // The view was left mid-answer: what had arrived stays, marked incomplete; a bubble still saying
+  // "thinking" goes.
+  releaseStream = () => {
+    if (inputEl) inputEl.disabled = false;
+    if (submitEl) submitEl.disabled = false;
+    statusLozenge.setStatus("ready");
+    if (deltaCleared) activeBubble.setStatusLine(t("labels.chat_warning_generic"));
+    else activeBubble.wrap.remove();
+  };
+
   function showFailure(err) {
     currentStream = null;
     if (inputEl) inputEl.disabled = false;
@@ -1029,6 +1041,9 @@ function submitQuestion(question, uiRefs) {
     let msg;
     if (err && err.name === "NetworkError") {
       msg = t("error.network");
+    } else if (err && err.httpStatus === 429) {
+      // Too many chat requests of this user: per minute, or running at once.
+      msg = t("error.rate_limit");
     } else if (docId && err && err.httpStatus === 404) {
       // Document mode: the server answers 404 before streaming when the document is gone
       // or the user may not see it.
@@ -1066,12 +1081,7 @@ export function attachInline() {
   // Register route-change abort listener once.
   if (!routeListenerAttached) {
     routeListenerAttached = true;
-    document.addEventListener("fess:route:change", () => {
-      if (currentStream) {
-        try { currentStream.abort(); } catch { /* ignore */ }
-        currentStream = null;
-      }
-    });
+    document.addEventListener("fess:route:change", interruptStream);
   }
 
   const cfg = api.getConfig();
@@ -1219,12 +1229,7 @@ export function attachStandalone() {
   // Register route-change abort listener once (shared with inline).
   if (!routeListenerAttached) {
     routeListenerAttached = true;
-    document.addEventListener("fess:route:change", () => {
-      if (currentStream) {
-        try { currentStream.abort(); } catch { /* ignore */ }
-        currentStream = null;
-      }
-    });
+    document.addEventListener("fess:route:change", interruptStream);
   }
 
   const container = document.getElementById("chat-view");
