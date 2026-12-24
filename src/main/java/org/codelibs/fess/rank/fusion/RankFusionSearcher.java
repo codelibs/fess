@@ -75,8 +75,9 @@ public abstract class RankFusionSearcher {
      * <p>Fusing in the engine means one request whose top-level query carries every searcher's
      * query as a subquery, so that facets, total hits and highlighting describe the fused result
      * set instead of one branch of it. A searcher that can be a branch of such a request returns
-     * its query here; the default is empty, so a searcher that only knows how to run its own
-     * request keeps working unchanged and the caller falls back to fusing in Fess.</p>
+     * its query here; the default is empty. A searcher that returns empty is left out of a request
+     * fused in the engine; the caller answers with the main searcher alone when no other searcher
+     * contributes.</p>
      *
      * <p>The query returned has to carry its own constraints - permissions above all. Nothing
      * outside it will add them: the top-level query is not a place where a filter can be applied
