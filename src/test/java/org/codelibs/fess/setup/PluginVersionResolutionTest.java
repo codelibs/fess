@@ -152,6 +152,13 @@ public class PluginVersionResolutionTest {
     }
 
     @Test
+    public void test_noVersionForThisFess_namesThePlugin() {
+        final SetupException e = assertThrows(SetupException.class,
+                () -> FessSetup.resolveVersion(sources("/release/", "/empty/"), "fess-ds-git", "15.11", false));
+        assertEquals("fess-ds-git: No release matches Fess 15.11. Available versions: 15.8.0, 15.9.0", e.getMessage());
+    }
+
+    @Test
     public void test_hasNoBuild_isTrueWhenTheRepositoryAnswers404ForThePlugin() {
         assertTrue(FessSetup.hasNoBuild(sources("/empty/", "/empty/"), "fess-ds-git", "15.9", false));
         assertTrue(FessSetup.hasNoBuild(sources("/empty/", "/empty/"), "fess-ds-git", "15.9", true));
