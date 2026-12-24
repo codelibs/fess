@@ -707,10 +707,38 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
             assertEquals(Outcome.JOBS_RUNNING, result.outcome());
             assertEquals("Default Crawler, Suggest Indexer", result.jobNames());
-            // no node starts a job once the lease is taken, so it is taken before the jobs are looked up
-            assertEquals(List.of(List.of("reindex_config", "config_read_only")), lockedAtLookup);
-            assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+            // refused without the lease, which would stop changes and job starts
+            assertEquals(List.of(List.of("reindex_config")), lockedAtLookup);
+            assertEquals(List.of("reindex_config"), coordinator.released);
         }
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_isNotStartedByAJobThatStartedBeforeTheLease() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final List<List<String>> lockedAtLookup = new ArrayList<>();
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected List<String> getRunningJobNames() {
+                lockedAtLookup.add(new ArrayList<>(coordinator.requested));
+                return lockedAtLookup.size() == 1 ? List.of() : List.of("Default Crawler");
+            }
+
+            @Override
+            protected Thread newRebuildThread(final Runnable rebuild) {
+                throw new AssertionError("nothing must be rebuilt");
+            }
+        };
+
+        assertEquals(Outcome.JOBS_RUNNING, helper.rebuildConfigIndices(false, Set.of("fess_config")).outcome());
+        // no node starts a job once the lease is taken, so the jobs are looked up again under it
+        assertEquals(List.of(List.of("reindex_config"), List.of("reindex_config", "config_read_only")), lockedAtLookup);
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
     }
 
     @Test
@@ -734,7 +762,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         };
 
         assertThrows(IllegalStateException.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
-        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+        assertEquals(List.of("reindex_config"), coordinator.released);
     }
 
     @Test
@@ -789,7 +817,8 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             }
         };
 
-        assertEquals(List.of("Default Crawler", "Remote Job", "Thumbnail Purger", "Unlogged Crawler"), helper.getRunningJobNames());
+        assertEquals(List.of("Default Crawler", "Remote Job", "Search Engine Monitor", "Thumbnail Purger", "Unlogged Crawler"),
+                helper.getRunningJobNames());
     }
 
     private static JobLog jobLog(final String name) {

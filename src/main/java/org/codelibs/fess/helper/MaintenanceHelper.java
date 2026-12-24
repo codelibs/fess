@@ -285,23 +285,20 @@ public class MaintenanceHelper {
 
         final Set<String> settingPrefixes = targetPrefixes.stream().filter(p -> !LOG_PREFIX.equals(p)).collect(Collectors.toSet());
         if (!settingPrefixes.isEmpty()) {
+            // looked up before the lease too, so that a request refused anyway does not stop changes and job starts
+            final OperationResult refusal = refuseWhileJobsRun(coordinator, Set.of());
+            if (refusal != null) {
+                return refusal;
+            }
             // acquired here, so that every node refuses changes by the time the request is answered
             if (!coordinator.tryStartLease(CONFIG_READ_ONLY)) {
                 coordinator.completeOperation(REINDEX_CONFIG);
                 return alreadyRunning(coordinator, CONFIG_READ_ONLY);
             }
-            // looked up under the lease, so that a job starting meanwhile is either found or does not run
-            final List<String> jobNames;
-            try {
-                jobNames = getRunningJobNames();
-            } catch (final RuntimeException | Error e) {
-                releaseRebuildLocks(coordinator, settingPrefixes);
-                throw e;
-            }
-            if (!jobNames.isEmpty()) {
-                releaseRebuildLocks(coordinator, settingPrefixes);
-                logger.info("Did not rebuild the indices, because jobs are running: jobs={}", jobNames);
-                return new OperationResult(Outcome.JOBS_RUNNING, null, null, null, String.join(", ", jobNames));
+            // looked up again under the lease, so that a job starting meanwhile is either found or does not run
+            final OperationResult lateRefusal = refuseWhileJobsRun(coordinator, settingPrefixes);
+            if (lateRefusal != null) {
+                return lateRefusal;
             }
         }
 
@@ -338,6 +335,27 @@ public class MaintenanceHelper {
         return started();
     }
 
+    /**
+     * Releases the locks and returns the refusal if a job is running.
+     *
+     * @return the refusal, or null if the rebuild can go on
+     */
+    private OperationResult refuseWhileJobsRun(final CoordinatorHelper coordinator, final Set<String> leasedPrefixes) {
+        final List<String> jobNames;
+        try {
+            jobNames = getRunningJobNames();
+        } catch (final RuntimeException | Error e) {
+            releaseRebuildLocks(coordinator, leasedPrefixes);
+            throw e;
+        }
+        if (jobNames.isEmpty()) {
+            return null;
+        }
+        releaseRebuildLocks(coordinator, leasedPrefixes);
+        logger.info("Did not rebuild the indices, because jobs are running: jobs={}", jobNames);
+        return new OperationResult(Outcome.JOBS_RUNNING, null, null, null, String.join(", ", jobNames));
+    }
+
     private void releaseRebuildLocks(final CoordinatorHelper coordinator, final Set<String> settingPrefixes) {
         if (!settingPrefixes.isEmpty()) {
             coordinator.completeLease(CONFIG_READ_ONLY);
@@ -348,14 +366,13 @@ public class MaintenanceHelper {
     /**
      * Returns the names of the jobs that keep the configuration and user indices from being rebuilt, because what
      * they write while an index is copied is lost. These are the jobs with a running job log, on any instance, and
-     * the jobs executed by this instance that write a job log or run a crawler. Other jobs without a job log, such
-     * as the ones run every minute by default, are not counted.
+     * all jobs executed by this instance. A job without a job log on another instance is not seen.
      *
      * @return the job names in alphabetical order, empty if no such job is running
      */
     protected List<String> getRunningJobNames() {
-        return Stream.concat(getRunningJobLogList().stream().map(JobLog::getJobName),
-                getExecutingJobList().stream().filter(job -> job.isLoggingEnabled() || job.isCrawlerJob()).map(ScheduledJob::getName))
+        return Stream
+                .concat(getRunningJobLogList().stream().map(JobLog::getJobName), getExecutingJobList().stream().map(ScheduledJob::getName))
                 .distinct()
                 .sorted()
                 .toList();
