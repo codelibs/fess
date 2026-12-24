@@ -285,7 +285,7 @@ export function sseStream(path, body, onEvent, onError) {
         while ((sepIdx = findFrameSep(buffer)) !== -1) {
           const frame = buffer.slice(0, sepIdx);
           buffer = buffer.slice(sepIdx + frameStepLen(buffer, sepIdx));
-          if (frame.trim() === "") continue; // skip blank/comment-only frames
+          if (frame.trim() === "") continue; // skip blank frames
           dispatchFrame(frame, onEvent);
         }
       }
@@ -326,6 +326,8 @@ function frameStepLen(buf, sepIdx) {
 
 /** Parse a single SSE frame and call onEvent. */
 function dispatchFrame(frame, onEvent) {
+  // A frame of comments only (": keepalive") is no event; dispatched, it reads as an unknown one.
+  if (frame.split(/\r?\n/).every((l) => l === "" || l.startsWith(":"))) return;
   let eventType = "message";
   let dataLine = "";
   for (const rawLine of frame.split(/\r?\n/)) {

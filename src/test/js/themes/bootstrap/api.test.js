@@ -277,6 +277,21 @@ describe("sseStream", () => {
     expect(events).toContainEqual({ type: "tail", data: 9 });
   });
 
+  it("dispatches nothing for a frame of comments only (keepalive)", async () => {
+    const { events } = await collect([
+      ": keepalive\n\n",
+      "event: done\ndata: {}\n\n",
+      ": keepalive\r\n: keepalive\r\n\r\n",
+      ": keepalive",
+    ]);
+    expect(events.map((ev) => ev.type)).toEqual(["done", "eof"]);
+  });
+
+  it("keeps the event of a frame that also holds a comment", async () => {
+    const { events } = await collect([": keepalive\nevent: done\ndata: {}\n\n"]);
+    expect(events.map((ev) => ev.type)).toEqual(["done", "eof"]);
+  });
+
   it("reports an ApiError when the response is not ok", async () => {
     const { err } = await collect([], { ok: false, status: 500 });
     expect(err).toMatchObject({ name: "ApiError", httpStatus: 500 });
