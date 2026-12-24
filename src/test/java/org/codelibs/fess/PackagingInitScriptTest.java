@@ -35,6 +35,10 @@ public class PackagingInitScriptTest {
 
     private static final Pattern ASSIGNMENT = Pattern.compile("^([A-Z][A-Z0-9_]*)=");
 
+    /** Variables that the installation guide tells to set in the environment file, though the shipped file does not set them. */
+    private static final List<String> DOCUMENTED_VARIABLES = List.of("FESS_HEAP_NEWSIZE", "FESS_LOG_LEVEL", "FESS_USE_IPV4",
+            "FESS_USE_GC_LOGGING", "FESS_PROXY_HOST", "FESS_PROXY_PORT", "FESS_NON_PROXY_HOSTS");
+
     @Test
     public void test_debInitScriptExportsTheVariablesOfTheEnvFile() throws IOException {
         assertExported(Path.of("src/packaging/deb/init.d/fess"));
@@ -53,6 +57,9 @@ public class PackagingInitScriptTest {
                 final String name = matcher.group(1);
                 assertTrue(script.contains("export " + name), initScript + " does not export " + name);
             }
+        }
+        for (final String name : DOCUMENTED_VARIABLES) {
+            assertTrue(script.contains("export " + name), initScript + " does not export " + name);
         }
     }
 }
