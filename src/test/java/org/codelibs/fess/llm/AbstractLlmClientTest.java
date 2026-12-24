@@ -1218,6 +1218,12 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_truncateForLog_removesUserInfoOfJsonEscapedUrl() {
+        assertEquals("{\"url\":\"http://example.com/doc\"}",
+                client.testTruncateForLog("{\"url\":\"http:\\/\\/alice:secret@example.com\\/doc\"}"));
+    }
+
+    @Test
     public void test_truncateForLog_removesUserInfoBeforeCut() {
         // the '@' is the 201st character, so a cut made first would leave the password with nothing to mark it
         final String prefix = "a".repeat(180) + " http://";

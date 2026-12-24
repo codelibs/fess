@@ -2154,7 +2154,8 @@ public abstract class AbstractLlmClient implements LlmClient {
      * text or retrieved context that may appear inside a malformed response. The
      * full payload remains available at DEBUG via the surrounding callers. The
      * userinfo of URLs is removed before the cut, which could otherwise drop the
-     * {@code @} that marks it.
+     * {@code @} that marks it. A reply is often JSON, which may write {@code /} as
+     * {@code \/}; it is unescaped first so that such a URL is found as well.
      *
      * @param response the raw LLM response (may be null)
      * @return a truncated, log-safe prefix; "null" when response is null
@@ -2163,7 +2164,7 @@ public abstract class AbstractLlmClient implements LlmClient {
         if (response == null) {
             return "null";
         }
-        final String text = CredentialUrlUtil.removeUserInfoInText(response);
+        final String text = CredentialUrlUtil.removeUserInfoInText(response.replace("\\/", "/"));
         if (text.length() <= LOG_RESPONSE_HEAD_MAX_CHARS) {
             return text;
         }
