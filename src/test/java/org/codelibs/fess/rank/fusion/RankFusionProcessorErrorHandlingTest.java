@@ -32,12 +32,19 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.QueryResponseList;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Error handling tests for RankFusionProcessor.
  * Tests exception handling improvements including InterruptedException and ExecutionException.
  */
 public class RankFusionProcessorErrorHandlingTest extends UnitFessTestCase {
+
+    @Override
+    protected void setUp(final TestInfo testInfo) throws Exception {
+        super.setUp(testInfo);
+        RankFusionModes.use("legacy");
+    }
 
     private static final String ID_FIELD = "_id";
 

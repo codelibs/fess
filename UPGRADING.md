@@ -5,6 +5,32 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.11
 
+**Set `rank.fusion.mode` if you use vector search.** `content_chunker.search.enabled` (system property) and
+`rank.fusion.engine.enabled` were removed and are ignored. One setting in `fess_config.properties`,
+`rank.fusion.mode`, replaces them. Its default is `keyword`, so **an installation that had enabled semantic search
+searches by keyword only until the mode is set**. A restart is needed.
+
+| 15.10 `content_chunker.search.enabled` | 15.10 `rank.fusion.engine.enabled` | 15.11 `rank.fusion.mode` |
+|---|---|---|
+| `false` (default) | any | `keyword` (default) |
+| `true` | `false` (default) | `hybrid` (recommended), or `legacy` to keep the same ranking |
+| `true` | `true` | `hybrid` |
+
+- `keyword`: keyword search only. Only the main searcher runs, so a searcher added by a plugin takes no part; if you
+  fuse such a searcher, use `hybrid` or `legacy`.
+- `hybrid`: the search engine fuses the searchers into one request. A search that it cannot fuse (an explicit sort,
+  the advanced search conditions, a geographic filter) is still fused by Fess. It was experimental as
+  `rank.fusion.engine.enabled` and is now the recommended setting.
+- `legacy`: **deprecated**. Fess runs every searcher and fuses their results itself.
+
+With Docker, set it with `-Dfess.config.rank.fusion.mode=hybrid` in `FESS_JAVA_OPTS`. At start, the web application
+writes a WARN for a removed setting that is still in place and for `rank.fusion.mode=legacy`. Naming `legacy` in
+`rank.fusion.searchers` is unrelated: it adds a keyword-only searcher, and `rank.fusion.mode=keyword` replaces it.
+
+A plugin of your own that uses `ChunkVectorHelper#isSemanticSearchEnabled`,
+`ChunkVectorHelper.SEMANTIC_SEARCH_ENABLED_PROPERTY`, `SemanticChunkSearcher.SEARCH_ENABLED_PROPERTY` or
+`FessConfig#isRankFusionEngineEnabled` has to change, as they were removed.
+
 **A data store crawl that fails or is stopped keeps the documents it did not reach.** Until 15.10, the sweep of old
 documents also ran after such a crawl, so with "Delete old documents" set to `-1`, or with `keep_expires_docs=false`, an
 unreachable data source removed every document of its configuration. They are now deleted by the next crawl that
@@ -101,8 +127,9 @@ an empty string means `none`. Any other value is rejected with HTTP `400` (`resp
 `record_count`, the pages and the hit count of the search log count the hosts, not the documents, and a
 search made for retrieval (for example by the AI search mode) is collapsed too, as with `minhash`. These host counts
 hold for keyword search and, in hybrid search, when the search engine performs the fusion
-(`rank.fusion.engine.enabled=true`). When Fess performs the Rank Fusion (the default), the hits of the semantic
-searcher are not collapsed, so a host can appear more than once and `record_count` is not the number of hosts.
+(`rank.fusion.mode=hybrid`). When Fess performs the Rank Fusion (`rank.fusion.mode=legacy`, or a search that the search
+engine cannot fuse), the hits of the semantic searcher are not collapsed, so a host can appear more than once and
+`record_count` is not the number of hosts.
 `minhash` also cannot be used with documents that the content chunk job has split into differing chunks (the search
 fails or is partial). See "Result Collapsing and Rank Fusion" in the Rank Fusion guide of the documentation.
 

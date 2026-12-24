@@ -60,6 +60,7 @@ import org.codelibs.fess.entity.CollapseType;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.ldap.LdapUtil;
 import org.codelibs.fess.mylasta.action.FessUserBean;
+import org.codelibs.fess.rank.fusion.RankFusionMode;
 import org.codelibs.fess.taglib.FessFunctions;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.ConfigEnvUtil;
@@ -3299,5 +3300,18 @@ public interface FessProp {
      */
     default int getRankFusionEnginePaginationDepth() {
         return Math.min(getRankFusionPaginationDepthAsInteger().intValue(), getIndexerMaxResultWindowSizeAsInteger().intValue());
+    }
+
+    String getRankFusionMode();
+
+    /**
+     * Returns the mode {@code rank.fusion.mode} names. A blank or unknown value is
+     * {@link RankFusionMode#KEYWORD}; {@code RankFusionProcessor} reports an unknown one at startup.
+     *
+     * @return the rank fusion mode
+     */
+    default RankFusionMode getRankFusionModeType() {
+        final RankFusionMode mode = RankFusionMode.parse(getRankFusionMode());
+        return mode != null ? mode : RankFusionMode.KEYWORD;
     }
 }

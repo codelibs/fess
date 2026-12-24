@@ -743,8 +743,13 @@ public class DefaultSearcherTest extends UnitFessTestCase {
             }
 
             @Override
-            public boolean isRankFusionEngineEnabled() {
-                return engineEnabled;
+            public String getOrDefault(final String key, final String defaultValue) {
+                return defaultValue;
+            }
+
+            @Override
+            public String getRankFusionMode() {
+                return engineEnabled ? "hybrid" : "legacy";
             }
 
             @Override

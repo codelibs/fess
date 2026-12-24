@@ -55,6 +55,7 @@ import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
 import org.dbflute.utflute.mocklet.MockletHttpServletRequestImpl;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.lastaflute.core.message.UserMessages;
 import org.lastaflute.di.core.ExternalContext;
 import org.lastaflute.di.core.factory.SingletonLaContainerFactory;
@@ -67,6 +68,12 @@ import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 
 public class RankFusionProcessorTest extends UnitFessTestCase {
+
+    @Override
+    protected void setUp(final TestInfo testInfo) throws Exception {
+        super.setUp(testInfo);
+        RankFusionModes.use("legacy");
+    }
 
     private static final String ID_FIELD = "_id";
 
@@ -843,6 +850,7 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
 
     @Test
     public void test_mainSearcherFailure_logsTheQueryOnOneLine() throws Exception {
+        RankFusionModes.use("keyword");
         final LogCapturingAppender appender = LogCapturingAppender.attach(RankFusionProcessor.class);
         try (RankFusionProcessor processor = new RankFusionProcessor()) {
             processor.setSearcher(new FailingMainSearcher(searchEngineDown()));
@@ -1483,6 +1491,94 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
         return processor;
     }
 
+    @Test
+    public void test_keywordMode_runsOnlyTheFirstSearcher() throws Exception {
+        givenEngineFusion("");
+        RankFusionModes.use("keyword");
+        final FusingMainSearcher main = new FusingMainSearcher();
+        final CountingSubSearcher sub = new CountingSubSearcher();
+        try (RankFusionProcessor processor = newEngineFusionProcessor(main, sub)) {
+            processor.search("q", fusionParams(0), OptionalThing.empty());
+        }
+        assertEquals(0, sub.buildCount.get(), "keyword mode builds no sub query");
+        assertEquals(0, sub.searchCount.get(), "keyword mode runs no other searcher");
+        assertEquals(0, main.fusedCount.get(), "nothing is fused");
+    }
+
+    @Test
+    public void test_legacyMode_fusesInFessOnly() throws Exception {
+        givenEngineFusion("", 10, 10000, false);
+        final FusingMainSearcher main = new FusingMainSearcher();
+        final CountingSubSearcher sub = new CountingSubSearcher();
+        try (RankFusionProcessor processor = newEngineFusionProcessor(main, sub)) {
+            processor.search("q", fusionParams(0), OptionalThing.empty());
+        }
+        assertEquals(0, sub.buildCount.get(), "legacy mode builds no sub query");
+        assertEquals(1, sub.searchCount.get(), "legacy mode runs the searcher itself");
+        assertEquals(0, main.fusedCount.get(), "the search engine fuses nothing");
+    }
+
+    @Test
+    public void test_getConfigurationWarnings_cleanSetup() throws Exception {
+        for (final String mode : new String[] { "keyword", "hybrid" }) {
+            RankFusionModes.use(mode);
+            assertTrue(new RankFusionProcessor().getConfigurationWarnings().isEmpty(), mode);
+        }
+    }
+
+    @Test
+    public void test_getConfigurationWarnings_legacyModeIsDeprecated() throws Exception {
+        final List<String> warnings = new RankFusionProcessor().getConfigurationWarnings();
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).startsWith("rank.fusion.mode=legacy is deprecated"), warnings.get(0));
+    }
+
+    @Test
+    public void test_getConfigurationWarnings_removedSettingsAreReported() throws Exception {
+        RankFusionModes.use("hybrid", "true");
+        ComponentUtil.getSystemProperties().setProperty("content_chunker.search.enabled", "true");
+        try {
+            final List<String> warnings = new RankFusionProcessor().getConfigurationWarnings();
+            assertEquals(2, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).startsWith("content_chunker.search.enabled was removed"), warnings.get(0));
+            assertTrue(warnings.get(1).startsWith("rank.fusion.engine.enabled was removed"), warnings.get(1));
+        } finally {
+            ComponentUtil.getSystemProperties().remove("content_chunker.search.enabled");
+        }
+    }
+
+    @Test
+    public void test_getConfigurationWarnings_legacySearcherInTheAllowList() throws Exception {
+        RankFusionModes.use("keyword");
+        final String before = System.getProperty("rank.fusion.searchers");
+        System.setProperty("rank.fusion.searchers", "default, legacy");
+        try {
+            final List<String> warnings = new RankFusionProcessor().getConfigurationWarnings();
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).contains("rank.fusion.mode=keyword"), warnings.get(0));
+        } finally {
+            if (before == null) {
+                System.clearProperty("rank.fusion.searchers");
+            } else {
+                System.setProperty("rank.fusion.searchers", before);
+            }
+        }
+    }
+
+    @Test
+    public void test_reportConfiguration_unknownModeIsAnError() throws Exception {
+        RankFusionModes.use("fusoin");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(RankFusionProcessor.class);
+        try {
+            new RankFusionProcessor().reportConfiguration();
+            final List<String> errors = appender.messagesAt(org.apache.logging.log4j.Level.ERROR);
+            assertEquals(1, errors.size(), errors.toString());
+            assertTrue(errors.get(0).contains("rank.fusion.mode='fusoin'"), errors.get(0));
+        } finally {
+            appender.detach();
+        }
+    }
+
     private String combinationTechnique = "rrf";
 
     private int rankFusionTimeout = 10000;
@@ -1505,8 +1601,13 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
             private static final long serialVersionUID = 1L;
 
             @Override
-            public boolean isRankFusionEngineEnabled() {
-                return engineEnabled;
+            public String getOrDefault(final String key, final String defaultValue) {
+                return defaultValue;
+            }
+
+            @Override
+            public String getRankFusionMode() {
+                return engineEnabled ? "hybrid" : "legacy";
             }
 
             @Override
@@ -1761,6 +1862,7 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
     /** The WARN lines are written at the default level, so the query in them carries no user name or password of a URL. */
     @Test
     public void test_mainSearcherFailure_isWarnedWithoutTheUserInfoOfAUrl() throws Exception {
+        RankFusionModes.use("keyword");
         final LogCapturingAppender appender = LogCapturingAppender.attach(RankFusionProcessor.class);
         try (RankFusionProcessor processor = new RankFusionProcessor()) {
             processor.setSearcher(new FailingMainSearcher(searchEngineDown()));

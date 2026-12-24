@@ -312,7 +312,7 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
      * @return true when the request can be fused, whichever branches take part
      */
     protected boolean isEngineFusionApplicable(final SearchRequestParams params) {
-        if (!ComponentUtil.getFessConfig().isRankFusionEngineEnabled()) {
+        if (ComponentUtil.getFessConfig().getRankFusionModeType() != RankFusionMode.HYBRID) {
             return false;
         }
         // Sorting by anything but the score makes the engine report null scores for every hit,
