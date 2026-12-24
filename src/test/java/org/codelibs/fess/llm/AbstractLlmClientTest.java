@@ -967,6 +967,61 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
         assertFalse(result.isHasRelevantResults());
     }
 
+    @Test
+    public void test_evaluateResults_normalFinish_trueWithoutUsableIndexes_fallsBackToAllRelevant() {
+        for (final String reply : List.of("{\"has_relevant\":true}", "{\"has_relevant\":true,\"relevant_indexes\":[0,7]}",
+                "{\"has_relevant\":true,\"relevant_indexes\":[\"first\"]}", "{\"has_relevant\":true,\"relevant_indexes\":1}")) {
+            client.setChatResponse(reply, "stop");
+
+            final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+            assertTrue(reply, result.isHasRelevantResults());
+            assertEquals(reply, List.of("doc-1", "doc-2"), result.getRelevantDocIds());
+        }
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_perDocumentArray_fallsBackToAllRelevant() {
+        final String relevant = "{\"index\":1,\"has_relevant\":true}";
+        final String irrelevant = "{\"index\":2,\"has_relevant\":false}";
+        for (final String reply : List.of("[" + relevant + "," + irrelevant + "]", "[" + irrelevant + "," + relevant + "]",
+                "```json\n[" + irrelevant + "," + irrelevant + "]\n```", "{\"results\":[" + relevant + "," + irrelevant + "]}",
+                "Here is my evaluation: [" + irrelevant + "," + relevant + "]", irrelevant + "\n" + relevant)) {
+            client.setChatResponse(reply, "stop");
+
+            final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+            assertTrue(reply, result.isHasRelevantResults());
+            assertEquals(reply, List.of("doc-1", "doc-2"), result.getRelevantDocIds());
+        }
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_quotedIndexes_returnsRelevantSubset() {
+        for (final String reply : List.of("{\"relevant_indexes\":[\"2\"],\"has_relevant\":true}",
+                "Here is my evaluation: {\"relevant_indexes\":[\"2\"],\"has_relevant\":true}")) {
+            client.setChatResponse(reply, "stop");
+
+            final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+            assertTrue(reply, result.isHasRelevantResults());
+            assertEquals(reply, List.of("doc-2"), result.getRelevantDocIds());
+        }
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_trueWithEmptyIndexes_remainsNoRelevant() {
+        for (final String reply : List.of("{\"has_relevant\":true,\"relevant_indexes\":[]}",
+                "Here is my evaluation: {\"has_relevant\":true,\"relevant_indexes\":[ ]}")) {
+            client.setChatResponse(reply, "stop");
+
+            final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+            assertFalse(reply, result.isHasRelevantResults());
+            assertEquals(reply, List.of(), result.getRelevantDocIds());
+        }
+    }
+
     private static List<Map<String, Object>> twoDocs() {
         final List<Map<String, Object>> searchResults = new ArrayList<>();
         for (final String id : new String[] { "doc-1", "doc-2" }) {
