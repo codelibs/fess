@@ -152,14 +152,14 @@ and `/json` answers with `status` 1 in the body. So is an `ex_q` value or an `as
 (`api.chat.max.concurrent.requests.per.user`), and answer `429` over a limit. A client that sends longer keywords or
 more chats needs a higher limit.
 
-**The chat clients of the LLM plugins cap each retry wait, and the OpenAI one retries less.** On a rate limit or a
-server error the chat clients wait and retry. With the 15.11 build of `fess-llm-openai`, `fess-llm-gemini` and
-`fess-llm-bedrock` a single wait is at most `rag.llm.<name>.retry.max.delay.ms` (default 60000) milliseconds; until 15.10
-it was uncapped (`fess-llm-openai` and `fess-llm-bedrock` honored a `Retry-After` of up to 10 minutes), so one model
-call could wait about 17 minutes without a `Retry-After`. `fess-llm-openai` also lowers the default of `rag.llm.openai.retry.max` from 10 to 3 attempts,
-the value of `fess-llm-claude` and `fess-llm-ollama`: a call waits about 6 seconds in total, or 2 minutes when the
-server asks for 60 seconds or more every time. Set `rag.llm.openai.retry.max=10` to keep the old count.
-`fess-llm-gemini` and `fess-llm-bedrock` keep `retry.max` at 10.
+**The chat clients of the LLM plugins cap each retry wait and retry less.** On a rate limit or a server error the
+chat clients wait and retry. With the 15.11 build of `fess-llm-openai`, `fess-llm-gemini` and `fess-llm-bedrock` a
+single wait is at most `rag.llm.<name>.retry.max.delay.ms` (default 60000) milliseconds; until 15.10 it was uncapped
+(`fess-llm-openai` and `fess-llm-bedrock` honored a `Retry-After` of up to 10 minutes), so one model call could wait
+about 17 minutes without a `Retry-After`. The three plugins also lower the default of `rag.llm.<name>.retry.max` from
+10 to 3 attempts, the value of `fess-llm-claude` and `fess-llm-ollama`: a call waits about 6 seconds in total. With
+`fess-llm-openai` and `fess-llm-bedrock` it waits up to 2 minutes when the server asks for 60 seconds or more every
+time; `fess-llm-gemini` does not read `Retry-After`. Set `rag.llm.<name>.retry.max=10` to keep the old count.
 
 **A virtual host restricts suggest and popular words.** Until 15.10 `/api/v2/suggest-words` and
 `/api/v2/popular-words` treated the key of a virtual host as one more `label`, so a request with a `label` was also
