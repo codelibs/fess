@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.rank.fusion;
 
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 
@@ -46,8 +47,9 @@ final class RankFusionModes {
                     if ("getRankFusionMode".equals(method.getName())) {
                         return mode;
                     }
-                    if ("getRankFusionModeType".equals(method.getName())) {
-                        return RankFusionMode.parse(mode);
+                    // the settings derived from the mode have to see the mode set here
+                    if (method.isDefault() && method.getName().contains("RankFusion")) {
+                        return InvocationHandler.invokeDefault(proxy, method, args);
                     }
                     if ("getOrDefault".equals(method.getName()) && "rank.fusion.engine.enabled".equals(args[0])) {
                         return removedEngineFusion != null ? removedEngineFusion : args[1];

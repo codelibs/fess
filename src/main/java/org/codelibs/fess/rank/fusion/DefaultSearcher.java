@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -93,6 +94,11 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
     public DefaultSearcher() {
     }
 
+    /** The answers that say the cluster cannot run a fused request at all. */
+    private static final List<String> UNSUPPORTED_FEATURE_MESSAGES =
+            List.of("unknown query [", "Invalid processor type ", "is turned off on this cluster",
+                    "requires all nodes in the cluster to be on version", "Field is not supported by [hybrid] query");
+
     @Override
     protected Optional<SearchResult> searchWithSubQueries(final String query, final SearchRequestParams params,
             final OptionalThing<FessUserBean> userBean, final List<QueryBuilder> subQueries) {
@@ -102,8 +108,9 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
         final List<String> names = new ArrayList<>(subQueries.size() + 1);
         names.add(getName());
         subQueries.forEach(subQuery -> names.add(subQuery.queryName()));
-        final Map<String, Object> pipeline = buildPipelineSource(names);
-        if (pipeline == null) {
+        final boolean fusionBlock = ComponentUtil.getFessConfig().isRankFusionEngineFusionBlock();
+        final Map<String, Object> settings = fusionBlock ? buildFusionSource(names) : buildPipelineSource(names);
+        if (settings == null) {
             return Optional.empty();
         }
         final SearchRequestParams pageParams = toFusedPage(params);
@@ -112,8 +119,9 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
             // so the fused request names the terms to highlight itself.
             final QueryBuilder highlightQuery =
                     params.getHighlightInfo() != null ? ComponentUtil.getQueryHelper().buildHighlightQuery(query) : null;
+            final SearchCondition<SearchRequestBuilder> base = createSearchCondition(query, pageParams, userBean, highlightQuery);
             final SearchResult searchResult =
-                    execute(params, fuse(createSearchCondition(query, pageParams, userBean, highlightQuery), subQueries, pipeline));
+                    execute(params, fusionBlock ? fuseWithBlock(base, subQueries, settings) : fuse(base, subQueries, settings));
             warnIfNotNormalized(searchResult);
             return Optional.of(searchResult);
         } catch (final RuntimeException e) {
@@ -140,11 +148,13 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
             if (logger.isDebugEnabled()) {
                 logger.warn(
                         "The search engine cannot run a fused request, so rank fusion falls back to Fess for this search. "
-                                + "Check that every node has the Neural Search plugin installed. reason={}, query={}",
+                                + "Check that every node has the Neural Search plugin installed; rank.fusion.mode=fusion also "
+                                + "needs OpenSearch 3.10 or later with hybrid fusion turned on. reason={}, query={}",
                         unsupported, query, e);
             } else {
                 logger.warn("The search engine cannot run a fused request, so rank fusion falls back to Fess for this search. "
-                        + "Check that every node has the Neural Search plugin installed. reason={}, query={}", unsupported, query);
+                        + "Check that every node has the Neural Search plugin installed; rank.fusion.mode=fusion also "
+                        + "needs OpenSearch 3.10 or later with hybrid fusion turned on. reason={}, query={}", unsupported, query);
             }
             return Optional.empty();
         }
@@ -187,10 +197,12 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
      * Finds the part of a failed fused request that says the cluster cannot run fused requests
      * at all.
      *
-     * <p>Only two answers mean that: a query type the cluster does not know, which is what it
-     * says to a {@code hybrid} query without the Neural Search plugin, and a search pipeline
+     * <p>Only these answers mean that: a query type the cluster does not know, which is what it
+     * says to a {@code hybrid} query without the Neural Search plugin; a search pipeline
      * processor it does not know, which is what it says when the plugin is too old for the
-     * configured technique. Everything else - an invalid query, a closed index, a shard failure,
+     * configured technique; and, to a {@code fusion} block, that fusion is turned off, that not
+     * every node is new enough, or - before OpenSearch 3.10 - that {@code hybrid} has no such
+     * field. Everything else - an invalid query, a closed index, a shard failure,
      * a timeout - belongs to one request.</p>
      *
      * @param e the exception the fused request failed with
@@ -199,7 +211,7 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
     protected String findUnsupportedFeature(final Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
             final String message = t.getMessage();
-            if (message != null && (message.contains("unknown query [") || message.contains("Invalid processor type "))) {
+            if (message != null && UNSUPPORTED_FEATURE_MESSAGES.stream().anyMatch(message::contains)) {
                 return message;
             }
         }
@@ -267,6 +279,30 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
      */
     protected SearchCondition<SearchRequestBuilder> fuse(final SearchCondition<SearchRequestBuilder> base,
             final List<QueryBuilder> subQueries, final Map<String, Object> pipeline) {
+        return wrapInHybridQuery(base, subQueries, (source, hybridQuery) -> {
+            source.query(hybridQuery.paginationDepth(getPaginationDepth()));
+            // Written here rather than by the caller: a hybrid query without this pipeline comes
+            // back with duplicated hits and sentinel scores instead of an error.
+            source.searchPipelineSource(pipeline);
+        });
+    }
+
+    /**
+     * Wraps the keyword condition so that the request carries every branch and the {@code fusion}
+     * block the search engine combines them with.
+     *
+     * @param base the keyword search condition
+     * @param subQueries the other searchers' queries
+     * @param fusion the {@code fusion} block
+     * @return the fused search condition
+     */
+    protected SearchCondition<SearchRequestBuilder> fuseWithBlock(final SearchCondition<SearchRequestBuilder> base,
+            final List<QueryBuilder> subQueries, final Map<String, Object> fusion) {
+        return wrapInHybridQuery(base, subQueries, (source, hybridQuery) -> source.query(hybridQuery.fusion(fusion)));
+    }
+
+    private SearchCondition<SearchRequestBuilder> wrapInHybridQuery(final SearchCondition<SearchRequestBuilder> base,
+            final List<QueryBuilder> subQueries, final BiConsumer<SearchSourceBuilder, HybridQueryBuilder> apply) {
         return searchRequestBuilder -> {
             if (!base.build(searchRequestBuilder)) {
                 return false;
@@ -280,10 +316,7 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
             }
             final HybridQueryBuilder hybridQuery = new HybridQueryBuilder().add(source.query().queryName(getName()));
             subQueries.forEach(hybridQuery::add);
-            source.query(hybridQuery.paginationDepth(getPaginationDepth()));
-            // Written here rather than by the caller: a hybrid query without this pipeline comes
-            // back with duplicated hits and sentinel scores instead of an error.
-            source.searchPipelineSource(pipeline);
+            apply.accept(source, hybridQuery);
             return true;
         };
     }
@@ -312,7 +345,8 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
      * @return true when the request can be fused, whichever branches take part
      */
     protected boolean isEngineFusionApplicable(final SearchRequestParams params) {
-        if (ComponentUtil.getFessConfig().getRankFusionModeType() != RankFusionMode.HYBRID) {
+        final RankFusionMode mode = ComponentUtil.getFessConfig().getRankFusionModeType();
+        if (mode != RankFusionMode.HYBRID && mode != RankFusionMode.FUSION) {
             return false;
         }
         // Sorting by anything but the score makes the engine report null scores for every hit,
@@ -348,12 +382,75 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
      * @return the pipeline source, or null when the configuration is unusable
      */
     protected Map<String, Object> buildPipelineSource(final List<String> names) {
+        final FusionSettings settings = resolveFusionSettings(names);
+        if (settings == null) {
+            return null;
+        }
+        final Map<String, Object> combination = new LinkedHashMap<>();
+        combination.put("technique", settings.technique());
+        if (TECHNIQUE_RRF.equals(settings.technique())) {
+            combination.put("rank_constant", Integer.valueOf(getEngineRankConstant()));
+        }
+        if (!settings.weights().isEmpty()) {
+            combination.put("parameters", Map.of("weights", settings.weights()));
+        }
+        final Map<String, Object> processorBody = new LinkedHashMap<>();
+        if (settings.normalization() != null) {
+            processorBody.put("normalization", Map.of("technique", settings.normalization()));
+        }
+        processorBody.put("combination", combination);
+        final String processorName = TECHNIQUE_RRF.equals(settings.technique()) ? "score-ranker-processor" : "normalization-processor";
+        return Map.of("phase_results_processors", List.of(Map.of(processorName, processorBody)));
+    }
+
+    /**
+     * Builds the {@code fusion} block the search engine combines the branch scores with.
+     *
+     * @param names the branch names, in the order the branches appear in the request
+     * @return the block, or null when the configuration is unusable
+     */
+    protected Map<String, Object> buildFusionSource(final List<String> names) {
+        final FusionSettings settings = resolveFusionSettings(names);
+        if (settings == null) {
+            return null;
+        }
+        final Map<String, Object> normalization = new LinkedHashMap<>();
+        if (TECHNIQUE_RRF.equals(settings.technique())) {
+            normalization.put("technique", TECHNIQUE_RRF);
+            normalization.put("parameters", Map.of("rank_constant", Integer.valueOf(getEngineRankConstant())));
+        } else {
+            normalization.put("technique", settings.normalization());
+        }
+        final Map<String, Object> combination = new LinkedHashMap<>();
+        combination.put("technique", settings.technique());
+        if (!settings.weights().isEmpty()) {
+            combination.put("parameters", Map.of("weights", settings.weights()));
+        }
+        final Map<String, Object> fusion = new LinkedHashMap<>();
+        fusion.put("window_size", Integer.valueOf(getPaginationDepth()));
+        fusion.put("normalization", normalization);
+        fusion.put("combination", combination);
+        return fusion;
+    }
+
+    /**
+     * The configured way to combine the branches.
+     *
+     * @param technique the combination technique
+     * @param normalization the normalization technique, or null for rrf
+     * @param weights the weights in request order, empty when none are configured
+     */
+    private record FusionSettings(String technique, String normalization, List<Float> weights) {
+    }
+
+    private FusionSettings resolveFusionSettings(final List<String> names) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         final String configuredTechnique = fessConfig.getRankFusionCombinationTechnique();
         // The engine looks the names up exactly, so they are checked and sent in lower case
         final String technique = toTechniqueName(configuredTechnique);
         if (!COMBINATION_TECHNIQUES.contains(technique)) {
-            return rejectTechnique(FessConfig.RANK_FUSION_COMBINATION_TECHNIQUE, configuredTechnique, COMBINATION_TECHNIQUES);
+            rejectTechnique(FessConfig.RANK_FUSION_COMBINATION_TECHNIQUE, configuredTechnique, COMBINATION_TECHNIQUES);
+            return null;
         }
         // rrf ranks rather than normalizes, so the normalization is neither read nor sent for it
         String normalization = null;
@@ -361,7 +458,8 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
             final String configuredNormalization = fessConfig.getRankFusionNormalizationTechnique();
             normalization = toTechniqueName(configuredNormalization);
             if (!NORMALIZATION_TECHNIQUES.contains(normalization)) {
-                return rejectTechnique(FessConfig.RANK_FUSION_NORMALIZATION_TECHNIQUE, configuredNormalization, NORMALIZATION_TECHNIQUES);
+                rejectTechnique(FessConfig.RANK_FUSION_NORMALIZATION_TECHNIQUE, configuredNormalization, NORMALIZATION_TECHNIQUES);
+                return null;
             }
             if (NORMALIZATION_Z_SCORE.equals(normalization) && !TECHNIQUE_ARITHMETIC_MEAN.equals(technique)) {
                 // The engine fails every request for this pair, so name the settings here instead
@@ -373,25 +471,8 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
                 return null;
             }
         }
-        final Map<String, Object> combination = new LinkedHashMap<>();
-        combination.put("technique", technique);
-        if (TECHNIQUE_RRF.equals(technique)) {
-            combination.put("rank_constant", Integer.valueOf(getEngineRankConstant()));
-        }
         final List<Float> weights = resolveWeights(names);
-        if (weights == null) {
-            return null;
-        }
-        if (!weights.isEmpty()) {
-            combination.put("parameters", Map.of("weights", weights));
-        }
-        final Map<String, Object> processorBody = new LinkedHashMap<>();
-        if (normalization != null) {
-            processorBody.put("normalization", Map.of("technique", normalization));
-        }
-        processorBody.put("combination", combination);
-        final String processorName = TECHNIQUE_RRF.equals(technique) ? "score-ranker-processor" : "normalization-processor";
-        return Map.of("phase_results_processors", List.of(Map.of(processorName, processorBody)));
+        return weights == null ? null : new FusionSettings(technique, normalization, weights);
     }
 
     /**

@@ -18,6 +18,7 @@ package org.codelibs.fess.opensearch.query;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.codelibs.fesen.opensearch.core.common.io.stream.StreamInput;
@@ -43,9 +44,10 @@ import org.codelibs.fess.exception.SearchQueryException;
  * necessarily raise an error; the subqueries stop being collected separately, the pipeline never
  * runs, and the response comes back looking plausible with only the first subquery's hits and
  * raw scores.</li>
- * <li>It only means anything with a normalization or score-ranker processor attached. Sent
- * without one it returns duplicated hits and large negative sentinel scores - again with no
- * error - so whatever builds this query has to attach the pipeline in the same breath.</li>
+ * <li>Without a {@code fusion} block it only means anything with a normalization or score-ranker
+ * processor attached. Sent without one it returns duplicated hits and large negative sentinel
+ * scores - again with no error - so whatever builds this query has to attach the pipeline in the
+ * same breath.</li>
  * </ul>
  *
  * <p>This builder deliberately does not support the query's {@code filter} parameter; see
@@ -65,6 +67,9 @@ public class HybridQueryBuilder extends AbstractQueryBuilder<HybridQueryBuilder>
     /** Maximum number of results each subquery returns per shard; required when from is above zero. */
     protected Integer paginationDepth;
 
+    /** How the search engine fuses the subqueries itself, without a search pipeline. */
+    protected Map<String, Object> fusion;
+
     /**
      * Creates an empty hybrid query.
      */
@@ -81,6 +86,9 @@ public class HybridQueryBuilder extends AbstractQueryBuilder<HybridQueryBuilder>
         super(in);
         queries.addAll(in.readNamedWriteableList(QueryBuilder.class));
         paginationDepth = in.readOptionalVInt();
+        if (in.readBoolean()) {
+            fusion = in.readMap();
+        }
     }
 
     /**
@@ -107,6 +115,19 @@ public class HybridQueryBuilder extends AbstractQueryBuilder<HybridQueryBuilder>
      */
     public HybridQueryBuilder paginationDepth(final Integer paginationDepth) {
         this.paginationDepth = paginationDepth;
+        return this;
+    }
+
+    /**
+     * Makes the search engine fuse the subqueries itself, which needs OpenSearch 3.10 or later and
+     * no search pipeline. The pagination depth has no meaning then and is not sent: the block's
+     * {@code window_size} bounds how deep the results go.
+     *
+     * @param fusion the {@code fusion} block
+     * @return this builder
+     */
+    public HybridQueryBuilder fusion(final Map<String, Object> fusion) {
+        this.fusion = fusion;
         return this;
     }
 
@@ -148,6 +169,10 @@ public class HybridQueryBuilder extends AbstractQueryBuilder<HybridQueryBuilder>
     protected void doWriteTo(final StreamOutput out) throws IOException {
         out.writeNamedWriteableList(queries);
         out.writeOptionalVInt(paginationDepth);
+        out.writeBoolean(fusion != null);
+        if (fusion != null) {
+            out.writeMap(fusion);
+        }
     }
 
     @Override
@@ -156,7 +181,9 @@ public class HybridQueryBuilder extends AbstractQueryBuilder<HybridQueryBuilder>
             throw new SearchQueryException("hybrid requires at least one subquery.");
         }
         builder.startObject(NAME);
-        if (paginationDepth != null) {
+        if (fusion != null) {
+            builder.field("fusion", fusion);
+        } else if (paginationDepth != null) {
             builder.field("pagination_depth", paginationDepth.intValue());
         }
         builder.startArray("queries");
@@ -170,12 +197,13 @@ public class HybridQueryBuilder extends AbstractQueryBuilder<HybridQueryBuilder>
 
     @Override
     protected boolean doEquals(final HybridQueryBuilder other) {
-        return Objects.equals(queries, other.queries) && Objects.equals(paginationDepth, other.paginationDepth);
+        return Objects.equals(queries, other.queries) && Objects.equals(paginationDepth, other.paginationDepth)
+                && Objects.equals(fusion, other.fusion);
     }
 
     @Override
     protected int doHashCode() {
-        return Objects.hash(queries, paginationDepth);
+        return Objects.hash(queries, paginationDepth, fusion);
     }
 
     @Override

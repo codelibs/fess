@@ -32,7 +32,13 @@ public enum RankFusionMode {
     LEGACY,
 
     /** The search engine fuses the searchers with a hybrid query and a search pipeline. */
-    HYBRID;
+    HYBRID,
+
+    /**
+     * The search engine fuses the searchers with the {@code fusion} block of a hybrid query,
+     * which needs no search pipeline. Experimental.
+     */
+    FUSION;
 
     /**
      * Parses a configured value.

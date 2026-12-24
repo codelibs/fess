@@ -93,6 +93,9 @@ public class ExperimentalFeatureHelper {
         if (fessConfig.getRankFusionModeType() != RankFusionMode.KEYWORD) {
             features.add(new Feature("semantic-search", FessConfig.RANK_FUSION_MODE));
         }
+        if (fessConfig.getRankFusionModeType() == RankFusionMode.FUSION) {
+            features.add(new Feature("fusion", FessConfig.RANK_FUSION_MODE));
+        }
         if (Boolean.parseBoolean(fessConfig.getSystemProperty(AbstractEmbeddingClient.CONTENT_CHUNKER_ENABLED_PROPERTY, "false"))) {
             features.add(new Feature("content-chunker", AbstractEmbeddingClient.CONTENT_CHUNKER_ENABLED_PROPERTY));
         }

@@ -184,6 +184,9 @@ public interface FessProp {
 
     Map<String, Object> propMap = new ConcurrentHashMap<>();
 
+    /** The largest window a {@code fusion} block of a hybrid query accepts. */
+    int MAX_FUSION_WINDOW_SIZE = 1023;
+
     String getOrDefault(String propertyKey, String defaultValue);
 
     //
@@ -3296,10 +3299,26 @@ public interface FessProp {
      * {@code index.max_result_window}: the search engine rejects a hybrid query whose
      * pagination depth is above that setting.</p>
      *
+     * <p>A search sent with a {@code fusion} block ranks a window of this size instead, which the
+     * search engine caps at {@value #MAX_FUSION_WINDOW_SIZE}.</p>
+     *
      * @return the pagination depth for engine-side fusion
      */
     default int getRankFusionEnginePaginationDepth() {
-        return Math.min(getRankFusionPaginationDepthAsInteger().intValue(), getIndexerMaxResultWindowSizeAsInteger().intValue());
+        final int depth = Math.min(getRankFusionPaginationDepthAsInteger().intValue(), getIndexerMaxResultWindowSizeAsInteger().intValue());
+        return isRankFusionEngineFusionBlock() ? Math.min(depth, MAX_FUSION_WINDOW_SIZE) : depth;
+    }
+
+    /**
+     * Tells whether engine-side fusion is sent as a {@code fusion} block rather than with a search
+     * pipeline. This is {@code rank.fusion.mode=fusion}, except while search results are collapsed:
+     * a fusion block ranks its window before the results are collapsed, so the pages past the
+     * groups in that window would be empty.
+     *
+     * @return true when a fused search carries a {@code fusion} block
+     */
+    default boolean isRankFusionEngineFusionBlock() {
+        return getRankFusionModeType() == RankFusionMode.FUSION && getResultCollapseType() == CollapseType.NONE;
     }
 
     String getRankFusionMode();

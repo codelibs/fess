@@ -288,7 +288,7 @@ public class RankFusionProcessor implements AutoCloseable {
         if (availableSearchers.length == 1 || mode == RankFusionMode.KEYWORD) {
             return searchWithMainSearcher(availableSearchers[0], query, params, userBean);
         }
-        if (mode == RankFusionMode.HYBRID) {
+        if (mode == RankFusionMode.HYBRID || mode == RankFusionMode.FUSION) {
             final List<Map<String, Object>> fused = searchWithEngineFusion(availableSearchers, query, params, userBean);
             if (fused != null) {
                 return fused;
@@ -406,10 +406,12 @@ public class RankFusionProcessor implements AutoCloseable {
         final SearchResult searchResult = fused.get();
         // The engine ranks pagination_depth results of each branch per shard, so the pager stops
         // there. Its total is exact below the depth; at or above it, the engine can count fewer
-        // hits than match while still calling the count exact.
-        final int paginationDepth = ComponentUtil.getFessConfig().getRankFusionEnginePaginationDepth();
-        final String relation = searchResult.getAllRecordCount() >= paginationDepth ? Relation.GREATER_THAN_OR_EQUAL_TO.toString()
-                : searchResult.getAllRecordCountRelation();
+        // hits than match while still calling the count exact. A fusion block counts every match.
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final int paginationDepth = fessConfig.getRankFusionEnginePaginationDepth();
+        final boolean countMayFallShort =
+                !fessConfig.isRankFusionEngineFusionBlock() && searchResult.getAllRecordCount() >= paginationDepth;
+        final String relation = countMayFallShort ? Relation.GREATER_THAN_OR_EQUAL_TO.toString() : searchResult.getAllRecordCountRelation();
         final QueryResponseList responseList =
                 createResponseList(searchResult.getDocumentList(), searchResult.getAllRecordCount(), relation, searchResult.getQueryTime(),
                         searchResult.isPartialResults() || branchMissing, searchResult.isTimedOut() || branchTimedOut,

@@ -143,6 +143,13 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_getEnabledFeatures_fusionMode() {
+        rankFusionMode = "fusion";
+        assertEquals(List.of(new Feature("semantic-search", "rank.fusion.mode"), new Feature("fusion", "rank.fusion.mode")),
+                helper().getEnabledFeatures());
+    }
+
+    @Test
     public void test_getEnabledFeatures_aiSummaryOnly() {
         ragSummary = true;
         assertEquals(List.of(new Feature("ai-summary", "rag.summary.enabled")), helper().getEnabledFeatures());
