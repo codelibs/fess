@@ -22,6 +22,9 @@ searches by keyword only until the mode is set**. A restart is needed.
   the advanced search conditions, a geographic filter) is still fused by Fess. It was experimental as
   `rank.fusion.engine.enabled` and is now the recommended setting.
 - `legacy`: **deprecated**. Fess runs every searcher and fuses their results itself.
+- `fusion`: **experimental**. Like `hybrid`, but the search engine fuses with the `fusion` block of OpenSearch 3.10 or
+  later instead of a search pipeline, so the ranking differs. It pages through at most 1023 results, searches are sent
+  as in `hybrid` while search results are collapsed, and Fess fuses a search itself when the cluster refuses it.
 
 With Docker, set it with `-Dfess.config.rank.fusion.mode=hybrid` in `FESS_JAVA_OPTS`. At start, the web application
 writes a WARN for a removed setting that is still in place and for `rank.fusion.mode=legacy`. Naming `legacy` in

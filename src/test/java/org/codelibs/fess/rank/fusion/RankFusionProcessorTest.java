@@ -1519,6 +1519,20 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_fusionMode_reportsTheEnginesTotalAndStopsThePagerAt1023() throws Exception {
+        givenEngineFusion("", 5000, 10000);
+        RankFusionModes.use("fusion");
+        final FusingMainSearcher main = new FusingMainSearcher(2000);
+        try (RankFusionProcessor processor = newEngineFusionProcessor(main, new CountingSubSearcher())) {
+            final QueryResponseList list = (QueryResponseList) processor.search("q", fusionParams(0), OptionalThing.empty());
+            assertEquals(1, main.fusedCount.get(), "fusion mode fuses in the search engine");
+            assertEquals(Relation.EQUAL_TO.toString(), list.getAllRecordCountRelation());
+            assertEquals(2000, list.getAllRecordCount());
+            assertThrows(InvalidQueryException.class, () -> processor.search("q", fusionParams(1023), OptionalThing.empty()));
+        }
+    }
+
+    @Test
     public void test_getConfigurationWarnings_cleanSetup() throws Exception {
         for (final String mode : new String[] { "keyword", "hybrid" }) {
             RankFusionModes.use(mode);

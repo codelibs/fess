@@ -28,6 +28,7 @@ public class RankFusionModeTest extends UnitFessTestCase {
         assertEquals(RankFusionMode.KEYWORD, RankFusionMode.parse(" keyword "));
         assertEquals(RankFusionMode.LEGACY, RankFusionMode.parse("legacy"));
         assertEquals(RankFusionMode.HYBRID, RankFusionMode.parse("Hybrid "));
+        assertEquals(RankFusionMode.FUSION, RankFusionMode.parse("fusion"));
         assertNull(RankFusionMode.parse("foo"), "an unknown value has no mode");
     }
 

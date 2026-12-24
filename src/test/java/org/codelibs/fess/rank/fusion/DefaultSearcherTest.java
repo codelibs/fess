@@ -711,6 +711,66 @@ public class DefaultSearcherTest extends UnitFessTestCase {
     }
 
     // -------------------------------------------------------------------------------------
+    //                                                                            fusion mode
+    //                                                                            -----------
+
+    @Test
+    public void test_buildFusionSource_rrf() {
+        givenConfig(true, "rrf", "");
+        RankFusionModes.use("fusion");
+        final Map<String, Object> fusion = new DefaultSearcher().buildFusionSource(List.of("default", "semantic_chunk"));
+        assertEquals(Map.of("technique", "rrf", "parameters", Map.of("rank_constant", DEFAULT_RANK_CONSTANT - 1)),
+                fusion.get("normalization"));
+        assertEquals(Map.of("technique", "rrf"), fusion.get("combination"));
+    }
+
+    @Test
+    public void test_buildFusionSource_normalizationAndWeights() {
+        givenConfig(true, "arithmetic_mean", "default:0.7,semantic_chunk:0.3");
+        RankFusionModes.use("fusion");
+        final Map<String, Object> fusion = new DefaultSearcher().buildFusionSource(List.of("default", "semantic_chunk"));
+        assertEquals(Map.of("technique", "min_max"), fusion.get("normalization"));
+        assertEquals(Map.of("technique", "arithmetic_mean", "parameters", Map.of("weights", List.of(0.7f, 0.3f))),
+                fusion.get("combination"));
+    }
+
+    @Test
+    public void test_fusionWindow_isCappedAt1023() {
+        paginationDepth = 5000;
+        givenConfig(true, "rrf", "");
+        assertEquals(5000, new DefaultSearcher().getPaginationDepth());
+        RankFusionModes.use("fusion");
+        final DefaultSearcher target = new DefaultSearcher();
+        assertEquals(1023, target.getPaginationDepth());
+        assertEquals(1023, target.buildFusionSource(List.of("default", "semantic_chunk")).get("window_size"));
+        assertThrows(InvalidQueryException.class, () -> target.toFusedPage(params(1023, 10, null)));
+    }
+
+    @Test
+    public void test_fusionBlock_isNotUsedWhileResultsAreCollapsed() {
+        givenConfig(true, "rrf", "");
+        RankFusionModes.use("fusion");
+        assertTrue(ComponentUtil.getFessConfig().isRankFusionEngineFusionBlock());
+        ComponentUtil.getSystemProperties().setProperty(Constants.RESULT_COLLAPSED_PROPERTY, "host");
+        try {
+            assertFalse(ComponentUtil.getFessConfig().isRankFusionEngineFusionBlock());
+        } finally {
+            ComponentUtil.getSystemProperties().remove(Constants.RESULT_COLLAPSED_PROPERTY);
+        }
+    }
+
+    @Test
+    public void test_findUnsupportedFeature_fusionRefusals() {
+        final DefaultSearcher target = new DefaultSearcher();
+        for (final String message : new String[] { "[hybrid] query [fusion] is turned off on this cluster",
+                "[hybrid] query [fusion] requires all nodes in the cluster to be on version [3.10.0] or later",
+                "Field is not supported by [hybrid] query" }) {
+            assertNotNull(target.findUnsupportedFeature(new RuntimeException(message)), message);
+        }
+        assertNull(target.findUnsupportedFeature(new RuntimeException("Result window is too large")));
+    }
+
+    // -------------------------------------------------------------------------------------
     //                                                                            test helpers
     //                                                                            ------------
 

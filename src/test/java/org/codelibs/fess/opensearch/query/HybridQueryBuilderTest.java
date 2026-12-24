@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.opensearch.query;
 
+import java.util.Map;
+
 import org.codelibs.fess.exception.SearchQueryException;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,17 @@ public class HybridQueryBuilderTest extends UnitFessTestCase {
         // the ranked set for every search
         final String json = new HybridQueryBuilder().add(QueryBuilders.matchAllQuery()).toString().replaceAll("\\s", "");
         assertFalse(json.contains("pagination_depth"), json);
+    }
+
+    @Test
+    public void test_toXContent_aFusionBlockReplacesThePaginationDepth() {
+        final HybridQueryBuilder builder = new HybridQueryBuilder().add(QueryBuilders.matchAllQuery())
+                .paginationDepth(Integer.valueOf(200))
+                .fusion(Map.of("window_size", Integer.valueOf(100)));
+        final String json = builder.toString().replaceAll("\\s", "");
+        assertTrue(json.contains("\"fusion\":{\"window_size\":100}"), json);
+        assertFalse(json.contains("pagination_depth"), json);
+        assertFalse(builder.equals(new HybridQueryBuilder().add(QueryBuilders.matchAllQuery()).paginationDepth(Integer.valueOf(200))));
     }
 
     @Test
