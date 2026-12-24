@@ -17,7 +17,10 @@ package org.codelibs.fess.llm;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import org.apache.logging.log4j.Level;
+import org.codelibs.fess.exception.ClientDisconnectedException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -153,6 +156,22 @@ public class LlmClientManagerSummaryTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_streamChatWithUsage_passesOnAClientDisconnectWithoutWarning() {
+        final LlmClientManager manager = manager();
+        final ClientDisconnectedException disconnect = new ClientDisconnectedException();
+        final LogCapturingAppender appender = LogCapturingAppender.attach(LlmClientManager.class);
+        try {
+            assertSame(disconnect, assertThrows(ClientDisconnectedException.class,
+                    () -> manager.streamChatWithUsage(new LlmChatRequest(), (chunk, done) -> {
+                        throw disconnect;
+                    })));
+            assertTrue(appender.eventsOnThisThreadAt(Level.WARN).isEmpty());
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
     public void test_unavailableClient_isReportedAsServiceUnavailable() {
         chatEnabled = true;
         final LlmClientManager manager = manager();
@@ -181,6 +200,7 @@ public class LlmClientManagerSummaryTest extends UnitFessTestCase {
         @Override
         public void streamChat(final LlmChatRequest request, final LlmStreamCallback callback) {
             sent = request;
+            callback.onChunk("", true);
         }
 
         @Override

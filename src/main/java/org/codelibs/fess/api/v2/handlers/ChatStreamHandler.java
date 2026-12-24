@@ -40,6 +40,7 @@ import org.codelibs.fess.chat.ChatClient;
 import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.chat.ChatPhaseCallback;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
+import org.codelibs.fess.exception.ClientDisconnectedException;
 import org.codelibs.fess.helper.ChatApiHelper;
 import org.codelibs.fess.helper.SseResponseHelper;
 import org.codelibs.fess.llm.LlmException;
@@ -774,20 +775,6 @@ public class ChatStreamHandler {
                 emitSafely(writer, "warning", data, writeLock);
             }
         };
-    }
-
-    /**
-     * Thrown by {@link ChatPhaseCallback#onChunk} when {@link PrintWriter#checkError()}
-     * detects that the client has disconnected mid-stream. This is a control-flow
-     * signal only — it carries no message payload and is caught by the outer handler
-     * to abort token generation without emitting a redundant SSE error event.
-     */
-    static final class ClientDisconnectedException extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-
-        ClientDisconnectedException() {
-            super("client disconnected", null, true, false); // suppress stacktrace fill-in
-        }
     }
 
     /**
