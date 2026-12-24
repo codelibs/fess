@@ -29,6 +29,9 @@ public class BulkRejectedException extends SearchEngineClientException {
     /** The rejected documents. */
     private final transient List<RejectedDocument> rejectedDocuments;
 
+    /** Whether the search engine, not the documents, is the cause of a rejection. */
+    private final boolean engineFailure;
+
     /** Whether a failure URL has been stored for each of the rejected documents. */
     private volatile boolean recorded;
 
@@ -39,8 +42,30 @@ public class BulkRejectedException extends SearchEngineClientException {
      * @param rejectedDocuments the rejected documents, empty if they could not be identified
      */
     public BulkRejectedException(final String message, final List<RejectedDocument> rejectedDocuments) {
+        this(message, rejectedDocuments, false);
+    }
+
+    /**
+     * Constructs a new BulkRejectedException.
+     *
+     * @param message the detail message explaining the exception
+     * @param rejectedDocuments the rejected documents, empty if they could not be identified
+     * @param engineFailure true if the search engine could not index a document that may be fine
+     */
+    public BulkRejectedException(final String message, final List<RejectedDocument> rejectedDocuments, final boolean engineFailure) {
         super(message);
         this.rejectedDocuments = rejectedDocuments;
+        this.engineFailure = engineFailure;
+    }
+
+    /**
+     * Checks whether the search engine could not index a document that may be fine, for example because a shard was
+     * not available or a write was blocked.
+     *
+     * @return true if at least one document was rejected for such a reason
+     */
+    public boolean isEngineFailure() {
+        return engineFailure;
     }
 
     /**

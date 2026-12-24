@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.ds.callback;
 
+import org.codelibs.fess.opensearch.client.IndexingFailureException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
@@ -323,7 +324,7 @@ public class IndexUpdateCallbackImplRejectionTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_commit_passesOtherFailuresOn() {
+    public void test_commit_keepsAFailedRequestAndStoresNoFailureUrl() {
         final IndexUpdateCallbackImpl callback = callback(100);
         store(callback, "D1", "http://test.com/1");
         final SearchEngineClientException failure = new SearchEngineClientException("timeout");
@@ -331,9 +332,55 @@ public class IndexUpdateCallbackImplRejectionTest extends UnitFessTestCase {
             throw failure;
         };
 
-        assertSame(failure, Assertions.assertThrows(SearchEngineClientException.class, callback::commit));
+        final IndexingFailureException e = Assertions.assertThrows(IndexingFailureException.class, callback::commit);
 
+        assertSame(failure, e.getCause());
+        // neither for the data store, which may wrap it, nor for the crawl thread
+        assertNull(storeAsDataStore("D1", "D1:name", e));
+        assertNull(storeAsDataStore("D1", "D1:name", new DataStoreException(e)));
         assertEquals(0, stored.size());
-        assertNotNull(storeAsDataStore("D1", "D1:name", failure));
+        assertSame(failure, callback.getFailure("D1"));
+        assertNull(callback.getFailure("D2"));
+        assertSame(failure, callback.getFailure());
+    }
+
+    @Test
+    public void test_store_keepsAFailedRequestForEveryDataConfigOfTheBatch() {
+        final IndexUpdateCallbackImpl callback = callback(2);
+        store(callback, "D1", "http://test.com/1");
+        responder = docList -> {
+            throw new SearchEngineClientException("500");
+        };
+
+        Assertions.assertThrows(IndexingFailureException.class, () -> store(callback, "D2", "http://test.com/2"));
+
+        assertNotNull(callback.getFailure("D1"));
+        assertNotNull(callback.getFailure("D2"));
+    }
+
+    @Test
+    public void test_commit_rejectionForTheDocumentItselfIsNotAFailedRequest() {
+        final IndexUpdateCallbackImpl callback = callback(100);
+        store(callback, "D1", "http://test.com/rejected/1");
+
+        Assertions.assertThrows(BulkRejectedException.class, callback::commit);
+
+        assertNull(callback.getFailure());
+    }
+
+    @Test
+    public void test_commit_rejectionByTheEngineIsAFailedRequest() {
+        final IndexUpdateCallbackImpl callback = callback(100);
+        store(callback, "D1", "http://test.com/1");
+        store(callback, "D2", "http://test.com/2");
+        responder = docList -> new BulkResponse(new BulkItemResponse[] {
+                new BulkItemResponse(0, OpType.INDEX,
+                        new Failure("fess.update", "id0", new IllegalStateException("unavailable"), RestStatus.SERVICE_UNAVAILABLE)),
+                rejecting(docList, "/nothing/").getItems()[1] }, 0L);
+
+        Assertions.assertThrows(BulkRejectedException.class, callback::commit);
+
+        assertNotNull(callback.getFailure("D1"));
+        assertNull(callback.getFailure("D2"));
     }
 }

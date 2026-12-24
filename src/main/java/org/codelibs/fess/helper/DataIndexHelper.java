@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.helper;
 
+import org.codelibs.fess.exception.FessSystemException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -156,6 +157,7 @@ public class DataIndexHelper {
      *
      * @param sessionId unique identifier for this crawling session
      * @param configList list of data configurations to crawl
+     * @throws FessSystemException if a failed request to the search engine left documents out of the index
      */
     protected void doCrawl(final String sessionId, final List<DataConfig> configList) {
         final int multiprocessCrawlingCount = ComponentUtil.getFessConfig().getCrawlingThreadCount();
@@ -253,6 +255,12 @@ public class DataIndexHelper {
         for (final String sid : sessionIdList) {
             // remove config
             ComponentUtil.getCrawlingConfigHelper().remove(sid);
+        }
+
+        // a failed request to the search engine has left documents out of the index: the crawl is not a success
+        final Throwable indexFailure = indexUpdateCallback.getFailure();
+        if (indexFailure != null) {
+            throw new FessSystemException("Could not index all the documents of the data crawling.", indexFailure);
         }
 
     }
@@ -396,6 +404,8 @@ public class DataIndexHelper {
                     try {
                         indexUpdateCallback.commit();
                         committed = true;
+                        // a data store can go on after a request to index documents failed: the crawl is not complete
+                        succeeded = succeeded && indexUpdateCallback.getFailure(dataConfig.getConfigId()) == null;
                         if (succeeded && !ComponentUtil.getSystemHelper().isForceStop()) {
                             deleteOldDocs();
                         } else {

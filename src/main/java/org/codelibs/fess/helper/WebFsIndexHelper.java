@@ -420,6 +420,9 @@ public class WebFsIndexHelper {
             crawlerStatusList.add(Constants.READY);
         }
 
+        // the crawlers are not started yet
+        CrawlerLogHelper.clearEngineFailure();
+
         // run index update
         final IndexUpdater indexUpdater = ComponentUtil.getIndexUpdater();
         indexUpdater.setName("IndexUpdater");
@@ -540,6 +543,10 @@ public class WebFsIndexHelper {
         final Throwable indexFailure = indexUpdater.getFailure();
         if (indexFailure != null) {
             throw new FessSystemException("IndexUpdater could not index all the documents.", indexFailure);
+        }
+        final Throwable crawlFailure = CrawlerLogHelper.getEngineFailure();
+        if (crawlFailure != null) {
+            throw new FessSystemException("Some URLs were not crawled because a request to the search engine failed.", crawlFailure);
         }
     }
 

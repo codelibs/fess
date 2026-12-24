@@ -15,6 +15,11 @@
  */
 package org.codelibs.fess.ds.callback;
 
+import org.codelibs.fess.util.EngineFailureUtil;
+import org.codelibs.fess.opensearch.client.IndexingFailureException;
+import org.codelibs.core.lang.StringUtil;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Objects;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -80,6 +85,9 @@ public class IndexUpdateCallbackImpl implements IndexUpdateCallback {
     /** Maximum number of documents to cache before indexing */
     protected int maxDocumentCacheSize;
 
+    /** The failed requests to the search engine, by the ID of the data configuration whose documents they left out */
+    private final Map<String, Throwable> failureMap = new ConcurrentHashMap<>();
+
     /** Factory for creating ingesters to process documents */
     private IngestFactory ingestFactory = null;
 
@@ -109,6 +117,22 @@ public class IndexUpdateCallbackImpl implements IndexUpdateCallback {
      */
     @Override
     public void store(final DataStoreParams paramMap, final Map<String, Object> dataMap) {
+        try {
+            addDocument(paramMap, dataMap);
+        } catch (final BulkRejectedException | IndexingFailureException e) {
+            // kept where the documents were sent
+            throw e;
+        } catch (final RuntimeException e) {
+            if (!EngineFailureUtil.isEngineFailure(e)) {
+                throw e;
+            }
+            // this document is not in the list to send: a request to prepare it has failed
+            keepFailure(getConfigId(dataMap), e);
+            throw new IndexingFailureException("Failed to add a document.", e);
+        }
+    }
+
+    private void addDocument(final DataStoreParams paramMap, final Map<String, Object> dataMap) {
         final SystemHelper systemHelper = ComponentUtil.getSystemHelper();
         systemHelper.calibrateCpuLoad();
 
@@ -271,15 +295,48 @@ public class IndexUpdateCallbackImpl implements IndexUpdateCallback {
      * @param indexingHelper the indexing helper
      * @param searchEngineClient the search engine client
      * @throws BulkRejectedException if the search engine rejects documents
+     * @throws IndexingFailureException if the request to send the documents fails
      */
     private void sendDocuments(final IndexingHelper indexingHelper, final SearchEngineClient searchEngineClient) {
+        // kept for a failure: the request empties the list
+        final List<Map<String, Object>> batch = docList.stream().toList();
         try {
             indexingHelper.sendDocuments(searchEngineClient, docList);
         } catch (final BulkRejectedException e) {
             storeFailureUrls(e);
+            if (e.isEngineFailure()) {
+                final List<RejectedDocument> rejected = e.getRejectedDocuments();
+                if (rejected.isEmpty()) {
+                    batch.forEach(doc -> keepFailure(getConfigId(doc), e));
+                } else {
+                    rejected.forEach(d -> keepFailure(Objects.toString(d.configId(), StringUtil.EMPTY), e));
+                }
+            }
             // still thrown: the data store counts it or stops the crawl, and a failed commit keeps the old documents
             throw e;
+        } catch (final RuntimeException e) {
+            // the data store may go on with the next document, so the failure is kept for the end of the crawl
+            batch.forEach(doc -> keepFailure(getConfigId(doc), e));
+            throw new IndexingFailureException("Failed to send documents to the search engine.", e);
         }
+    }
+
+    private String getConfigId(final Map<String, Object> dataMap) {
+        return Objects.toString(dataMap.get(ComponentUtil.getFessConfig().getIndexFieldConfigId()), StringUtil.EMPTY);
+    }
+
+    private void keepFailure(final String configId, final Throwable t) {
+        failureMap.putIfAbsent(configId, t);
+    }
+
+    @Override
+    public Throwable getFailure() {
+        return failureMap.values().stream().findFirst().orElse(null);
+    }
+
+    @Override
+    public Throwable getFailure(final String configId) {
+        return failureMap.get(Objects.toString(configId, StringUtil.EMPTY));
     }
 
     /**

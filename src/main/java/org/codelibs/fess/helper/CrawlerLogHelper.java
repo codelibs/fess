@@ -15,6 +15,9 @@
  */
 package org.codelibs.fess.helper;
 
+import org.codelibs.fess.util.EngineFailureUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.fess.app.service.FailureUrlService;
@@ -38,6 +41,40 @@ import org.codelibs.fess.util.ComponentUtil;
  * including failure URL tracking and crawler statistics integration.
  */
 public class CrawlerLogHelper extends LogHelperImpl {
+
+    /** The first failed request to the search engine of a crawler thread since the crawl started. */
+    private static final AtomicReference<Throwable> engineFailure = new AtomicReference<>();
+
+    /**
+     * Forgets the failed request to the search engine, for the next crawl.
+     */
+    public static void clearEngineFailure() {
+        engineFailure.set(null);
+    }
+
+    /**
+     * Gets the first failed request to the search engine that a crawler thread has reported since the crawl started.
+     * Such a request leaves a URL out of the crawl.
+     *
+     * @return the failure, or null if there is none
+     */
+    public static Throwable getEngineFailure() {
+        return engineFailure.get();
+    }
+
+    /**
+     * Keeps a failed request to the search engine. It is not a problem of the URL, so no failure URL is stored for it.
+     *
+     * @param t the throwable a crawler thread got
+     * @return true if it is a failed request to the search engine
+     */
+    private boolean keepEngineFailure(final Throwable t) {
+        if (!EngineFailureUtil.isEngineFailure(t)) {
+            return false;
+        }
+        engineFailure.compareAndSet(null, t);
+        return true;
+    }
 
     /**
      * Creates a new instance of CrawlerLogHelper.
@@ -122,6 +159,9 @@ public class CrawlerLogHelper extends LogHelperImpl {
     @Override
     protected void processProcessChildUrlByException(final Object... objs) {
         super.processProcessChildUrlByException(objs);
+        if (objs.length > 3 && objs[3] instanceof final Throwable t && keepEngineFailure(t)) {
+            logger.warn("Failed to queue a child URL: url={}", CredentialUrlUtil.removeUserInfo((String) objs[2]), t);
+        }
         if (objs.length > 1 && objs[1] instanceof final UrlQueue<?> urlQueue) {
             ComponentUtil.getCrawlerStatsHelper().record(urlQueue, StatsAction.CHILD_URL);
         }
@@ -165,7 +205,7 @@ public class CrawlerLogHelper extends LogHelperImpl {
             } else {
                 errorName = t.getClass().getCanonicalName();
             }
-            final FailureUrl failureUrl = storeFailureUrl(crawlerContext, urlQueue, errorName, t);
+            final FailureUrl failureUrl = keepEngineFailure(t) ? null : storeFailureUrl(crawlerContext, urlQueue, errorName, t);
             if (failureUrl != null) {
                 failureUrlId = failureUrl.getId();
             }
@@ -204,7 +244,9 @@ public class CrawlerLogHelper extends LogHelperImpl {
             final CrawlerContext crawlerContext = (CrawlerContext) objs[0];
             final Throwable e = (Throwable) objs[2];
 
-            storeFailureUrl(crawlerContext, urlQueue, e.getClass().getCanonicalName(), e);
+            if (!keepEngineFailure(e)) {
+                storeFailureUrl(crawlerContext, urlQueue, e.getClass().getCanonicalName(), e);
+            }
         } catch (final ContainerNotAvailableException e) {
             if (logger.isDebugEnabled()) {
                 logger.debug("container was destroyed.");
@@ -223,6 +265,15 @@ public class CrawlerLogHelper extends LogHelperImpl {
         super.processCrawlingException(objs);
         if (urlQueue != null) {
             ComponentUtil.getCrawlerStatsHelper().record(urlQueue, StatsAction.ACCESS_EXCEPTION);
+        }
+    }
+
+    @Override
+    protected void processSystemError(final Object... objs) {
+        super.processSystemError(objs);
+        // the crawler thread has ended, for example because it could not read the URL queue
+        if (objs.length > 0 && objs[0] instanceof final Throwable t) {
+            keepEngineFailure(t);
         }
     }
 

@@ -36,6 +36,7 @@ import org.codelibs.fess.exception.ContainerNotAvailableException;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.BulkRejectedException;
+import org.codelibs.fess.opensearch.client.IndexingFailureException;
 import org.codelibs.fess.opensearch.config.cbean.FailureUrlCB;
 import org.codelibs.fess.opensearch.config.exbhv.FailureUrlBhv;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
@@ -314,7 +315,8 @@ public class FailureUrlService {
 
     /**
      * Checks whether the throwable is, or is caused by, a rejection of documents whose failure URLs have
-     * already been stored, one for each document. A data store catches such a rejection while it works on
+     * already been stored, one for each document, or a failed request to index documents, for which none is
+     * stored. A data store catches such a rejection while it works on
      * the document that filled the batch, and may wrap it.
      *
      * @param t the throwable
@@ -323,7 +325,8 @@ public class FailureUrlService {
     private boolean isRecordedRejection(final Throwable t) {
         return ExceptionUtils.getThrowableList(t)
                 .stream()
-                .anyMatch(cause -> cause instanceof final BulkRejectedException e && e.isRecorded());
+                .anyMatch(cause -> cause instanceof final BulkRejectedException e && e.isRecorded()
+                        || cause instanceof IndexingFailureException);
     }
 
     /**

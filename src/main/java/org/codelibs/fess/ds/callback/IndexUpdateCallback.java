@@ -54,4 +54,23 @@ public interface IndexUpdateCallback {
      */
     void commit();
 
+    /**
+     * Gets a failed request to the search engine that left documents of any data configuration out of the index.
+     *
+     * @return the failure, or null if there is none
+     */
+    default Throwable getFailure() {
+        return null;
+    }
+
+    /**
+     * Gets a failed request to the search engine that left documents of a data configuration out of the index.
+     *
+     * @param configId the ID of the data configuration
+     * @return the failure, or null if there is none
+     */
+    default Throwable getFailure(final String configId) {
+        return null;
+    }
+
 }

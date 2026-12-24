@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.helper;
 
+import org.codelibs.curl.CurlException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -653,5 +654,31 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
         final String hint = WebFsIndexHelper.protocolPluginHint("foo://host/x");
         assertFalse(hint.contains("fess-storage"), hint);
         assertTrue(hint.contains("may not be installed"), hint);
+    }
+
+    @Test
+    public void test_doCrawl_engineFailureOfACrawlerThread_failsTheCrawl() {
+        registerIndexUpdater(null);
+        final CurlException error = new CurlException("Connection reset");
+        ComponentUtil.register(new IndexUpdater() {
+            @Override
+            public void run() {
+                // nothing to index
+            }
+
+            @Override
+            public void setFinishCrawling(final boolean finishCrawling) {
+                // what a crawler thread reports while the crawl runs
+                new CrawlerLogHelper().processSystemError(error);
+            }
+        }, "indexUpdater");
+        try {
+            createHelperWithoutBoostRules().doCrawl("sessionId", Collections.emptyList(), Collections.emptyList());
+            fail();
+        } catch (final FessSystemException e) {
+            assertSame(error, e.getCause());
+        } finally {
+            CrawlerLogHelper.clearEngineFailure();
+        }
     }
 }
