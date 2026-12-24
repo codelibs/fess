@@ -31,8 +31,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.fess.entity.SearchRenderData;
 import org.codelibs.fess.entity.SearchRequestParams;
+import org.codelibs.fess.exception.ClientDisconnectedException;
 import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.helper.LabelTypeHelper;
 import org.codelibs.fess.llm.LlmChatRequest;
@@ -46,6 +48,7 @@ import org.codelibs.fess.llm.LlmUsageCollector;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.log.exentity.ChatLog;
 import org.codelibs.fess.summary.SummaryPrompt;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -914,10 +917,16 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
     public void test_clientDisconnect_stopsTheLlm_andIsLoggedAsCancelled() throws Exception {
         hits(3);
         final List<String> delivered = new ArrayList<>();
+        final List<RuntimeException> thrown = new ArrayList<>();
         script = (request, callback) -> {
             callback.onChunk("first ", false);
             delivered.add("first");
-            callback.onChunk("second", false); // the writer reports an error by now
+            try {
+                callback.onChunk("second", false); // the writer reports an error by now
+            } catch (final RuntimeException e) {
+                thrown.add(e);
+                throw e;
+            }
             delivered.add("second");
         };
         final Resp res = new Resp() {
@@ -942,9 +951,17 @@ public class SearchSummaryHandlerTest extends UnitFessTestCase {
                 };
             }
         };
-        handler().handle(request("POST", "{\"q\":\"x\"}"), res.proxy());
+        final LogCapturingAppender managerLog = LogCapturingAppender.attach(LlmClientManager.class);
+        try {
+            handler().handle(request("POST", "{\"q\":\"x\"}"), res.proxy());
+            assertEquals(List.of(), managerLog.eventsOnThisThreadAt(Level.WARN));
+        } finally {
+            managerLog.detach();
+        }
         checkEquals(List.of("first"), delivered, "generation stops once the client is gone");
         assertEquals(List.of(ChatLog.STATUS_CANCELLED), loggedStatuses);
+        assertEquals(1, thrown.size());
+        assertTrue(thrown.get(0) instanceof ClientDisconnectedException);
     }
 
     // --- helpers ---

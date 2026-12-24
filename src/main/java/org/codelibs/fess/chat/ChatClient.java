@@ -40,6 +40,7 @@ import org.codelibs.fess.entity.HighlightInfo;
 import org.codelibs.fess.entity.SearchRenderData;
 import org.codelibs.fess.entity.SearchRequestParams;
 import org.codelibs.fess.exception.ChatDocumentNotFoundException;
+import org.codelibs.fess.exception.ClientDisconnectedException;
 import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.helper.MarkdownRenderer;
 import org.codelibs.fess.llm.ChatIntent;
@@ -537,6 +538,9 @@ public class ChatClient {
 
             return new ChatResult(session.getSessionId(), assistantMessage, sources);
 
+        } catch (final ClientDisconnectedException e) {
+            // Not a failure of the chat, and there is nobody left to report an error to.
+            throw e;
         } catch (final LlmException e) {
             logger.warn("[RAG] LLM error during enhanced chat. sessionId={}, errorCode={}, error={}, elapsedTime={}ms",
                     session.getSessionId(), e.getErrorCode(), e.getMessage(), System.currentTimeMillis() - startTime, e);
@@ -639,6 +643,9 @@ public class ChatClient {
                     session.getSessionId(), LogUtil.sanitize(userId), docId, fullResponse.length(), System.currentTimeMillis() - startTime);
 
             return new ChatResult(session.getSessionId(), assistantMessage, sources);
+        } catch (final ClientDisconnectedException e) {
+            // Not a failure of the chat, and there is nobody left to report an error to.
+            throw e;
         } catch (final LlmException e) {
             logger.warn("[RAG] LLM error during document chat. sessionId={}, docId={}, errorCode={}, error={}, elapsedTime={}ms",
                     session.getSessionId(), docId, e.getErrorCode(), e.getMessage(), System.currentTimeMillis() - startTime, e);

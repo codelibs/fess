@@ -22,6 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.exception.ClientDisconnectedException;
 import org.codelibs.fess.util.ComponentUtil;
 
 /**
@@ -262,6 +263,9 @@ public class LlmClientManager {
             } else {
                 client.streamChat(request, callback);
             }
+        } catch (final ClientDisconnectedException e) {
+            // The callback stops the stream because the client is gone: not a failure of the LLM.
+            throw e;
         } catch (final LlmException e) {
             logger.warn("[LLM] Stream chat request failed. llmType={}, error={}", getLlmType(), e.getMessage());
             throw e;

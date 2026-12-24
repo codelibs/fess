@@ -44,6 +44,7 @@ import org.codelibs.fess.entity.GeoInfo;
 import org.codelibs.fess.entity.HighlightInfo;
 import org.codelibs.fess.entity.SearchRenderData;
 import org.codelibs.fess.entity.SearchRequestParams;
+import org.codelibs.fess.exception.ClientDisconnectedException;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.exception.ResultOffsetExceededException;
 import org.codelibs.fess.exception.SearchEngineUnavailableException;
@@ -299,7 +300,7 @@ public class SearchSummaryHandler {
             // PrintWriter#checkError flips once the client closed the connection: stop generating tokens for nobody.
             if (stream.writer.checkError()) {
                 disconnected[0] = true;
-                throw new IllegalStateException("client disconnected");
+                throw new ClientDisconnectedException();
             }
             sendAnswerText(stream, answer, filter.push(chunk));
         };

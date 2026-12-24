@@ -32,6 +32,8 @@ import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.chat.ChatPhaseCallback;
 import org.codelibs.fess.entity.ChatMessage;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
+import org.codelibs.fess.exception.ClientDisconnectedException;
+import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.llm.ChatIntent;
 import org.codelibs.fess.llm.LlmException;
 import org.codelibs.fess.llm.LlmUsage;
@@ -572,7 +574,7 @@ public class ChatStreamHandlerTest extends UnitFessTestCase {
             @Override
             public ChatResult streamChatEnhanced(final String sessionId, final String userMessage, final String userId,
                     final ChatPhaseCallback callback) {
-                throw new ChatStreamHandler.ClientDisconnectedException();
+                throw new ClientDisconnectedException();
             }
         };
         final RecordingStreamHandler handler = new RecordingStreamHandler(client);
@@ -649,7 +651,7 @@ public class ChatStreamHandlerTest extends UnitFessTestCase {
                     throw new LlmException("failed", LlmException.ERROR_TIMEOUT);
                 }
                 if (calls == 4) {
-                    throw new ChatStreamHandler.ClientDisconnectedException();
+                    throw new ClientDisconnectedException();
                 }
                 return plainResult();
             }
@@ -1205,7 +1207,7 @@ public class ChatStreamHandlerTest extends UnitFessTestCase {
             try {
                 cb.onChunk("token" + i, false);
                 emittedBeforeDisconnect++;
-            } catch (final ChatStreamHandler.ClientDisconnectedException cde) {
+            } catch (final ClientDisconnectedException cde) {
                 disconnectDetected = true;
                 break;
             }
@@ -1237,7 +1239,7 @@ public class ChatStreamHandlerTest extends UnitFessTestCase {
         boolean disconnectDetected = false;
         try {
             cb.onPhaseStart("fetch", "Summarizing document part 2 of 5...");
-        } catch (final ChatStreamHandler.ClientDisconnectedException cde) {
+        } catch (final ClientDisconnectedException cde) {
             disconnectDetected = true;
         }
 
@@ -1250,10 +1252,10 @@ public class ChatStreamHandlerTest extends UnitFessTestCase {
         // ClientDisconnectedException must be caught by the outer handler without
         // triggering the generic error-SSE-event path, verifying the class exists
         // and is distinguishable from RuntimeException and LlmException by type.
-        final ChatStreamHandler.ClientDisconnectedException ex = new ChatStreamHandler.ClientDisconnectedException();
+        final ClientDisconnectedException ex = new ClientDisconnectedException();
         assertNotNull(ex);
-        // Must be a RuntimeException (caught by the outer broad catch as well).
-        assertTrue(ex instanceof RuntimeException, "ClientDisconnectedException must be a RuntimeException");
+        // Must be a FessSystemException, like the other exceptions of Fess (also caught by the outer broad catch).
+        assertTrue(ex instanceof FessSystemException, "ClientDisconnectedException must be a FessSystemException");
         // Must NOT be the same class as LlmException — they are distinct types.
         assertFalse(ex.getClass().getName().contains("LlmException"), "ClientDisconnectedException must not be an LlmException subtype");
         // The exception suppresses stack-trace fill-in to avoid overhead on hot disconnect paths.
