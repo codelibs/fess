@@ -157,6 +157,7 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
                 "/api/v2/auth/passkey/register/verify", "/api/v2/auth/passkey/c1" }) {
             final Captured res = process(path);
             assertEquals(503, res.status, path + " -> " + res.body());
+            assertEquals("5", res.retryAfter, path);
             assertTrue(res.body().contains("\"reason\":\"rebuild_in_progress\""), path + " -> " + res.body());
             assertTrue(handled.isEmpty(), path + " reached " + handled);
         }
@@ -267,6 +268,8 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
     private static class Captured {
         int status = 200;
 
+        String retryAfter;
+
         private final StringWriter writer = new StringWriter();
 
         private final PrintWriter printWriter = new PrintWriter(writer);
@@ -281,6 +284,12 @@ public class SearchApiV2ManagerPasswordChangeTest extends UnitFessTestCase {
                     new Class<?>[] { HttpServletResponse.class }, (p, method, args) -> switch (method.getName()) {
                     case "setStatus", "sendError" -> {
                         status = (Integer) args[0];
+                        yield null;
+                    }
+                    case "setHeader" -> {
+                        if ("Retry-After".equals(args[0])) {
+                            retryAfter = (String) args[1];
+                        }
                         yield null;
                     }
                     case "getStatus" -> status;

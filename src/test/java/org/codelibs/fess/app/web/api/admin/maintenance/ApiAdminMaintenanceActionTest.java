@@ -273,4 +273,13 @@ public class ApiAdminMaintenanceActionTest extends UnitFessTestCase {
         statusField.setAccessible(true);
         assertEquals(ApiResult.Status.OK.getId(), ((Integer) statusField.get(responseOf(response))).intValue());
     }
+
+    @Test
+    public void test_isAllowedWhileReadOnly_everyOperation() {
+        final ApiAdminMaintenanceAction action = new ApiAdminMaintenanceAction();
+
+        for (final String execute : new String[] { "put$reindex", "put$reload", "delete$crawler", "put$rebuild" }) {
+            assertTrue(execute, action.isAllowedWhileReadOnly(execute));
+        }
+    }
 }

@@ -501,4 +501,14 @@ public class ApiAdminSchedulerActionTest extends UnitFessTestCase {
             return null;
         }
     }
+
+    @Test
+    public void test_isAllowedWhileReadOnly_onlyStop() {
+        final ApiAdminSchedulerAction action = new ApiAdminSchedulerAction();
+
+        assertTrue(action.isAllowedWhileReadOnly("put$stop"));
+        for (final String execute : new String[] { "put$start", "post$setting", "put$setting", "delete$setting" }) {
+            assertFalse(execute, action.isAllowedWhileReadOnly(execute));
+        }
+    }
 }

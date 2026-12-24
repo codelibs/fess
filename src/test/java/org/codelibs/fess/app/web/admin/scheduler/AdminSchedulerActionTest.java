@@ -16,15 +16,21 @@
 package org.codelibs.fess.app.web.admin.scheduler;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.service.ScheduledJobService;
+import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.base.FessBaseAction;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.dbflute.optional.OptionalEntity;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.response.pushed.PushedFormOption;
@@ -117,5 +123,44 @@ public class AdminSchedulerActionTest extends UnitFessTestCase {
             data.requiredMessageOf("_global", "errors.invalid_str_is_included");
         });
         assertValidationError(() -> action.createnewjob(Constants.WEB_CRAWLER_TYPE, "W1a2b3", null));
+    }
+
+    @Test
+    public void test_stop_stopsAJobWhileTheSettingsAreReadOnly() throws Exception {
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return true;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
+        final List<String> stopped = new ArrayList<>();
+        final AdminSchedulerAction action = schedulerAction();
+        action.scheduledJobService = new ScheduledJobService() {
+            @Override
+            public OptionalEntity<ScheduledJob> getScheduledJob(final String id) {
+                return OptionalEntity.of(new ScheduledJob() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public void stop() {
+                        stopped.add(id);
+                    }
+                });
+            }
+        };
+        final EditForm form = new EditForm();
+        form.crudMode = CrudMode.DETAILS;
+        form.id = "job1";
+        form.name = "Job";
+        form.target = "all";
+        form.scriptType = Constants.DEFAULT_SCRIPT;
+        form.sortOrder = 0;
+        form.versionNo = 1;
+        mockTokenRequested(AdminSchedulerAction.class);
+
+        action.stop(form);
+
+        assertTokenVerified();
+        assertEquals(List.of("job1"), stopped);
     }
 }

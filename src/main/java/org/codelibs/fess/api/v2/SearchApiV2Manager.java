@@ -358,8 +358,7 @@ public class SearchApiV2Manager extends BaseApiManager {
             if (CsrfRequirement.isUnsafeMethod(request.getMethod()) && SETTING_CHANGE_PATHS.matcher(sub).matches()
                     && ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
                 ComponentUtil.getV2EnvelopeWriter()
-                        .writeErrorWithDetails(response, V2ErrorCode.SERVICE_UNAVAILABLE,
-                                "changes are not accepted while the configuration indices are rebuilt",
+                        .writeSearchEngineUnavailable(response, "changes are not accepted while the configuration indices are rebuilt",
                                 Map.of("reason", "rebuild_in_progress"));
                 return;
             }
