@@ -31,12 +31,19 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.QueryResponseList;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Edge case tests for RankFusionProcessor.
  * Tests boundary conditions, empty states, and error scenarios.
  */
 public class RankFusionProcessorEdgeCaseTest extends UnitFessTestCase {
+
+    @Override
+    protected void setUp(final TestInfo testInfo) throws Exception {
+        super.setUp(testInfo);
+        RankFusionModes.use("legacy");
+    }
 
     private static final String ID_FIELD = "_id";
 

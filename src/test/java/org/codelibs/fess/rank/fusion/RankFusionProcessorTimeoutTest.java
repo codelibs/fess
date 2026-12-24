@@ -170,8 +170,13 @@ public class RankFusionProcessorTimeoutTest extends UnitFessTestCase {
             }
 
             @Override
-            public boolean isRankFusionEngineEnabled() {
-                return false;
+            public String getOrDefault(final String key, final String defaultValue) {
+                return defaultValue;
+            }
+
+            @Override
+            public String getRankFusionMode() {
+                return "legacy";
             }
 
             @Override

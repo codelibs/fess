@@ -68,7 +68,7 @@ public class LegacySearcher extends AbstractDocumentSearcher {
     /**
      * Determines whether {@code rank.fusion.searchers} names this searcher. The property is read
      * at startup, so naming it later requires a restart, matching how
-     * {@code content_chunker.search.enabled} gates the semantic searcher.
+     * {@code rank.fusion.mode} gates the semantic searcher.
      *
      * @return true if this searcher is named in the allow-list
      */

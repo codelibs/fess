@@ -59,6 +59,7 @@ import org.codelibs.fess.util.DocumentUtil;
 import org.codelibs.fess.util.FacetResponse;
 import org.codelibs.fess.util.LogUtil;
 import org.codelibs.fess.util.QueryResponseList;
+import org.codelibs.fess.util.SystemUtil;
 import org.dbflute.optional.OptionalThing;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.lastaflute.di.core.ExternalContext;
@@ -83,6 +84,12 @@ import jakarta.servlet.http.HttpServletResponse;
 public class RankFusionProcessor implements AutoCloseable {
 
     private static final Logger logger = LogManager.getLogger(RankFusionProcessor.class);
+
+    /** The system property that enabled semantic search until 15.10. */
+    protected static final String REMOVED_SEMANTIC_SEARCH_PROPERTY = "content_chunker.search.enabled";
+
+    /** The setting that enabled engine-side fusion until 15.10. */
+    protected static final String REMOVED_ENGINE_FUSION_KEY = "rank.fusion.engine.enabled";
 
     /** Thread-safe list of rank fusion searchers available for processing search requests */
     protected final List<RankFusionSearcher> searchers = new CopyOnWriteArrayList<>();
@@ -132,6 +139,61 @@ public class RankFusionProcessor implements AutoCloseable {
             logger.debug("Initialized RankFusionProcessor with windowSize={}", this.windowSize);
         }
         load();
+        if (isWebappProcess()) {
+            reportConfiguration();
+        }
+    }
+
+    /**
+     * Tells whether this is the web application, the only process that reports the configuration:
+     * the job processes boot the same container to run a single job.
+     *
+     * @return true in the web application
+     */
+    protected boolean isWebappProcess() {
+        return SystemUtil.isWebappProcess();
+    }
+
+    /**
+     * Writes what an operator has to know about the rank fusion settings, once at startup.
+     */
+    protected void reportConfiguration() {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final String mode = fessConfig.getRankFusionMode();
+        if (RankFusionMode.parse(mode) == null) {
+            logger.error("{}='{}' is unknown, so keyword search is used. The values are {}.", FessConfig.RANK_FUSION_MODE,
+                    LogUtil.sanitize(mode), Arrays.stream(RankFusionMode.values()).map(m -> m.name().toLowerCase(Locale.ROOT)).toList());
+        }
+        getConfigurationWarnings().forEach(logger::warn);
+    }
+
+    /**
+     * Returns the warnings about deprecated and removed rank fusion settings that are in use.
+     *
+     * @return the warnings, empty when there is nothing to report
+     */
+    protected List<String> getConfigurationWarnings() {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final List<String> warnings = new ArrayList<>();
+        if (fessConfig.getRankFusionModeType() == RankFusionMode.LEGACY) {
+            warnings.add(FessConfig.RANK_FUSION_MODE + "=legacy is deprecated and will be removed in a future release. Use "
+                    + FessConfig.RANK_FUSION_MODE + "=hybrid.");
+        }
+        if (Boolean.parseBoolean(fessConfig.getSystemProperty(REMOVED_SEMANTIC_SEARCH_PROPERTY, "false"))) {
+            warnings.add(REMOVED_SEMANTIC_SEARCH_PROPERTY + " was removed and is ignored. Set " + FessConfig.RANK_FUSION_MODE
+                    + "=hybrid to search with vectors.");
+        }
+        if (Boolean.parseBoolean(fessConfig.getOrDefault(REMOVED_ENGINE_FUSION_KEY, "false"))) {
+            warnings.add(
+                    REMOVED_ENGINE_FUSION_KEY + " was removed and is ignored. Set " + FessConfig.RANK_FUSION_MODE + "=hybrid instead.");
+        }
+        final String searcherNames = System.getProperty("rank.fusion.searchers");
+        if (StringUtil.isNotBlank(searcherNames)
+                && StreamUtil.split(searcherNames, ",").get(stream -> stream.map(String::trim).anyMatch("legacy"::equals))) {
+            warnings.add("The searcher named legacy in rank.fusion.searchers is a keyword-only searcher, not " + FessConfig.RANK_FUSION_MODE
+                    + "=legacy. Use " + FessConfig.RANK_FUSION_MODE + "=keyword instead.");
+        }
+        return warnings;
     }
 
     /**
@@ -222,10 +284,11 @@ public class RankFusionProcessor implements AutoCloseable {
             logger.warn("No searchers available for query: {}", LogUtil.sanitize(LogUtil.queryText(query)));
             return createDegradedResponseList(params, params.getPageSize());
         }
-        if (availableSearchers.length == 1) {
+        final RankFusionMode mode = ComponentUtil.getFessConfig().getRankFusionModeType();
+        if (availableSearchers.length == 1 || mode == RankFusionMode.KEYWORD) {
             return searchWithMainSearcher(availableSearchers[0], query, params, userBean);
         }
-        if (ComponentUtil.getFessConfig().isRankFusionEngineEnabled()) {
+        if (mode == RankFusionMode.HYBRID) {
             final List<Map<String, Object>> fused = searchWithEngineFusion(availableSearchers, query, params, userBean);
             if (fused != null) {
                 return fused;
@@ -258,8 +321,8 @@ public class RankFusionProcessor implements AutoCloseable {
     protected List<Map<String, Object>> searchWithEngineFusion(final RankFusionSearcher[] searchers, final String query,
             final SearchRequestParams params, final OptionalThing<FessUserBean> userBean) {
         if (!searchers[0].supportsEngineFusion()) {
-            logger.warn("{} cannot fuse other searchers into one request, so rank fusion is performed by Fess even though {} is true.",
-                    searchers[0].getName(), FessConfig.RANK_FUSION_ENGINE_ENABLED);
+            logger.warn("{} cannot fuse other searchers into one request, so rank fusion is performed by Fess even though {} is {}.",
+                    searchers[0].getName(), FessConfig.RANK_FUSION_MODE, ComponentUtil.getFessConfig().getRankFusionMode());
             return null;
         }
         // Decided before any branch is built: a search that is not fused runs every searcher

@@ -1658,8 +1658,7 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
             final List<String> exactWarnings =
                     appender.messagesAt(Level.WARN).stream().filter(m -> m.contains("exact vector scan")).toList();
             assertEquals(1, exactWarnings.size(), "the exact-mode fallback must warn exactly once: " + appender.messagesAt(Level.WARN));
-            assertTrue(exactWarnings.get(0).contains("content_chunker.search.enabled"),
-                    "the warning must name the remedy: " + exactWarnings.get(0));
+            assertTrue(exactWarnings.get(0).contains("reindex"), "the warning must name the remedy: " + exactWarnings.get(0));
             // the queries after the first stay visible at DEBUG
             final List<String> exactNotices =
                     appender.messagesAt(Level.DEBUG).stream().filter(m -> m.contains("still using the exact vector scan")).toList();
@@ -1709,6 +1708,17 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_isSearchEnabled_followsTheRankFusionMode() {
+        final SemanticChunkSearcher target = new SemanticChunkSearcher();
+        RankFusionModes.use("keyword");
+        assertFalse(target.isSearchEnabled());
+        for (final String mode : new String[] { "legacy", "hybrid" }) {
+            RankFusionModes.use(mode);
+            assertTrue(target.isSearchEnabled(), mode);
+        }
+    }
+
+    @Test
     public void test_register_logsRestartRequirementWhenDisabled() {
         final LogCapturingAppender appender = LogCapturingAppender.attach(SemanticChunkSearcher.class);
         try {
@@ -1719,7 +1729,7 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
             // once at @PostConstruct, so flipping the property at runtime can never take effect.
             // That has to be stated at INFO, not hidden behind DEBUG.
             final List<String> infos = appender.messagesAt(Level.INFO);
-            assertTrue(infos.stream().anyMatch(m -> m.contains(SemanticChunkSearcher.SEARCH_ENABLED_PROPERTY) && m.contains("restart")),
+            assertTrue(infos.stream().anyMatch(m -> m.contains(FessConfig.RANK_FUSION_MODE) && m.contains("restart")),
                     "a disabled searcher must state the restart requirement at INFO: " + infos);
         } finally {
             appender.detach();

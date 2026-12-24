@@ -22,6 +22,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.fess.embedding.AbstractEmbeddingClient;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.rank.fusion.RankFusionMode;
 import org.codelibs.fess.session.SessionStore;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.SystemUtil;
@@ -89,11 +90,8 @@ public class ExperimentalFeatureHelper {
         if (fessConfig.isUserTagEnabled()) {
             features.add(new Feature("user-tag", FessConfig.USER_TAG_ENABLED));
         }
-        if (fessConfig.isRankFusionEngineEnabled()) {
-            features.add(new Feature("engine-rank-fusion", FessConfig.RANK_FUSION_ENGINE_ENABLED));
-        }
-        if (Boolean.parseBoolean(fessConfig.getSystemProperty(ChunkVectorHelper.SEMANTIC_SEARCH_ENABLED_PROPERTY, "false"))) {
-            features.add(new Feature("semantic-search", ChunkVectorHelper.SEMANTIC_SEARCH_ENABLED_PROPERTY));
+        if (fessConfig.getRankFusionModeType() != RankFusionMode.KEYWORD) {
+            features.add(new Feature("semantic-search", FessConfig.RANK_FUSION_MODE));
         }
         if (Boolean.parseBoolean(fessConfig.getSystemProperty(AbstractEmbeddingClient.CONTENT_CHUNKER_ENABLED_PROPERTY, "false"))) {
             features.add(new Feature("content-chunker", AbstractEmbeddingClient.CONTENT_CHUNKER_ENABLED_PROPERTY));

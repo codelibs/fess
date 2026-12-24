@@ -36,12 +36,19 @@ import org.codelibs.fess.rank.fusion.SearchResult.SearchResultBuilder;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Concurrency and thread-safety tests for RankFusionProcessor.
  * Tests the improvements made to thread safety using CopyOnWriteArrayList.
  */
 public class RankFusionProcessorConcurrencyTest extends UnitFessTestCase {
+
+    @Override
+    protected void setUp(final TestInfo testInfo) throws Exception {
+        super.setUp(testInfo);
+        RankFusionModes.use("legacy");
+    }
 
     private static final String ID_FIELD = "_id";
 

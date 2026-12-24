@@ -32,15 +32,13 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
 
     private boolean userTag;
 
-    private boolean engineFusion;
+    private String rankFusionMode = "keyword";
 
     private boolean ragChat;
 
     private boolean ragSummary;
 
     private boolean botChallenge;
-
-    private String semanticSearch;
 
     private String contentChunker;
 
@@ -70,8 +68,8 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
             }
 
             @Override
-            public boolean isRankFusionEngineEnabled() {
-                return engineFusion;
+            public String getRankFusionMode() {
+                return rankFusionMode;
             }
 
             @Override
@@ -91,9 +89,6 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
 
             @Override
             public String getSystemProperty(final String key, final String defaultValue) {
-                if ("content_chunker.search.enabled".equals(key) && semanticSearch != null) {
-                    return semanticSearch;
-                }
                 if ("content_chunker.enabled".equals(key) && contentChunker != null) {
                     return contentChunker;
                 }
@@ -121,8 +116,7 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
         sessionStore = "opensearch";
         similar = true;
         userTag = true;
-        engineFusion = true;
-        semanticSearch = "TRUE";
+        rankFusionMode = "Hybrid";
         contentChunker = "true";
         ragChat = true;
         ragSummary = true;
@@ -141,8 +135,7 @@ public class ExperimentalFeatureHelperTest extends UnitFessTestCase {
                 new Feature("session-store", "FESS_SESSION_STORE"), //
                 new Feature("similar-documents", "api.search.similar"), //
                 new Feature("user-tag", "user.tag.enabled"), //
-                new Feature("engine-rank-fusion", "rank.fusion.engine.enabled"), //
-                new Feature("semantic-search", "content_chunker.search.enabled"), //
+                new Feature("semantic-search", "rank.fusion.mode"), //
                 new Feature("content-chunker", "content_chunker.enabled"), //
                 new Feature("ai-search-mode", "rag.chat.enabled"), //
                 new Feature("ai-summary", "rag.summary.enabled"), //

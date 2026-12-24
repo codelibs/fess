@@ -71,9 +71,6 @@ public class ChunkVectorHelper {
     /** Sub-field of {@link Constants#CONTENT_CHUNK_VECTOR_FIELD} holding the knn_vector value. */
     public static final String VECTOR_SUBFIELD = "vector";
 
-    /** System property key enabling the semantic chunk search integration. */
-    public static final String SEMANTIC_SEARCH_ENABLED_PROPERTY = "content_chunker.search.enabled";
-
     /**
      * System property key for the ANN engine: the shipped {@code content_chunk_vector} mapping's
      * {@code method.engine} is resolved from this key via the
@@ -585,20 +582,6 @@ public class ChunkVectorHelper {
     @PostConstruct
     public void init() {
         // no-op
-    }
-
-    /**
-     * Checks whether the semantic chunk search integration is enabled
-     * ({@code content_chunker.search.enabled}). Read by {@code SemanticChunkSearcher} to decide
-     * whether ann (knn query) mode may be used at all; unrelated to the {@code content_chunk_vector}
-     * mapping's ANN {@code method} block, which the shipped {@code doc.json} now defines
-     * unconditionally (via the {@code ${fess.content_chunker.search.knn.*}} placeholders), not only
-     * when this flag is on.
-     *
-     * @return true if semantic chunk search is enabled
-     */
-    public boolean isSemanticSearchEnabled() {
-        return Boolean.parseBoolean(ComponentUtil.getFessConfig().getSystemProperty(SEMANTIC_SEARCH_ENABLED_PROPERTY, "false"));
     }
 
     /**

@@ -1357,6 +1357,9 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      *  */
     String QUERY_FACET_QUERIES = "query.facet.queries";
 
+    /** The key of the configuration. e.g. keyword */
+    String RANK_FUSION_MODE = "rank.fusion.mode";
+
     /** The key of the configuration. e.g. 200 */
     String RANK_FUSION_window_size = "rank.fusion.window_size";
 
@@ -1371,9 +1374,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /** The key of the configuration. e.g. rf_score */
     String RANK_FUSION_score_field = "rank.fusion.score_field";
-
-    /** The key of the configuration. e.g. false */
-    String RANK_FUSION_ENGINE_ENABLED = "rank.fusion.engine.enabled";
 
     /** The key of the configuration. e.g. rrf */
     String RANK_FUSION_COMBINATION_TECHNIQUE = "rank.fusion.combination.technique";
@@ -7385,6 +7385,14 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     String getQueryFacetQueries();
 
     /**
+     * Get the value for the key 'rank.fusion.mode'. <br>
+     * The value is, e.g. keyword <br>
+     * comment: How a document search combines the keyword search with vector search.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getRankFusionMode();
+
+    /**
      * Get the value for the key 'rank.fusion.window_size'. <br>
      * The value is, e.g. 200 <br>
      * comment: Window size for rank fusion.
@@ -7459,14 +7467,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getRankFusionScoreField();
-
-    /**
-     * Get the value for the key 'rank.fusion.engine.enabled'. <br>
-     * The value is, e.g. false <br>
-     * comment: [Experimental] Whether the search engine performs rank fusion.
-     * @return The determination, true or false. (if not found, exception but basically no way)
-     */
-    boolean isRankFusionEngineEnabled();
 
     /**
      * Get the value for the key 'rank.fusion.combination.technique'. <br>
@@ -14428,6 +14428,10 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return get(FessConfig.QUERY_FACET_QUERIES);
         }
 
+        public String getRankFusionMode() {
+            return get(FessConfig.RANK_FUSION_MODE);
+        }
+
         public String getRankFusionWindowSize() {
             return get(FessConfig.RANK_FUSION_window_size);
         }
@@ -14462,10 +14466,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
         public String getRankFusionScoreField() {
             return get(FessConfig.RANK_FUSION_score_field);
-        }
-
-        public boolean isRankFusionEngineEnabled() {
-            return is(FessConfig.RANK_FUSION_ENGINE_ENABLED);
         }
 
         public String getRankFusionCombinationTechnique() {
@@ -17081,6 +17081,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.QUERY_FACET_FIELDS_MISSING, "");
             defaultMap.put(FessConfig.QUERY_FACET_QUERIES,
                     "labels.facet_timestamp_title:labels.facet_timestamp_1day=timestamp:[now/d-1d TO *]\tlabels.facet_timestamp_1week=timestamp:[now/d-7d TO *]\tlabels.facet_timestamp_1month=timestamp:[now/d-1M TO *]\tlabels.facet_timestamp_1year=timestamp:[now/d-1y TO *]\nlabels.facet_contentLength_title:labels.facet_contentLength_10k=content_length:[0 TO 9999]\tlabels.facet_contentLength_10kto100k=content_length:[10000 TO 99999]\tlabels.facet_contentLength_100kto500k=content_length:[100000 TO 499999]\tlabels.facet_contentLength_500kto1m=content_length:[500000 TO 999999]\tlabels.facet_contentLength_1m=content_length:[1000000 TO *]\nlabels.facet_filetype_title:labels.facet_filetype_html=filetype:html\tlabels.facet_filetype_word=filetype:word\tlabels.facet_filetype_excel=filetype:excel\tlabels.facet_filetype_powerpoint=filetype:powerpoint\tlabels.facet_filetype_odt=filetype:odt\tlabels.facet_filetype_ods=filetype:ods\tlabels.facet_filetype_odp=filetype:odp\tlabels.facet_filetype_pdf=filetype:pdf\tlabels.facet_filetype_txt=filetype:txt\tlabels.facet_filetype_others=filetype:others\n");
+            defaultMap.put(FessConfig.RANK_FUSION_MODE, "keyword");
             defaultMap.put(FessConfig.RANK_FUSION_window_size, "200");
             defaultMap.put(FessConfig.RANK_FUSION_rank_constant, "20");
             defaultMap.put(FessConfig.RANK_FUSION_THREADS, "-1");

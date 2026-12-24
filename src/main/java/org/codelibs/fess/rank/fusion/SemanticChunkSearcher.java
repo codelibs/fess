@@ -71,17 +71,16 @@ import jakarta.servlet.http.HttpServletRequest;
  * {@link ChunkVectorHelper}'s setting/mapping rewrite rules), an approximate-kNN
  * {@code knn} query runs against the HNSW graph; search cost stays sub-linear in
  * the number of stored chunk vectors, so this is the mode for large indexes.
- * Enabling it on an existing index requires recreating/reindexing the index with
- * {@code content_chunker.search.enabled=true} so the setting and the ANN method
- * are baked in.</li>
+ * Enabling it on an existing index requires recreating/reindexing the index so
+ * the setting and the ANN method are baked in.</li>
  * <li><b>exact</b> — otherwise, a {@code nested} + {@code script_score} (Painless
  * {@code cosineSimilarity}) full scan over stored chunk vectors is used. It needs
  * no index recreation but scales linearly, so it is only suitable for
  * small-to-medium indexes.</li>
  * </ul>
  *
- * <p>Activation requires {@code content_chunker.search.enabled=true} (system
- * property channel) at startup in addition to the chunking pipeline being enabled.
+ * <p>Activation requires a {@code rank.fusion.mode} other than {@code keyword} at
+ * startup in addition to the chunking pipeline being enabled.
  * The searcher degrades to a no-op (BM25-only fusion result) when embedding is configured
  * off, when the query is blank, or when the query carries syntax a
  * vector cannot keep (see {@link StructuredQuerySplitter}) — plain keyword or
@@ -96,9 +95,6 @@ import jakarta.servlet.http.HttpServletRequest;
 public class SemanticChunkSearcher extends AbstractDocumentSearcher {
 
     private static final Logger logger = LogManager.getLogger(SemanticChunkSearcher.class);
-
-    /** System property key enabling this searcher (owned by {@link ChunkVectorHelper}). */
-    public static final String SEARCH_ENABLED_PROPERTY = ChunkVectorHelper.SEMANTIC_SEARCH_ENABLED_PROPERTY;
 
     /** System property key for the number of nearest neighbors requested per shard in ann mode. */
     public static final String KNN_K_PROPERTY = "content_chunker.search.knn.k";
@@ -154,17 +150,17 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
 
     /**
      * Registers this searcher with the rank fusion processor when
-     * {@code content_chunker.search.enabled=true}. Called by the DI container.
+     * {@code rank.fusion.mode} is not {@code keyword}. Called by the DI container.
      */
     @PostConstruct
     public void register() {
         if (!isSearchEnabled()) {
             // This @PostConstruct is the only src/main caller of RankFusionProcessor#register, and
             // registering allocates the fusion executor service, so the guard has to stay. That
-            // makes the property a startup-only switch even though every runtime gate re-reads it
-            // live, which has to be said out loud rather than hidden behind DEBUG.
-            logger.info("SemanticChunkSearcher is disabled ({}=false); it is not registered with the rank fusion processor. "
-                    + "Enabling the property later requires a restart to take effect.", SEARCH_ENABLED_PROPERTY);
+            // makes the mode a startup-only switch, which has to be said out loud rather than
+            // hidden behind DEBUG.
+            logger.info("SemanticChunkSearcher is disabled ({}=keyword); it is not registered with the rank fusion processor. "
+                    + "Changing the mode requires a restart to take effect.", FessConfig.RANK_FUSION_MODE);
             return;
         }
         logger.info("Load {}", getClass().getSimpleName());
@@ -560,8 +556,8 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
         if (!LogUtil.warnOnce(logger, "exact", """
                 Semantic chunk search is falling back to the exact vector scan: the live index was not created with \
                 index.knn and an ANN method on {}. Every plain-text query now scans all stored chunk vectors. \
-                Recreate or reindex the index with {}=true so the ANN setting and method are baked in.""",
-                Constants.CONTENT_CHUNK_VECTOR_FIELD, SEARCH_ENABLED_PROPERTY) && logger.isDebugEnabled()) {
+                Recreate or reindex the index so the ANN setting and method are baked in.""", Constants.CONTENT_CHUNK_VECTOR_FIELD)
+                && logger.isDebugEnabled()) {
             logger.debug("Semantic chunk search still using the exact vector scan.");
         }
     }
@@ -787,12 +783,12 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
     }
 
     /**
-     * Checks the {@value #SEARCH_ENABLED_PROPERTY} system property.
+     * Checks whether {@code rank.fusion.mode} lets a vector searcher take part.
      *
-     * @return true if semantic chunk search is enabled
+     * @return true if the mode is not {@code keyword}
      */
     protected boolean isSearchEnabled() {
-        return ComponentUtil.getComponent(ChunkVectorHelper.class).isSemanticSearchEnabled();
+        return ComponentUtil.getFessConfig().getRankFusionModeType() != RankFusionMode.KEYWORD;
     }
 
     /**
