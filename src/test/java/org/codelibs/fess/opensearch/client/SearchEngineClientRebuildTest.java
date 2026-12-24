@@ -169,6 +169,20 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_reindexConfigIndices_keepsCoordinatorIndex() {
+        testClient.addIndexConfig("fess_config.coordinator/coordinator");
+
+        assertTrue(testClient.reindexConfigIndices(true, allTargetPrefixes()));
+
+        // every node writes its heartbeat to it, and it holds the lock of the rebuild
+        assertTrue(testClient.createdIndices.stream().noneMatch(index -> index.startsWith("fess_config.coordinator")),
+                testClient.createdIndices.toString());
+        assertTrue(testClient.deletedIndices.stream().noneMatch(index -> index.startsWith("fess_config.coordinator")),
+                testClient.deletedIndices.toString());
+        assertEquals(8, testClient.reindexPairs.size());
+    }
+
+    @Test
     public void test_reindexConfigIndices_createsMissingSessionIndex() {
         testClient.addIndexConfig("fess_config.session/session");
         testClient.existsIndexResult = false;

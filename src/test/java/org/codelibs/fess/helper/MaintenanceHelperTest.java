@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
@@ -357,6 +358,17 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         }
 
         @Override
+        public boolean tryStartLease(final String leaseName) {
+            requested.add(leaseName);
+            return acquirable;
+        }
+
+        @Override
+        public void completeLease(final String leaseName) {
+            released.add(leaseName);
+        }
+
+        @Override
         public Optional<OperationInfo> getOperationInfo(final String operationName) {
             return Optional.ofNullable(operations.get(operationName));
         }
@@ -580,7 +592,82 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertEquals(Outcome.STARTED, helper.rebuildConfigIndices(false, Set.of("fess_config")).outcome());
 
         assertTrue(done.await(10, TimeUnit.SECONDS));
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_holdsReadOnlyLeaseUntilTheLogIndices() throws Exception {
+        assertEquals(List.of("[fess_config, fess_user] released=[]", "[fess_log] released=[config_read_only]"),
+                rebuildAndRecord(Set.of("fess_config", "fess_user", "fess_log")));
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_logIndicesOnlyKeepsSettingsWritable() throws Exception {
+        assertEquals(List.of("[fess_log] released=[]"), rebuildAndRecord(Set.of("fess_log")));
+    }
+
+    private List<String> rebuildAndRecord(final Set<String> targetPrefixes) throws Exception {
+        final CountDownLatch done = new CountDownLatch(1);
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public void completeOperation(final String operationName) {
+                super.completeOperation(operationName);
+                done.countDown();
+            }
+        };
+        final List<String> calls = new ArrayList<>();
+        final MaintenanceHelper helper = helperWith(coordinator, new SearchEngineClient() {
+            @Override
+            public boolean reindexConfigIndices(final boolean loadBulkData, final Set<String> prefixes) {
+                calls.add(new TreeSet<>(prefixes) + " released=" + coordinator.released);
+                return true;
+            }
+        });
+
+        assertEquals(Outcome.STARTED, helper.rebuildConfigIndices(false, targetPrefixes).outcome());
+
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        assertEquals(targetPrefixes.equals(Set.of("fess_log")), !coordinator.requested.contains("config_read_only"));
+        return calls;
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_threadFailsToStart_releasesBothLocks() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected Thread newRebuildThread(final Runnable rebuild) {
+                return new Thread(rebuild) {
+                    @Override
+                    public void start() {
+                        throw new OutOfMemoryError("unable to create native thread");
+                    }
+                };
+            }
+        };
+
+        assertThrows(OutOfMemoryError.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+
+        coordinator.released.clear();
+        assertThrows(OutOfMemoryError.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_log")));
         assertEquals(List.of("reindex_config"), coordinator.released);
+    }
+
+    @Test
+    public void test_isReadOnly_followsTheReadOnlyLease() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = helperWith(coordinator, new SearchEngineClient());
+        coordinator.addOperation("reindex_config", "host1", 1000L);
+        assertFalse(helper.isReadOnly());
+
+        coordinator.addOperation("config_read_only", "host1", 1000L);
+        assertTrue(helper.isReadOnly());
     }
 
     @Test

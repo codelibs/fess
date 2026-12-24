@@ -239,6 +239,8 @@ public class SearchEngineClient implements Client {
     /** The index of the HTTP sessions, see {@code SessionStore}. */
     private static final String SESSION_INDEX = "fess_config.session";
 
+    private static final String COORDINATOR_INDEX = "fess_config.coordinator";
+
     /** OpenSearch client for executing operations */
     protected Client client;
 
@@ -1168,7 +1170,7 @@ public class SearchEngineClient implements Client {
     /**
      * Rebuilds configuration indices with the latest mappings.
      * Only indices matching the specified target prefixes are rebuilt.
-     * The index of the HTTP sessions is not rebuilt; it is only created when it is missing.
+     * The indices of the HTTP sessions and of the coordinator are not rebuilt; they are only created when missing.
      * For each index: copies it to a backup index, deletes it, creates it again under the same name,
      * copies the documents back, recreates its aliases, then deletes the backup.
      * A backup index is kept when its documents cannot be confirmed to be back in the recreated index.
@@ -1242,6 +1244,13 @@ public class SearchEngineClient implements Client {
             // between the delete and the create makes the create fail. What it holds is transient.
             if (SESSION_INDEX.equals(configIndex)) {
                 logger.info("[Rebuild] Skipping the session index: {}", indexName);
+                continue;
+            }
+
+            // It holds the lock of this rebuild and the state that every node reads while it runs, and a heartbeat
+            // written between the delete and the create would recreate it with guessed field types.
+            if (COORDINATOR_INDEX.equals(configIndex)) {
+                logger.info("[Rebuild] Skipping the coordinator index: {}", indexName);
                 continue;
             }
 
