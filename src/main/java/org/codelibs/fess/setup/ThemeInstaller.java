@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -58,6 +59,9 @@ public final class ThemeInstaller {
     private static final String STAGING_PREFIX = ".staging-";
 
     private static final String ATTIC_PREFIX = ".attic-";
+
+    /** The theme Fess ships and falls back to: it can be replaced, but not removed. */
+    private static final String BUNDLED_THEME = "bootstrap";
 
     /** The file naming every published theme, one per line, beside the themes themselves. */
     static final String INDEX_NAME = "theme-index.txt";
@@ -253,7 +257,7 @@ public final class ThemeInstaller {
         final Path attic = themesDir
                 .resolve(ATTIC_PREFIX + name + "-" + Instant.now().toEpochMilli() + "-" + UUID.randomUUID().toString().substring(0, 8));
         try {
-            Files.move(source, attic);
+            moveDirectory(source, attic, Files::move);
         } catch (final IOException e) {
             throw new SetupException("Failed to move " + source + " aside", e);
         }
@@ -269,6 +273,37 @@ public final class ThemeInstaller {
         return attic;
     }
 
+    /** How a directory is renamed. Tests replace it to act like a filesystem that refuses. */
+    interface Mover {
+        void move(Path source, Path target) throws IOException;
+    }
+
+    /**
+     * Moves a theme directory. overlayfs refuses to rename a directory that came with a container image,
+     * such as the bundled theme of the Docker image, and {@code Files.move()} cannot move one while it has
+     * content, so such a directory is copied and then deleted.
+     *
+     * @param source the directory to move
+     * @param target where to move it
+     * @param mover renames the directory
+     * @throws IOException if the directory cannot be moved
+     */
+    static void moveDirectory(final Path source, final Path target, final Mover mover) throws IOException {
+        try {
+            mover.move(source, target);
+        } catch (final DirectoryNotEmptyException e) {
+            try (Stream<Path> walk = Files.walk(source)) {
+                for (final Path path : walk.toList()) {
+                    Files.copy(path, target.resolve(source.relativize(path)), LinkOption.NOFOLLOW_LINKS);
+                }
+            }
+            deleteRecursivelyQuiet(source);
+            if (Files.exists(source, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Failed to delete " + source + " after copying it to " + target);
+            }
+        }
+    }
+
     /**
      * Moves an installed theme into the attic.
      *
@@ -278,6 +313,9 @@ public final class ThemeInstaller {
      * @throws SetupException if the theme is a symbolic link or the move fails
      */
     public static Path remove(final Path themesDir, final String name) throws SetupException {
+        if (BUNDLED_THEME.equals(name)) {
+            throw new SetupException("The bundled theme cannot be removed: " + name);
+        }
         final Path target = themesDir.resolve(name);
         if (Files.isSymbolicLink(target)) {
             throw new SetupException("Refusing to remove a symbolic link: " + target);

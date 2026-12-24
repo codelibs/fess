@@ -170,7 +170,8 @@ when a `go/` result link is clicked. A theme that keeps these two needs no analy
 4. ZIP the directory contents (with `theme.yml` at the top level) and upload the ZIP at
    `/admin/theme/`, then make it the default theme there or bind it to a virtual host.
 
-The reserved name `bootstrap` must remain on this bundled directory.
+The reserved name `bootstrap` must remain on this bundled directory. A ZIP of a theme named `bootstrap`
+uploaded at `/admin/theme/` replaces it, which updates the bundled theme without a new Fess release.
 
 ## License
 

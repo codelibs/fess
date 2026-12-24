@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.InetSocketAddress;
@@ -305,6 +306,31 @@ public class ThemeInstallerTest {
     @Test
     public void test_remove_themeThatIsNotInstalled_returnsNull() throws Exception {
         assertNull(ThemeInstaller.remove(tempDir, "docuforge"));
+    }
+
+    @Test
+    public void test_moveDirectory_copiesADirectoryThatCannotBeRenamed() throws Exception {
+        // overlayfs refuses to rename a directory of a container image layer, which is where the
+        // bundled theme is in the Docker image. Files.move() then fails for a directory with content.
+        final Path source = tempDir.resolve("bootstrap");
+        Files.writeString(Files.createDirectories(source.resolve("assets")).resolve("app.js"), "bundled");
+        final Path target = tempDir.resolve(".attic-bootstrap");
+
+        ThemeInstaller.moveDirectory(source, target, (from, to) -> {
+            throw new DirectoryNotEmptyException(from.toString());
+        });
+
+        assertFalse(Files.exists(source), "the original directory is still there");
+        assertEquals("bundled", Files.readString(target.resolve("assets/app.js")));
+    }
+
+    @Test
+    public void test_remove_theBundledTheme_isRefused() throws Exception {
+        Files.createDirectories(tempDir.resolve("bootstrap"));
+
+        assertThrows(SetupException.class, () -> ThemeInstaller.remove(tempDir, "bootstrap"));
+
+        assertTrue(Files.isDirectory(tempDir.resolve("bootstrap")));
     }
 
     @Test

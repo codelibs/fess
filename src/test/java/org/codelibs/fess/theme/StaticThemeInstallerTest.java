@@ -23,6 +23,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.CopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
@@ -54,19 +59,63 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_install_refusesBuiltInThemeName() throws Exception {
-        // Final review Task 3: symmetric with delete()'s existing BUILT_IN guard. Without this,
-        // an upload named "bootstrap" could overwrite the bundled last-resort theme and then
-        // never be removable again (delete() already refuses BUILT_IN).
+    public void test_install_replacesBuiltInTheme() throws Exception {
+        // The bundled theme can be updated without a Fess release: an archive named "bootstrap"
+        // replaces it, and the replaced files are kept as an attic backup like any other theme.
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
+            final Path bundled = Files.createDirectories(themesDir.resolve(ThemeRegistry.BUILT_IN_THEME_NAME));
+            Files.writeString(bundled.resolve("index.html"), "bundled");
+            Files.writeString(bundled.resolve("bundled-only.js"), "bundled");
             final StaticThemeInstaller installer = newInstaller(themesDir);
-            final byte[] zip = buildValidZip(ThemeRegistry.BUILT_IN_THEME_NAME);
-            final StaticThemeInstaller.InstallException ex =
-                    assertThrows(StaticThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(zip)));
-            assertEquals(StaticThemeInstaller.InstallException.Code.BUILT_IN, ex.code());
-            assertFalse(Files.exists(themesDir.resolve(ThemeRegistry.BUILT_IN_THEME_NAME)),
-                    "the built-in theme directory must not be created/overwritten by a rejected install");
+            installer.installZip(new ByteArrayInputStream(buildValidZip(ThemeRegistry.BUILT_IN_THEME_NAME)));
+            assertTrue(Files.exists(bundled.resolve("theme.yml")));
+            assertFalse("bundled".equals(Files.readString(bundled.resolve("index.html"))));
+            assertFalse(Files.exists(bundled.resolve("bundled-only.js")));
+            try (Stream<Path> entries = Files.list(themesDir)) {
+                final Path attic =
+                        entries.filter(p -> p.getFileName().toString().startsWith(".attic-bootstrap-")).findFirst().orElseThrow();
+                assertEquals("bundled", Files.readString(attic.resolve("index.html")));
+            }
+        } finally {
+            deleteRecursively(themesDir);
+        }
+    }
+
+    @Test
+    public void test_install_replacesThemeThatCannotBeRenamed() throws Exception {
+        // overlayfs refuses to rename a directory of a container image layer, which is where the
+        // bundled theme is in the Docker image. Files.move() then fails for a directory with content.
+        final Path themesDir = Files.createTempDirectory("themes-installer-");
+        try {
+            final Path bundled = Files.createDirectories(themesDir.resolve(ThemeRegistry.BUILT_IN_THEME_NAME));
+            Files.writeString(Files.createDirectories(bundled.resolve("assets")).resolve("app.js"), "bundled");
+            final StaticThemeInstaller installer = new StaticThemeInstaller() {
+                @Override
+                protected void move(final Path source, final Path dest, final CopyOption... options) throws IOException {
+                    if (source.equals(bundled) && Files.exists(source.resolve("assets/app.js"))) {
+                        if (Arrays.asList(options).contains(StandardCopyOption.ATOMIC_MOVE)) {
+                            throw new AtomicMoveNotSupportedException(source.toString(), dest.toString(), "overlayfs");
+                        }
+                        throw new DirectoryNotEmptyException(source.toString());
+                    }
+                    super.move(source, dest, options);
+                }
+            };
+            installer.setThemesDirOverride(themesDir);
+            installer.setMaxEntries(100);
+            installer.setMaxExtractedSize(1024L * 1024L);
+            installer.setMaxCompressionRatio(100);
+            installer.setZipRatioMax(50);
+            installer.setZipRatioCheckThresholdBytes(65_536L);
+            installer.installZip(new ByteArrayInputStream(buildValidZip(ThemeRegistry.BUILT_IN_THEME_NAME)));
+            assertTrue(Files.exists(bundled.resolve("theme.yml")));
+            assertFalse(Files.exists(bundled.resolve("assets")));
+            try (Stream<Path> entries = Files.list(themesDir)) {
+                final Path attic =
+                        entries.filter(p -> p.getFileName().toString().startsWith(".attic-bootstrap-")).findFirst().orElseThrow();
+                assertEquals("bundled", Files.readString(attic.resolve("assets/app.js")));
+            }
         } finally {
             deleteRecursively(themesDir);
         }
