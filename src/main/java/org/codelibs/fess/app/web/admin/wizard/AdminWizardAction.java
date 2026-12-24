@@ -142,6 +142,7 @@ public class AdminWizardAction extends FessAdminAction {
     @Secured({ ROLE })
     public HtmlResponse crawlingConfig(final CrawlingConfigForm form) {
         validate(form, messages -> {}, () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
+        verifyWritable(this::asIndexHtml);
         verifyTokenKeep(this::asIndexHtml);
         final String name = crawlingConfigInternal(form);
         saveInfo(messages -> messages.addSuccessCreateCrawlingConfigAtWizard(GLOBAL, name));

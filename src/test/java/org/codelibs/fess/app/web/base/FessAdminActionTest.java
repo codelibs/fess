@@ -32,11 +32,14 @@ import org.codelibs.fess.exception.InvalidFilePathException;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.exception.UserRoleLoginException;
 import org.codelibs.fess.helper.ActivityHelper;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.helper.ViewHelper;
+import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -948,5 +951,30 @@ public class FessAdminActionTest extends UnitFessTestCase {
                 throw new AssertionError("Expected " + expectedType.getSimpleName() + " but got " + t.getClass().getSimpleName(), t);
             }
         }
+    }
+
+    @Test
+    public void test_verifyWritable_refusesWhileTheSettingsAreReadOnly() {
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return true;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
+
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        final FessAdminAction action = createAction();
+        inject(action);
+        action.systemHelper = new SystemHelper();
+
+        assertValidationError(() -> action.verifyWritable(() -> HtmlResponse.undefined()))
+                .handle(data -> data.requiredMessageOf(UserMessages.GLOBAL_PROPERTY_KEY, FessMessages.ERRORS_read_only_during_rebuild));
+    }
+
+    @Test
+    public void test_verifyWritable_passesWhileTheSettingsAreWritable() {
+        createAction().verifyWritable(() -> {
+            throw new AssertionError("no error page while writable");
+        });
     }
 }

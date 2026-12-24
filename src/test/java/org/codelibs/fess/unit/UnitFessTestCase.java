@@ -16,6 +16,7 @@
 package org.codelibs.fess.unit;
 
 import org.codelibs.core.timer.TimeoutManager;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.utflute.lastaflute.WebContainerTestCase;
@@ -34,6 +35,13 @@ public abstract class UnitFessTestCase extends WebContainerTestCase {
         // asserts a once-only WARN must not inherit the keys another test used up.
         LogUtil.resetWarnOnce();
         super.setUp(testInfo);
+        // Operations that change something ask it, and the real one needs a search engine to answer.
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return false;
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
     }
 
     @Override

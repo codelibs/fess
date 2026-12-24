@@ -88,6 +88,8 @@ public class AdminSereqAction extends FessAdminAction {
     @Secured({ ROLE })
     public ActionResponse upload(final UploadForm form) {
         validate(form, messages -> {}, () -> asListHtml(null));
+        // a request file can write to any index
+        verifyWritable(() -> asListHtml(this::saveToken));
         verifyTokenKeep(() -> asListHtml(this::saveToken));
 
         String header = null;

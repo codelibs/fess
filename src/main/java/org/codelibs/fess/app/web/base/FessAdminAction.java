@@ -36,6 +36,7 @@ import org.codelibs.fess.exception.InvalidFilePathException;
 import org.codelibs.fess.exception.InvalidQueryException;
 import org.codelibs.fess.exception.UserRoleLoginException;
 import org.codelibs.fess.helper.CrawlingConfigHelper;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.util.ComponentUtil;
@@ -48,6 +49,7 @@ import org.lastaflute.web.response.ActionResponse;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.response.StreamResponse;
 import org.lastaflute.web.ruts.process.ActionRuntime;
+import org.lastaflute.web.token.TokenErrorHook;
 import org.lastaflute.web.util.LaServletContextUtil;
 import org.lastaflute.web.validation.VaErrorHook;
 
@@ -421,6 +423,39 @@ public abstract class FessAdminAction extends FessBaseAction {
      */
     protected boolean requiresEnginePlugins() {
         return false;
+    }
+
+    /**
+     * Refuses a change while the configuration or user indices are rebuilt, then verifies the transaction token.
+     * Every operation of the admin screens that changes something comes here. The token is left unused when the
+     * change is refused, so that the same page can be sent again after the rebuild.
+     *
+     * @param validationErrorLambda the page to show with the error
+     */
+    @Override
+    protected void verifyToken(final TokenErrorHook validationErrorLambda) {
+        verifyWritable(validationErrorLambda::hook);
+        super.verifyToken(validationErrorLambda);
+    }
+
+    /**
+     * Verifies the transaction token of an operation that stays available while the indices are rebuilt.
+     *
+     * @param validationErrorLambda the page to show with the error
+     */
+    protected void verifyTokenWhileReadOnly(final TokenErrorHook validationErrorLambda) {
+        super.verifyToken(validationErrorLambda);
+    }
+
+    /**
+     * Shows an error instead of going on while the configuration or user indices are rebuilt.
+     *
+     * @param validationErrorLambda the page to show with the error
+     */
+    protected void verifyWritable(final VaErrorHook validationErrorLambda) {
+        if (ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
+            throwValidationError(messages -> messages.addErrorsReadOnlyDuringRebuild(GLOBAL), validationErrorLambda);
+        }
     }
 
     /**

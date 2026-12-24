@@ -422,6 +422,9 @@ public class FessMessages extends FessLabels {
     /** The key of the message: The operation is already running on {0}. */
     public static final String ERRORS_operation_already_running = "{errors.operation_already_running}";
 
+    /** The key of the message: Changes are not accepted while the configuration indices are being rebuilt. Try again after the rebuild finishes. */
+    public static final String ERRORS_read_only_during_rebuild = "{errors.read_only_during_rebuild}";
+
     /** The key of the message: Failed to read a request file: {0} */
     public static final String ERRORS_failed_to_read_request_file = "{errors.failed_to_read_request_file}";
 
@@ -2655,6 +2658,20 @@ public class FessMessages extends FessLabels {
     public FessMessages addErrorsOperationAlreadyRunning(String property, String arg0) {
         assertPropertyNotNull(property);
         add(property, new UserMessage(ERRORS_operation_already_running, arg0));
+        return this;
+    }
+
+    /**
+     * Add the created action message for the key 'errors.read_only_during_rebuild' with parameters.
+     * <pre>
+     * message: Changes are not accepted while the configuration indices are being rebuilt. Try again after the rebuild finishes.
+     * </pre>
+     * @param property The property name for the message. (NotNull)
+     * @return this. (NotNull)
+     */
+    public FessMessages addErrorsReadOnlyDuringRebuild(String property) {
+        assertPropertyNotNull(property);
+        add(property, new UserMessage(ERRORS_read_only_during_rebuild));
         return this;
     }
 

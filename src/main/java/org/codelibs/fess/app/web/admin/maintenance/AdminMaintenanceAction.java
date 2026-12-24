@@ -27,6 +27,7 @@ import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.ActionResponse;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.ruts.process.ActionRuntime;
+import org.lastaflute.web.token.TokenErrorHook;
 
 import jakarta.annotation.Resource;
 
@@ -85,6 +86,12 @@ public class AdminMaintenanceAction extends FessAdminAction {
     public HtmlResponse index() {
         saveToken();
         return asIndexHtml();
+    }
+
+    // the operations of this screen are not changes of the settings or users, and the rebuild is started here
+    @Override
+    protected void verifyToken(final TokenErrorHook validationErrorLambda) {
+        verifyTokenWhileReadOnly(validationErrorLambda);
     }
 
     private HtmlResponse asIndexHtml() {

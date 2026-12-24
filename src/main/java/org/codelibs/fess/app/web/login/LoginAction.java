@@ -29,6 +29,7 @@ import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.app.web.base.FessLoginAction;
 import org.codelibs.fess.app.web.base.login.LocalUserCredential;
 import org.codelibs.fess.exception.LdapOperationException;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.util.ComponentUtil;
@@ -385,6 +386,10 @@ public class LoginAction extends FessLoginAction {
      */
     private String validatePasswordForm(final PasswordForm form, final VaErrorHook validationErrorLambda) {
         validate(form, messages -> {}, validationErrorLambda);
+        // the password is not changed while the user index is rebuilt; the token stays unused for a retry
+        if (ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
+            throwValidationError(messages -> messages.addErrorsReadOnlyDuringRebuild(GLOBAL), validationErrorLambda);
+        }
         // After validate(), which LastaFlute requires of a form with validators, and before the old password is
         // checked or anything changed. Its error hook shows the page with a fresh token.
         verifyToken(validationErrorLambda::hook);

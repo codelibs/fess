@@ -364,6 +364,11 @@ written when it fails. If Fess stops during a rebuild and saving keeps failing, 
 Run it only while no one is changing users or registering them in bulk: a write that arrives while an index is being
 recreated can stop the rebuild, with its documents left only in the backup index.
 
+**Changes are refused on every node while the configuration or user indices are rebuilt.** The admin screens show an
+error, the admin API and the password, favorite, tag and passkey requests of `/api/v2` answer HTTP 503, and the
+password cannot be changed on the login screen. Search, chat and login go on. A node of an earlier release does not know
+this state and keeps writing, so update every node before you rebuild.
+
 **Scheduled jobs do not start while the configuration or user indices are rebuilt.** A job that is due then is not run
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
 index as it is, because every node writes to it all the time.
