@@ -1913,7 +1913,7 @@ public abstract class AbstractLlmClient implements LlmClient {
             if (!hasRelevant) {
                 // false is also what an unreadable reply gives. Only an empty reply or an explicit
                 // false means "nothing relevant"; any other reply has not judged the results.
-                if (StringUtil.isNotBlank(response) && !containsJsonFalse(response, "has_relevant")) {
+                if (StringUtil.isNotBlank(response) && !isExplicitlyNotRelevant(response)) {
                     logger.warn(
                             "[RAG:EVAL] No readable has_relevant value in evaluation response, falling back to all relevant. responseLength={}, responseHead={}",
                             response.length(), truncateForLog(response));
@@ -1928,6 +1928,13 @@ public abstract class AbstractLlmClient implements LlmClient {
                     .map(i -> getStringValue(searchResults.get(i - 1), "doc_id"))
                     .filter(StringUtil::isNotBlank)
                     .collect(Collectors.toList());
+            // An empty list is a judgement of its own; a missing or unusable one is not.
+            if (docIds.isEmpty() && !containsJsonValue(response, "relevant_indexes", "\\[\\s*\\]")) {
+                logger.warn(
+                        "[RAG:EVAL] No usable relevant_indexes value in evaluation response, falling back to all relevant. responseLength={}, responseHead={}",
+                        response.length(), truncateForLog(response));
+                return fallbackAllRelevant(searchResults);
+            }
 
             return RelevanceEvaluationResult.withRelevantDocs(docIds, indexes);
         } catch (final Exception e) {
@@ -1945,8 +1952,13 @@ public abstract class AbstractLlmClient implements LlmClient {
         return RelevanceEvaluationResult.fallbackAllRelevant(allDocIds);
     }
 
-    private boolean containsJsonFalse(final String json, final String key) {
-        return java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*\"?false", java.util.regex.Pattern.CASE_INSENSITIVE)
+    // Flags that disagree, as in a per-document reply, are not a "false" for the whole result set.
+    private boolean isExplicitlyNotRelevant(final String response) {
+        return containsJsonValue(response, "has_relevant", "\"?false") && !containsJsonValue(response, "has_relevant", "\"?true");
+    }
+
+    private boolean containsJsonValue(final String json, final String key, final String valueRegex) {
+        return java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*" + valueRegex, java.util.regex.Pattern.CASE_INSENSITIVE)
                 .matcher(json)
                 .find();
     }
@@ -2092,7 +2104,7 @@ public abstract class AbstractLlmClient implements LlmClient {
             final JsonNode node = root.get(key);
             if (node != null && node.isArray()) {
                 return StreamSupport.stream(node.spliterator(), false)
-                        .filter(JsonNode::isInt)
+                        .filter(n -> n.isInt() || n.isTextual() && n.asText().matches("\\d{1,9}"))
                         .map(JsonNode::asInt)
                         .collect(Collectors.toList());
             }
@@ -2106,8 +2118,8 @@ public abstract class AbstractLlmClient implements LlmClient {
             if (m.find()) {
                 final String arrayContent = m.group(1);
                 return Arrays.stream(arrayContent.split(","))
-                        .map(String::trim)
-                        .filter(s -> s.matches("\\d+"))
+                        .map(s -> s.trim().replaceAll("^\"|\"$", ""))
+                        .filter(s -> s.matches("\\d{1,9}"))
                         .map(Integer::parseInt)
                         .collect(Collectors.toList());
             }
