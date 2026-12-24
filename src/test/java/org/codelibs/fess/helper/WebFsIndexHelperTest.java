@@ -682,4 +682,28 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
             CrawlerLogHelper.clearEngineFailure();
         }
     }
+
+    /** The QueueTimeout of the indexer interrupts the requests of the crawler threads, and is reported on its own. */
+    @Test
+    public void test_doCrawl_engineFailureOfAForcedStop_returns() {
+        registerIndexUpdater(null);
+        ComponentUtil.register(new IndexUpdater() {
+            @Override
+            public void run() {
+                // nothing to index
+            }
+
+            @Override
+            public void setFinishCrawling(final boolean finishCrawling) {
+                ComponentUtil.getSystemHelper().setForceStop(true);
+                new CrawlerLogHelper().processSystemError(new CurlException("Interrupted"));
+            }
+        }, "indexUpdater");
+        try {
+            createHelperWithoutBoostRules().doCrawl("sessionId", Collections.emptyList(), Collections.emptyList());
+            assertNotNull(CrawlerLogHelper.getEngineFailure());
+        } finally {
+            CrawlerLogHelper.clearEngineFailure();
+        }
+    }
 }
