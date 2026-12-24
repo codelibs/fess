@@ -892,6 +892,91 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
         assertEquals(0, result.getRelevantDocIds().size());
     }
 
+    // ========== detectIntent fallback cause ==========
+
+    @Test
+    public void test_detectIntent_truncated_marksTruncatedFallback() {
+        client.setChatResponse("{\"intent\":", "length");
+
+        for (final IntentDetectionResult result : List.of(client.detectIntent("q"), client.detectIntent("q", new ArrayList<>()))) {
+            assertTrue(result.isFallback());
+            assertTrue(result.isTruncated());
+        }
+    }
+
+    @Test
+    public void test_detectIntent_unreadableReply_isFallbackButNotTruncated() {
+        client.setChatResponse("I think you want to search.", "stop");
+
+        for (final IntentDetectionResult result : List.of(client.detectIntent("q"), client.detectIntent("q", new ArrayList<>()))) {
+            assertTrue(result.isFallback());
+            assertFalse(result.isTruncated());
+        }
+    }
+
+    // ========== evaluateResults without a has_relevant value ==========
+
+    @Test
+    public void test_evaluateResults_normalFinish_prose_fallsBackToAllRelevant() {
+        // A model that ignores the requested format has not judged the results; dropping them all
+        // would answer "nothing found" for a search that did find documents.
+        client.setChatResponse("The first document looks useful.\nThe second one too.", "stop");
+
+        final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+        assertTrue(result.isHasRelevantResults());
+        assertEquals(List.of("doc-1", "doc-2"), result.getRelevantDocIds());
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_jsonWithoutHasRelevant_fallsBackToAllRelevant() {
+        client.setChatResponse("{\"answer\":\"both documents are useful\"}", "stop");
+
+        final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+        assertTrue(result.isHasRelevantResults());
+        assertEquals(List.of("doc-1", "doc-2"), result.getRelevantDocIds());
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_noRelevantInsideProse_remainsNoRelevant() {
+        client.setChatResponse("Here is my evaluation: {\"has_relevant\": false, \"relevant_indexes\": []}", "stop");
+
+        final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+        assertFalse(result.isHasRelevantResults());
+        assertEquals(0, result.getRelevantDocIds().size());
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_wrappedHasRelevantTrue_fallsBackToAllRelevant() {
+        client.setChatResponse("{\"result\":{\"has_relevant\":true,\"relevant_indexes\":[1]}}", "stop");
+
+        final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+        assertTrue(result.isHasRelevantResults());
+        assertEquals(List.of("doc-1", "doc-2"), result.getRelevantDocIds());
+    }
+
+    @Test
+    public void test_evaluateResults_normalFinish_quotedFalse_remainsNoRelevant() {
+        client.setChatResponse("{\"has_relevant\":\"false\"}", "stop");
+
+        final RelevanceEvaluationResult result = client.evaluateResults("question", "query", twoDocs());
+
+        assertFalse(result.isHasRelevantResults());
+    }
+
+    private static List<Map<String, Object>> twoDocs() {
+        final List<Map<String, Object>> searchResults = new ArrayList<>();
+        for (final String id : new String[] { "doc-1", "doc-2" }) {
+            final Map<String, Object> doc = new HashMap<>();
+            doc.put("doc_id", id);
+            searchResults.add(doc);
+        }
+        return searchResults;
+    }
+
     // ========== regenerateQuery truncation logging (issue #3125 follow-up) ==========
 
     @Test
