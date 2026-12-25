@@ -135,20 +135,19 @@ public class DependencyLinkageTest {
                 if ("<init>".equals(ref.name())) {
                     lookup.findConstructor(owner, type);
                 } else {
-                    try {
-                        lookup.findVirtual(owner, ref.name(), type);
-                    } catch (final NoSuchMethodException e) {
-                        lookup.findStatic(owner, ref.name(), type);
-                    }
+                    lookup.findVirtual(owner, ref.name(), type);
                 }
             } catch (final IllegalAccessException e) {
-                // the method is there, though not a public instance method
+                // the method is there, though static or not public
             }
             return true;
         } catch (final ClassNotFoundException | NoSuchMethodException e) {
             return false;
-        } catch (final TypeNotPresentException | LinkageError e) {
-            return true; // the signature needs a class of an optional dependency that is not on the class path
+        } catch (final TypeNotPresentException e) {
+            // a class of an optional dependency may be absent, but a class of a CodeLibs library may not
+            return !e.typeName().startsWith(PACKAGE_PREFIX.replace('/', '.'));
+        } catch (final LinkageError e) {
+            return true; // the signature needs a class that cannot be loaded without an optional dependency
         }
     }
 }
