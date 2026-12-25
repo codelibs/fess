@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import org.apache.logging.log4j.LogManager;
@@ -70,10 +71,8 @@ public class CoordinatorHelper {
     private static final int MAX_RUNNING_JOBS = 1000;
 
     /**
-     * The connect and read timeout of the requests that the poll loop, or a job, waits for. The poll is submitted
-     * again every second until it returns, so a request that gets no answer must end. The search for active
-     * instances has none: it answers with an empty list when it fails, and the locks of live instances would then
-     * look stale.
+     * The connect and read timeout of the requests that the poll loop, or a job, waits for. The poll does not run
+     * again until it returns, so a request that gets no answer must end.
      */
     private static final int REQUEST_TIMEOUT = 10 * 1000;
 
@@ -92,6 +91,9 @@ public class CoordinatorHelper {
 
     /** The jobs that this instance is running: the ID of each registration and the job name. */
     private final Map<String, String> runningJobs = new ConcurrentHashMap<>();
+
+    /** Whether a poll is running. */
+    private final AtomicBoolean polling = new AtomicBoolean();
 
     /**
      * Default constructor.
@@ -120,7 +122,8 @@ public class CoordinatorHelper {
     }
 
     /**
-     * Stops the poll loop and removes the heartbeat document on shutdown.
+     * Stops the poll loop and removes the heartbeat document when the web application is destroyed. A shutdown of
+     * the embedded server does not destroy it, so the heartbeat then stays until it expires.
      */
     @PreDestroy
     public void destroy() {
@@ -232,13 +235,32 @@ public class CoordinatorHelper {
     }
 
     /**
-     * Checks whether the specified instance is currently active.
+     * Checks whether the specified instance is currently active, by reading its heartbeat document. An instance
+     * whose heartbeat cannot be read counts as active, so that its locks are not taken for stale ones.
      *
      * @param targetInstanceId the instance ID to check.
-     * @return {@code true} if the instance is active.
+     * @return {@code false} if the instance has no heartbeat or an expired one.
      */
     public boolean isInstanceActive(final String targetInstanceId) {
-        return getActiveInstances().stream().anyMatch(i -> i.instanceId.equals(targetInstanceId));
+        // read by ID, because a search that fails answers like one that finds nothing
+        try (CurlResponse response = ComponentUtil.getCurlHelper() //
+                .get("/" + getIndexName() + "/_doc/" + targetInstanceId) //
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
+                .execute()) {
+            if (response.getHttpStatusCode() == 404) {
+                return false;
+            }
+            if (response.getHttpStatusCode() == 200) {
+                final Map<String, Object> source = getMapValue(parseJson(response.getContentAsString()), "_source");
+                if (source != null) {
+                    return getLongValue(source, "expiredTime") >= System.currentTimeMillis();
+                }
+            }
+            logger.warn("Failed to read a heartbeat: instanceId={}, status={}", targetInstanceId, response.getHttpStatusCode());
+        } catch (final Exception e) {
+            logger.warn("Failed to read a heartbeat: instanceId={}", targetInstanceId, e);
+        }
+        return true;
     }
 
     // ===================================================================================
@@ -834,10 +856,24 @@ public class CoordinatorHelper {
     //                                                                         ===========
 
     /**
-     * Periodic poll that sends a heartbeat, renews leases and running jobs, processes new events, and cleans up expired
-     * documents.
+     * Periodic poll. It does nothing while another poll is running: the timer submits it again every second until it
+     * returns, and those runs would fill the threads that all timer tasks share.
      */
     protected void poll() {
+        if (!polling.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            pollOnce();
+        } finally {
+            polling.set(false);
+        }
+    }
+
+    /**
+     * Sends a heartbeat, renews leases and running jobs, processes new events, and cleans up expired documents.
+     */
+    private void pollOnce() {
         try {
             sendHeartbeat();
         } catch (final Exception e) {

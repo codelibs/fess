@@ -763,16 +763,10 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         final String opJson = "{\"found\":true,\"_source\":{\"type\":\"operation\",\"name\":\"reindex\","
                 + "\"instanceId\":\"node1@host1\",\"status\":\"running\"," + "\"expiredTime\":" + (now + 3600000L) + "}}";
         final CurlResponse mockResponse = createMockResponse(200, opJson);
+        final CurlResponse heartbeatResponse =
+                createMockResponse(200, "{\"found\":true,\"_source\":{\"expiredTime\":" + (now + 60000L) + "}}");
 
-        // Use a subclass to mock both CurlHelper access and getActiveInstances
-        final CoordinatorHelper helper = new CoordinatorHelper() {
-            @Override
-            public List<InstanceInfo> getActiveInstances() {
-                final InstanceInfo info = new InstanceInfo();
-                info.instanceId = "node1@host1";
-                return List.of(info);
-            }
-        };
+        final CoordinatorHelper helper = new CoordinatorHelper();
         try {
             final Field field = CoordinatorHelper.class.getDeclaredField("instanceId");
             field.setAccessible(true);
@@ -788,7 +782,7 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
                 return new CurlRequest(org.codelibs.curl.Curl.Method.GET, "http://localhost:9200") {
                     @Override
                     public CurlResponse execute() {
-                        return mockResponse;
+                        return path.endsWith("/_doc/node1@host1") ? heartbeatResponse : mockResponse;
                     }
                 };
             }
@@ -1362,6 +1356,193 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_poll_isNotRunWhileAPollRuns() {
+        final AtomicInteger heartbeats = new AtomicInteger();
+        final CoordinatorHelper helper = new CoordinatorHelper() {
+            @Override
+            public void sendHeartbeat() {
+                // the timer submits the poll again while it runs
+                if (heartbeats.incrementAndGet() == 1) {
+                    poll();
+                }
+            }
+
+            @Override
+            protected List<EventInfo> fetchNewEvents() {
+                return List.of();
+            }
+
+            @Override
+            protected void cleanupExpiredDocuments() {
+                // nothing to clean up
+            }
+        };
+
+        helper.poll();
+        assertEquals(1, heartbeats.get());
+        helper.poll();
+        assertEquals(2, heartbeats.get());
+    }
+
+    @Test
+    public void test_poll_runsAgainAfterAPollThatFailed() {
+        final AtomicInteger heartbeats = new AtomicInteger();
+        final CoordinatorHelper helper = new CoordinatorHelper() {
+            @Override
+            public void sendHeartbeat() {
+                if (heartbeats.incrementAndGet() == 1) {
+                    throw new LinkageError("no heartbeat");
+                }
+            }
+
+            @Override
+            protected List<EventInfo> fetchNewEvents() {
+                return List.of();
+            }
+
+            @Override
+            protected void cleanupExpiredDocuments() {
+                // nothing to clean up
+            }
+        };
+
+        assertThrows(LinkageError.class, helper::poll);
+        helper.poll();
+        assertEquals(2, heartbeats.get());
+    }
+
+    // ===================================================================================
+    //                                                                       Owner of Lock
+    //                                                                       =============
+
+    @Test
+    public void test_isInstanceActive_byItsHeartbeat() {
+        final long now = System.currentTimeMillis();
+        final List<String> requests = new ArrayList<>();
+
+        assertTrue(createOwnerHelper(requests, 200, now + 60000L).isInstanceActive("node2@host2"));
+        assertFalse(createOwnerHelper(requests, 200, now - 60000L).isInstanceActive("node2@host2"));
+        assertFalse(createOwnerHelper(requests, 404, 0L).isInstanceActive("node2@host2"));
+    }
+
+    @Test
+    public void test_isInstanceActive_trueWhenItsHeartbeatCannotBeRead() {
+        final List<String> requests = new ArrayList<>();
+
+        assertTrue(createOwnerHelper(requests, 429, 0L).isInstanceActive("node2@host2"));
+        assertTrue(createOwnerHelper(requests, 503, 0L).isInstanceActive("node2@host2"));
+        // no answer at all
+        assertTrue(createOwnerHelper(requests, NO_ANSWER, 0L).isInstanceActive("node2@host2"));
+    }
+
+    @Test
+    public void test_tryStartOperation_leavesTheLockOfAnOwnerThatCannotBeChecked() {
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createOwnerHelper(requests, 429, 0L);
+
+        assertFalse(helper.tryStartOperation("reload_doc_index"));
+
+        assertFalse(requests.stream().anyMatch(r -> r.startsWith("DELETE ")));
+    }
+
+    @Test
+    public void test_tryStartOperation_takesOverTheLockOfAnOwnerWithoutHeartbeat() {
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createOwnerHelper(requests, 404, 0L);
+
+        assertTrue(helper.tryStartOperation("reload_doc_index"));
+
+        assertTrue(requests.stream().anyMatch(r -> r.startsWith("DELETE ")));
+        assertEquals(requests, timedRequests);
+    }
+
+    @Test
+    public void test_isOperationRunning_trueWhileTheOwnerCannotBeChecked() {
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createOwnerHelper(requests, 429, 0L);
+
+        assertTrue(helper.isOperationRunning("config_read_only"));
+    }
+
+    private static final int NO_ANSWER = -1;
+
+    /**
+     * A helper of node1@host1 that finds an unexpired lock of node2@host2 in the way, until it deletes it. The
+     * heartbeat of node2@host2 is read with the given answer, and searches fail.
+     */
+    private CoordinatorHelper createOwnerHelper(final List<String> requests, final int heartbeatStatus, final long heartbeatExpiredTime) {
+        setupMockFessConfig();
+        createCapturingHelper("node1@host1", null, null, null);
+        final long lockExpiredTime = System.currentTimeMillis() + 3600000L;
+        final AtomicBoolean deleted = new AtomicBoolean();
+        ComponentUtil.register(new CurlHelper() {
+            @Override
+            public CurlRequest get(final String path) {
+                if (path.endsWith("/_doc/node2@host2")) {
+                    return answer("GET " + path, heartbeatStatus,
+                            "{\"found\":true,\"_source\":{\"expiredTime\":" + heartbeatExpiredTime + "}}");
+                }
+                return answer("GET " + path, 200, "{\"found\":true,\"_seq_no\":5,\"_primary_term\":2,"
+                        + "\"_source\":{\"instanceId\":\"node2@host2\",\"expiredTime\":" + lockExpiredTime + "}}");
+            }
+
+            @Override
+            public CurlRequest put(final String path) {
+                return answer("PUT " + path, deleted.get() ? 201 : 409, "{}");
+            }
+
+            @Override
+            public CurlRequest delete(final String path) {
+                deleted.set(true);
+                return answer("DELETE " + path, 200, "{}");
+            }
+
+            @Override
+            public CurlRequest post(final String path) {
+                return answer("POST " + path, 503, "{}");
+            }
+
+            private CurlRequest answer(final String request, final int status, final String response) {
+                return new CurlRequest(org.codelibs.curl.Curl.Method.GET, "http://localhost:9200") {
+                    private boolean timed;
+
+                    @Override
+                    public CurlRequest body(final String body) {
+                        return this;
+                    }
+
+                    @Override
+                    public CurlRequest timeout(final int connectTimeoutMillis, final int readTimeoutMillis) {
+                        timed = true;
+                        return this;
+                    }
+
+                    @Override
+                    public CurlResponse execute() {
+                        requests.add(request);
+                        if (timed) {
+                            timedRequests.add(request);
+                        }
+                        if (status == NO_ANSWER) {
+                            throw new IllegalStateException("no answer");
+                        }
+                        return createMockResponse(status, response);
+                    }
+                };
+            }
+        }, "curlHelper");
+        final CoordinatorHelper helper = new CoordinatorHelper();
+        try {
+            final Field field = CoordinatorHelper.class.getDeclaredField("instanceId");
+            field.setAccessible(true);
+            field.set(helper, "node1@host1");
+        } catch (final Exception e) {
+            throw new RuntimeException(e);
+        }
+        return helper;
+    }
+
+    @Test
     public void test_poll_heartbeatException_doesNotStopEventProcessing() {
         // If sendHeartbeat throws, fetchNewEvents and cleanup should still be called
         final AtomicBoolean fetchCalled = new AtomicBoolean(false);
@@ -1656,13 +1837,6 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         // heartbeat, create, renewal read and write, release read and delete, events, cleanup
         assertEquals(8, requests.size());
         assertEquals(requests, timedRequests);
-
-        // a failed search for instances looks like none being active, so it is not cut short
-        requests.clear();
-        timedRequests.clear();
-        helper.getActiveInstances();
-        assertEquals(1, requests.size());
-        assertEquals(List.of(), timedRequests);
     }
 
     @Test
