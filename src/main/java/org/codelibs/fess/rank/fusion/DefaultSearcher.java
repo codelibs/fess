@@ -96,9 +96,11 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
     }
 
     /** The answers that say the cluster cannot run a fused request at all. */
-    private static final List<String> UNSUPPORTED_FEATURE_MESSAGES =
-            List.of("unknown query [", "Invalid processor type ", "is turned off on this cluster",
-                    "requires all nodes in the cluster to be on version", "Field is not supported by [hybrid] query");
+    private static final List<String> UNSUPPORTED_FEATURE_MESSAGES = List.of("unknown query [", "Invalid processor type ");
+
+    /** The answers that say the cluster cannot run a {@code fusion} block, looked for only when one was sent. */
+    private static final List<String> UNSUPPORTED_FUSION_BLOCK_MESSAGES = List.of("is turned off on this cluster",
+            "requires all nodes in the cluster to be on version", "Field is not supported by [hybrid] query");
 
     /** The error type of a query with more clauses than the search engine accepts. */
     private static final String TOO_MANY_CLAUSES_ERROR = "type=too_many_nested_clauses";
@@ -129,7 +131,7 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
             warnIfNotNormalized(searchResult);
             return Optional.of(searchResult);
         } catch (final RuntimeException e) {
-            final String unsupported = findUnsupportedFeature(e);
+            final String unsupported = findUnsupportedFeature(e, fusionBlock);
             if (unsupported == null) {
                 if (fusionBlock && isTooManyClauses(e)) {
                     // Every ranked result of a fusion block takes a clause, so a query that matches many documents can
@@ -220,12 +222,14 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
      * a timeout - belongs to one request.</p>
      *
      * @param e the exception the fused request failed with
+     * @param fusionBlock whether the request carried a {@code fusion} block
      * @return the message naming the missing feature, or null when the failure is not one
      */
-    protected String findUnsupportedFeature(final Throwable e) {
+    protected String findUnsupportedFeature(final Throwable e, final boolean fusionBlock) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
             final String message = t.getMessage();
-            if (message != null && UNSUPPORTED_FEATURE_MESSAGES.stream().anyMatch(message::contains)) {
+            if (message != null && (UNSUPPORTED_FEATURE_MESSAGES.stream().anyMatch(message::contains)
+                    || fusionBlock && UNSUPPORTED_FUSION_BLOCK_MESSAGES.stream().anyMatch(message::contains))) {
                 return message;
             }
         }

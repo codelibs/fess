@@ -25,7 +25,10 @@ import org.codelibs.core.lang.StringUtil;
  */
 public enum RankFusionMode {
 
-    /** Keyword search only: no vector searcher takes part and nothing is fused. */
+    /**
+     * No vector searcher shipped with Fess takes part, so this is keyword search. A searcher that
+     * registered itself nevertheless is fused by Fess.
+     */
     KEYWORD,
 
     /** Fess runs every searcher and fuses their results itself. Deprecated. */
