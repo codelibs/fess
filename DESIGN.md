@@ -42,7 +42,7 @@ The name is written "Fess", not "FESS" or "fess".
 | `favicon.ico`, `images/favicon.svg`, `themes/bootstrap/assets/favicon.svg` | the mark |
 | `themes/bootstrap/assets/logo.png` | wide, for a light ground; in dark mode the theme turns all of it white, band included |
 | `themes/bootstrap/assets/logo-head.png`, `logo-head-dark.png` | narrow, for a light and a dark ground |
-| `images/logo-top.png`, `images/logo-head.png` | wide, for the login page and the admin sidebar |
+| `images/logo-top.png`, `images/logo-head.png` | wide: `logo-top.png` for the login page, `logo-head.png` for the admin sidebar and the login page on the dark theme |
 
 ## Colour scales
 
