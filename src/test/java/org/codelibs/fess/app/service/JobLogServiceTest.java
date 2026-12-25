@@ -22,7 +22,10 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fesen.opensearch.action.index.IndexAction;
 import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
+import org.codelibs.fesen.opensearch.action.search.SearchAction;
+import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.app.pager.JobLogPager;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.config.allcommon.EsAbstractEntity.RequestOptionCall;
 import org.codelibs.fess.opensearch.config.cbean.JobLogCB;
@@ -112,6 +115,34 @@ public class JobLogServiceTest extends UnitFessTestCase {
         } finally {
             appender.detach();
         }
+    }
+
+    @Test
+    public void test_setupListCondition_filtersByPartOfTheJobName() {
+        final JobLogPager pager = new JobLogPager();
+        pager.jobName = "Crawler";
+
+        final String dsl = buildListQuery(pager);
+        assertTrue(dsl.contains("\"wildcard\":{\"jobName\":{\"wildcard\":\"*Crawler*\""), dsl);
+    }
+
+    @Test
+    public void test_setupListCondition_blankJobNameIsNoFilter() {
+        final JobLogPager pager = new JobLogPager();
+        for (final String jobName : new String[] { null, "", " " }) {
+            pager.jobName = jobName;
+
+            final String dsl = buildListQuery(pager);
+            assertFalse(dsl.contains("jobName"), dsl);
+        }
+    }
+
+    private String buildListQuery(final JobLogPager pager) {
+        final JobLogCB cb = new JobLogCB();
+        jobLogService.setupListCondition(cb, pager);
+        final SearchRequestBuilder builder = new SearchRequestBuilder(null, SearchAction.INSTANCE);
+        cb.build(builder);
+        return builder.toString().replaceAll("\\s+", "");
     }
 
     private static class StaleJobLogBhv extends JobLogBhv {

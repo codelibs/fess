@@ -184,14 +184,14 @@ public class RankFusionProcessor implements AutoCloseable {
                     + "=hybrid to search with vectors.");
         }
         if (Boolean.parseBoolean(fessConfig.getOrDefault(REMOVED_ENGINE_FUSION_KEY, "false"))) {
-            warnings.add(
-                    REMOVED_ENGINE_FUSION_KEY + " was removed and is ignored. Set " + FessConfig.RANK_FUSION_MODE + "=hybrid instead.");
+            warnings.add(REMOVED_ENGINE_FUSION_KEY + " was removed and is ignored, so remove it. If semantic search or a searcher "
+                    + "added by a plugin was in use, set " + FessConfig.RANK_FUSION_MODE + "=hybrid.");
         }
         final String searcherNames = System.getProperty("rank.fusion.searchers");
         if (StringUtil.isNotBlank(searcherNames)
                 && StreamUtil.split(searcherNames, ",").get(stream -> stream.map(String::trim).anyMatch("legacy"::equals))) {
-            warnings.add("The searcher named legacy in rank.fusion.searchers is a keyword-only searcher, not " + FessConfig.RANK_FUSION_MODE
-                    + "=legacy. Use " + FessConfig.RANK_FUSION_MODE + "=keyword instead.");
+            warnings.add("The searcher named legacy in rank.fusion.searchers is a keyword-only searcher and is unrelated to "
+                    + FessConfig.RANK_FUSION_MODE + "=legacy.");
         }
         return warnings;
     }
@@ -284,10 +284,10 @@ public class RankFusionProcessor implements AutoCloseable {
             logger.warn("No searchers available for query: {}", LogUtil.sanitize(LogUtil.queryText(query)));
             return createDegradedResponseList(params, params.getPageSize());
         }
-        final RankFusionMode mode = ComponentUtil.getFessConfig().getRankFusionModeType();
-        if (availableSearchers.length == 1 || mode == RankFusionMode.KEYWORD) {
+        if (availableSearchers.length == 1) {
             return searchWithMainSearcher(availableSearchers[0], query, params, userBean);
         }
+        final RankFusionMode mode = ComponentUtil.getFessConfig().getRankFusionModeType();
         if (mode == RankFusionMode.HYBRID || mode == RankFusionMode.FUSION) {
             final List<Map<String, Object>> fused = searchWithEngineFusion(availableSearchers, query, params, userBean);
             if (fused != null) {

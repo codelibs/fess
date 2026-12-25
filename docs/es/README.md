@@ -1,205 +1,284 @@
-# Fess: Servidor de Búsqueda Empresarial
+# Fess: servidor de búsqueda empresarial
 [![Java CI with Maven](https://github.com/codelibs/fess/actions/workflows/maven.yml/badge.svg)](https://github.com/codelibs/fess/actions/workflows/maven.yml)
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/gitbucket/gitbucket/blob/master/LICENSE)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/codelibs/fess/blob/main/LICENSE)
 ![GitHub Release](https://img.shields.io/github/v/release/codelibs/fess)
+[![GitHub Stars](https://img.shields.io/github/stars/codelibs/fess?style=social)](https://github.com/codelibs/fess/stargazers)
 
-## Resumen
+[English](../../README.md) | [日本語](../ja/README.md) | [简体中文](../zh-CN/README.md) | Español | [Português](../pt-BR/README.md) | [Français](../fr/README.md) | [Deutsch](../de/README.md) | [한국어](../ko/README.md)
 
-Fess es un servidor de búsqueda empresarial muy potente y fácil de desplegar. Puedes instalar y ejecutar Fess rápidamente en cualquier plataforma que sea capaz de ejecutar el entorno de ejecución de Java (Java Runtime Environment). Fess se distribuye bajo la [Licencia Apache 2.0](LICENSE).
+Fess es un servidor de búsqueda de código abierto que usted mismo ejecuta. Rastrea sitios web, servidores de archivos, bases de datos y aplicaciones SaaS, y permite buscar en ellos mediante una interfaz web y una API REST.
 
-Fess está basado en [OpenSearch](https://github.com/opensearch-project/OpenSearch), pero no se requiere conocimiento o experiencia en OpenSearch. Fess proporciona una GUI de administración fácil de usar para configurar el sistema a través de tu navegador.
-Fess también incluye un rastreador (crawler), que puede rastrear documentos en un [servidor web](https://fess.codelibs.org/15.10/admin/webconfig-guide.html), [sistema de archivos](https://fess.codelibs.org/15.10/admin/fileconfig-guide.html), o [almacenamiento de datos](https://fess.codelibs.org/15.10/admin/dataconfig-guide.html) (como un archivo CSV o base de datos). Se admiten muchos formatos de archivos, incluidos (pero no limitados a): Microsoft Office, PDF y zip.
+![Búsqueda en Fess](../images/fess-search.gif)
 
-*[Fess Site Search](https://github.com/codelibs/fess-site-search)* es una alternativa gratuita a [Google Site Search](https://enterprise.google.com/search/products/gss.html). Para más detalles, consulta la [documentación de FSS JS Generator](https://fss-generator.codelibs.org/docs/manual).
+[Demostración](https://search.n2sm.co.jp/) | [Documentación](https://fess.codelibs.org/es/) | [Foro](https://discuss.codelibs.org/c/FessEN/)
 
-## Sitio web
+## Inicio rápido
 
-[fess.codelibs.org](https://fess.codelibs.org/)
+Con [Docker](https://docs.docker.com/get-docker/) y Docker Compose 2.24.4 o posterior:
 
-## Problemas/Preguntas
+```bash
+curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash -s -- --sample
+```
 
-[discuss.codelibs.org](https://discuss.codelibs.org/c/FessEN/)
+Este comando inicia Fess y OpenSearch desde `./fess-docker`, rastrea hasta 50 páginas de la documentación de Fess para que haya algo que buscar, y muestra la URL y la contraseña de administrador. Para leer el script antes de ejecutarlo y conocer sus opciones, consulte [Quick Install](https://github.com/codelibs/docker-fess#quick-install). En Linux, OpenSearch necesita un valor mayor de `vm.max_map_count`; si no es suficiente, el script se detiene y muestra el comando para configurarlo.
 
-## Cómo Empezar
+## Descripción general
 
-Hay dos maneras de probar Fess. La primera es descargar e instalarlo tú mismo. La segunda es usar [Docker](https://www.docker.com/products/docker-engine).
+Fess es un servidor de búsqueda empresarial que se puede instalar y ejecutar en cualquier plataforma con un entorno de ejecución de Java. Está construido sobre [OpenSearch](https://github.com/opensearch-project/OpenSearch), pero no se requieren conocimientos previos de OpenSearch: Fess se configura mediante una interfaz de administración basada en el navegador.
 
-### Descargar e Instalar/Ejecutar
+Un rastreador integrado recopila documentos de [sitios web](https://fess.codelibs.org/es/stable/admin/webconfig-guide.html) y [sistemas de archivos](https://fess.codelibs.org/es/stable/admin/fileconfig-guide.html), y los [plugins de almacén de datos](#almacén-de-datos) añaden fuentes como bases de datos, almacenamiento en la nube y aplicaciones SaaS. Se admiten numerosos formatos de archivo, entre ellos Microsoft Office, PDF y archivos ZIP.
 
-Fess 15.10 ya está disponible y se puede descargar en la [página de lanzamientos](https://github.com/codelibs/fess/releases "download"). Las descargas están disponibles en 3 formatos: deb, rpm y zip.
+[Fess Site Search](https://github.com/codelibs/fess-site-search) es una alternativa gratuita a Google Site Search que puede incrustar en su propio sitio web. Utiliza la API de búsqueda v1, por lo que debe instalar el plugin [fess-webapp-v1-api](https://github.com/codelibs/fess-webapp-v1-api). Para más detalles, consulte la [documentación de FSS JS Generator](https://fss-generator.codelibs.org/docs/manual).
 
-Los siguientes comandos muestran cómo usar la descarga en formato zip:
+## Características
 
-    $ unzip fess-15.10.x.zip
-    $ cd fess-15.10.x
-    $ ./bin/fess
+- Búsqueda de texto completo con facetas, ordenación y sugerencias de búsqueda
+- Rastreadores para sitios web y sistemas de archivos (locales, SMB, FTP), además de plugins de almacén de datos para bases de datos, almacenamiento en la nube y SaaS
+- Compatibilidad con numerosos formatos de documento, entre ellos Microsoft Office, PDF y archivos comprimidos
+- Interfaz de administración basada en el navegador y una API REST
+- Filtrado de los resultados de búsqueda según roles y permisos
+- Autenticación LDAP e inicio de sesión único con OpenID Connect, SAML, SPNEGO y Microsoft Entra ID mediante plugins
+- Interfaz de usuario y análisis de texto multilingües (más de 20 idiomas)
+- Un servidor del Model Context Protocol (MCP) para agentes de IA, mediante el plugin [fess-webapp-mcp](https://github.com/codelibs/fess-webapp-mcp)
+- Ampliable mediante [plugins](#plugins) para almacenes de datos, proveedores de LLM, inicio de sesión único, almacenamiento, API web, scripts y temas
 
-Para más detalles, consulta la [Guía de Instalación](https://fess.codelibs.org/15.10/install/index.html).
+Las siguientes funciones de IA son [experimentales](https://fess.codelibs.org/es/stable/config/experimental-features.html) y están desactivadas de forma predeterminada:
 
-### Docker
+- [Modo de búsqueda IA](https://fess.codelibs.org/es/stable/config/rag-chat.html): respuestas en formato de chat basadas en los resultados de búsqueda (RAG), con Ollama, OpenAI, Google Gemini o Amazon Bedrock
+- [Búsqueda semántica](https://fess.codelibs.org/es/stable/config/search-semantic.html): fragmentación de contenido y búsqueda vectorial combinadas con la búsqueda por palabras clave
 
-Proporcionamos imágenes de Docker en [ghcr.io](https://github.com/orgs/codelibs/packages). También proporcionamos un archivo Docker Compose (YAML) en [este repositorio](https://github.com/codelibs/docker-fess/tree/main/compose).
+## Instalación
 
-### Interfaz de Usuario en el Navegador
+Además del script de [Inicio rápido](#inicio-rápido), puede ejecutar usted mismo los archivos de Compose o instalar un paquete.
 
-- Interfaz de búsqueda: http://localhost:8080/
+### Docker Compose
 
-![Interfaz de Búsqueda](https://fess.codelibs.org/_images/fess_search_result1.png)
+```bash
+mkdir fess-docker && cd fess-docker
+curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/main/compose/compose.yaml
+curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/main/compose/compose-opensearch3.yaml
+docker compose -f compose.yaml -f compose-opensearch3.yaml up -d
+```
 
-- Interfaz de administración: http://localhost:8080/admin/ (el nombre de usuario/contraseña por defecto es admin/admin)
+La primera ejecución descarga las imágenes. Después, espere un par de minutos a que se inicien los servicios. Para detenerlos, ejecute `docker compose -f compose.yaml -f compose-opensearch3.yaml down`.
 
-![Interfaz de Administración](https://fess.codelibs.org/_images/fess_admin_dashboard.png)
+En Linux, OpenSearch necesita un valor mayor de `vm.max_map_count`; consulte [Instalación con Docker](https://fess.codelibs.org/es/stable/install/install-docker.html). Para otras configuraciones, incluido el modo de búsqueda IA con un LLM, consulte los [archivos de Compose en docker-fess](https://github.com/codelibs/docker-fess/tree/main/compose).
 
-Puedes registrar los objetivos de rastreo en la interfaz de administración en las páginas de configuración del rastreador (Web, Archivo, Almacenamiento de Datos), y luego iniciar el rastreador manualmente en la [página del Programador](https://fess.codelibs.org/15.10/admin/scheduler-guide.html).
+### Paquete ZIP
+
+Necesita Java 21. Descargue el archivo ZIP desde la [página de versiones](https://github.com/codelibs/fess/releases) y, a continuación, ejecute lo siguiente en Linux como usuario normal (no como `root`):
+
+```bash
+unzip fess-<version>.zip
+cd fess-<version>
+bin/fess-setup install opensearch
+opensearch/opensearch-*/bin/opensearch -d
+bin/fess
+```
+
+`bin/fess-setup` descarga OpenSearch en el directorio de Fess e instala los plugins que Fess requiere. Esta configuración es para evaluación: el comando desactiva la seguridad de OpenSearch, así que no exponga OpenSearch a una red.
+
+OpenSearch no tiene una compilación oficial para macOS, así que utilice Docker en ese sistema. Para Windows, consulte la [Guía de configuración rápida](https://fess.codelibs.org/es/quick-start.html). Para el uso en producción, incluidos los paquetes DEB y RPM, consulte la [Guía de instalación](https://fess.codelibs.org/es/stable/install/index.html).
+
+### Su primera búsqueda
+
+1. Abra la interfaz de administración en http://localhost:8080/admin/ e inicie sesión como `admin`. Si ha utilizado el script de Inicio rápido, use la contraseña que este mostró; de lo contrario, la contraseña es `admin`, así que cámbiela.
+2. Vaya a **Rastreador** > **Web** (o **Sistema de archivos**), cree una configuración de rastreo y establezca un **Número máximo de accesos** pequeño para una primera prueba. Rastree únicamente los sitios que tenga permiso para rastrear.
+3. Vaya a **Sistema** > **Programador** e inicie **Default Crawler**. Consulte la [guía del programador](https://fess.codelibs.org/es/stable/admin/scheduler-guide.html).
+4. Cuando termine el rastreo, realice búsquedas en http://localhost:8080/.
+
+![Interfaz de administración](https://fess.codelibs.org/_images/fess_admin_dashboard.png)
+
+## Requisitos
+
+- Java 21, para los paquetes ZIP, RPM y DEB
+- OpenSearch como motor de búsqueda. La configuración con Docker Compose lo ejecuta en un contenedor independiente; en las demás instalaciones, debe configurarlo por separado.
+
+Consulte la [Guía de instalación](https://fess.codelibs.org/es/stable/install/index.html) para conocer las versiones compatibles y los detalles de configuración.
 
 ## Migración desde otro proveedor de búsqueda
 
-Consulta [MIGRATION.md](MIGRATION.md).
+Consulte [MIGRATION.md](https://github.com/codelibs/fess/blob/main/MIGRATION.md).
 
-## Almacenamiento de Datos
+## Actualización
 
-Actualmente, Fess admite el rastreo de las siguientes [ubicaciones de almacenamiento y APIs](https://fess.codelibs.org/15.10/admin/dataconfig-guide.html):
+Consulte [UPGRADING.md](https://github.com/codelibs/fess/blob/main/UPGRADING.md).
 
- - [Confluence/Jira](https://github.com/codelibs/fess-ds-atlassian)
+## Plugins
+
+Instale plugins desde **Sistema** > **Plugin** en la interfaz de administración, con `bin/fess-setup install plugin <name>` en el paquete ZIP o con la variable de entorno `FESS_PLUGINS` en Docker. Reinicie Fess después de instalar un plugin.
+
+### Almacén de datos
+
+Fess puede rastrear las siguientes [ubicaciones de almacenamiento y API](https://fess.codelibs.org/es/stable/admin/dataconfig-guide.html):
+
+ - [Backlog](https://github.com/codelibs/fess-ds-backlog)
  - [Box](https://github.com/codelibs/fess-ds-box)
+ - [Confluence/Jira](https://github.com/codelibs/fess-ds-atlassian)
  - [CSV](https://github.com/codelibs/fess-ds-csv)
- - [Database](https://github.com/codelibs/fess-ds-db)
+ - [Base de datos](https://github.com/codelibs/fess-ds-db)
  - [Dropbox](https://github.com/codelibs/fess-ds-dropbox)
- - [Elasticsearch](https://github.com/codelibs/fess-ds-elasticsearch)
  - [Git](https://github.com/codelibs/fess-ds-git)
- - [Gitbucket](https://github.com/codelibs/fess-ds-gitbucket)
- - [G Suite](https://github.com/codelibs/fess-ds-gsuite)
+ - [Google Drive](https://github.com/codelibs/fess-ds-gsuite)
  - [JSON](https://github.com/codelibs/fess-ds-json)
- - [Office 365](https://github.com/codelibs/fess-ds-office365)
- - [S3](https://github.com/codelibs/fess-ds-s3)
+ - [Microsoft 365 (OneDrive, Teams, OneNote, SharePoint Online)](https://github.com/codelibs/fess-ds-microsoft365)
+ - [Notion](https://github.com/codelibs/fess-ds-notion)
  - [Salesforce](https://github.com/codelibs/fess-ds-salesforce)
- - [SharePoint](https://github.com/codelibs/fess-ds-sharepoint)
+ - [SharePoint Server](https://github.com/codelibs/fess-ds-sharepoint)
  - [Slack](https://github.com/codelibs/fess-ds-slack)
+ - [Wikipedia](https://github.com/codelibs/fess-ds-wikipedia)
 
-## Tema
+Amazon S3 y Google Cloud Storage se rastrean como sistemas de archivos; consulte [Almacenamiento](#almacenamiento).
 
- - [Simple](https://github.com/codelibs/fess-theme-simple)
- - [Classic](https://github.com/codelibs/fess-theme-classic)
+### LLM
 
-## Ingesta
+ - [Amazon Bedrock](https://github.com/codelibs/fess-llm-bedrock)
+ - [Google Gemini](https://github.com/codelibs/fess-llm-gemini)
+ - [Ollama](https://github.com/codelibs/fess-llm-ollama)
+ - [OpenAI](https://github.com/codelibs/fess-llm-openai)
 
- - [Logger](https://github.com/codelibs/fess-ingest-logger)
- - [NDJSON](https://github.com/codelibs/fess-ingest-ndjson)
+### Inicio de sesión único
 
-## Script
+ - [Microsoft Entra ID](https://github.com/codelibs/fess-sso-entraid)
+ - [OpenID Connect](https://github.com/codelibs/fess-sso-oidc)
+ - [SAML](https://github.com/codelibs/fess-sso-saml)
+ - [SPNEGO](https://github.com/codelibs/fess-sso-spnego)
+
+### Almacenamiento
+
+ - [Amazon S3 y almacenamiento compatible con S3](https://github.com/codelibs/fess-storage-s3): rastreo `s3:` y la página de administración de almacenamiento
+ - [Google Cloud Storage](https://github.com/codelibs/fess-storage-gcs): rastreo `gcs:` y la página de administración de almacenamiento
+
+### API web
+
+ - [Servidor MCP](https://github.com/codelibs/fess-webapp-mcp)
+ - [API REST v1](https://github.com/codelibs/fess-webapp-v1-api)
+
+### Rastreador y miniaturas
+
+ - [Rastreador Playwright](https://github.com/codelibs/fess-crawler-playwright): rastrea páginas que necesitan JavaScript
+ - [Generador de miniaturas Playwright](https://github.com/codelibs/fess-thumbnail-playwright)
+
+### Temas
+
+ - [fess-themes](https://github.com/codelibs/fess-themes): una colección de temas, cada uno de ellos una aplicación de página única autónoma que se instala cargando un ZIP en la interfaz de administración
+
+### Scripts
 
  - [Groovy](https://github.com/codelibs/fess-script-groovy)
  - [OGNL](https://github.com/codelibs/fess-script-ognl)
 
-## Información de Desarrollo
+## Desarrollo
 
-### Obtener el Código Fuente
+### Obtener el código fuente
 
-1. Clona el repositorio de Fess:
+1. Clone el repositorio:
     ```
-    $ cd ~/workspace
     $ git clone https://github.com/codelibs/fess.git
     ```
 
-2. Importa el repositorio clonado como un proyecto [Maven](https://maven.apache.org/) en [Eclipse](https://www.eclipse.org/eclipseide/) u otro IDE.
+2. Impórtelo en su IDE como proyecto [Maven](https://maven.apache.org/).
 
-### Configuración de Plugins para OpenSearch
+Para compilar Fess se requieren Java 21 y Maven.
 
-Ejecuta antrun:run para descargar los plugins en el directorio de plugins:
+### Configurar los plugins de OpenSearch
+
+Ejecute `antrun:run` para descargar los plugins en el directorio plugins:
 
     $ mvn antrun:run
 
 ### Ejecutar Fess
 
-Ejecuta o depura `org.codelibs.fess.FessBoot` en tu IDE, y luego accede a http://localhost:8080/
+Ejecute o depure `org.codelibs.fess.FessBoot` en su IDE y, a continuación, abra http://localhost:8080/.
 
-### Construir el Paquete
+### Crear un paquete
 
-Ejecuta el objetivo `package` y luego se creará el archivo de lanzamiento en target/releases.
+Ejecute el objetivo `package` para crear el archivo de distribución en `target/releases`:
 
     $ mvn package
-    $ mvn rpm:rpm   # Paquete .rpm
-    $ mvn jdeb:jdeb # Paquete .deb
+    $ mvn rpm:rpm   # .rpm package
+    $ mvn jdeb:jdeb # .deb package
 
-### Generar Código Fuente
+### Generar código fuente
 
-    $ mvn dbflute:download # (comando ejecutado una sola vez)
+    $ mvn dbflute:download # one-time setup
     $ mvn dbflute:freegen
     $ mvn license:format
 
-### Pruebas de Integración
+### Pruebas de integración
 
-Las pruebas de integración requieren un servidor Fess en ejecución con OpenSearch. Sigue estos pasos:
+Las pruebas de integración requieren un servidor Fess en ejecución con OpenSearch.
 
-#### 1. Compilar Fess
+1. Compile Fess:
 
-    $ mvn antrun:run  # Descargar los plugins de OpenSearch (si aún no se ha hecho)
-    $ mvn package     # Compilar el paquete
+        $ mvn antrun:run  # download OpenSearch plugins, if not done already
+        $ mvn package
 
-#### 2. Iniciar OpenSearch
+2. Inicie OpenSearch. Fess no lo incluye; esta es la imagen que utiliza [el flujo de trabajo de CI](https://github.com/codelibs/fess/blob/main/.github/workflows/maven.yml):
 
-Fess no incluye OpenSearch. Inícialo con la imagen que usa [el flujo de trabajo de CI](../../.github/workflows/maven.yml):
+        $ docker run -d --name fess-opensearch -p 127.0.0.1:9200:9200 \
+            -e discovery.type=single-node \
+            -e cluster.name=fess-search \
+            -e DISABLE_INSTALL_DEMO_CONFIG=true \
+            -e DISABLE_SECURITY_PLUGIN=true \
+            -e FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary \
+            -e OPENSEARCH_JAVA_OPTS="-Xms1g -Xmx1g" \
+            ghcr.io/codelibs/fess-opensearch:3.10.1
 
-    $ docker run -d --name fess-opensearch -p 127.0.0.1:9200:9200 \
-        -e discovery.type=single-node \
-        -e cluster.name=fess-search \
-        -e DISABLE_INSTALL_DEMO_CONFIG=true \
-        -e DISABLE_SECURITY_PLUGIN=true \
-        -e FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary \
-        -e OPENSEARCH_JAVA_OPTS="-Xms1g -Xmx1g" \
-        ghcr.io/codelibs/fess-opensearch:3.10.1
+    Espere a que responda:
 
-Espera a que responda:
+        $ curl -s "http://localhost:9200/_cluster/health"
 
-    $ curl -s "http://localhost:9200/_cluster/health"
+3. Inicie el servidor Fess:
 
-#### 3. Iniciar el Servidor Fess
+        $ unzip target/releases/fess-*.zip
+        $ export FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary  # the dictionary directory inside the OpenSearch container
+        $ ./fess-*/bin/fess &
 
-    $ unzip target/releases/fess-*.zip
-    $ export FESS_DICTIONARY_PATH=/usr/share/opensearch/config/dictionary  # el directorio de diccionarios dentro del contenedor de OpenSearch
-    $ ./fess-*/bin/fess &
+    Espere a que Fess esté listo (puede tardar hasta 60 segundos). Cuando lo esté, devolverá una respuesta JSON:
 
-Espera a que Fess esté listo (esto puede tardar hasta 60 segundos):
+        $ curl -s "http://localhost:8080/api/v2/health"
 
-    $ curl -s "http://localhost:8080/api/v2/health"
+4. Ejecute las pruebas:
 
-Deberías ver una respuesta JSON cuando Fess esté listo.
+        $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200"
 
-#### 4. Ejecutar las Pruebas de Integración
+    Para ejecutar un único caso de prueba:
 
-    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200"
+        $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200" -Dtest=KeyMatchTests
 
-Para ejecutar un único caso de prueba:
+## Contribuir
 
-    $ mvn test -P integrationTests -Dtest.fess.url="http://localhost:8080" -Dtest.search_engine.url="http://localhost:9200" -Dtest=KeyMatchTests
+Las contribuciones son bienvenidas. Si encuentra un error o desea solicitar una función, abra un [issue](https://github.com/codelibs/fess/issues). Para preguntas y debates, utilice el [foro](https://discuss.codelibs.org/c/FessEN/). Se agradecen los pull requests con correcciones y mejoras; en el caso de cambios grandes, se recomienda comentar antes el enfoque.
 
-### Traducir a Tu Idioma
+Antes de hacer commit, formatee el código y las cabeceras de licencia:
 
-Fess es un software internacionalizado.
+    $ mvn formatter:format
+    $ mvn license:format
 
-Si deseas agregar etiquetas/mensajes para tu idioma, por favor traduce el archivo de propiedades y renómbralo a fess\_\*\_[lang].properties.
+### Añadir un idioma
 
-* [fess_label_en.properties](https://github.com/codelibs/fess/blob/main/src/main/resources/fess_label_en.properties)
-* [fess_message_en.properties](https://github.com/codelibs/fess/blob/main/src/main/resources/fess_message_en.properties)
+Fess está internacionalizado. Para añadir las etiquetas y los mensajes de un idioma, traduzca los archivos de propiedades siguientes y cámbieles el nombre usando su código de idioma (`fess_*_[lang].properties`):
 
-Para el analizador de búsqueda/índices, si [doc.json](https://github.com/codelibs/fess/blob/main/src/main/resources/fess_indices/fess/doc.json) contiene lang\_[lang] para tu idioma, por favor modifica el analizador para tu idioma. Para más detalles sobre los analizadores, consulta la [documentación de OpenSearch](https://opensearch.org/docs/latest/analyzers/search-analyzers/).
+- [fess_label_en.properties](https://github.com/codelibs/fess/blob/main/src/main/resources/fess_label_en.properties)
+- [fess_message_en.properties](https://github.com/codelibs/fess/blob/main/src/main/resources/fess_message_en.properties)
 
-Damos la bienvenida a pull requests para tu idioma.
+En cuanto al análisis para la búsqueda y la indexación, si [doc.json](https://github.com/codelibs/fess/blob/main/src/main/resources/fess_indices/fess/doc.json) contiene `lang_[lang]` para su idioma, ajuste el analizador en consecuencia. Consulte la [documentación de OpenSearch](https://opensearch.org/docs/latest/analyzers/search-analyzers/) sobre analizadores para más detalles. Los pull requests para nuevos idiomas son bienvenidos.
 
-### Traducciones
+## Comunidad y soporte
 
-- [English](../../README.md)
-- [日本語 (Japanese)](../ja/README.md)
-- [简体中文 (Simplified Chinese)](../zh-CN/README.md)
-- [Português (Brazilian Portuguese)](../pt-BR/README.md)
-- [Français (French)](../fr/README.md)
-- [Deutsch (German)](../de/README.md)
-- [한국어 (Korean)](../ko/README.md)
+- Sitio web y documentación: [fess.codelibs.org](https://fess.codelibs.org/es/)
+- Preguntas y debates: [discuss.codelibs.org](https://discuss.codelibs.org/c/FessEN/)
+- Informes de errores y solicitudes de funciones: [GitHub Issues](https://github.com/codelibs/fess/issues)
 
-## Impulsado por
+## Tecnologías utilizadas
 
-* [Lasta Di](https://github.com/lastaflute/lasta-di "Lasta Di"): Contenedor DI
-* [LastaFlute](https://github.com/lastaflute/lastaflute "LastaFlute"): Framework Web
-* [Lasta Job](https://github.com/lastaflute/lasta-job "Lasta Job"): Programador de Tareas
-* [Fess Crawler](https://github.com/codelibs/fess-crawler "Fess Crawler"): Rastreador Web
-* [OpenSearch](https://opensearch.org/ "OpenSearch"): Motor de Búsqueda
+- [Lasta Di](https://github.com/lastaflute/lasta-di): contenedor de DI
+- [LastaFlute](https://github.com/lastaflute/lastaflute): framework web
+- [Lasta Job](https://github.com/lastaflute/lasta-job): programador de trabajos
+- [Fess Crawler](https://github.com/codelibs/fess-crawler): rastreador web
+- [OpenSearch](https://opensearch.org/): motor de búsqueda
+
+## Licencia
+
+Fess se distribuye bajo la [Apache License 2.0](../../LICENSE).

@@ -286,6 +286,20 @@ public class DefaultSearcherTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_searchWithSubQueries_tooManyClausesFallsBackForThatSearchInFusionMode() {
+        givenConfig(true, "rrf", "");
+        RankFusionModes.use("fusion");
+        final ScriptedSearcher searcher = new ScriptedSearcher();
+        searcher.failure = engineError("too_many_nested_clauses", "Query contains too many nested clauses; maxClauseCount is set to 1024");
+        assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
+                .isEmpty(), "a query too large to fuse is fused by Fess");
+        RankFusionModes.use("hybrid");
+        assertThrows(InvalidQueryException.class,
+                () -> searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))),
+                "hybrid mode sends no fusion block and reports the error as before");
+    }
+
+    @Test
     public void test_searchWithSubQueries_transientErrorDoesNotDisableFusion() {
         givenConfig(true, "rrf", "");
         final ScriptedSearcher searcher = new ScriptedSearcher();
@@ -765,9 +779,13 @@ public class DefaultSearcherTest extends UnitFessTestCase {
         for (final String message : new String[] { "[hybrid] query [fusion] is turned off on this cluster",
                 "[hybrid] query [fusion] requires all nodes in the cluster to be on version [3.10.0] or later",
                 "Field is not supported by [hybrid] query" }) {
-            assertNotNull(target.findUnsupportedFeature(new RuntimeException(message)), message);
+            assertNotNull(target.findUnsupportedFeature(new RuntimeException(message), true), message);
+            assertNull(target.findUnsupportedFeature(new RuntimeException(message), false), "only for a fusion block: " + message);
         }
-        assertNull(target.findUnsupportedFeature(new RuntimeException("Result window is too large")));
+        for (final String message : new String[] { "unknown query [hybrid]", "Invalid processor type score-ranker-processor" }) {
+            assertNotNull(target.findUnsupportedFeature(new RuntimeException(message), false), message);
+        }
+        assertNull(target.findUnsupportedFeature(new RuntimeException("Result window is too large"), true));
     }
 
     // -------------------------------------------------------------------------------------

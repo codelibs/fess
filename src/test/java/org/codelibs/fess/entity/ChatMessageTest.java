@@ -179,6 +179,14 @@ public class ChatMessageTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_chatSourceFromMapWithMultiValuedTitle() {
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("title", List.of("Page Title", "Fixed Title"));
+
+        assertEquals("Page Title", new ChatSource(1, doc).getTitle());
+    }
+
+    @Test
     public void test_chatSourceFromMapWithNullValues() {
         final Map<String, Object> doc = new HashMap<>();
 

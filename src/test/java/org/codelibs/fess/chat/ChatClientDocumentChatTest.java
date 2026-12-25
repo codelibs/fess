@@ -322,6 +322,20 @@ public class ChatClientDocumentChatTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_longText_multiValuedTitleIsReadAsItsFirstValue() {
+        final Fixture f = new Fixture(sentences(60), LIMIT);
+        f.document.put("title", List.of("Page Title", "Fixed Title"));
+
+        final ChatResult result = f.stream(null, new RecordingCallback());
+
+        assertFalse(f.partCalls.isEmpty());
+        for (final PartCall call : f.partCalls) {
+            assertEquals("Page Title", call.title());
+        }
+        assertEquals("Page Title", result.getMessage().getSources().get(0).getTitle());
+    }
+
+    @Test
     public void test_longText_reportsProgressInTheFetchPhase() {
         final Fixture f = new Fixture(sentences(60), LIMIT);
         final RecordingCallback callback = new RecordingCallback();

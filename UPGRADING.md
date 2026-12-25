@@ -16,8 +16,8 @@ searches by keyword only until the mode is set**. A restart is needed.
 | `true` | `false` (default) | `hybrid` (recommended), or `legacy` to keep the same ranking |
 | `true` | `true` | `hybrid` |
 
-- `keyword`: keyword search only. Only the main searcher runs, so a searcher added by a plugin takes no part; if you
-  fuse such a searcher, use `hybrid` or `legacy`.
+- `keyword`: the semantic searcher takes no part, so with the searchers shipped with Fess this is keyword search
+  only. A searcher added by a plugin is still fused by Fess, as before.
 - `hybrid`: the search engine fuses the searchers into one request. A search that it cannot fuse (an explicit sort,
   the advanced search conditions, a geographic filter) is still fused by Fess. It was experimental as
   `rank.fusion.engine.enabled` and is now the recommended setting.
@@ -27,8 +27,8 @@ searches by keyword only until the mode is set**. A restart is needed.
   as in `hybrid` while search results are collapsed, and Fess fuses a search itself when the cluster refuses it.
 
 With Docker, set it with `-Dfess.config.rank.fusion.mode=hybrid` in `FESS_JAVA_OPTS`. At start, the web application
-writes a WARN for a removed setting that is still in place and for `rank.fusion.mode=legacy`. Naming `legacy` in
-`rank.fusion.searchers` is unrelated: it adds a keyword-only searcher, and `rank.fusion.mode=keyword` replaces it.
+writes a WARN for a removed setting that is still set to `true` and for `rank.fusion.mode=legacy`. Naming `legacy` in
+`rank.fusion.searchers` is unrelated: it adds a keyword-only searcher.
 
 A plugin of your own that uses `ChunkVectorHelper#isSemanticSearchEnabled`,
 `ChunkVectorHelper.SEMANTIC_SEARCH_ENABLED_PROPERTY`, `SemanticChunkSearcher.SEARCH_ENABLED_PROPERTY` or
@@ -65,6 +65,11 @@ With a 15.10 theme left in place:
 **If you replaced `favicon.ico`, replace the SVG icons as well.** The admin pages now also link
 `app/images/favicon.svg`, and the themes link their own `assets/favicon.svg`. Browsers that support SVG icons use these
 instead of `favicon.ico`.
+
+**The bundled `bootstrap` theme has a new look.** The header is white (dark navy in the dark colour scheme) instead of
+black, and the buttons and links take the navy of the new logo. A theme that you made from a copy of `bootstrap` keeps
+its own look. If you replace the logo of the bundled theme itself, `assets/logo-head.png` now lies on a white header, and
+the dark colour scheme shows `assets/logo-head-dark.png` instead.
 
 **`theme.yml` takes one value per field.** A theme whose `theme.yml` gives a list or a mapping to a field such as
 `author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
@@ -247,7 +252,7 @@ monitor or client that expects `400`. An over-long request header is still answe
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
-`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
+`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, `rank.fusion.mode`, the
 `bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception`,
 `crawler.ignore.max.content.length.exception`, the `crawler.document.tika.*` keys, `crawler.data.max.bytes`, `crawler.document.max.content.length` and
 `crawler.document.max.content.length.mimetypes`. Fess uses the value it ships for each of them and writes a warning
@@ -447,6 +452,10 @@ result with one of these endings can also be found by its singular.
 `report` did not find it; variant kanji such as `濵`, `渊` and `貮` did not match their common forms; and `①②` was read
 as `12`. An existing index keeps the old copy until you run Admin > Maintenance > Reindex with "Replace Aliases"
 checked. No re-crawl is needed. The default search engine type is not affected.
+
+**A restricted search engine user needs the `cluster:monitor/task/get` permission to reindex.** Fess reads the reindex
+task until it ends when "Replace Aliases" is checked or the configuration indices are rebuilt, and without the permission
+the copy counts as failed, so the aliases are not switched.
 
 **A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
 `authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported

@@ -63,6 +63,7 @@ vi.mock("../../../../main/webapp/themes/bootstrap/assets/cache.js", () => ({ att
 import * as api from "../../../../main/webapp/themes/bootstrap/assets/api.js";
 import * as auth from "../../../../main/webapp/themes/bootstrap/assets/auth.js";
 import * as chat from "../../../../main/webapp/themes/bootstrap/assets/chat.js";
+import * as router from "../../../../main/webapp/themes/bootstrap/assets/router.js";
 
 Object.defineProperty(document, "readyState", { configurable: true, get: () => "loading" });
 const { main } = await import("../../../../main/webapp/themes/bootstrap/assets/app.js");
@@ -142,13 +143,37 @@ describe("the chat when the user changes", () => {
     expectFreshChat(box);
   });
 
-  // A changed password ends the session with endSession(): no logout or login event follows.
-  it("drops it when endSession() ends the session", async () => {
+  // A changed password ends the session with endSession(): no logout or login event follows. /chat
+  // can be the page on screen then, opened before the change was answered, so it is built again.
+  it("drops it when endSession() ends the session, and /chat shows a fresh chat", async () => {
     const box = holdConversation();
 
     await auth.endSession();
 
+    expect(input()).not.toBeNull();
+    expect(input()).not.toBe(box);
+    expect(document.querySelectorAll(".chat-msg-wrap").length).toBe(0);
+    ask("a new user's question");
+    expect(lastBody()).toEqual({ message: "a new user's question" });
+  });
+
+  it("leaves /chat empty when endSession() ends the session of a site that requires login", async () => {
+    holdConversation();
+    api.getConfig.mockReturnValue({ login_required: true, features: { rag_chat_enabled: true } });
+
+    await auth.endSession();
+
     expect(view().childNodes.length).toBe(0);
-    expectFreshChat(box);
+    api.getConfig.mockReturnValue({ features: { rag_chat_enabled: true } });
+  });
+
+  it("does not build the chat on endSession() while another page is on screen", async () => {
+    holdConversation();
+    router.currentPath.mockReturnValue("/help");
+
+    await auth.endSession();
+
+    expect(view().childNodes.length).toBe(0);
+    router.currentPath.mockReturnValue("/chat");
   });
 });

@@ -23,6 +23,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,10 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
@@ -39,17 +43,23 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthAction;
+import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthRequestBuilder;
+import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexAction;
 import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequest;
 import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequestBuilder;
 import org.codelibs.fesen.opensearch.action.search.SearchRequestBuilder;
 import org.codelibs.fesen.opensearch.action.search.SearchResponse;
+import org.codelibs.fesen.opensearch.action.support.PlainActionFuture;
+import org.codelibs.fesen.opensearch.core.action.ActionListener;
 import org.codelibs.fesen.opensearch.core.common.bytes.BytesArray;
 import org.codelibs.fesen.opensearch.core.index.Index;
 import org.codelibs.fesen.opensearch.core.index.shard.ShardId;
 import org.codelibs.fesen.opensearch.search.SearchHit;
 import org.codelibs.fesen.opensearch.search.SearchShardTarget;
 import org.codelibs.fesen.opensearch.transport.client.AdminClient;
+import org.codelibs.fesen.opensearch.transport.client.ClusterAdminClient;
 import org.codelibs.fesen.opensearch.transport.client.IndicesAdminClient;
 import org.codelibs.fesen.opensearch.transport.client.OpenSearchClient;
 import org.codelibs.fess.Constants;
@@ -501,19 +511,220 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_reindexListener_failingCopy_releasesLockOnce() {
+    public void test_startReindex_copyLeavesTheClientThreadPoolFree() throws Exception {
+        // stands for the pool of the client, which runs the listeners and which searches share
+        final ExecutorService clientPool = Executors.newSingleThreadExecutor();
+        final CountDownLatch copying = new CountDownLatch(1);
+        final CountDownLatch finishCopy = new CountDownLatch(1);
+        final CountDownLatch done = new CountDownLatch(1);
+        final StubCoordinatorHelper coordinator = releaseCountingCoordinator(done);
+        final List<String> calls = Collections.synchronizedList(new ArrayList<>());
+        final AtomicBoolean daemon = new AtomicBoolean();
+        final SearchEngineClient client = new SearchEngineClient() {
+            private final AdminClient admin = healthAnsweringAdminClient(clientPool, calls, null);
+
+            @Override
+            public boolean createIndex(final String index, final String indexName, final String numberOfShards,
+                    final String autoExpandReplicas, final boolean uploadConfig) {
+                return true;
+            }
+
+            @Override
+            public AdminClient admin() {
+                return admin;
+            }
+
+            @Override
+            public void addMapping(final String index, final String docType, final String indexName) {
+                calls.add("mapping");
+            }
+
+            @Override
+            public boolean copyDocIndex(final String fromIndex, final String toIndex, final boolean waitForCompletion) {
+                calls.add("copy");
+                daemon.set(Thread.currentThread().isDaemon());
+                copying.countDown();
+                try {
+                    return finishCopy.await(10, TimeUnit.SECONDS);
+                } catch (final InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+
+            @Override
+            public boolean updateAlias(final String newIndex) {
+                calls.add("alias");
+                return true;
+            }
+        };
+        try {
+            assertEquals(Outcome.STARTED, helperWith(coordinator, client).startReindex(true, false, "5", "0-1").outcome());
+
+            assertTrue(copying.await(10, TimeUnit.SECONDS));
+            // a request of the client, such as a search, is answered while the documents are copied
+            clientPool.submit(() -> {}).get(2, TimeUnit.SECONDS);
+            assertTrue(daemon.get());
+            assertTrue(coordinator.released.isEmpty());
+
+            finishCopy.countDown();
+            assertTrue(done.await(10, TimeUnit.SECONDS));
+            assertEquals(List.of("health", "mapping", "copy", "alias"), calls);
+            assertEquals(List.of("reindex"), coordinator.released);
+        } finally {
+            finishCopy.countDown();
+            clientPool.shutdownNow();
+        }
+    }
+
+    @Test
+    public void test_startReindex_failingProcessing_releasesLockOnce() throws Exception {
+        for (final String failingStep : List.of("health", "mapping", "copy", "alias")) {
+            final ExecutorService clientPool = Executors.newSingleThreadExecutor();
+            final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+            final List<String> calls = Collections.synchronizedList(new ArrayList<>());
+            final List<Thread> threads = new ArrayList<>();
+            final SearchEngineClient client = new SearchEngineClient() {
+                private final AdminClient admin = healthAnsweringAdminClient(clientPool, calls,
+                        "health".equals(failingStep) ? new IllegalStateException("health failed") : null);
+
+                @Override
+                public boolean createIndex(final String index, final String indexName, final String numberOfShards,
+                        final String autoExpandReplicas, final boolean uploadConfig) {
+                    return true;
+                }
+
+                @Override
+                public AdminClient admin() {
+                    return admin;
+                }
+
+                @Override
+                public void addMapping(final String index, final String docType, final String indexName) {
+                    step("mapping");
+                }
+
+                @Override
+                public boolean copyDocIndex(final String fromIndex, final String toIndex, final boolean waitForCompletion) {
+                    step("copy");
+                    return true;
+                }
+
+                @Override
+                public boolean updateAlias(final String newIndex) {
+                    step("alias");
+                    return true;
+                }
+
+                private void step(final String name) {
+                    calls.add(name);
+                    if (name.equals(failingStep)) {
+                        throw new IllegalStateException(name + " failed");
+                    }
+                }
+            };
+            final MaintenanceHelper helper = new MaintenanceHelper() {
+                @Override
+                protected CoordinatorHelper coordinator() {
+                    return coordinator;
+                }
+
+                @Override
+                protected SearchEngineClient searchEngineClient() {
+                    return client;
+                }
+
+                @Override
+                protected Thread newReindexThread(final Runnable reindex) {
+                    final Thread thread = super.newReindexThread(reindex);
+                    threads.add(thread);
+                    return thread;
+                }
+            };
+            try {
+                assertEquals(failingStep, Outcome.STARTED, helper.startReindex(true, false, "5", "0-1").outcome());
+
+                // every release of the thread has happened once it ends
+                threads.get(0).join(10_000L);
+                assertFalse(failingStep, threads.get(0).isAlive());
+                assertEquals(failingStep, failingStep, calls.get(calls.size() - 1));
+                // a second release could remove the lock of a reindex accepted in between on this instance
+                assertEquals(failingStep, List.of("reindex"), coordinator.released);
+            } finally {
+                clientPool.shutdownNow();
+            }
+        }
+    }
+
+    @Test
+    public void test_startReindex_threadFailsToStart_releasesLockOnce() {
         final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
         final SearchEngineClient client = new SearchEngineClient() {
             @Override
-            public void addMapping(final String index, final String docType, final String indexName) {
-                throw new IllegalStateException("mapping failed");
+            public boolean createIndex(final String index, final String indexName, final String numberOfShards,
+                    final String autoExpandReplicas, final boolean uploadConfig) {
+                return true;
+            }
+        };
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected SearchEngineClient searchEngineClient() {
+                return client;
+            }
+
+            @Override
+            protected Thread newReindexThread(final Runnable reindex) {
+                return new Thread(reindex) {
+                    @Override
+                    public void start() {
+                        throw new OutOfMemoryError("unable to create native thread");
+                    }
+                };
             }
         };
 
-        helperWith(coordinator, client).reindexListener(coordinator, client, "fess.update", "fess.new", true).onResponse(null);
-
-        // a second release could remove the lock of a reindex accepted in between on this instance
+        assertThrows(OutOfMemoryError.class, () -> helper.startReindex(true, false, "5", "0-1"));
         assertEquals(List.of("reindex"), coordinator.released);
+    }
+
+    private StubCoordinatorHelper releaseCountingCoordinator(final CountDownLatch done) {
+        return new StubCoordinatorHelper() {
+            @Override
+            public void completeOperation(final String operationName) {
+                super.completeOperation(operationName);
+                done.countDown();
+            }
+        };
+    }
+
+    /**
+     * An admin client which answers, or fails, a cluster health request on a thread of the given pool, whether
+     * it is waited for or listened to.
+     */
+    private static AdminClient healthAnsweringAdminClient(final ExecutorService clientPool, final List<String> calls,
+            final RuntimeException failure) {
+        final OpenSearchClient openSearchClient = stub(OpenSearchClient.class, (method, args) -> {
+            final PlainActionFuture<ClusterHealthResponse> future = PlainActionFuture.newFuture();
+            @SuppressWarnings("unchecked")
+            final ActionListener<ClusterHealthResponse> listener =
+                    args.length > 2 ? (ActionListener<ClusterHealthResponse>) args[2] : future;
+            clientPool.execute(() -> {
+                calls.add("health");
+                if (failure == null) {
+                    listener.onResponse(null);
+                } else {
+                    listener.onFailure(failure);
+                }
+            });
+            return args.length > 2 ? null : future;
+        });
+        final ClusterAdminClient cluster = stub(ClusterAdminClient.class, (method,
+                args) -> new ClusterHealthRequestBuilder(openSearchClient, ClusterHealthAction.INSTANCE).setIndices((String[]) args[0]));
+        return stub(AdminClient.class, (method, args) -> cluster);
     }
 
     private static SearchEngineClient failingClient() {

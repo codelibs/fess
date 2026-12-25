@@ -274,6 +274,9 @@ public class SearchEngineClient implements Client {
     /** Maximum retry attempts for search engine status checks */
     protected int maxEsStatusRetry = 60;
 
+    /** Consecutive failures to read the state of a reindex task after which waiting for it is given up */
+    protected int maxReindexTaskPollFailures = 60;
+
     /** The stock plugins, as {@code _cat/plugins} names them, that a plugin-less engine has to provide. */
     protected static final List<String> REQUIRED_ENGINE_PLUGINS = List.of("analysis-kuromoji", "analysis-nori", "analysis-smartcn", "knn");
 
@@ -958,17 +961,104 @@ public class SearchEngineClient implements Client {
                 .param("requests_per_second", requestsPerSecond)
                 .param("scroll", scroll)
                 .param("max_docs", maxDocs)
-                .param("wait_for_completion", Boolean.toString(waitForCompletion))
+                // never waited for in this request: the engine adds a response header for every batch, and those
+                // of a large index exceed the size that the HTTP client accepts
+                .param("wait_for_completion", "false")
                 .body(source)
                 .execute()) {
             if (response.getHttpStatusCode() == 200) {
-                return true;
+                if (!waitForCompletion) {
+                    return true;
+                }
+                if (response.getContent(SearchEngineCurl.jsonParser()).get("task") instanceof final String taskId) {
+                    return waitForReindexTask(fromIndex, toIndex, taskId);
+                }
             }
             logger.warn("Failed to reindex: fromIndex={}, toIndex={}, response={}", fromIndex, toIndex, response.getContentAsString());
         } catch (final IOException e) {
             logger.warn("Failed to reindex from {} to {}", fromIndex, toIndex, e);
         }
         return false;
+    }
+
+    /**
+     * Polls a reindex task until it ends.
+     *
+     * <p>There is no time limit while the search engine reports the task as running. Waiting is given up when the
+     * engine has neither the task nor its result, when the user is not allowed to read it, when the state cannot
+     * be read {@link #maxReindexTaskPollFailures} times in a row, and when the thread is interrupted. The task is
+     * not canceled then. A result that the engine could not store is reported as a missing task although the
+     * reindex may have succeeded.</p>
+     *
+     * @param fromIndex the source index name
+     * @param toIndex   the destination index name
+     * @param taskId    the task id of the reindex
+     * @return true if the task ended and copied without a failure, false otherwise
+     */
+    protected boolean waitForReindexTask(final String fromIndex, final String toIndex, final String taskId) {
+        long interval = 10L;
+        int failureCount = 0;
+        while (true) {
+            try {
+                Thread.sleep(interval);
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+                logger.warn("Interrupted while waiting for the reindex, which may still be running: fromIndex={}, toIndex={}, task={}",
+                        fromIndex, toIndex, taskId, e);
+                return false;
+            }
+            interval = Math.min(interval * 2, 1000L);
+            try (CurlResponse response = ComponentUtil.getCurlHelper().get("/_tasks/" + taskId).timeout(10_000, 30_000).execute()) {
+                final int status = response.getHttpStatusCode();
+                if (status == 200) {
+                    final Map<String, Object> task = response.getContent(SearchEngineCurl.jsonParser());
+                    if (!Boolean.TRUE.equals(task.get("completed"))) {
+                        failureCount = 0;
+                        continue;
+                    }
+                    final boolean succeeded = isReindexSucceeded(task);
+                    if (!succeeded) {
+                        logger.warn("Failed to reindex: fromIndex={}, toIndex={}, response={}", fromIndex, toIndex,
+                                response.getContentAsString());
+                    }
+                    return succeeded;
+                }
+                // 404: the task is neither running nor recorded, so asking again cannot find it
+                if (status == 404) {
+                    logger.warn("Failed to get the reindex task: fromIndex={}, toIndex={}, task={}, response={}", fromIndex, toIndex,
+                            taskId, response.getContentAsString());
+                    return false;
+                }
+                // asking again cannot help a user who is not allowed to read the task
+                if (status == 401 || status == 403 || ++failureCount >= maxReindexTaskPollFailures) {
+                    logger.warn(
+                            "Failed to get the reindex task, which may still be running: fromIndex={}, toIndex={}, task={}, response={}",
+                            fromIndex, toIndex, taskId, response.getContentAsString());
+                    return false;
+                }
+            } catch (final Exception e) {
+                if (++failureCount >= maxReindexTaskPollFailures) {
+                    logger.warn("Failed to get the reindex task, which may still be running: fromIndex={}, toIndex={}, task={}", fromIndex,
+                            toIndex, taskId, e);
+                    return false;
+                }
+                logger.debug("Failed to get the reindex task: task={}", taskId, e);
+            }
+        }
+    }
+
+    /**
+     * Checks the result of an ended reindex task. Unlike the answer to a reindex request that was waited for, it
+     * has no HTTP status, so this looks for an error, failed documents and a timeout. A canceled reindex, which
+     * copied only a part, is not a success either.
+     *
+     * @param task the answer of the task API
+     * @return true if the reindex succeeded
+     */
+    protected static boolean isReindexSucceeded(final Map<String, Object> task) {
+        return !task.containsKey("error") && task.get("response") instanceof final Map<?, ?> response
+                && response.get("failures") instanceof final List<?> failures && failures.isEmpty()
+                && !Boolean.TRUE.equals(response.get("timed_out")) && !response.containsKey("canceled");
     }
 
     /**

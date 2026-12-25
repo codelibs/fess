@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -81,18 +81,60 @@ describe("styles.css dark colour scheme", () => {
   });
 });
 
-describe("styles.css code colour", () => {
-  // WCAG 2.x contrast ratio of two #rrggbb colours
-  const luminance = hex => {
-    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
-      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const contrast = (a, b) => {
-    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-    return (hi + 0.05) / (lo + 0.05);
+// WCAG 2.x contrast ratio of two #rrggbb colours
+const luminance = hex => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+describe("styles.css palette", () => {
+  // the block of a scheme that sets Bootstrap's variables, as { name: "#rrggbb" }
+  const palette = scheme => {
+    const block = css.match(new RegExp(`\\n\\[data-bs-theme="${scheme}"\\] \\{(\\s[^}]*--fess-fill:[^}]*)\\}`));
+    expect(block, scheme).not.toBeNull();
+    return Object.fromEntries([...block[1].matchAll(/(--[a-z-]+): (#[0-9a-f]{6});/g)].map(m => [m[1], m[2]]));
   };
 
+  it.each([["light", "#ffffff"], ["dark", null]])("reads at 4.5:1 or more in the %s scheme", (scheme, page) => {
+    const p = palette(scheme);
+    const grounds = [page ?? p["--bs-body-bg"], p["--bs-tertiary-bg"]];
+    for (const text of ["--bs-body-color", "--bs-secondary-color", "--bs-tertiary-color", "--bs-link-color", "--fess-visited"]) {
+      grounds.forEach(ground => expect(contrast(p[text], ground), `${text} on ${ground}`).toBeGreaterThanOrEqual(4.5));
+    }
+    expect(contrast(p["--bs-primary-text-emphasis"], p["--bs-primary-bg-subtle"])).toBeGreaterThanOrEqual(4.5);
+    // white text on the filled buttons and badges
+    expect(contrast("#ffffff", p["--fess-fill"])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#ffffff", p["--fess-fill-hover"])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(["light", "dark"])("tells the user's chat bubble from the answer's in the %s scheme", scheme => {
+    const p = palette(scheme);
+    expect(p["--fess-user-bubble"]).not.toBe(p["--bs-tertiary-bg"]);
+    expect(contrast(p["--bs-body-color"], p["--fess-user-bubble"])).toBeGreaterThanOrEqual(4.5);
+    const rules = [...css.matchAll(/\.chat-msg\.user \{([^}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(0);
+    rules.forEach(rule => expect(rule[1]).toMatch(/background: var\(--fess-user-bubble\)/));
+  });
+
+  it("leaves the border of the focused header search box to the focus colour", () => {
+    // an ID selector would otherwise beat `.form-control:focus`
+    expect(css).toMatch(/\n#query:not\(:focus\) \{ border-color: /);
+    expect(css).not.toMatch(/\n#query \{[^}]*border-color/);
+  });
+
+  it("shows the header logo with white letters in the dark scheme, from a file the theme has", () => {
+    const rule = css.match(/\[data-bs-theme="dark"\] \.navbar-brand img \{ content: url\("([^"]+)"\); \}/);
+    expect(rule).not.toBeNull();
+    expect(existsSync(join(repoRoot, "src/main/webapp/themes/bootstrap/assets", rule[1]))).toBe(true);
+  });
+});
+
+describe("styles.css code colour", () => {
   it("reads at 4.5:1 or more in the light scheme, on the help page's code and in a chat answer", () => {
     // Bootstrap's --bs-code-color #d63384 is 4.27:1 on the #f8f9fa of `.help-section code` (the search syntax examples)
     const rule = css.match(/\n\[data-bs-theme="light"\] \{ --bs-code-color: (#[0-9a-f]{6}); \}/);
@@ -100,8 +142,10 @@ describe("styles.css code colour", () => {
     const help = css.match(/\.help-section code \{ background: (#[0-9a-f]{6});/);
     expect(help).not.toBeNull();
     expect(contrast(rule[1], help[1])).toBeGreaterThanOrEqual(4.5);
-    // the code of a chat answer lies on the assistant's bubble, --bs-tertiary-bg (#f8f9fa in the light scheme)
-    expect(contrast(rule[1], "#f8f9fa")).toBeGreaterThanOrEqual(4.5);
+    // the code of a chat answer lies on the assistant's bubble, --bs-tertiary-bg
+    const bubble = css.match(/\n\[data-bs-theme="light"\] \{[^}]*--bs-tertiary-bg: (#[0-9a-f]{6});/);
+    expect(bubble).not.toBeNull();
+    expect(contrast(rule[1], bubble[1])).toBeGreaterThanOrEqual(4.5);
   });
 
   it("leaves the dark scheme to Bootstrap's own code colour", () => {

@@ -21,6 +21,7 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.beans.util.BeanUtil;
+import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.pager.JobLogPager;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -137,6 +138,9 @@ public class JobLogService extends FessAppService {
     protected void setupListCondition(final JobLogCB cb, final JobLogPager jobLogPager) {
         if (jobLogPager.id != null) {
             cb.query().docMeta().setId_Equal(jobLogPager.id);
+        }
+        if (StringUtil.isNotBlank(jobLogPager.jobName)) {
+            cb.query().setJobName_Wildcard(wrapQuery(jobLogPager.jobName));
         }
         // TODO Long, Integer, String supported only.
 

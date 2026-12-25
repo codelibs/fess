@@ -35,6 +35,7 @@ bootstrap/
 │   │                     # keeps the page hidden until app.js has set it up
 │   ├── logo.png          # home page logo
 │   ├── logo-head.png     # header logo
+│   ├── logo-head-dark.png # header logo of the dark colour scheme
 │   ├── favicon.svg       # tab icon
 │   ├── styles.css        # overrides on top of vendor/bootstrap/bootstrap.min.css
 │   └── vendor/           # the theme's own copies of Bootstrap 5.3.9, Popper 2.11.8 and
@@ -168,6 +169,8 @@ when a `go/` result link is clicked. A theme that keeps these two needs no analy
 3. Edit `assets/styles.css`, the logos in `assets/`, and `i18n/messages.*.json` as needed.
    Nothing in `index.html` names the theme directory: its references go through
    `{{themePath}}` (see [Context path](#context-path)), so the copy loads its own files.
+   For a theme that keeps the Fess look, see
+   [DESIGN.md](https://github.com/codelibs/fess/blob/main/DESIGN.md) for its logos and colours.
 4. ZIP the directory contents (with `theme.yml` at the top level) and upload the ZIP at
    `/admin/theme/`, then make it the default theme there or bind it to a virtual host.
 

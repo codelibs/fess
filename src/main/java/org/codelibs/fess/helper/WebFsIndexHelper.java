@@ -53,6 +53,7 @@ import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.UrlCaseUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
+import org.lastaflute.core.security.exception.CipherFailureException;
 
 /**
  * Helper class for web and file system crawling and indexing operations.
@@ -149,7 +150,7 @@ public class WebFsIndexHelper {
      * @param sessionId The session ID for this crawling operation
      * @param webConfigList List of web configurations to crawl
      * @param fileConfigList List of file configurations to crawl
-     * @throws FessSystemException if an error left documents out of the index
+     * @throws FessSystemException if an error left documents out of the index, or a crawl config could not be set up
      */
     protected void doCrawl(final String sessionId, final List<WebConfig> webConfigList, final List<FileConfig> fileConfigList) {
         final int multiprocessCrawlingCount = ComponentUtil.getFessConfig().getCrawlingThreadCount();
@@ -164,6 +165,7 @@ public class WebFsIndexHelper {
         crawlerList.clear();
         lastProgressTime = 0;
         final List<String> crawlerStatusList = new ArrayList<>();
+        final List<String> skippedConfigList = new ArrayList<>();
         // Web
         for (final WebConfig webConfig : webConfigList) {
             final String sid = ComponentUtil.getCrawlingConfigHelper().store(sessionId, webConfig);
@@ -173,117 +175,123 @@ public class WebFsIndexHelper {
             crawler.setSessionId(sid);
             sessionIdList.add(sid);
 
-            final String urlsStr = webConfig.getUrls();
-            if (StringUtil.isBlank(urlsStr)) {
-                logger.warn("[{}] No target urls. Skipped.", webConfig.getName());
-                break;
-            }
-
-            // interval time
-            final int intervalTime =
-                    webConfig.getIntervalTime() != null ? webConfig.getIntervalTime() : Constants.DEFAULT_INTERVAL_TIME_FOR_WEB;
-            ((FessIntervalController) crawler.getIntervalController()).setDelayMillisForWaitingNewUrl(intervalTime);
-
-            final String includedUrlsStr = webConfig.getIncludedUrls() != null ? webConfig.getIncludedUrls() : StringUtil.EMPTY;
-            final String excludedUrlsStr = webConfig.getExcludedUrls() != null ? webConfig.getExcludedUrls() : StringUtil.EMPTY;
-
-            // num of threads
-            final CrawlerContext crawlerContext = crawler.getCrawlerContext();
-            final int numOfThread =
-                    webConfig.getNumOfThread() != null ? webConfig.getNumOfThread() : Constants.DEFAULT_NUM_OF_THREAD_FOR_WEB;
-            crawlerContext.setNumOfThread(numOfThread);
-
-            // depth
-            final int depth = webConfig.getDepth() != null ? webConfig.getDepth() : -1;
-            crawlerContext.setMaxDepth(depth);
-
-            // max count
-            final long maxCount = webConfig.getMaxAccessCount() != null ? webConfig.getMaxAccessCount() : maxAccessCount;
-            crawlerContext.setMaxAccessCount(maxCount);
-            crawlerContext.setRobotsTxtIgnoreCase(webConfig.isUrlIgnoreCase());
-            setUpUrlFilter(crawler, webConfig);
-
-            webConfig.initializeClientFactory(() -> crawler.getClientFactory());
-            final Map<String, String> configParamMap = webConfig.getConfigParameterMap(ConfigName.CONFIG);
-
-            if (Constants.TRUE.equalsIgnoreCase(configParamMap.get(Config.CLEANUP_ALL))) {
-                deleteCrawlData(sid);
-            } else if (Constants.TRUE.equalsIgnoreCase(configParamMap.get(Config.CLEANUP_URL_FILTERS))) {
-                final OpenSearchUrlFilterService urlFilterService = ComponentUtil.getComponent(OpenSearchUrlFilterService.class);
-                try {
-                    urlFilterService.delete(sid);
-                } catch (final Exception e) {
-                    logger.warn("Failed to delete UrlFilter: sessionId={}", sid);
+            try {
+                final String urlsStr = webConfig.getUrls();
+                if (StringUtil.isBlank(urlsStr)) {
+                    logger.warn("[{}] No target urls. Skipped.", webConfig.getName());
+                    continue;
                 }
-            }
 
-            final DuplicateHostHelper duplicateHostHelper = ComponentUtil.getDuplicateHostHelper();
+                // interval time
+                final int intervalTime =
+                        webConfig.getIntervalTime() != null ? webConfig.getIntervalTime() : Constants.DEFAULT_INTERVAL_TIME_FOR_WEB;
+                ((FessIntervalController) crawler.getIntervalController()).setDelayMillisForWaitingNewUrl(intervalTime);
 
-            // set urls
-            final List<String> startUrls = new ArrayList<>();
-            split(urlsStr, "[\r\n]").of(stream -> stream.filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(urlValue -> {
-                if (!urlValue.startsWith("#")) {
-                    if (protocolHelper.isValidWebProtocol(urlValue)) {
-                        final String u = toStartUrl(webConfig, duplicateHostHelper.convert(urlValue));
-                        crawler.addUrl(u);
-                        startUrls.add(u);
-                        if (logger.isInfoEnabled()) {
-                            logger.info("Target URL: {}", CredentialUrlUtil.removeUserInfo(u));
-                        }
-                        warnUserInfo(u);
-                    } else {
-                        // Unlike a file crawling path, which falls back to file:, a web URL with an
-                        // unusable protocol is dropped, and used to be dropped without a trace: the
-                        // job then succeeded having crawled nothing.
-                        logger.warn("Unsupported protocol in a crawling URL: {}. It is skipped. Available web protocols are {} ({}).",
-                                CredentialUrlUtil.removeUserInfo(urlValue), ComponentUtil.getFessConfig().getCrawlerWebProtocols(),
-                                FessConfig.CRAWLER_WEB_PROTOCOLS);
+                final String includedUrlsStr = webConfig.getIncludedUrls() != null ? webConfig.getIncludedUrls() : StringUtil.EMPTY;
+                final String excludedUrlsStr = webConfig.getExcludedUrls() != null ? webConfig.getExcludedUrls() : StringUtil.EMPTY;
+
+                // num of threads
+                final CrawlerContext crawlerContext = crawler.getCrawlerContext();
+                final int numOfThread =
+                        webConfig.getNumOfThread() != null ? webConfig.getNumOfThread() : Constants.DEFAULT_NUM_OF_THREAD_FOR_WEB;
+                crawlerContext.setNumOfThread(numOfThread);
+
+                // depth
+                final int depth = webConfig.getDepth() != null ? webConfig.getDepth() : -1;
+                crawlerContext.setMaxDepth(depth);
+
+                // max count
+                final long maxCount = webConfig.getMaxAccessCount() != null ? webConfig.getMaxAccessCount() : maxAccessCount;
+                crawlerContext.setMaxAccessCount(maxCount);
+                crawlerContext.setRobotsTxtIgnoreCase(webConfig.isUrlIgnoreCase());
+                setUpUrlFilter(crawler, webConfig);
+
+                webConfig.initializeClientFactory(() -> crawler.getClientFactory());
+                final Map<String, String> configParamMap = webConfig.getConfigParameterMap(ConfigName.CONFIG);
+
+                if (Constants.TRUE.equalsIgnoreCase(configParamMap.get(Config.CLEANUP_ALL))) {
+                    deleteCrawlData(sid);
+                } else if (Constants.TRUE.equalsIgnoreCase(configParamMap.get(Config.CLEANUP_URL_FILTERS))) {
+                    final OpenSearchUrlFilterService urlFilterService = ComponentUtil.getComponent(OpenSearchUrlFilterService.class);
+                    try {
+                        urlFilterService.delete(sid);
+                    } catch (final Exception e) {
+                        logger.warn("Failed to delete UrlFilter: sessionId={}", sid);
                     }
                 }
-            }));
 
-            // set included urls
-            for (final String urlValue : toFilterPatterns(includedUrlsStr, systemHelper)) {
-                crawler.addIncludeFilter(urlValue);
-                if (logger.isInfoEnabled()) {
-                    logger.info("Included URL: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
-                }
-            }
+                final DuplicateHostHelper duplicateHostHelper = ComponentUtil.getDuplicateHostHelper();
 
-            // set excluded urls
-            final List<String> excludePatterns = new ArrayList<>();
-            for (final String urlValue : toFilterPatterns(excludedUrlsStr, systemHelper)) {
-                crawler.addExcludeFilter(urlValue);
-                excludePatterns.add(urlValue);
-                if (logger.isInfoEnabled()) {
-                    logger.info("Excluded URL: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
-                }
-            }
+                // set urls
+                final List<String> startUrls = new ArrayList<>();
+                split(urlsStr, "[\r\n]")
+                        .of(stream -> stream.filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(urlValue -> {
+                            if (!urlValue.startsWith("#")) {
+                                if (protocolHelper.isValidWebProtocol(urlValue)) {
+                                    final String u = toStartUrl(webConfig, duplicateHostHelper.convert(urlValue));
+                                    crawler.addUrl(u);
+                                    startUrls.add(u);
+                                    if (logger.isInfoEnabled()) {
+                                        logger.info("Target URL: {}", CredentialUrlUtil.removeUserInfo(u));
+                                    }
+                                    warnUserInfo(u);
+                                } else {
+                                    // Unlike a file crawling path, which falls back to file:, a web URL with an
+                                    // unusable protocol is dropped, and used to be dropped without a trace: the
+                                    // job then succeeded having crawled nothing.
+                                    logger.warn(
+                                            "Unsupported protocol in a crawling URL: {}. It is skipped. Available web protocols are {} ({}).",
+                                            CredentialUrlUtil.removeUserInfo(urlValue),
+                                            ComponentUtil.getFessConfig().getCrawlerWebProtocols(), FessConfig.CRAWLER_WEB_PROTOCOLS);
+                                }
+                            }
+                        }));
 
-            // failure url
-            final List<String> failureExcludePatterns = new ArrayList<>();
-            final List<String> excludedUrlList = ComponentUtil.getCrawlingConfigHelper().getExcludedUrlList(webConfig.getConfigId());
-            if (excludedUrlList != null) {
-                excludedUrlList.stream().filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(u -> {
-                    final String urlValue = Pattern.quote(u);
-                    crawler.addExcludeFilter(urlValue);
-                    failureExcludePatterns.add(urlValue);
+                // set included urls
+                for (final String urlValue : toFilterPatterns(includedUrlsStr, systemHelper)) {
+                    crawler.addIncludeFilter(urlValue);
                     if (logger.isInfoEnabled()) {
-                        logger.info("Excluded URL from failures: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
+                        logger.info("Included URL: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
                     }
-                });
+                }
+
+                // set excluded urls
+                final List<String> excludePatterns = new ArrayList<>();
+                for (final String urlValue : toFilterPatterns(excludedUrlsStr, systemHelper)) {
+                    crawler.addExcludeFilter(urlValue);
+                    excludePatterns.add(urlValue);
+                    if (logger.isInfoEnabled()) {
+                        logger.info("Excluded URL: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
+                    }
+                }
+
+                // failure url
+                final List<String> failureExcludePatterns = new ArrayList<>();
+                final List<String> excludedUrlList = ComponentUtil.getCrawlingConfigHelper().getExcludedUrlList(webConfig.getConfigId());
+                if (excludedUrlList != null) {
+                    excludedUrlList.stream().filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(u -> {
+                        final String urlValue = Pattern.quote(u);
+                        crawler.addExcludeFilter(urlValue);
+                        failureExcludePatterns.add(urlValue);
+                        if (logger.isInfoEnabled()) {
+                            logger.info("Excluded URL from failures: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
+                        }
+                    });
+                }
+                startUrls.forEach(u -> warnExcludedStartUrl(webConfig.getName(), "URL", u, excludePatterns, failureExcludePatterns));
+
+                if (logger.isDebugEnabled()) {
+                    logger.debug("Crawling {}", CredentialUrlUtil.removeUserInfoInText(urlsStr));
+                }
+
+                crawler.setBackground(true);
+                crawler.setThreadPriority(crawlerPriority);
+
+                crawlerList.add(crawler);
+                crawlerStatusList.add(Constants.READY);
+            } catch (final Exception e) {
+                skippedConfigList.add(skipCrawlConfig(crawler, webConfig.getName(), webConfig.getId(), e));
             }
-            startUrls.forEach(u -> warnExcludedStartUrl(webConfig.getName(), "URL", u, excludePatterns, failureExcludePatterns));
-
-            if (logger.isDebugEnabled()) {
-                logger.debug("Crawling {}", CredentialUrlUtil.removeUserInfoInText(urlsStr));
-            }
-
-            crawler.setBackground(true);
-            crawler.setThreadPriority(crawlerPriority);
-
-            crawlerList.add(crawler);
-            crawlerStatusList.add(Constants.READY);
         }
 
         // File
@@ -295,129 +303,135 @@ public class WebFsIndexHelper {
             crawler.setSessionId(sid);
             sessionIdList.add(sid);
 
-            final String pathsStr = fileConfig.getPaths();
-            if (StringUtil.isBlank(pathsStr)) {
-                logger.warn("[{}] No target uris. Skipped.", fileConfig.getName());
-                break;
-            }
-
-            final int intervalTime =
-                    fileConfig.getIntervalTime() != null ? fileConfig.getIntervalTime() : Constants.DEFAULT_INTERVAL_TIME_FOR_FS;
-            ((FessIntervalController) crawler.getIntervalController()).setDelayMillisForWaitingNewUrl(intervalTime);
-
-            final String includedPathsStr = fileConfig.getIncludedPaths() != null ? fileConfig.getIncludedPaths() : StringUtil.EMPTY;
-            final String excludedPathsStr = fileConfig.getExcludedPaths() != null ? fileConfig.getExcludedPaths() : StringUtil.EMPTY;
-
-            // num of threads
-            final CrawlerContext crawlerContext = crawler.getCrawlerContext();
-            final int numOfThread =
-                    fileConfig.getNumOfThread() != null ? fileConfig.getNumOfThread() : Constants.DEFAULT_NUM_OF_THREAD_FOR_FS;
-            crawlerContext.setNumOfThread(numOfThread);
-
-            // depth
-            final int depth = fileConfig.getDepth() != null ? fileConfig.getDepth() : -1;
-            crawlerContext.setMaxDepth(depth);
-
-            // max count
-            final long maxCount = fileConfig.getMaxAccessCount() != null ? fileConfig.getMaxAccessCount() : maxAccessCount;
-            crawlerContext.setMaxAccessCount(maxCount);
-            crawlerContext.setRobotsTxtIgnoreCase(fileConfig.isUrlIgnoreCase());
-
-            fileConfig.initializeClientFactory(() -> crawler.getClientFactory());
-            final Map<String, String> configParamMap = fileConfig.getConfigParameterMap(ConfigName.CONFIG);
-
-            if (Constants.TRUE.equalsIgnoreCase(configParamMap.get(Config.CLEANUP_ALL))) {
-                deleteCrawlData(sid);
-            } else if (Constants.TRUE.equalsIgnoreCase(configParamMap.get(Config.CLEANUP_URL_FILTERS))) {
-                final OpenSearchUrlFilterService urlFilterService = ComponentUtil.getComponent(OpenSearchUrlFilterService.class);
-                try {
-                    urlFilterService.delete(sid);
-                } catch (final Exception e) {
-                    logger.warn("Failed to delete UrlFilter: sessionId={}", sid);
+            try {
+                final String pathsStr = fileConfig.getPaths();
+                if (StringUtil.isBlank(pathsStr)) {
+                    logger.warn("[{}] No target uris. Skipped.", fileConfig.getName());
+                    continue;
                 }
-            }
 
-            // set paths
-            final List<String> startPaths = new ArrayList<>();
-            split(pathsStr, "[\r\n]").of(stream -> stream.filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(urlValue -> {
-                if (!urlValue.startsWith("#")) {
-                    final String path;
-                    if (!protocolHelper.isValidFileProtocol(urlValue)) {
-                        if (isUnsupportedProtocol(urlValue, protocolHelper.getFileProtocols())) {
-                            logger.warn(
-                                    "Unsupported protocol in a crawling path: {}. It is crawled as a local file path. Available file protocols are {} ({}). {}",
-                                    CredentialUrlUtil.removeUserInfo(urlValue), ComponentUtil.getFessConfig().getCrawlerFileProtocols(),
-                                    FessConfig.CRAWLER_FILE_PROTOCOLS, protocolPluginHint(urlValue));
-                        }
-                        if (urlValue.startsWith("/")) {
-                            path = "file:" + urlValue;
-                        } else {
-                            path = "file:/" + urlValue;
-                        }
-                    } else {
-                        path = urlValue;
+                final int intervalTime =
+                        fileConfig.getIntervalTime() != null ? fileConfig.getIntervalTime() : Constants.DEFAULT_INTERVAL_TIME_FOR_FS;
+                ((FessIntervalController) crawler.getIntervalController()).setDelayMillisForWaitingNewUrl(intervalTime);
+
+                final String includedPathsStr = fileConfig.getIncludedPaths() != null ? fileConfig.getIncludedPaths() : StringUtil.EMPTY;
+                final String excludedPathsStr = fileConfig.getExcludedPaths() != null ? fileConfig.getExcludedPaths() : StringUtil.EMPTY;
+
+                // num of threads
+                final CrawlerContext crawlerContext = crawler.getCrawlerContext();
+                final int numOfThread =
+                        fileConfig.getNumOfThread() != null ? fileConfig.getNumOfThread() : Constants.DEFAULT_NUM_OF_THREAD_FOR_FS;
+                crawlerContext.setNumOfThread(numOfThread);
+
+                // depth
+                final int depth = fileConfig.getDepth() != null ? fileConfig.getDepth() : -1;
+                crawlerContext.setMaxDepth(depth);
+
+                // max count
+                final long maxCount = fileConfig.getMaxAccessCount() != null ? fileConfig.getMaxAccessCount() : maxAccessCount;
+                crawlerContext.setMaxAccessCount(maxCount);
+                crawlerContext.setRobotsTxtIgnoreCase(fileConfig.isUrlIgnoreCase());
+
+                fileConfig.initializeClientFactory(() -> crawler.getClientFactory());
+                final Map<String, String> configParamMap = fileConfig.getConfigParameterMap(ConfigName.CONFIG);
+
+                if (Constants.TRUE.equalsIgnoreCase(configParamMap.get(Config.CLEANUP_ALL))) {
+                    deleteCrawlData(sid);
+                } else if (Constants.TRUE.equalsIgnoreCase(configParamMap.get(Config.CLEANUP_URL_FILTERS))) {
+                    final OpenSearchUrlFilterService urlFilterService = ComponentUtil.getComponent(OpenSearchUrlFilterService.class);
+                    try {
+                        urlFilterService.delete(sid);
+                    } catch (final Exception e) {
+                        logger.warn("Failed to delete UrlFilter: sessionId={}", sid);
                     }
-                    final String u = toStartUrl(fileConfig, path);
-                    if (crawler.getClientFactory().getClient(u) == null) {
-                        // The other half of the report above: there, the protocol is not configured
-                        // at all; here it is, but nothing is registered to fetch it. An installation
-                        // that upgrades keeps its own crawler.file.protocols, so this is the shape a
-                        // missing protocol plugin takes for it. fess-crawler only logs the skip at
-                        // info level, per URL, once the crawl is under way.
-                        logger.warn("No crawler client is registered for a crawling path: {}. It is not crawled. {}",
-                                CredentialUrlUtil.removeUserInfo(u), protocolPluginHint(u));
-                    }
-                    crawler.addUrl(u);
-                    startPaths.add(u);
+                }
+
+                // set paths
+                final List<String> startPaths = new ArrayList<>();
+                split(pathsStr, "[\r\n]")
+                        .of(stream -> stream.filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(urlValue -> {
+                            if (!urlValue.startsWith("#")) {
+                                final String path;
+                                if (!protocolHelper.isValidFileProtocol(urlValue)) {
+                                    if (isUnsupportedProtocol(urlValue, protocolHelper.getFileProtocols())) {
+                                        logger.warn(
+                                                "Unsupported protocol in a crawling path: {}. It is crawled as a local file path. Available file protocols are {} ({}). {}",
+                                                CredentialUrlUtil.removeUserInfo(urlValue),
+                                                ComponentUtil.getFessConfig().getCrawlerFileProtocols(), FessConfig.CRAWLER_FILE_PROTOCOLS,
+                                                protocolPluginHint(urlValue));
+                                    }
+                                    if (urlValue.startsWith("/")) {
+                                        path = "file:" + urlValue;
+                                    } else {
+                                        path = "file:/" + urlValue;
+                                    }
+                                } else {
+                                    path = urlValue;
+                                }
+                                final String u = toStartUrl(fileConfig, path);
+                                if (crawler.getClientFactory().getClient(u) == null) {
+                                    // The other half of the report above: there, the protocol is not configured
+                                    // at all; here it is, but nothing is registered to fetch it. An installation
+                                    // that upgrades keeps its own crawler.file.protocols, so this is the shape a
+                                    // missing protocol plugin takes for it. fess-crawler only logs the skip at
+                                    // info level, per URL, once the crawl is under way.
+                                    logger.warn("No crawler client is registered for a crawling path: {}. It is not crawled. {}",
+                                            CredentialUrlUtil.removeUserInfo(u), protocolPluginHint(u));
+                                }
+                                crawler.addUrl(u);
+                                startPaths.add(u);
+                                if (logger.isInfoEnabled()) {
+                                    logger.info("Target Path: {}", CredentialUrlUtil.removeUserInfo(u));
+                                }
+                                warnUserInfoInPath(u);
+                            }
+                        }));
+
+                // set included paths
+                for (final String urlValue : toFilterPatterns(includedPathsStr, systemHelper)) {
+                    crawler.addIncludeFilter(urlValue);
                     if (logger.isInfoEnabled()) {
-                        logger.info("Target Path: {}", CredentialUrlUtil.removeUserInfo(u));
+                        logger.info("Included Path: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
                     }
-                    warnUserInfoInPath(u);
                 }
-            }));
 
-            // set included paths
-            for (final String urlValue : toFilterPatterns(includedPathsStr, systemHelper)) {
-                crawler.addIncludeFilter(urlValue);
-                if (logger.isInfoEnabled()) {
-                    logger.info("Included Path: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
-                }
-            }
-
-            // set excluded paths
-            final List<String> excludePatterns = new ArrayList<>();
-            for (final String urlValue : toFilterPatterns(excludedPathsStr, systemHelper)) {
-                crawler.addExcludeFilter(urlValue);
-                excludePatterns.add(urlValue);
-                if (logger.isInfoEnabled()) {
-                    logger.info("Excluded Path: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
-                }
-            }
-
-            // failure url
-            final List<String> failureExcludePatterns = new ArrayList<>();
-            final List<String> excludedUrlList = ComponentUtil.getCrawlingConfigHelper().getExcludedUrlList(fileConfig.getConfigId());
-            if (excludedUrlList != null) {
-                excludedUrlList.stream().filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(u -> {
-                    final String urlValue = Pattern.quote(u);
+                // set excluded paths
+                final List<String> excludePatterns = new ArrayList<>();
+                for (final String urlValue : toFilterPatterns(excludedPathsStr, systemHelper)) {
                     crawler.addExcludeFilter(urlValue);
-                    failureExcludePatterns.add(urlValue);
+                    excludePatterns.add(urlValue);
                     if (logger.isInfoEnabled()) {
-                        logger.info("Excluded Path from failures: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
+                        logger.info("Excluded Path: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
                     }
-                });
+                }
+
+                // failure url
+                final List<String> failureExcludePatterns = new ArrayList<>();
+                final List<String> excludedUrlList = ComponentUtil.getCrawlingConfigHelper().getExcludedUrlList(fileConfig.getConfigId());
+                if (excludedUrlList != null) {
+                    excludedUrlList.stream().filter(StringUtil::isNotBlank).map(String::trim).distinct().forEach(u -> {
+                        final String urlValue = Pattern.quote(u);
+                        crawler.addExcludeFilter(urlValue);
+                        failureExcludePatterns.add(urlValue);
+                        if (logger.isInfoEnabled()) {
+                            logger.info("Excluded Path from failures: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
+                        }
+                    });
+                }
+                startPaths.forEach(u -> warnExcludedStartUrl(fileConfig.getName(), "path", u, excludePatterns, failureExcludePatterns));
+
+                if (logger.isDebugEnabled()) {
+                    logger.debug("Crawling {}", CredentialUrlUtil.removeUserInfoInText(pathsStr));
+                }
+
+                crawler.setBackground(true);
+                crawler.setThreadPriority(crawlerPriority);
+
+                crawlerList.add(crawler);
+                crawlerStatusList.add(Constants.READY);
+            } catch (final Exception e) {
+                skippedConfigList.add(skipCrawlConfig(crawler, fileConfig.getName(), fileConfig.getId(), e));
             }
-            startPaths.forEach(u -> warnExcludedStartUrl(fileConfig.getName(), "path", u, excludePatterns, failureExcludePatterns));
-
-            if (logger.isDebugEnabled()) {
-                logger.debug("Crawling {}", CredentialUrlUtil.removeUserInfoInText(pathsStr));
-            }
-
-            crawler.setBackground(true);
-            crawler.setThreadPriority(crawlerPriority);
-
-            crawlerList.add(crawler);
-            crawlerStatusList.add(Constants.READY);
         }
 
         // the crawlers are not started yet
@@ -551,6 +565,39 @@ public class WebFsIndexHelper {
             throw new FessSystemException("Some URLs were not crawled because a request to the search engine failed: "
                     + CredentialUrlUtil.removeUserInfoInText(crawlFailure.toString()));
         }
+        // the other configs have been crawled, but not all of them: the crawl is not a success
+        if (!skippedConfigList.isEmpty()) {
+            throw new FessSystemException(
+                    "Some crawl configs were not crawled because they could not be set up: " + String.join("; ", skippedConfigList));
+        }
+    }
+
+    /**
+     * Gives up a crawl config whose crawler could not be set up, for example because a stored password cannot be
+     * decrypted after {@code app.cipher.key} was changed. The other configs are crawled, and its documents are
+     * left as they are. What was already set up for its session is removed with that of the other sessions.
+     *
+     * @param crawler The crawler that was being set up
+     * @param name The name of the config
+     * @param id The ID of the config
+     * @param e Why the crawler could not be set up
+     * @return The name and ID of the config, for the message that fails the crawl
+     */
+    protected String skipCrawlConfig(final Crawler crawler, final String name, final String id, final Exception e) {
+        if (e instanceof CipherFailureException) {
+            logger.error("[{}] Failed to set up the crawl config, so it is not crawled: id={}, error={}", name, id,
+                    CredentialUrlUtil.removeUserInfoInText(e.toString()));
+            logger.debug("Failed to set up the crawl config: id={}", id, e);
+        } else {
+            // nothing says what an unexpected failure is but its stack trace
+            logger.error("[{}] Failed to set up the crawl config, so it is not crawled: id={}", name, id, e);
+        }
+        try {
+            crawler.close();
+        } catch (final Exception ex) {
+            logger.warn("Failed to close the crawler.", ex);
+        }
+        return "name=" + name + ", id=" + id;
     }
 
     /**

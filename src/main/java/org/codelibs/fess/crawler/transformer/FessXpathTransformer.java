@@ -22,6 +22,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -329,17 +330,37 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
     }
 
     /**
-     * Normalizes the extracted data, particularly handling title normalization.
+     * Normalizes the extracted data, particularly handling title normalization. A title that a crawl config rule
+     * appended to is multi-valued: each value is normalized and kept, and blank ones are dropped.
      *
      * @param responseData the response data from crawling
      * @param dataMap the data map containing extracted field values
      */
     protected void normalizeData(final ResponseData responseData, final Map<String, Object> dataMap) {
         final Object titleObj = dataMap.get(fessConfig.getIndexFieldTitle());
-        if (titleObj != null) {
-            dataMap.put(fessConfig.getIndexFieldTitle(),
-                    ComponentUtil.getDocumentHelper().getTitle(responseData, titleObj.toString(), dataMap));
+        if (titleObj == null) {
+            return;
         }
+        final DocumentHelper documentHelper = ComponentUtil.getDocumentHelper();
+        if (titleObj instanceof Object[] || titleObj instanceof Collection<?>) {
+            dataMap.put(fessConfig.getIndexFieldTitle(),
+                    flattenValues(titleObj).map(value -> documentHelper.getTitle(responseData, value.toString(), dataMap))
+                            .filter(StringUtil::isNotBlank)
+                            .toArray(String[]::new));
+        } else {
+            dataMap.put(fessConfig.getIndexFieldTitle(), documentHelper.getTitle(responseData, titleObj.toString(), dataMap));
+        }
+    }
+
+    // a script can nest arrays and lists in the values; null is what a page without the node gives
+    private Stream<?> flattenValues(final Object value) {
+        if (value instanceof final Object[] values) {
+            return Arrays.stream(values).flatMap(this::flattenValues);
+        }
+        if (value instanceof final Collection<?> values) {
+            return values.stream().flatMap(this::flattenValues);
+        }
+        return Stream.ofNullable(value);
     }
 
     /**

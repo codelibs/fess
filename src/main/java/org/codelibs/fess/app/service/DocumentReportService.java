@@ -35,6 +35,7 @@ import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.taglib.FessFunctions;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CsvUtil;
+import org.codelibs.fess.util.DocumentUtil;
 import org.codelibs.fesen.opensearch.action.search.SearchResponse;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
@@ -474,7 +475,7 @@ public class DocumentReportService {
             return doc;
         }
         doc.put(DOC_URL, source.get(fessConfig.getIndexFieldUrl()));
-        doc.put(DOC_TITLE, source.get(fessConfig.getIndexFieldTitle()));
+        doc.put(DOC_TITLE, DocumentUtil.getValue(source, fessConfig.getIndexFieldTitle(), String.class));
         doc.put(DOC_FILENAME, source.get(fessConfig.getIndexFieldFilename()));
         doc.put(DOC_CONTENT_LENGTH, source.get(fessConfig.getIndexFieldContentLength()));
         final Object lastModified = source.get(fessConfig.getIndexFieldLastModified());
