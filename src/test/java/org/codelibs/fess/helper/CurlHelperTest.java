@@ -18,9 +18,15 @@ package org.codelibs.fess.helper;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.security.KeyStore;
+import java.security.cert.X509Certificate;
+import java.util.Base64;
 import java.lang.reflect.Field;
 
 import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 
 import org.codelibs.curl.Curl;
 import org.codelibs.curl.CurlRequest;
@@ -147,6 +153,30 @@ public class CurlHelperTest extends UnitFessTestCase {
         // Should handle non-existent certificate gracefully
         SSLSocketFactory sslSocketFactory = getSSLSocketFactory(curlHelper);
         assertNull(sslSocketFactory);
+    }
+
+    @Test
+    public void test_loadCertificates_readsAllCertificates() throws Exception {
+        // any certificates will do, so use two of the JVM
+        final TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        factory.init((KeyStore) null);
+        final X509Certificate[] issuers = ((X509TrustManager) factory.getTrustManagers()[0]).getAcceptedIssuers();
+        final Base64.Encoder encoder = Base64.getMimeEncoder(64, new byte[] { '\n' });
+        final StringBuilder buf = new StringBuilder();
+        for (int i = 0; i < 2; i++) {
+            buf.append("-----BEGIN CERTIFICATE-----\n")
+                    .append(encoder.encodeToString(issuers[i].getEncoded()))
+                    .append("\n-----END CERTIFICATE-----\n");
+        }
+        final File file = File.createTempFile("bundle", ".pem");
+        try {
+            Files.writeString(file.toPath(), buf);
+            final KeyStore keyStore = curlHelper.loadCertificates(file.getAbsolutePath());
+            assertEquals(2, keyStore.size());
+            assertNotNull(keyStore.getCertificateAlias(issuers[1]));
+        } finally {
+            file.delete();
+        }
     }
 
     @Test
