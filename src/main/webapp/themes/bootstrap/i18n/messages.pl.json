@@ -64,6 +64,7 @@
   "chat.thinking": "Myślę...",
   "error.network": "Błąd sieci. Sprawdź połączenie.",
   "error.server": "Błąd serwera. Spróbuj ponownie później.",
+  "error.rebuild_in_progress": "Zmiany nie są przyjmowane podczas przebudowy indeksów konfiguracji. Spróbuj ponownie po zakończeniu przebudowy.",
   "error.auth_required": "Zaloguj się, aby kontynuować.",
   "error.rate_limit": "Zbyt wiele żądań. Zwolnij.",
   "error.auth_error": "Usługa czatu nie jest poprawnie skonfigurowana. Skontaktuj się z administratorem witryny.",

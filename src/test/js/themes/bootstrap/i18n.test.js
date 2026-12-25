@@ -12,7 +12,7 @@
 // keeps that document mutation from leaking.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { installFetch, jsonResponse } from "../../helpers/net.js";
@@ -33,6 +33,24 @@ function setLanguage(value) {
 
 beforeEach(resetDom);
 afterEach(() => vi.unstubAllGlobals());
+
+// A change refused during a rebuild of the configuration indices reads as the admin pages say it
+// (errors.read_only_during_rebuild), in every locale the theme ships.
+describe("error.rebuild_in_progress", () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  const bundleDir = resolve(repoRoot, "src/main/webapp/themes/bootstrap/i18n");
+  const locales = readdirSync(bundleDir).map((f) => f.slice("messages.".length, -".json".length));
+
+  it("is checked against all 16 bundles", () => expect(locales).toHaveLength(16));
+
+  it.each(locales)("says in %s what fess_message says", (locale) => {
+    const properties = readFileSync(
+      resolve(repoRoot, `src/main/resources/fess_message_${locale.replace("-", "_")}.properties`), "utf8");
+    const expected = properties.split("\n").find((line) => line.startsWith("errors.read_only_during_rebuild="));
+    const bundle = JSON.parse(readFileSync(resolve(bundleDir, `messages.${locale}.json`), "utf8"));
+    expect(bundle["error.rebuild_in_progress"]).toBe(expected.slice(expected.indexOf("=") + 1));
+  });
+});
 
 describe("pickLocale", () => {
   it.each([

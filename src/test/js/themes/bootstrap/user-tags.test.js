@@ -52,6 +52,9 @@ const hex = (n) => n.toString(16).padStart(64, "0");
 const V = { a: "YQ:dXNlcg", b: "Yg:b3RoZXI", proposal: "cHJvcG9zYWw:dXNlcg", draft: "ZHJhZnQ:b3RoZXI", old: "b2xk:dXNlcg" };
 const ID = { a: hex(0xa), b: hex(0xb), c: hex(0xc) };
 
+/** The answer to a write while the configuration indices are rebuilt. */
+const REBUILD = { name: "ApiError", code: "service_unavailable", httpStatus: 503, details: { reason: "rebuild_in_progress" } };
+
 function config({ userTag = true } = {}) {
   return { features: { user_tag: userTag } };
 }
@@ -400,6 +403,30 @@ describe("tag editor", () => {
     expect(modalShow).toHaveBeenCalledTimes(2);
   });
 
+  it("says that an add or a removal is not accepted during a rebuild, in the editor", async () => {
+    docTagsAnswer = { status: 0, doc_id: "d1", tags: [DOC_TAG(ID.a, V.a, "a")], addable: [DOC_TAG(ID.c, "Yw:dXNlcg", "c")] };
+    await openEditor();
+
+    api.post.mockRejectedValueOnce(REBUILD);
+    await add("x");
+    expect(errorBox().textContent).toBe("error.rebuild_in_progress");
+    expect(errorBox().classList.contains("d-none")).toBe(false);
+    expect(input().value).toBe("x");
+
+    api.post.mockRejectedValueOnce(REBUILD);
+    addableButtons()[0].click();
+    await settle();
+    expect(errorBox().textContent).toBe("error.rebuild_in_progress");
+
+    api.del.mockRejectedValueOnce(REBUILD);
+    editorItems()[0].querySelector("button.tag-remove").click();
+    await settle();
+    expect(errorBox().textContent).toBe("error.rebuild_in_progress");
+    expect(chipTexts()).toEqual(["a"]);
+    expect(pending().classList.contains("d-none")).toBe(true);
+    expect(modalShow).not.toHaveBeenCalled();
+  });
+
   it("shows the server's message for a 400 or 409 and a generic one for other failures", async () => {
     await openEditor();
     api.post.mockRejectedValueOnce({ code: "invalid_request", httpStatus: 400, message: "too many tags" });
@@ -700,6 +727,39 @@ describe("My tags panel", () => {
     await settle();
     expect(errorBox().textContent).toBe("a tag with the name already exists");
     expect(errorBox().classList.contains("d-none")).toBe(false);
+    expect(modalShow).not.toHaveBeenCalled();
+  });
+
+  it("says that a rename, a share change or a delete is not accepted during a rebuild", async () => {
+    await openPanel();
+    const shownError = () => {
+      expect(errorBox().textContent).toBe("error.rebuild_in_progress");
+      expect(errorBox().classList.contains("d-none")).toBe(false);
+    };
+
+    api.put.mockRejectedValueOnce(REBUILD);
+    rows()[0].querySelector(".my-tag-rename").click();
+    rows()[0].querySelector("input.my-tag-name-input").value = "gamma";
+    rows()[0].querySelector("form").dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    shownError();
+    rows()[0].querySelector(".my-tag-cancel").click();
+
+    api.put.mockRejectedValueOnce(REBUILD);
+    const box = rows()[0].querySelector("input.my-tag-shared");
+    box.click();
+    await settle();
+    shownError();
+    expect(box.checked).toBe(false);
+    expect(box.disabled).toBe(false);
+
+    api.del.mockRejectedValueOnce(REBUILD);
+    rows()[1].querySelector(".my-tag-delete").click();
+    rows()[1].querySelector(".my-tag-confirm-delete").click();
+    await settle();
+    shownError();
+    expect(rows()).toHaveLength(2);
+    expect(pending().classList.contains("d-none")).toBe(true);
     expect(modalShow).not.toHaveBeenCalled();
   });
 

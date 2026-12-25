@@ -97,6 +97,7 @@ function passkeyErrorMessage(err) {
   const reason = err && err.details && err.details.reason;
   if (reason === "invalid_current_password") return t("profile.error_wrong_current");
   if (reason === "current_password_required") return t("profile.error_blank_password");
+  if (reason === "rebuild_in_progress") return t("error.rebuild_in_progress");
   if (reason === "registration_failed" || reason === "label_required" || reason === "label_too_long"
     || reason === "label_invalid_characters" || reason === "too_many_passkeys") {
     return t("profile.passkey_error_register");

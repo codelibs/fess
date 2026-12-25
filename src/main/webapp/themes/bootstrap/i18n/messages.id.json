@@ -64,6 +64,7 @@
   "chat.thinking": "Sedang berpikir...",
   "error.network": "Kesalahan jaringan. Periksa koneksi Anda.",
   "error.server": "Kesalahan server. Coba lagi nanti.",
+  "error.rebuild_in_progress": "Perubahan tidak diterima selama indeks konfigurasi sedang dibangun ulang. Coba lagi setelah pembangunan ulang selesai.",
   "error.auth_required": "Silakan masuk untuk melanjutkan.",
   "error.rate_limit": "Terlalu banyak permintaan. Harap perlambat.",
   "error.auth_error": "Layanan obrolan belum dikonfigurasi dengan benar. Silakan hubungi administrator situs Anda.",
