@@ -18,7 +18,6 @@ package org.codelibs.fess.ds;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -31,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -159,8 +157,7 @@ public class DataStoreFactory {
      * Returns the example settings which data store plugins ship for the admin screen.
      *
      * <p>A plugin jar holds them as text files, because the web application does not load the classes of
-     * data store plugins: {@code fess_ds_template/<class simple name>/parameters.txt} and {@code script.txt},
-     * and optionally {@code template.properties} with {@code clearDefaultPermission=true}.</p>
+     * data store plugins: {@code fess_ds_template/<class simple name>/parameters.txt} and {@code script.txt}.</p>
      *
      * @return the templates keyed by data store name, never null
      */
@@ -248,14 +245,7 @@ public class DataStoreFactory {
             return;
         }
         try {
-            final DataStoreTemplate template = new DataStoreTemplate(readTemplateFile(parameters), readTemplateFile(script));
-            final Path settings = dir.resolve("template.properties");
-            if (Files.exists(settings)) {
-                final Properties properties = new Properties();
-                properties.load(new StringReader(readTemplateFile(settings)));
-                template.setClearDefaultPermission(Constants.TRUE.equals(properties.getProperty("clearDefaultPermission")));
-            }
-            templates.put(name, template);
+            templates.put(name, new DataStoreTemplate(readTemplateFile(parameters), readTemplateFile(script)));
         } catch (final Exception e) {
             logger.warn("Failed to load the template of a data store: name={}", name, e);
         }

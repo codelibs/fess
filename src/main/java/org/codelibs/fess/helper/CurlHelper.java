@@ -17,6 +17,7 @@ package org.codelibs.fess.helper;
 
 import static org.codelibs.core.stream.StreamUtil.split;
 
+import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,6 +27,9 @@ import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
@@ -92,7 +96,7 @@ public class CurlHelper {
     }
 
     /**
-     * Loads all certificates of a file.
+     * Loads the certificates of a file. If it also has other data, such as a private key, the certificates before it are loaded.
      *
      * @param path the path of a file with one or more certificates
      * @return the key store with the certificates
@@ -102,16 +106,41 @@ public class CurlHelper {
     protected KeyStore loadCertificates(final String path) throws IOException, GeneralSecurityException {
         final KeyStore keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
         keyStore.load(null, null);
-        try (final InputStream in = new FileInputStream(path)) {
-            int index = 0;
-            for (final Certificate certificate : CertificateFactory.getInstance("X.509").generateCertificates(in)) {
-                keyStore.setCertificateEntry("ca" + index++, certificate);
-            }
+        int index = 0;
+        for (final Certificate certificate : readCertificates(path)) {
+            keyStore.setCertificateEntry("ca" + index++, certificate);
         }
         if (keyStore.size() == 0) {
             throw new CertificateException("No certificate in " + path);
         }
         return keyStore;
+    }
+
+    private Collection<? extends Certificate> readCertificates(final String path) throws IOException, GeneralSecurityException {
+        final CertificateFactory factory = CertificateFactory.getInstance("X.509");
+        final byte[] content;
+        try (final InputStream in = new FileInputStream(path)) {
+            content = in.readAllBytes();
+        }
+        try {
+            return factory.generateCertificates(new ByteArrayInputStream(content));
+        } catch (final CertificateException e) {
+            // the file has something else, such as a private key: use the certificates before it
+            final List<Certificate> certificates = new ArrayList<>();
+            final InputStream in = new ByteArrayInputStream(content);
+            try {
+                while (true) {
+                    certificates.add(factory.generateCertificate(in));
+                }
+            } catch (final CertificateException ignored) {
+                if (certificates.isEmpty()) {
+                    throw e;
+                }
+            }
+            logger.warn("The certificate_authorities file has data other than certificates: path={}, usedCertificates={}", path,
+                    certificates.size());
+            return certificates;
+        }
     }
 
     /**
@@ -177,6 +206,8 @@ public class CurlHelper {
         if (sslSocketFactory != null) {
             request.sslSocketFactory(sslSocketFactory);
         }
+        // no read timeout, because a request such as a reindex is answered when it is done
+        request.timeout(fessConfig.getFesenHttpConnectionTimeout(), 0);
         return request;
     }
 }

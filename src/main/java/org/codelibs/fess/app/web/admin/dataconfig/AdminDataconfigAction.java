@@ -484,7 +484,6 @@ public class AdminDataconfigAction extends FessAdminAction {
                 map.put("handlerName", name);
                 map.put("parameters", template.getParameters());
                 map.put("script", template.getScript());
-                map.put("clearDefaultPermission", Boolean.toString(template.isClearDefaultPermission()));
                 itemList.add(map);
             }
         }
@@ -520,7 +519,6 @@ public class AdminDataconfigAction extends FessAdminAction {
             registerRolesAndLabels(data);
             registerHandlerNames(data);
             RenderDataUtil.register(data, "dataStoreTemplateItems", getDataStoreTemplateItems());
-            RenderDataUtil.register(data, "defaultPermission", fessConfig.getSearchDefaultDisplayPermission());
         });
     }
 

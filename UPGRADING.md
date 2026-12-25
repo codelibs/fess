@@ -252,7 +252,8 @@ monitor or client that expects `400`. An over-long request header is still answe
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
-`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, `rank.fusion.mode`, the
+`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, `rank.fusion.mode`,
+`search_engine.http.connection_timeout`, `search_engine.http.socket_timeout`, the
 `bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception`,
 `crawler.ignore.max.content.length.exception`, the `crawler.document.tika.*` keys, `crawler.data.max.bytes`, `crawler.document.max.content.length` and
 `crawler.document.max.content.length.mimetypes`. Fess uses the value it ships for each of them and writes a warning
@@ -420,9 +421,16 @@ is changing users or registering them in bulk.
 
 If Fess stops during a rebuild, an index named `<index name>.backup.<timestamp>` can be left. Fess does not delete it,
 and it may be the only complete copy of the documents: the original index can be missing or partly filled, and Fess
-creates a missing index again at startup with the default data. Before you delete a backup, check that your own settings
-and users are in the original index, for example by comparing the document counts of the two, and recover them from the
-backup if they are not. After that, if saving keeps failing, run the rebuild again.
+creates a missing index again at startup with the default data. A copy that the rebuild started runs in OpenSearch and
+can go on after Fess has stopped, so first wait until `GET /_tasks?actions=*reindex` lists no task. Before you delete a
+backup, check that your own settings and users are in the original index, and recover them from the backup if they are
+not. Do not judge this by the document counts alone: an index with only the default data can have as many documents as
+the backup. One that has some of your data but fewer documents than the backup may be only partly restored: add the
+missing ones with a `_reindex` request that has `"op_type": "create"` (and `"conflicts": "proceed"`), which leaves
+existing documents as they are. Do not copy a backup over an index that already has your data without these settings,
+because that overwrites what was changed since the backup was made. Even with them, documents deleted since then come
+back. Once the documents are recovered, run the rebuild again for the same indices: a user index can still reject
+writes, and a recreated index can lack its aliases, so that Admin > Backup can leave it out.
 
 **Scheduled jobs do not start while the configuration or user indices are rebuilt.** A job that is due then is not run
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
@@ -517,6 +525,11 @@ General screen turned off.
 upgrade are not matched: the typed text is compared with the new `originalSearchWord` field of the search log, which
 only 15.11 writes. They are still listed when the empty box is clicked, and they match again once they are searched
 again. Fess adds the field to the existing search log index at startup.
+
+**Requests to the search engine now time out.** Until 15.10 a search engine that stopped answering held the threads of
+Fess until a restart. Fess now gives up connecting after 10 seconds (`search_engine.http.connection_timeout`) and
+waiting for data after 5 minutes (`search_engine.http.socket_timeout`). If you raised one of the timeouts such as
+`index.bulk.timeout` to 5 minutes or more, raise `search_engine.http.socket_timeout` above it. `0` turns a timeout off.
 
 **The Playwright crawler gives web authentication only to the configured servers.** Until 15.10, the user name and
 password of the first BASIC, DIGEST or NTLM web authentication were given to every server that asked for them. With the

@@ -885,3 +885,27 @@ describe("Logout from the header", () => {
     expect(localStorage.length).toBe(0);
   });
 });
+
+describe("the example setting of a data store", () => {
+  const dataConfigForm = `
+<section class="content"><form>
+  <select id="handlerName"><option value="SyncedDataStore" selected>SyncedDataStore</option></select>
+  <template data-handler="SyncedDataStore" data-parameters="url=" data-script="url=url"></template>
+  <div id="insertExampleBox" hidden>
+    <button type="button" id="insertExample">Insert</button>
+  </div>
+  <div id="insertExampleRefused" hidden></div>
+  <textarea id="handlerParameter"></textarea>
+  <textarea id="handlerScript"></textarea>
+  <textarea id="permissions">{role}guest</textarea>
+</form></section>`;
+
+  it("fills the parameters and the script and leaves the permissions as they were", () => {
+    mount(dataConfigForm);
+    document.getElementById("insertExample").click();
+
+    expect(document.getElementById("handlerParameter").value).toBe("url=");
+    expect(document.getElementById("handlerScript").value).toBe("url=url");
+    expect(document.getElementById("permissions").value).toBe("{role}guest");
+  });
+});
