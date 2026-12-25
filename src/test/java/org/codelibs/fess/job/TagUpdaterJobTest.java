@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.job;
 
+import org.codelibs.fess.exception.JobProcessingException;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -292,5 +294,16 @@ public class TagUpdaterJobTest extends UnitFessTestCase {
         assertTrue(searchedIndices.isEmpty());
         assertTrue(updates.isEmpty());
         assertTrue(result.contains("disabled"), result);
+    }
+
+    @Test
+    public void test_execute_doesNotWriteWhileTheDocumentsAreReindexed() {
+        registerMaintenanceHelper(true);
+        addDoc("d1", "http://b/", "old", null);
+
+        assertThrows(JobProcessingException.class, () -> new TagUpdaterJob().execute());
+
+        assertTrue(searchedIndices.isEmpty());
+        assertTrue(updates.isEmpty());
     }
 }

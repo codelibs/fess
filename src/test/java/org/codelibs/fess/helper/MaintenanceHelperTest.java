@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.helper;
 
+import org.codelibs.fess.exception.JobProcessingException;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
@@ -355,6 +356,15 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
         final List<String> runningJobNames = new ArrayList<>();
 
+        final List<Long> leaseDeadlines = new ArrayList<>();
+
+        @Override
+        public boolean tryStartLease(final String leaseName, final long deadline) {
+            leaseDeadlines.add(deadline);
+            requested.add(leaseName);
+            return acquirable;
+        }
+
         @Override
         public List<String> getRunningJobNames() {
             return runningJobNames;
@@ -433,7 +443,55 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
         assertEquals("host1", result.hostname());
         assertEquals(List.of("reindex"), coordinator.requested);
+        // a lease that no time limit ends
+        assertEquals(List.of(Long.MAX_VALUE), coordinator.leaseDeadlines);
         assertTrue(coordinator.released.isEmpty());
+    }
+
+    @Test
+    public void test_startReindex_jobStartingWhileTheLockIsTakenIsNotMissed() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public List<String> getRunningJobNames() {
+                return requested.isEmpty() ? List.of() : List.of("Default Crawler");
+            }
+        };
+
+        final OperationResult result = helperThatMustNotTouchIndices(coordinator).startReindex(true, false, "5", "0-1");
+
+        assertEquals(Outcome.JOBS_RUNNING, result.outcome());
+        assertEquals("Default Crawler", result.jobNames());
+        assertEquals(List.of("reindex"), coordinator.released);
+    }
+
+    @Test
+    public void test_startReindex_secondJobLookupFails_releasesLock() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public List<String> getRunningJobNames() {
+                if (!requested.isEmpty()) {
+                    throw new IllegalStateException("lookup failed");
+                }
+                return List.of();
+            }
+        };
+
+        assertThrows(IllegalStateException.class, () -> helperThatMustNotTouchIndices(coordinator).startReindex(true, false, "5", "0-1"));
+
+        assertEquals(List.of("reindex"), coordinator.released);
+    }
+
+    @Test
+    public void test_checkNotReindexing() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final MaintenanceHelper helper = helperWith(coordinator, failingClient());
+        helper.checkNotReindexing();
+        assertFalse(helper.isReindexing());
+
+        coordinator.addOperation("reindex", "host1", 1000L);
+
+        assertTrue(helper.isReindexing());
+        assertThrows(JobProcessingException.class, helper::checkNotReindexing);
     }
 
     @Test
@@ -512,6 +570,15 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
     @Test
     public void test_startReindex_copyLeavesTheClientThreadPoolFree() throws Exception {
+        assertLockHeldUntilTheCopyEnds(true);
+    }
+
+    @Test
+    public void test_startReindex_withoutReplacingTheAliases_holdsTheLockUntilTheCopyEnds() throws Exception {
+        assertLockHeldUntilTheCopyEnds(false);
+    }
+
+    private void assertLockHeldUntilTheCopyEnds(final boolean replaceAliases) throws Exception {
         // stands for the pool of the client, which runs the listeners and which searches share
         final ExecutorService clientPool = Executors.newSingleThreadExecutor();
         final CountDownLatch copying = new CountDownLatch(1);
@@ -541,7 +608,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
             @Override
             public boolean copyDocIndex(final String fromIndex, final String toIndex, final boolean waitForCompletion) {
-                calls.add("copy");
+                calls.add("copy:waitForCompletion=" + waitForCompletion);
                 daemon.set(Thread.currentThread().isDaemon());
                 copying.countDown();
                 try {
@@ -558,7 +625,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             }
         };
         try {
-            assertEquals(Outcome.STARTED, helperWith(coordinator, client).startReindex(true, false, "5", "0-1").outcome());
+            assertEquals(Outcome.STARTED, helperWith(coordinator, client).startReindex(replaceAliases, false, "5", "0-1").outcome());
 
             assertTrue(copying.await(10, TimeUnit.SECONDS));
             // a request of the client, such as a search, is answered while the documents are copied
@@ -568,7 +635,11 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
             finishCopy.countDown();
             assertTrue(done.await(10, TimeUnit.SECONDS));
-            assertEquals(List.of("health", "mapping", "copy", "alias"), calls);
+            final List<String> expected = new ArrayList<>(List.of("health", "mapping", "copy:waitForCompletion=true"));
+            if (replaceAliases) {
+                expected.add("alias");
+            }
+            assertEquals(expected, calls);
             assertEquals(List.of("reindex"), coordinator.released);
         } finally {
             finishCopy.countDown();
@@ -694,8 +765,8 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     private StubCoordinatorHelper releaseCountingCoordinator(final CountDownLatch done) {
         return new StubCoordinatorHelper() {
             @Override
-            public void completeOperation(final String operationName) {
-                super.completeOperation(operationName);
+            public void completeLease(final String leaseName) {
+                super.completeLease(leaseName);
                 done.countDown();
             }
         };

@@ -35,6 +35,7 @@ import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.exec.Crawler;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.ProcessHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -209,6 +210,9 @@ public class CrawlJob extends ExecJob {
 
     @Override
     public String execute() {
+        // what is crawled during a reindex would be missing from the new index
+        ComponentUtil.getComponent(MaintenanceHelper.class).checkNotReindexing();
+
         //   check # of crawler processes
         final int maxCrawlerProcesses = ComponentUtil.getFessConfig().getJobMaxCrawlerProcessesAsInteger();
         if (maxCrawlerProcesses > 0) {

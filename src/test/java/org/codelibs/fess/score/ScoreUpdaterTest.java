@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.score;
 
+import org.codelibs.fess.exception.JobProcessingException;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -297,5 +299,25 @@ public class ScoreUpdaterTest extends UnitFessTestCase {
         public long process() {
             throw new RuntimeException("Runtime exception message");
         }
+    }
+
+    @Test
+    public void test_execute_doesNotRunBoostersWhileTheDocumentsAreReindexed() {
+        registerMaintenanceHelper(true);
+        // without a booster nothing is written
+        assertEquals("", scoreUpdater.execute());
+
+        final List<String> calls = new ArrayList<>();
+        scoreUpdater.addScoreBooster(new ScoreBooster() {
+            @Override
+            public long process() {
+                calls.add("booster");
+                return 1L;
+            }
+        });
+
+        assertThrows(JobProcessingException.class, scoreUpdater::execute);
+
+        assertEquals(List.of(), calls);
     }
 }

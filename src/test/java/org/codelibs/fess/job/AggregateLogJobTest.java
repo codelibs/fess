@@ -416,4 +416,15 @@ public class AggregateLogJobTest extends UnitFessTestCase {
 
         assertEquals(List.of("searchLog"), calls);
     }
+
+    @Test
+    public void test_execute_leavesTagChangesQueuedWhileTheDocumentsAreReindexed() {
+        final List<String> calls = registerTagMocks(true, false);
+        registerMaintenanceHelper(true);
+
+        aggregateLogJob.execute();
+
+        // the logs are stored, and the queue is not touched
+        assertEquals(List.of("searchLog"), calls);
+    }
 }

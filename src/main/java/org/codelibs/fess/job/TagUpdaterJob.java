@@ -30,6 +30,7 @@ import org.codelibs.fesen.opensearch.action.update.UpdateRequest;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 import org.codelibs.fesen.opensearch.script.Script;
 import org.codelibs.fesen.opensearch.script.ScriptType;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.TagTypeHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
@@ -77,6 +78,7 @@ public class TagUpdaterJob {
         if (!fessConfig.isUserTagEnabled()) {
             return "User tags are disabled.\n";
         }
+        ComponentUtil.getComponent(MaintenanceHelper.class).checkNotReindexing();
         final int batchSize = Math.max(1, fessConfig.getUserTagProcessBatchSizeAsInteger());
         final String index = fessConfig.getIndexDocumentUpdateIndex();
         final StringBuilder resultBuf = new StringBuilder();

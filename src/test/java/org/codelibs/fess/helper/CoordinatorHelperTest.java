@@ -1517,6 +1517,21 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_renewLeases_goesOnPastTheOperationTtlForALeaseWithoutATimeLimit() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 0);
+        assertTrue(helper.tryStartLease("reindex", Long.MAX_VALUE));
+        requests.clear();
+
+        helper.renewLeases();
+        helper.renewLeases();
+
+        // each renewal reads the lease and writes it
+        assertEquals(4, requests.size());
+    }
+
+    @Test
     public void test_renewLeases_leavesALeaseOfAnotherInstance() {
         setupMockFessConfig();
         final List<String> requests = new ArrayList<>();

@@ -31,6 +31,7 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.exec.ChunkVectorIndexer;
 import org.codelibs.fess.helper.ChunkVectorHelper;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.ProcessHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
@@ -70,6 +71,7 @@ public class ChunkVectorJob extends ExecJob {
             }
             return "Content chunker is disabled.";
         }
+        ComponentUtil.getComponent(MaintenanceHelper.class).checkNotReindexing();
 
         final StringBuilder resultBuf = new StringBuilder();
 

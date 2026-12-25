@@ -423,8 +423,20 @@ Generator, so try again if one of them is named. A script that cron starts at th
 so let it wait some seconds or try again. A job script that calls one of these operations counts too, so it is always
 refused. A job of a node that stopped or was restarted while the job ran counts for up to `coordinator.heartbeat.ttl`
 (3 minutes by default), and the jobs of a node of an earlier release are not seen at all. A job that starts after an
-operation has started is not stopped, and what it writes while a reindex copies the documents may be missing from the new
-index. Only "Rebuild Config Index" keeps jobs from starting, while it rebuilds the configuration or user indices.
+operation has started is not stopped, except for the jobs that write documents during a reindex (see the next paragraph)
+and for every job while "Rebuild Config Index" rebuilds the configuration or user indices.
+
+**The jobs that write documents fail while a reindex runs.** The crawl jobs (web, file and data store, the Default
+Crawler included), the content chunk vector indexer, the tag updater, the label updater, and the score booster when a
+booster is configured end at once, because what they wrote to the old index would be lost. `fess.log` has a WARN with
+`The job was not run because documents are being reindexed`, and so does the job log of a job with logging on. Run them
+again after the reindex, or leave them to their next schedule. This is so with "Replace Aliases" unchecked too, until
+the copy ends. Log aggregation goes on, and keeps the user tag changes until the reindex ends; a change beyond
+`user.tag.queue.max.size` is dropped with a WARN, and the Tag Updater restores it. The reindex stays locked until the
+copy ends, however long it takes, unless Fess can no longer read the task; when the node which runs it stops, the lock
+goes after `coordinator.heartbeat.ttl` (3 minutes by default). Changes made while the documents are copied through the
+search list (screen or API) or the documents API, and favorites and click counts added then, can still be missing from
+the new index, and a document deleted then can come back. The nodes of an earlier release run these jobs as before.
 
 **A document that is taken for a zip bomb is indexed with the beginning of its text, and the ratio is 2.** 15.10 rejected
 a text of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it
@@ -454,8 +466,8 @@ as `12`. An existing index keeps the old copy until you run Admin > Maintenance 
 checked. No re-crawl is needed. The default search engine type is not affected.
 
 **A restricted search engine user needs the `cluster:monitor/task/get` permission to reindex.** Fess reads the reindex
-task until it ends when "Replace Aliases" is checked or the configuration indices are rebuilt, and without the permission
-the copy counts as failed, so the aliases are not switched.
+task until it ends, also when "Replace Aliases" is unchecked, and when the configuration indices are rebuilt. Without the
+permission the copy counts as failed: the aliases are not switched, and the reindex is unlocked while the copy goes on.
 
 **A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
 `authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported
