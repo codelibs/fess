@@ -39,6 +39,7 @@ import org.codelibs.fess.exception.SettingChangedConcurrentlyException;
 import org.codelibs.fess.helper.PermissionHelper;
 import org.codelibs.fess.opensearch.config.exentity.AccessToken;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.ServerTimeDateConverter;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.JsonResponse;
 
@@ -189,7 +190,7 @@ public class ApiAdminAccesstokenAction extends FessApiAdminAction {
         copyBeanToBean(entity, body,
                 copyOp -> copyOp.exclude(Constants.PERMISSIONS, AdminAccesstokenAction.EXPIRED_TIME)
                         .excludeNull()
-                        .dateConverter(Constants.DEFAULT_DATETIME_FORMAT, AdminAccesstokenAction.EXPIRES));
+                        .converter(new ServerTimeDateConverter(Constants.DEFAULT_DATETIME_FORMAT), AdminAccesstokenAction.EXPIRES));
         final PermissionHelper permissionHelper = ComponentUtil.getPermissionHelper();
         body.permissions = stream(entity.getPermissions()).get(
                 stream -> stream.map(permissionHelper::decode).filter(StringUtil::isNotBlank).distinct().collect(Collectors.joining("\n")));
