@@ -43,6 +43,7 @@ import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingInfo;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingInfoParam;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
 import org.codelibs.fesen.opensearch.search.aggregations.AggregationBuilders;
 import org.codelibs.fesen.opensearch.search.aggregations.BucketOrder;
@@ -209,6 +210,22 @@ public class CrawlingInfoHelper {
         }
         logger.debug("infoMap: {}={} => {}", key, value, infoMap);
         infoMap.put(key, value);
+    }
+
+    /**
+     * Records a crawl config that was not crawled because it could not be set up, so that the job log and the
+     * crawling information can name it. Only the name and ID are recorded, without the user information of a URL
+     * in the name.
+     *
+     * @param name the name of the config
+     * @param id the ID of the config
+     */
+    public synchronized void addSkippedConfig(final String name, final String id) {
+        final String entry = "name=" + CredentialUrlUtil.removeUserInfoInText(name) + ", id=" + id;
+        final String entries = infoMap != null ? infoMap.get(Constants.CRAWLER_SKIPPED_CONFIGS) : null;
+        // the value is a keyword field, which the search engine refuses at 32,766 bytes or more
+        putToInfoMap(Constants.CRAWLER_SKIPPED_CONFIGS,
+                ComponentUtil.getSystemHelper().abbreviateLongText(entries != null ? entries + "; " + entry : entry));
     }
 
     /**

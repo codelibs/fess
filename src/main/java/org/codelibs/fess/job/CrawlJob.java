@@ -277,6 +277,7 @@ public class CrawlJob extends ExecJob {
         final TimeoutTask timeoutTask = createTimeoutTask();
         try {
             executeCrawler();
+            appendSkippedConfigs(resultBuf);
             ComponentUtil.getKeyMatchHelper().update();
         } catch (final JobProcessingException e) {
             throw e;
@@ -506,7 +507,10 @@ public class CrawlJob extends ExecJob {
                 if (processTimeout) {
                     out.append("Process is terminated due to ").append(timeout).append(" second exceeded.\n");
                 }
-                out.append("Exit Code: ").append(exitValue).append("\nOutput:\n").append(it.getOutput());
+                out.append("Exit Code: ").append(exitValue).append('\n');
+                // ahead of the output, the end of which is what a long job log loses
+                appendSkippedConfigs(out);
+                out.append("Output:\n").append(it.getOutput());
                 throw new JobProcessingException(out.toString());
             }
             completed = true;
@@ -527,6 +531,25 @@ public class CrawlJob extends ExecJob {
                 }
                 deleteTempDir(ownTmpDir);
             }
+        }
+    }
+
+    /**
+     * Appends to a job result the crawl configs that the crawler process skipped, which it has recorded on its
+     * crawling session. A process that was stopped or killed has recorded nothing.
+     *
+     * @param buf the job result
+     */
+    protected void appendSkippedConfigs(final StringBuilder buf) {
+        try {
+            // the crawler process names its session so
+            final String skippedConfigs =
+                    ComponentUtil.getCrawlingInfoHelper().getInfoMap(sessionId.replace('-', '_')).get(Constants.CRAWLER_SKIPPED_CONFIGS);
+            if (skippedConfigs != null) {
+                buf.append("Skipped Configs: ").append(skippedConfigs).append('\n');
+            }
+        } catch (final Exception e) {
+            logger.warn("Failed to read the skipped crawl configs: sessionId={}", sessionId, e);
         }
     }
 

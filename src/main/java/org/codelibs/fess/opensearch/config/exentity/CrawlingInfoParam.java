@@ -59,11 +59,8 @@ public class CrawlingInfoParam extends BsCrawlingInfoParam {
 
     public String getKeyMsg() {
         final Locale locale = ComponentUtil.getRequestManager().getUserLocale();
-        final String message = ComponentUtil.getMessageManager().getMessage(locale, "labels.crawling_info_" + getKey());
-        if (message == null || message.startsWith("???")) {
-            return getKey();
-        }
-        return message;
+        // a key without a label, from an imported CSV file for one, is shown as it is
+        return ComponentUtil.getMessageManager().findMessage(locale, "labels.crawling_info_" + getKey()).orElse(getKey());
     }
 
     @Override

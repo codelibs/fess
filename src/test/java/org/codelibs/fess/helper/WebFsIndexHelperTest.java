@@ -199,6 +199,9 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
             assertFalse(message, message.contains(UNDECRYPTABLE.substring(8)));
         }
 
+        // recorded for the job log and the crawling information, which are what the admin screens show
+        assertEquals("name=web-proxy, id=w2; name=web-auth, id=w3; name=file-auth, id=f1", recordedSkippedConfigs());
+
         assertEquals(List.of("web-first", "web-last", "file-last"), crawlers(true));
         assertEquals(List.of("web-proxy", "web-auth", "file-auth"), crawlers(false));
         setupCrawlers.values().forEach(crawler -> assertTrue(crawler.closed));
@@ -239,12 +242,15 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
         assertEquals(List.of("web-last", "file-last"), crawlers(true));
         assertEquals(List.of("web-empty", "file-empty"), crawlers(false));
         assertEquals(4, deletedSessions.size());
+        assertNull(recordedSkippedConfigs());
     }
 
     /** A secret that cannot be decrypted is explained by its message; anything else is logged with its stack trace. */
     @Test
     public void test_skipCrawlConfig_logsTheStackTraceOfAnUnexpectedFailureOnly() {
         final IllegalStateException unexpected = new IllegalStateException("unexpected");
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.register(new CrawlingInfoHelper(), "crawlingInfoHelper");
         final LogCapturingAppender appender = LogCapturingAppender.attach(WebFsIndexHelper.class);
         try {
             webFsIndexHelper.skipCrawlConfig(new SetupCrawler(), "first", "w1", unexpected);
@@ -258,6 +264,11 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
         } finally {
             appender.detach();
         }
+    }
+
+    private static String recordedSkippedConfigs() {
+        final Map<String, String> infoMap = ComponentUtil.getCrawlingInfoHelper().infoMap;
+        return infoMap == null ? null : infoMap.get("CrawlerSkippedConfigs");
     }
 
     private List<String> crawlers(final boolean executed) {

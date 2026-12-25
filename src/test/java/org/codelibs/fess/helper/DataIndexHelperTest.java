@@ -39,6 +39,7 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.core.security.exception.CipherFailureException;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 
 public class DataIndexHelperTest extends UnitFessTestCase {
@@ -122,6 +123,11 @@ public class DataIndexHelperTest extends UnitFessTestCase {
             @Override
             public String getIndexDocumentUpdateIndex() {
                 return "fess.search";
+            }
+
+            @Override
+            public Integer getMaxLogOutputLengthAsInteger() {
+                return 4000;
             }
         });
 
@@ -400,6 +406,40 @@ public class DataIndexHelperTest extends UnitFessTestCase {
         }.process();
 
         return swept.get();
+    }
+
+    // a data config with a secret that cannot be decrypted is not crawled, but the job succeeds, so its name has to be
+    // recorded for the job log
+    @Test
+    public void test_process_recordsTheSkippedConfigWithAnUndecryptableSecret() {
+        final CrawlingInfoHelper crawlingInfoHelper = new CrawlingInfoHelper();
+        ComponentUtil.register(crawlingInfoHelper, "crawlingInfoHelper");
+
+        runProcessAndCheckSweep(new FastMockDataStore() {
+            @Override
+            public void store(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams params) {
+                throw new CipherFailureException("Failed to decrypt a parameter: key=password");
+            }
+        });
+
+        assertNotNull(crawlingInfoHelper.infoMap);
+        assertEquals("name=test, id=config1", crawlingInfoHelper.infoMap.get("CrawlerSkippedConfigs"));
+    }
+
+    // a data store that fails while it crawls is not a skipped config
+    @Test
+    public void test_process_doesNotRecordADataStoreFailureAsSkipped() {
+        final CrawlingInfoHelper crawlingInfoHelper = new CrawlingInfoHelper();
+        ComponentUtil.register(crawlingInfoHelper, "crawlingInfoHelper");
+
+        runProcessAndCheckSweep(new FastMockDataStore() {
+            @Override
+            public void store(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams params) {
+                throw new IllegalStateException("source unreachable");
+            }
+        });
+
+        assertNull(crawlingInfoHelper.infoMap);
     }
 
     // a data store that goes on after a failed request to index returns normally

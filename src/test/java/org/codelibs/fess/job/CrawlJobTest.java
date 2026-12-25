@@ -16,13 +16,18 @@
 package org.codelibs.fess.job;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -1153,6 +1158,201 @@ public class CrawlJobTest extends UnitFessTestCase {
         assertTrue(line, line.contains("-Dfess.system.storage.secretkey=********"));
         assertFalse(line, line.contains("dummy-secret-value"));
         assertTrue(line, line.contains("-Dfess.thumbnail.path=thumbnails"));
+    }
+
+    // the crawler process records the configs it skipped on its crawling session; the job log of a failed crawl names them
+    // ahead of the process output, which is what is cut off when the job log is too long
+    @Test
+    public void test_executeCrawler_namesTheSkippedConfigsOfAFailedCrawl() throws Exception {
+        setUpCrawlerProcess(1, "output of the crawler");
+        registerSkippedConfigs("2026_1", "name=web, id=w1; name=file, id=f1");
+        crawlJob.sessionId("2026-1");
+
+        try {
+            crawlJob.executeCrawler();
+            fail("JobProcessingException expected");
+        } catch (final JobProcessingException e) {
+            assertEquals("Exit Code: 1\nSkipped Configs: name=web, id=w1; name=file, id=f1\nOutput:\noutput of the crawler\n",
+                    e.getMessage());
+        }
+    }
+
+    @Test
+    public void test_executeCrawler_failedCrawlWithoutSkippedConfigs() throws Exception {
+        setUpCrawlerProcess(1, "output of the crawler");
+        registerSkippedConfigs("another", "name=web, id=w1");
+        crawlJob.sessionId("20261109012345");
+
+        try {
+            crawlJob.executeCrawler();
+            fail("JobProcessingException expected");
+        } catch (final JobProcessingException e) {
+            assertEquals("Exit Code: 1\nOutput:\noutput of the crawler\n", e.getMessage());
+        }
+    }
+
+    // a data config that is skipped does not fail the crawler process, so the result of a successful job names it
+    @Test
+    public void test_execute_namesTheSkippedConfigsOfASuccessfulCrawl() throws Exception {
+        setUpCrawlerProcess(0, "");
+        registerSkippedConfigs("20261109012345", "name=data, id=d1");
+        crawlJob.sessionId("20261109012345");
+
+        final String result = crawlJob.execute();
+
+        assertTrue(result, result.contains("\nData Config Id: ALL\nSkipped Configs: name=data, id=d1\n"));
+    }
+
+    // the crawl has succeeded even if its session cannot be read
+    @Test
+    public void test_execute_crawlingSessionCannotBeRead() throws Exception {
+        setUpCrawlerProcess(0, "");
+        ComponentUtil.register(new CrawlingInfoHelper() {
+            @Override
+            public Map<String, String> getInfoMap(final String sessionId) {
+                throw new IllegalStateException("the index is not available");
+            }
+        }, "crawlingInfoHelper");
+        crawlJob.sessionId("20261109012345");
+
+        final String result = crawlJob.execute();
+
+        assertTrue(result, result.endsWith("\nData Config Id: ALL\n"));
+    }
+
+    private static void registerSkippedConfigs(final String sessionId, final String skippedConfigs) {
+        ComponentUtil.register(new CrawlingInfoHelper() {
+            @Override
+            public Map<String, String> getInfoMap(final String id) {
+                return sessionId.equals(id) ? Map.of("CrawlerSkippedConfigs", skippedConfigs) : Map.of();
+            }
+        }, "crawlingInfoHelper");
+    }
+
+    /** A crawl job whose crawler process is replaced by one that ends at once with the given exit code and output. */
+    private void setUpCrawlerProcess(final int exitValue, final String output) throws IOException {
+        final File webappDir = Files.createTempDirectory("webapp").toFile();
+        webappDir.deleteOnExit();
+        final ServletContext servletContext = (ServletContext) Proxy.newProxyInstance(ServletContext.class.getClassLoader(),
+                new Class<?>[] { ServletContext.class }, (proxy, method,
+                        args) -> "getRealPath".equals(method.getName()) ? new File(webappDir, (String) args[0]).getAbsolutePath() : null);
+        crawlJob = new CrawlJob() {
+            @Override
+            protected int getRunningJobCount() {
+                return 0;
+            }
+
+            @Override
+            protected ServletContext getServletContext() {
+                return servletContext;
+            }
+
+            @Override
+            protected void createSystemProperties(final List<String> cmdList, final File propFile) {
+                // the properties file is not needed in this test
+            }
+
+            @Override
+            protected void storeUnfinishedSession() {
+                // no crawling session in this test
+            }
+        };
+        ComponentUtil.register(new SystemHelper() {
+            @Override
+            public File createTempFile(final String prefix, final String suffix) {
+                try {
+                    final File file = File.createTempFile(prefix, suffix);
+                    file.deleteOnExit();
+                    return file;
+                } catch (final IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }, "systemHelper");
+        ComponentUtil.register(new ProcessHelper() {
+            @Override
+            public synchronized JobProcess startProcess(final String sessionId, final List<String> cmdList,
+                    final Consumer<ProcessBuilder> pbCall) {
+                return new JobProcess(endedProcess(exitValue, output));
+            }
+
+            @Override
+            public synchronized int destroyProcess(final String sessionId) {
+                return -1;
+            }
+        }, "processHelper");
+        ComponentUtil.register(new ThumbnailManager() {
+            @Override
+            public String getThumbnailPathOption() {
+                return "-Dfess.thumbnail.path=thumbnails";
+            }
+        }, "thumbnailManager");
+        ComponentUtil.register(new KeyMatchHelper() {
+            @Override
+            public void update() {
+                // no key matches in this test
+            }
+        }, "keyMatchHelper");
+        ComponentUtil.setFessConfig(new TestFessConfig() {
+            @Override
+            public String getJavaCommandPath() {
+                return "java";
+            }
+
+            @Override
+            public String getJobSystemPropertyFilterPattern() {
+                return null;
+            }
+
+            @Override
+            public String[] getJvmCrawlerOptionsAsArray() {
+                return new String[0];
+            }
+
+            @Override
+            public boolean isUseOwnTmpDir() {
+                return false;
+            }
+
+            @Override
+            public Integer getJobMaxCrawlerProcessesAsInteger() {
+                return 0;
+            }
+        });
+    }
+
+    private static Process endedProcess(final int exitValue, final String output) {
+        return new Process() {
+            @Override
+            public OutputStream getOutputStream() {
+                return OutputStream.nullOutputStream();
+            }
+
+            @Override
+            public InputStream getInputStream() {
+                return new ByteArrayInputStream(output.getBytes(StandardCharsets.UTF_8));
+            }
+
+            @Override
+            public InputStream getErrorStream() {
+                return InputStream.nullInputStream();
+            }
+
+            @Override
+            public int waitFor() {
+                return exitValue;
+            }
+
+            @Override
+            public int exitValue() {
+                return exitValue;
+            }
+
+            @Override
+            public void destroy() {
+                // already ended
+            }
+        };
     }
 
     // Test configuration class extending FessConfig.SimpleImpl
