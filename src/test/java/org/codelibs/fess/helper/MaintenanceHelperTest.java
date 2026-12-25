@@ -809,6 +809,42 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         };
     }
 
+    /** A reload closes the index that a reindex copies from, which fails the copy. */
+    @Test
+    public void test_startReindex_isNotStartedWhileTheDocumentIndexIsReloaded() {
+        // the reload appears only once the reindex lock is held: a check made before it would miss the reload
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public boolean isOperationRunning(final String operationName) {
+                return !requested.isEmpty() && super.isOperationRunning(operationName);
+            }
+        };
+        coordinator.addOperation("reload_doc_index", "host2", 1000L);
+
+        final OperationResult result = helperThatMustNotTouchIndices(coordinator).startReindex(true, false, "5", "0-1");
+
+        assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
+        assertEquals("host2", result.hostname());
+        assertEquals(List.of("reindex"), coordinator.releasedLeases);
+    }
+
+    @Test
+    public void test_reloadDocIndex_isNotStartedWhileDocumentsAreReindexed() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public boolean isOperationRunning(final String operationName) {
+                return !requested.isEmpty() && super.isOperationRunning(operationName);
+            }
+        };
+        coordinator.addOperation("reindex", "host1", 1000L);
+
+        final OperationResult result = helperThatMustNotTouchIndices(coordinator).reloadDocIndex();
+
+        assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
+        assertEquals("host1", result.hostname());
+        assertEquals(List.of("reload_doc_index"), coordinator.released);
+    }
+
     @Test
     public void test_reloadDocIndex_throws_releasesLock() {
         final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();

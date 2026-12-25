@@ -451,6 +451,14 @@ goes after `coordinator.heartbeat.ttl` (3 minutes by default). Changes made whil
 search list (screen or API) or the documents API, and favorites and click counts added then, can still be missing from
 the new index, and a document deleted then can come back. The nodes of an earlier release run these jobs as before.
 
+**Reindex and reloading the document index are not run at the same time.** A reload closes the index that a reindex
+copies from, which failed the reindex. While one of them runs on any node, the other one is not started and reports the
+operation as running on that node (the API answers HTTP 400). If a reload could not release its lock, reindex is refused
+too until the lock expires (`coordinator.operation.ttl`, 2 hours by default). The lock goes within
+`coordinator.heartbeat.ttl` if the node that holds it stays stopped, but a node restarted with the same host name and
+process ID still counts as its holder: delete the `reload_doc_index` document of the `fess_config.coordinator` index
+then.
+
 **A document that is taken for a zip bomb is indexed with the beginning of its text, and the ratio is 2.** 15.10 rejected
 a text of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it
 as a failure URL. 15.11 takes it for a zip bomb from 2 times, stops the extraction there, and indexes the document with
