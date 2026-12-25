@@ -1263,9 +1263,12 @@ public class SearchEngineClient implements Client {
      * Rebuilds configuration indices with the latest mappings.
      * Only indices matching the specified target prefixes are rebuilt.
      * The indices of the HTTP sessions and of the coordinator are not rebuilt; they are only created when missing.
-     * For each index: copies it to a backup index, deletes it, creates it again under the same name,
-     * copies the documents back, recreates its aliases, then deletes the backup.
+     * For each index: copies it to a backup index, deletes it, creates it again under the same name with
+     * its aliases, copies the documents back, then deletes the backup.
      * A backup index is kept when its documents cannot be confirmed to be back in the recreated index.
+     * <p>The aliases are part of the request that creates an index, so that a rebuild that stops later does not
+     * leave the index without them: Admin &gt; Backup reads the indices through their aliases, and startup adds
+     * none to an index that exists.</p>
      * <p>A user index rejects writes from before it is copied until it is deleted, so a change to a user,
      * role, group or passkey fails instead of being lost. Writes made after the index is deleted and before
      * its documents are back are not covered. The configuration and log indices stay writable, because
@@ -1317,14 +1320,14 @@ public class SearchEngineClient implements Client {
 
             if (!existsIndex(indexName)) {
                 logger.info("[Rebuild] Creating new index: {}", indexName);
-                if (!createIndex(configIndex, indexName)) {
+                if (!createIndex(configIndex, indexName, fessConfig.getIndexNumberOfShards(), fessConfig.getIndexAutoExpandReplicas(), true,
+                        getDocumentIndexAliases(configIndex))) {
                     logger.warn("[Rebuild] Failed to create index: {}", indexName);
                     success = false;
                     continue;
                 }
                 try {
                     addMapping(configIndex, configType, indexName, loadBulkData);
-                    createAlias(configIndex, indexName);
                 } catch (final Exception e) {
                     logger.warn("[Rebuild] Failed to set up index: {}", indexName, e);
                     success = false;
@@ -1365,6 +1368,9 @@ public class SearchEngineClient implements Client {
                     continue;
                 }
 
+                // read before anything is deleted; the backup index does not get them
+                final Map<String, Object> aliases = getDocumentIndexAliases(configIndex);
+
                 // 1. Create backup index with new mappings
                 if (!createIndex(configIndex, backupIndex)) {
                     logger.warn("[Rebuild] Failed to create backup index: {}", backupIndex);
@@ -1403,7 +1409,8 @@ public class SearchEngineClient implements Client {
                 }
                 boolean recreated = false;
                 try {
-                    recreated = createIndex(configIndex, indexName);
+                    recreated = createIndex(configIndex, indexName, fessConfig.getIndexNumberOfShards(),
+                            fessConfig.getIndexAutoExpandReplicas(), true, aliases);
                 } catch (final Exception e) {
                     // thrown while ConfigSync is unavailable, for example
                     logger.warn("[Rebuild] Failed to create index: {}", indexName, e);
@@ -1453,9 +1460,6 @@ public class SearchEngineClient implements Client {
                     }));
                 }
 
-                // 6. Recreate aliases on the rebuilt index
-                createAlias(configIndex, indexName);
-
                 if (!restored) {
                     if (!mapped) {
                         logger.error(
@@ -1474,7 +1478,7 @@ public class SearchEngineClient implements Client {
                     continue;
                 }
 
-                // 7. Delete backup
+                // 6. Delete backup
                 deleteIndex(backupIndex);
 
                 logger.info("[Rebuild] Completed rebuild for {}", indexName);
@@ -2072,11 +2076,11 @@ public class SearchEngineClient implements Client {
     }
 
     /**
-     * Reads the aliases of the document index from its alias configuration files, for creating
-     * them together with the index. The update alias is marked as the write index, so the search
-     * engine refuses to create a second index behind it.
+     * Reads the aliases of an index from its alias configuration files, for creating them together
+     * with the index: the document index, and the indices that a rebuild creates. The document update
+     * alias is marked as the write index, so the search engine refuses to create a second index behind it.
      *
-     * @param index the document index configuration name
+     * @param index the index configuration name
      * @return the alias definitions keyed by alias name, or an empty map when there is no alias configuration
      */
     protected Map<String, Object> getDocumentIndexAliases(final String index) {
