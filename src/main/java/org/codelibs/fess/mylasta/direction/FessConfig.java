@@ -2576,7 +2576,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'search_engine.http.socket_timeout'. <br>
      * The value is, e.g. 300000 <br>
-     * comment: Timeout (ms) for waiting for data from the search engine. 0 means no timeout. Keep it longer than the index.*.timeout values.
+     * comment: Timeout (ms) for waiting for data from the search engine. 0 means no timeout. Keep it longer than the index.*.timeout values, except index.health.timeout.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getSearchEngineHttpSocketTimeout();
@@ -2584,7 +2584,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /**
      * Get the value for the key 'search_engine.http.socket_timeout' as {@link Integer}. <br>
      * The value is, e.g. 300000 <br>
-     * comment: Timeout (ms) for waiting for data from the search engine. 0 means no timeout. Keep it longer than the index.*.timeout values.
+     * comment: Timeout (ms) for waiting for data from the search engine. 0 means no timeout. Keep it longer than the index.*.timeout values, except index.health.timeout.
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      * @throws NumberFormatException When the property is not integer.
      */
