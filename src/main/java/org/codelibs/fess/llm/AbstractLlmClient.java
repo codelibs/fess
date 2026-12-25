@@ -48,6 +48,7 @@ import org.codelibs.core.timer.TimeoutManager;
 import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
+import org.codelibs.fess.util.DocumentUtil;
 import org.lastaflute.web.LastaWebKey;
 import org.lastaflute.web.util.LaRequestUtil;
 
@@ -1383,7 +1384,7 @@ public abstract class AbstractLlmClient implements LlmClient {
         int totalChars = 0;
         boolean truncated = false;
         for (final Map<String, Object> doc : documents) {
-            final String title = (String) doc.get("title");
+            final String title = DocumentUtil.getValue(doc, "title", String.class);
             final String content = getStringValue(doc, "content");
             final String url = (String) doc.get("url");
 

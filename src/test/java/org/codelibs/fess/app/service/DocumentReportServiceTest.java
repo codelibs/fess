@@ -333,4 +333,13 @@ public class DocumentReportServiceTest extends UnitFessTestCase {
         assertNull(service.toReportDocument(Map.of()).get(DocumentReportService.DOC_LAST_MODIFIED));
         assertTrue(service.toReportDocument(null).isEmpty());
     }
+
+    @Test
+    public void test_toReportDocument_multiValuedTitle() {
+        final TestService service = new TestService(new TestFessConfig());
+        final Map<String, Object> source = new HashMap<>();
+        source.put("title", List.of("Page Title", "Fixed Title"));
+
+        assertEquals("Page Title", service.toReportDocument(source).get(DocumentReportService.DOC_TITLE));
+    }
 }

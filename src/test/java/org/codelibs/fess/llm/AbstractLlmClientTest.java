@@ -395,6 +395,35 @@ public class AbstractLlmClientTest extends UnitFessTestCase {
         assertFalse(systemMsg.contains("second chunk]"));
     }
 
+    @Test
+    public void test_generateSummaryResponse_listTitleUsesTheFirstValue() {
+        client.setTestContextMaxChars(10000);
+        client.setTestSystemPrompt("system");
+        client.setTestSummarySystemPrompt("{{systemPrompt}}\n{{documentContent}}\n{{languageInstruction}}");
+
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("title", List.of("Page Title", "Fixed Title"));
+        doc.put("url", "http://example.com/appended");
+        doc.put("content", "body");
+
+        final StringBuilder captured = new StringBuilder();
+        client.setStreamChatCapture((request, callback) -> {
+            for (final LlmMessage msg : request.getMessages()) {
+                if ("system".equals(msg.getRole())) {
+                    captured.append(msg.getContent());
+                }
+            }
+            callback.onChunk("response", true);
+        });
+
+        // Must not throw ClassCastException when a crawl rule appended to the title.
+        client.generateSummaryResponse("summarize", List.of(doc), Collections.emptyList(), (chunk, done) -> {});
+
+        final String systemMsg = captured.toString();
+        assertTrue(systemMsg.contains("Title: Page Title\n"), systemMsg);
+        assertFalse(systemMsg.contains("Fixed Title"), systemMsg);
+    }
+
     // ========== summarizeDocumentPart (map step of a long-document chat) ==========
 
     @Test

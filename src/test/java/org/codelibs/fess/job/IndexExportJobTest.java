@@ -444,6 +444,16 @@ public class IndexExportJobTest extends UnitFessTestCase {
     // --- buildHtml() tests ---
 
     @Test
+    public void test_buildHtml_multiValuedTitle() {
+        final Map<String, Object> source = new LinkedHashMap<>();
+        source.put("title", List.of("Page Title", "Fixed Title"));
+
+        final String html = new HtmlIndexExportFormatter().format(source, Collections.emptySet());
+
+        assertTrue(html.contains("<title>Page Title</title>"), html);
+    }
+
+    @Test
     public void test_buildHtml_basicDocument() {
         final Map<String, Object> source = new LinkedHashMap<>();
         source.put("title", "Test Title");
