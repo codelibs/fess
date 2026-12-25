@@ -361,9 +361,9 @@ public class OpenSearchEmbeddingClient extends AbstractEmbeddingClient {
      * @param texts the texts to embed, in the form to send as-is to the API
      * @return the parsed vectors, one per input text, in the same order
      * @throws RetryableEmbeddingException if the provider could not be reached or kept failing with a
-     *         retryable condition through every attempt, answered {@code 402} (an empty balance), or
-     *         rejected the request while no node has the model loaded (see
-     *         {@link #isModelLoadedOnNoNode()}): nothing that says the texts are at fault
+     *         retryable condition through every attempt, answered {@code 401}, {@code 402}, {@code 403} or
+     *         {@code 404} (the caller or the model is rejected), or rejected the request while no node has
+     *         the model loaded (see {@link #isModelLoadedOnNoNode()}): nothing that says the texts are at fault
      * @throws EmbeddingException if the model id is not configured, the provider rejected the request,
      *         or the response is unusable
      */
@@ -404,8 +404,10 @@ public class OpenSearchEmbeddingClient extends AbstractEmbeddingClient {
                         }
                         logger.warn("[Embedding:OPENSEARCH] API error. url={}, statusCode={}, message={}", url, statusCode,
                                 response.getReasonPhrase());
-                        // An empty balance (402) says nothing about the texts, whether or not the model is loaded.
-                        if (statusCode == 402) {
+                        // Rejected credentials (401), an empty balance (402), a missing permission (403) or an
+                        // unknown model or path (404) say nothing about the texts, whether or not the model is
+                        // loaded.
+                        if (statusCode == 401 || statusCode == 402 || statusCode == 403 || statusCode == 404) {
                             throw new RetryableEmbeddingException(
                                     "OpenSearch ML predict API error: " + statusCode + " " + response.getReasonPhrase());
                         }
@@ -447,8 +449,9 @@ public class OpenSearchEmbeddingClient extends AbstractEmbeddingClient {
      * {@code GET /_plugins/_ml/profile/models/{model_id}}, which lists the model under every node that
      * holds it together with its state there.
      *
-     * <p>Consulted only after {@code _predict} rejected a request with a status that is not retryable,
-     * to tell a rejection of the texts from a rejection by a provider that is not serving. Right after a
+     * <p>Consulted only after {@code _predict} rejected a request with a status that is not retryable
+     * and does not already point at the provider ({@code 401} to {@code 404}), to tell a rejection of
+     * the texts from a rejection by a provider that is not serving. Right after a
      * restart ML Commons answers {@code _predict} with a 400 until the model is loaded again, and
      * {@code GET /_plugins/_ml/models/{model_id}} cannot tell: the model document keeps its persisted
      * {@code DEPLOYED} for several seconds and only then goes through {@code DEPLOYING}. The profile is
