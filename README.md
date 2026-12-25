@@ -2,6 +2,25 @@
 [![Java CI with Maven](https://github.com/codelibs/fess/actions/workflows/maven.yml/badge.svg)](https://github.com/codelibs/fess/actions/workflows/maven.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/codelibs/fess/blob/main/LICENSE)
 ![GitHub Release](https://img.shields.io/github/v/release/codelibs/fess)
+[![GitHub Stars](https://img.shields.io/github/stars/codelibs/fess?style=social)](https://github.com/codelibs/fess/stargazers)
+
+English | [日本語](docs/ja/README.md) | [简体中文](docs/zh-CN/README.md) | [Español](docs/es/README.md) | [Português](docs/pt-BR/README.md) | [Français](docs/fr/README.md) | [Deutsch](docs/de/README.md) | [한국어](docs/ko/README.md)
+
+Fess is an open-source search server you run yourself. It crawls web sites, file servers, databases and SaaS applications, and searches them through a web UI and a REST API.
+
+![Searching in Fess](docs/images/fess-search.gif)
+
+[Demo](https://search.n2sm.co.jp/) | [Documentation](https://fess.codelibs.org/) | [Forum](https://discuss.codelibs.org/c/FessEN/)
+
+## Quick Start
+
+With [Docker](https://docs.docker.com/get-docker/) and Docker Compose 2.24.4 or later:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash -s -- --sample
+```
+
+This starts Fess and OpenSearch from `./fess-docker`, crawls up to 50 pages of the Fess documentation so that there is something to search, and prints the URL and the administrator password. To read the script before running it, and for its options, see [Quick Install](https://github.com/codelibs/docker-fess#quick-install). On Linux, OpenSearch needs a larger `vm.max_map_count`; the script stops and prints the command to set it.
 
 ## Overview
 
@@ -28,13 +47,11 @@ The following AI features are [experimental](https://fess.codelibs.org/stable/co
 - [AI search mode](https://fess.codelibs.org/stable/config/rag-chat.html): chat answers based on your search results (RAG), using Ollama, OpenAI, Google Gemini, or Amazon Bedrock
 - [Semantic search](https://fess.codelibs.org/stable/config/search-semantic.html): content chunking and vector search combined with keyword search
 
-## Getting Started
+## Installation
 
-The quickest way to try Fess is with [Docker](https://www.docker.com/products/docker-engine). You can also download a package and install it yourself.
+Besides the [Quick Start](#quick-start) script, you can run the Compose files yourself or install a package.
 
-### Docker
-
-With Docker and Docker Compose installed, run:
+### Docker Compose
 
 ```bash
 mkdir fess-docker && cd fess-docker
@@ -65,12 +82,10 @@ OpenSearch has no official build for macOS, so use Docker there. For Windows, se
 
 ### Your First Search
 
-1. Open the admin UI at http://localhost:8080/admin/ (default username/password is admin/admin) and change the password.
+1. Open the admin UI at http://localhost:8080/admin/ and sign in as `admin`. After the Quick Start script, use the password it printed; otherwise the password is `admin`, so change it.
 2. Go to **Crawler** > **Web** (or **File System**), create a crawl configuration, and set a small **Max Access Count** for a first test. Only crawl sites you are permitted to crawl.
 3. Go to **System** > **Scheduler** and start **Default Crawler**. See the [Scheduler guide](https://fess.codelibs.org/stable/admin/scheduler-guide.html).
 4. When the crawl finishes, search at http://localhost:8080/.
-
-![Search UI](https://fess.codelibs.org/_images/fess_search_result1.png)
 
 ![Admin UI](https://fess.codelibs.org/_images/fess_admin_dashboard.png)
 
@@ -255,18 +270,6 @@ For search and index analysis, if [doc.json](https://github.com/codelibs/fess/bl
 - Website and documentation: [fess.codelibs.org](https://fess.codelibs.org/)
 - Questions and discussion: [discuss.codelibs.org](https://discuss.codelibs.org/c/FessEN/)
 - Bug reports and feature requests: [GitHub Issues](https://github.com/codelibs/fess/issues)
-
-## Translations
-
-This README is available in other languages:
-
-- [日本語 (Japanese)](https://github.com/codelibs/fess/blob/main/docs/ja/README.md)
-- [简体中文 (Simplified Chinese)](https://github.com/codelibs/fess/blob/main/docs/zh-CN/README.md)
-- [Español (Spanish)](https://github.com/codelibs/fess/blob/main/docs/es/README.md)
-- [Português (Brazilian Portuguese)](https://github.com/codelibs/fess/blob/main/docs/pt-BR/README.md)
-- [Français (French)](https://github.com/codelibs/fess/blob/main/docs/fr/README.md)
-- [Deutsch (German)](https://github.com/codelibs/fess/blob/main/docs/de/README.md)
-- [한국어 (Korean)](https://github.com/codelibs/fess/blob/main/docs/ko/README.md)
 
 ## Powered By
 
