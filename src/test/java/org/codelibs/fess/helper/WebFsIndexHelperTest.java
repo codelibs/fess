@@ -15,28 +15,45 @@
  */
 package org.codelibs.fess.helper;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.curl.CurlException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.codelibs.fess.Constants;
+import org.codelibs.fess.app.service.FileAuthenticationService;
+import org.codelibs.fess.app.service.RequestHeaderService;
+import org.codelibs.fess.app.service.WebAuthenticationService;
 import org.codelibs.fess.crawler.Crawler;
+import org.codelibs.fess.crawler.CrawlerStatus;
+import org.codelibs.fess.crawler.client.CrawlerClientFactory;
 import org.codelibs.fess.crawler.filter.LowerCaseUrlFilter;
 import org.codelibs.fess.crawler.filter.UrlFilter;
+import org.codelibs.fess.crawler.interval.FessIntervalController;
 import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.indexer.IndexUpdater;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.BoostDocumentRule;
+import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig;
+import org.codelibs.fess.opensearch.config.exentity.FileAuthentication;
 import org.codelibs.fess.opensearch.config.exentity.FileConfig;
+import org.codelibs.fess.opensearch.config.exentity.RequestHeader;
+import org.codelibs.fess.opensearch.config.exentity.WebAuthentication;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.crawler.Crawler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.core.security.exception.CipherFailureException;
 
 public class WebFsIndexHelperTest extends UnitFessTestCase {
 
@@ -46,6 +63,19 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
         webFsIndexHelper = new WebFsIndexHelper();
+    }
+
+    @Override
+    protected void tearDown(TestInfo testInfo) throws Exception {
+        forgetCrawlingConfigHelper();
+        super.tearDown(testInfo);
+    }
+
+    /** ComponentUtil keeps the first crawlingConfigHelper it is asked for, over the ones registered later. */
+    private static void forgetCrawlingConfigHelper() throws ReflectiveOperationException {
+        final Field field = ComponentUtil.class.getDeclaredField("crawlingConfigHelper");
+        field.setAccessible(true);
+        field.set(null, null);
     }
 
     @Test
@@ -139,6 +169,238 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
             assertSame(error, e.getCause());
         }
         assertEquals(1, deletedList.size());
+    }
+
+    /** A password that another app.cipher.key encrypted. */
+    private static final String UNDECRYPTABLE = "{cipher}00112233445566778899aabbccddeeff";
+
+    private final Map<String, SetupCrawler> setupCrawlers = new LinkedHashMap<>();
+
+    private final List<String> deletedSessions = new ArrayList<>();
+
+    /** A config with a secret that cannot be decrypted is skipped; the others are crawled and the crawl fails. */
+    @Test
+    public void test_doCrawl_undecryptableSecret_skipsTheConfigAndFailsTheCrawl() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        final List<WebConfig> webConfigs =
+                List.of(newWebConfig("w1", "web-first", null), newWebConfig("w2", "web-proxy", "client.proxyPassword=" + UNDECRYPTABLE),
+                        newWebConfig("w3", "web-auth", null), newWebConfig("w4", "web-last", null));
+        final List<FileConfig> fileConfigs = List.of(newFileConfig("f1", "file-auth"), newFileConfig("f2", "file-last"));
+
+        try {
+            helper.doCrawl("sessionId", webConfigs, fileConfigs);
+            fail();
+        } catch (final FessSystemException e) {
+            final String message = e.getMessage();
+            assertTrue(message, message.contains("name=web-proxy, id=w2"));
+            assertTrue(message, message.contains("name=web-auth, id=w3"));
+            assertTrue(message, message.contains("name=file-auth, id=f1"));
+            assertFalse(message, message.contains("web-first") || message.contains("web-last") || message.contains("file-last"));
+            assertFalse(message, message.contains(UNDECRYPTABLE.substring(8)));
+        }
+
+        assertEquals(List.of("web-first", "web-last", "file-last"), crawlers(true));
+        assertEquals(List.of("web-proxy", "web-auth", "file-auth"), crawlers(false));
+        setupCrawlers.values().forEach(crawler -> assertTrue(crawler.closed));
+        // the sessions of the skipped configs are removed as those of the others are
+        assertEquals(6, deletedSessions.size());
+        setupCrawlers.values()
+                .forEach(crawler -> assertNull(ComponentUtil.getCrawlingConfigHelper().get(crawler.getCrawlerContext().getSessionId())));
+    }
+
+    @Test
+    public void test_doCrawl_everySetupFails_failsTheCrawl() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+
+        try {
+            helper.doCrawl("sessionId", List.of(newWebConfig("w2", "web-proxy", "client.proxyPassword=" + UNDECRYPTABLE)),
+                    List.of(newFileConfig("f1", "file-auth")));
+            fail();
+        } catch (final FessSystemException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("name=web-proxy, id=w2"));
+            assertTrue(e.getMessage(), e.getMessage().contains("name=file-auth, id=f1"));
+        }
+
+        assertEquals(List.of(), crawlers(true));
+        assertEquals(2, deletedSessions.size());
+    }
+
+    @Test
+    public void test_doCrawl_configWithoutTargets_doesNotStopTheOthers() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        final WebConfig webConfig = newWebConfig("w0", "web-empty", null);
+        webConfig.setUrls(" ");
+        final FileConfig fileConfig = newFileConfig("f0", "file-empty");
+        fileConfig.setPaths(null);
+
+        helper.doCrawl("sessionId", List.of(webConfig, newWebConfig("w4", "web-last", null)),
+                List.of(fileConfig, newFileConfig("f2", "file-last")));
+
+        assertEquals(List.of("web-last", "file-last"), crawlers(true));
+        assertEquals(List.of("web-empty", "file-empty"), crawlers(false));
+        assertEquals(4, deletedSessions.size());
+    }
+
+    /** A secret that cannot be decrypted is explained by its message; anything else is logged with its stack trace. */
+    @Test
+    public void test_skipCrawlConfig_logsTheStackTraceOfAnUnexpectedFailureOnly() {
+        final IllegalStateException unexpected = new IllegalStateException("unexpected");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(WebFsIndexHelper.class);
+        try {
+            webFsIndexHelper.skipCrawlConfig(new SetupCrawler(), "first", "w1", unexpected);
+            webFsIndexHelper.skipCrawlConfig(new SetupCrawler(), "second", "w2", new CipherFailureException("no key"));
+
+            final List<LogEvent> errors = appender.eventsOnThisThreadAt(Level.ERROR);
+            assertEquals(2, errors.size());
+            assertSame(unexpected, errors.get(0).getThrown());
+            assertNull(errors.get(1).getThrown());
+            assertTrue(errors.get(1).getMessage().getFormattedMessage().contains("no key"));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    private List<String> crawlers(final boolean executed) {
+        return setupCrawlers.entrySet().stream().filter(e -> e.getValue().executed == executed).map(Map.Entry::getKey).toList();
+    }
+
+    private WebConfig newWebConfig(final String id, final String name, final String configParameter) {
+        final WebConfig webConfig = new WebConfig();
+        webConfig.setId(id);
+        webConfig.setName(name);
+        webConfig.setUrls("http://example.com/" + name);
+        webConfig.setConfigParameter(configParameter);
+        return webConfig;
+    }
+
+    private FileConfig newFileConfig(final String id, final String name) {
+        final FileConfig fileConfig = new FileConfig();
+        fileConfig.setId(id);
+        fileConfig.setName(name);
+        fileConfig.setPaths("file:/tmp/" + name);
+        return fileConfig;
+    }
+
+    /** Registers what a crawl needs, with a crawler for each config and an undecryptable password for w3 and f1. */
+    private WebFsIndexHelper registerSetup() throws Exception {
+        forgetCrawlingConfigHelper();
+        registerIndexUpdater(null);
+        ComponentUtil.register(new DuplicateHostHelper(), "duplicateHostHelper");
+        ComponentUtil.register(new CrawlingConfigHelper() {
+            @Override
+            public synchronized String store(final String sessionId, final CrawlingConfig crawlingConfig) {
+                final SetupCrawler crawler = new SetupCrawler();
+                setupCrawlers.put(crawlingConfig.getName(), crawler);
+                ComponentUtil.register(crawler, Crawler.class.getCanonicalName());
+                return super.store(sessionId, crawlingConfig);
+            }
+
+            @Override
+            public List<String> getExcludedUrlList(final String configId) {
+                return Collections.emptyList();
+            }
+        }, "crawlingConfigHelper");
+        ComponentUtil.register(new WebAuthenticationService() {
+            @Override
+            public List<WebAuthentication> getWebAuthenticationList(final String webConfigId) {
+                if (!"w3".equals(webConfigId)) {
+                    return Collections.emptyList();
+                }
+                final WebAuthentication webAuth = new WebAuthentication();
+                webAuth.setWebConfigId(webConfigId);
+                webAuth.setUsername("user");
+                webAuth.setPassword(UNDECRYPTABLE);
+                return List.of(webAuth);
+            }
+        }, WebAuthenticationService.class.getCanonicalName());
+        ComponentUtil.register(new RequestHeaderService() {
+            @Override
+            public List<RequestHeader> getRequestHeaderList(final String webConfigId) {
+                return Collections.emptyList();
+            }
+        }, RequestHeaderService.class.getCanonicalName());
+        ComponentUtil.register(new FileAuthenticationService() {
+            @Override
+            public List<FileAuthentication> getFileAuthenticationList(final String fileConfigId) {
+                if (!"f1".equals(fileConfigId)) {
+                    return Collections.emptyList();
+                }
+                final FileAuthentication fileAuth = new FileAuthentication();
+                fileAuth.setFileConfigId(fileConfigId);
+                fileAuth.setProtocolScheme(Constants.SAMBA);
+                fileAuth.setUsername("user");
+                fileAuth.setPassword(UNDECRYPTABLE);
+                return List.of(fileAuth);
+            }
+        }, FileAuthenticationService.class.getCanonicalName());
+
+        final WebFsIndexHelper helper = new WebFsIndexHelper() {
+            @Override
+            protected List<BoostDocumentRule> getAvailableBoostDocumentRuleList() {
+                return Collections.emptyList();
+            }
+
+            @Override
+            protected void deleteCrawlData(final String sid) {
+                deletedSessions.add(sid);
+            }
+
+            @Override
+            protected void saveProgress(final List<String> crawlerStatusList) {
+                // no crawl state
+            }
+
+            @Override
+            protected void saveCrawlResult(final String sid, final long count) {
+                // no crawl state
+            }
+        };
+        helper.setCrawlingExecutionInterval(1L);
+        return helper;
+    }
+
+    /** A crawler that records whether it was run and closed, without crawling. */
+    private static class SetupCrawler extends Crawler {
+        private boolean executed;
+
+        private boolean closed;
+
+        SetupCrawler() {
+            intervalController = new FessIntervalController();
+            clientFactory = new CrawlerClientFactory();
+        }
+
+        @Override
+        public void setSessionId(final String sessionId) {
+            getCrawlerContext().setSessionId(sessionId);
+        }
+
+        @Override
+        public void addUrl(final String url) {
+            // no URL queue
+        }
+
+        @Override
+        public String execute() {
+            executed = true;
+            getCrawlerContext().setStatus(CrawlerStatus.DONE);
+            return getCrawlerContext().getSessionId();
+        }
+
+        @Override
+        public void awaitTermination() {
+            // no thread
+        }
+
+        @Override
+        public void awaitTermination(final long millis) {
+            // no thread
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
     }
 
     private void registerIndexUpdater(final Throwable failure) {
