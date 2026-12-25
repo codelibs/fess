@@ -21,6 +21,7 @@ import java.io.StringWriter;
 import java.lang.reflect.Field;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -63,6 +64,8 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.ConfigName;
 import org.codelibs.fess.opensearch.config.exentity.CrawlingConfig.Param.Config;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
+import org.codelibs.fess.script.ScriptEngineFactory;
+import org.codelibs.fess.script.javascript.JavaScriptEngine;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
@@ -232,6 +235,69 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
         responseData.setStatus(0);
         responseData.setUrl(url);
         return responseData;
+    }
+
+    /** A rule that appends to the title keeps each value normalized, as a file crawl keeps them. */
+    @Test
+    public void test_transform_appendedTitle_keepsEachValue() throws Exception {
+        final String html = "<html><head><title>  Page   Title </title></head><body><h1>Head   Line</h1></body></html>";
+
+        assertEquals(List.of("Page Title", "Fixed Title"), valuesOf(transformTitle(html, "field.value.title=Fixed   Title")));
+        assertEquals(List.of("Page Title", "Head Line"), valuesOf(transformTitle(html, "field.xpath.title=//H1")));
+    }
+
+    @Test
+    public void test_transform_appendedTitle_arrayOfFieldScript() throws Exception {
+        ComponentUtil.register(new ScriptEngineFactory(), "scriptEngineFactory");
+        new JavaScriptEngine().register();
+        final String html = "<html><head><title>Page Title</title></head><body>text</body></html>";
+
+        assertEquals(List.of("Page Title", "js-a", "js-b"),
+                valuesOf(transformTitle(html, "config.script.type=javascript\nfield.value.title=x\nfield.script.title=['js-a','js-b']")));
+    }
+
+    /** A page without a title element, or with an empty one, is titled by what the rule appends only. */
+    @Test
+    public void test_transform_appendedTitle_pageWithoutTitle() throws Exception {
+        assertEquals(List.of("Fixed Title"), valuesOf(transformTitle("<html><body>text</body></html>", "field.value.title=Fixed Title")));
+        assertEquals(List.of("Fixed Title"),
+                valuesOf(transformTitle("<html><head><title></title></head><body>text</body></html>", "field.value.title=Fixed Title")));
+    }
+
+    @Test
+    public void test_transform_overwrittenTitle_isASingleValue() throws Exception {
+        final String html = "<html><head><title>Page Title</title></head><body><h1>Head Line</h1></body></html>";
+
+        assertEquals("Head Line", transformTitle(html, "field.xpath.title=//H1\nfield.config.title=overwrite"));
+        assertEquals("Page Title", transformTitle(html, ""));
+    }
+
+    /** A script can put arrays and lists into the values of the title: every value in them is kept. */
+    @Test
+    public void test_normalizeData_nestedTitleValues() throws Exception {
+        registerCrawlingHelpers();
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        transformer.init();
+        final Map<String, Object> dataMap = new HashMap<>();
+        dataMap.put("title", new Object[] { "Page  Title", null, new Object[] { "a", " " }, List.of("b"), 1 });
+
+        transformer.normalizeData(new ResponseData(), dataMap);
+
+        assertEquals(List.of("Page Title", "a", "b", "1"), valuesOf(dataMap.get("title")));
+    }
+
+    private Object transformTitle(final String html, final String configParameter) {
+        final String sessionId = registerCrawlingHelpers();
+        ((WebConfig) ComponentUtil.getCrawlingConfigHelper().get(sessionId)).setConfigParameter(configParameter);
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        transformer.init();
+        transformer.addFieldRule("title", "//TITLE", true);
+        final ResponseData responseData = createHtmlResponseData(sessionId, "http://example.com/page.html", html);
+        return ((Map<?, ?>) transformer.transform(responseData).getRawData()).get("title");
+    }
+
+    private static Object valuesOf(final Object title) {
+        return title instanceof final Object[] values ? Arrays.asList(values) : title;
     }
 
     @Test
