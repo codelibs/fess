@@ -25,6 +25,7 @@ import org.codelibs.fess.app.service.JobLogService;
 import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.util.RenderDataUtil;
+import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.response.render.RenderData;
@@ -260,6 +261,12 @@ public class AdminJoblogAction extends FessAdminAction {
     //                                                                        ============
     //                                                                              JSP
     //                                                                           =========
+
+    @Override
+    protected OptionalThing<HtmlResponse> asListHtmlWithoutFilter() {
+        jobLogPager.clear();
+        return OptionalThing.of(asListHtml());
+    }
 
     /**
      * Returns HTML response for the list page.
