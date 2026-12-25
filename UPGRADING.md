@@ -442,6 +442,10 @@ result with one of these endings can also be found by its singular.
 as `12`. An existing index keeps the old copy until you run Admin > Maintenance > Reindex with "Replace Aliases"
 checked. No re-crawl is needed. The default search engine type is not affected.
 
+**A restricted search engine user needs the `cluster:monitor/task/get` permission to reindex.** Fess reads the reindex
+task until it ends when "Replace Aliases" is checked or the configuration indices are rebuilt, and without the permission
+the copy counts as failed, so the aliases are not switched.
+
 **A failed `CommandChain` command is now an error.** This matters only if you added `CommandChain` to
 `authenticationManager` in `app.xml`. Until 15.10, when a command exited with a code other than 0, Fess still reported
 that the user was saved or deleted or that the password was changed. Now the operation fails. Your commands have to exit
