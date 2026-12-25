@@ -52,6 +52,7 @@ Integration tests (`*Tests.java`) run against a running Fess server and OpenSear
   ```
 
 - When you change user-facing labels or messages, update all `fess_label_*.properties` and `fess_message_*.properties` files. See [ADDING_NEW_LANGUAGE.md](ADDING_NEW_LANGUAGE.md) for adding a new language.
+- When you change how a theme, a logo or a colour looks, follow [DESIGN.md](DESIGN.md).
 - Add or update unit tests for the behavior you change.
 
 ## Pull Requests

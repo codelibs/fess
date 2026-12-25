@@ -169,6 +169,8 @@ when a `go/` result link is clicked. A theme that keeps these two needs no analy
 3. Edit `assets/styles.css`, the logos in `assets/`, and `i18n/messages.*.json` as needed.
    Nothing in `index.html` names the theme directory: its references go through
    `{{themePath}}` (see [Context path](#context-path)), so the copy loads its own files.
+   For a theme that keeps the Fess look, see
+   [DESIGN.md](https://github.com/codelibs/fess/blob/main/DESIGN.md) for its logos and colours.
 4. ZIP the directory contents (with `theme.yml` at the top level) and upload the ZIP at
    `/admin/theme/`, then make it the default theme there or bind it to a virtual host.
 
