@@ -18,10 +18,13 @@ package org.codelibs.fess.helper;
 import static org.codelibs.core.stream.StreamUtil.split;
 
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 
 import javax.net.ssl.SSLContext;
@@ -70,15 +73,9 @@ public class CurlHelper {
             if (logger.isDebugEnabled()) {
                 logger.debug("Loading certificate_authorities: path={}", authorities);
             }
-            try (final InputStream in = new FileInputStream(authorities)) {
-                final Certificate certificate = CertificateFactory.getInstance("X.509").generateCertificate(in);
-
-                final KeyStore keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
-                keyStore.load(null, null);
-                keyStore.setCertificateEntry("server", certificate);
-
+            try {
                 final TrustManagerFactory trustManagerFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-                trustManagerFactory.init(keyStore);
+                trustManagerFactory.init(loadCertificates(authorities));
 
                 final SSLContext sslContext = SSLContext.getInstance("TLS");
                 sslContext.init(null, trustManagerFactory.getTrustManagers(), null);
@@ -92,6 +89,29 @@ public class CurlHelper {
                 .get(stream -> stream.map(String::trim).filter(StringUtil::isNotEmpty).toArray(n -> new String[n]));
         nodeManager = new NodeManager(hosts, node -> request(new CurlRequest(Method.GET, node.getUrl("/"))));
         nodeManager.setHeartbeatInterval(fessConfig.getFesenHeartbeatInterval());
+    }
+
+    /**
+     * Loads all certificates of a file.
+     *
+     * @param path the path of a file with one or more certificates
+     * @return the key store with the certificates
+     * @throws IOException if the file cannot be read
+     * @throws GeneralSecurityException if the file has no valid certificate
+     */
+    protected KeyStore loadCertificates(final String path) throws IOException, GeneralSecurityException {
+        final KeyStore keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
+        keyStore.load(null, null);
+        try (final InputStream in = new FileInputStream(path)) {
+            int index = 0;
+            for (final Certificate certificate : CertificateFactory.getInstance("X.509").generateCertificates(in)) {
+                keyStore.setCertificateEntry("ca" + index++, certificate);
+            }
+        }
+        if (keyStore.size() == 0) {
+            throw new CertificateException("No certificate in " + path);
+        }
+        return keyStore;
     }
 
     /**
