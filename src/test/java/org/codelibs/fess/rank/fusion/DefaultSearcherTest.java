@@ -286,6 +286,20 @@ public class DefaultSearcherTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_searchWithSubQueries_tooManyClausesFallsBackForThatSearchInFusionMode() {
+        givenConfig(true, "rrf", "");
+        RankFusionModes.use("fusion");
+        final ScriptedSearcher searcher = new ScriptedSearcher();
+        searcher.failure = engineError("too_many_nested_clauses", "Query contains too many nested clauses; maxClauseCount is set to 1024");
+        assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
+                .isEmpty(), "a query too large to fuse is fused by Fess");
+        RankFusionModes.use("hybrid");
+        assertThrows(InvalidQueryException.class,
+                () -> searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))),
+                "hybrid mode sends no fusion block and reports the error as before");
+    }
+
+    @Test
     public void test_searchWithSubQueries_transientErrorDoesNotDisableFusion() {
         givenConfig(true, "rrf", "");
         final ScriptedSearcher searcher = new ScriptedSearcher();
