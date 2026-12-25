@@ -99,7 +99,7 @@ public class CrawlerLogTests extends CrawlTestBase {
 
         final List<Map<String, Object>> failureUrlList = readFailureUrl(webConfigId);
         for (Map<String, Object> elem : failureUrlList) {
-            deleteMethod("/api/admin/failurelog/log/" + elem.get("id"));
+            deleteMethod("/api/admin/failureurl/log/" + elem.get("id"));
         }
 
         final Map<String, Object> requestBody = new HashMap<>();
