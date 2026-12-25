@@ -12,6 +12,7 @@
   --bs-secondary-color: #4c5b64; --bs-tertiary-color: #5c6b74;
   --bs-tertiary-bg: #eef4f6; --bs-tertiary-bg-rgb: 238, 244, 246; --bs-border-color: #d9e2e7;
   --fess-fill: #144459; --fess-fill-hover: #0f3445; --fess-focus-border: #82a7b6; --fess-visited: #5b4a78;
+  --fess-user-bubble: #d9e8ee; --fess-focus-rgb: 18, 103, 138; --bs-focus-ring-color: rgba(18, 103, 138, .35);
 }
 [data-bs-theme="dark"] {
   --bs-primary: #7cc4de; --bs-primary-rgb: 43, 99, 121;
@@ -21,23 +22,28 @@
   --bs-secondary-color: #a9bac2; --bs-tertiary-color: #8ea3ad;
   --bs-tertiary-bg: #13252f; --bs-tertiary-bg-rgb: 19, 37, 47; --bs-border-color: #2a3f4a;
   --fess-fill: #2b6379; --fess-fill-hover: #1c5168; --fess-focus-border: #7cc4de; --fess-visited: #b9a6dc;
+  --fess-user-bubble: #1c3a49; --fess-focus-rgb: 124, 196, 222; --bs-focus-ring-color: rgba(124, 196, 222, .5);
 }
-[data-bs-theme] { --bs-focus-ring-color: rgba(18, 103, 138, .25); }
 .btn-primary {
   --bs-btn-bg: var(--fess-fill); --bs-btn-border-color: var(--fess-fill);
   --bs-btn-hover-bg: var(--fess-fill-hover); --bs-btn-hover-border-color: var(--fess-fill-hover);
   --bs-btn-active-bg: var(--fess-fill-hover); --bs-btn-active-border-color: var(--fess-fill-hover);
   --bs-btn-disabled-bg: var(--fess-fill); --bs-btn-disabled-border-color: var(--fess-fill);
-  --bs-btn-focus-shadow-rgb: 18, 103, 138;
 }
+.btn-primary, .btn-link, header .btn-light { --bs-btn-focus-shadow-rgb: var(--fess-focus-rgb); }
+.btn-close { --bs-btn-close-focus-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
+.nav-link:focus-visible { box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
 .dropdown-menu { --bs-dropdown-link-active-bg: var(--fess-fill); }
-.pagination { --bs-pagination-active-bg: var(--fess-fill); --bs-pagination-active-border-color: var(--fess-fill); }
+.pagination { --bs-pagination-focus-box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); --bs-pagination-active-bg: var(--fess-fill); --bs-pagination-active-border-color: var(--fess-fill); }
 .list-group { --bs-list-group-active-bg: var(--fess-fill); --bs-list-group-active-border-color: var(--fess-fill); }
 .form-check-input:checked { background-color: var(--fess-fill); border-color: var(--fess-fill); }
 .form-control:focus, .form-select:focus, .form-check-input:focus { border-color: var(--fess-focus-border); box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
+.form-switch .form-check-input:focus:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%2382a7b6'/%3e%3c/svg%3e"); }
 /* Header: the page's own background with a line under it (.bg-body .border-bottom). The search box stays white in both schemes. */
 header .navbar { --bs-navbar-color: var(--bs-secondary-color); --bs-navbar-hover-color: var(--bs-emphasis-color); }
-#query { border-color: #b3cad4; }
+#query:not(:focus) { border-color: #b3cad4; }
+/* The box has the light scheme of its own, whose ring does not show on the dark header. */
+[data-bs-theme="dark"] #query:focus { box-shadow: 0 0 0 .25rem rgba(124, 196, 222, .5); }
 header .btn-light { --bs-btn-bg: #fff; --bs-btn-border-color: #b3cad4; --bs-btn-color: #4c5b64; }
 /* Offset for fixed-top navbar (GAP A). JS (app.js) refines this to the live header
    height + 1em gap (JSP parity); these are fallbacks (≈3.5rem navbar + 1rem gap). */
@@ -95,7 +101,7 @@ html[data-fess-loading] footer { visibility: hidden; }
 #searchOptionsButton { border-top-right-radius: var(--bs-border-radius); border-bottom-right-radius: var(--bs-border-radius); }
 #chat-column .chat-log { height: 60vh; overflow-y: auto; }
 #chat-column .chat-msg { padding: .5rem .75rem; border-radius: .5rem; margin-bottom: .5rem; max-width: 90%; }
-#chat-column .chat-msg.user { background: var(--bs-primary-bg-subtle); margin-left: auto; }
+#chat-column .chat-msg.user { background: var(--fess-user-bubble); margin-left: auto; }
 #chat-column .chat-msg.assistant { background: var(--bs-tertiary-bg); }
 #page-root *:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
 /* showView() programmatically focuses each view's first heading/root (given tabindex=-1)
@@ -210,12 +216,12 @@ cite.result-site-path { color: var(--bs-success); font-size: .85rem; font-style:
 .chat-msg-wrap.assistant { align-items: flex-start; }
 /* Bubbles */
 .chat-msg { padding: 0.5rem 0.75rem; border-radius: 0.75rem; max-width: 85%; word-break: break-word; }
-.chat-msg.user { background: var(--bs-primary-bg-subtle); }
+.chat-msg.user { background: var(--fess-user-bubble); }
 .chat-msg.assistant { background: var(--bs-tertiary-bg); }
 /* Inline chat sidebar bubble (legacy) */
 #chat-column .chat-log { height: 60vh; overflow-y: auto; }
 #chat-column .chat-msg { padding: .5rem .75rem; border-radius: .5rem; margin-bottom: .5rem; max-width: 90%; }
-#chat-column .chat-msg.user { background: var(--bs-primary-bg-subtle); margin-left: auto; }
+#chat-column .chat-msg.user { background: var(--fess-user-bubble); margin-left: auto; }
 #chat-column .chat-msg.assistant { background: var(--bs-tertiary-bg); }
 /* Bubble header (copy button row) */
 .chat-bubble-header { opacity: 0; transition: opacity 0.15s; min-height: 1.5rem; }

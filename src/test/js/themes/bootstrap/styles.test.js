@@ -112,6 +112,21 @@ describe("styles.css palette", () => {
     expect(contrast("#ffffff", p["--fess-fill-hover"])).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(["light", "dark"])("tells the user's chat bubble from the answer's in the %s scheme", scheme => {
+    const p = palette(scheme);
+    expect(p["--fess-user-bubble"]).not.toBe(p["--bs-tertiary-bg"]);
+    expect(contrast(p["--bs-body-color"], p["--fess-user-bubble"])).toBeGreaterThanOrEqual(4.5);
+    const rules = [...css.matchAll(/\.chat-msg\.user \{([^}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(0);
+    rules.forEach(rule => expect(rule[1]).toMatch(/background: var\(--fess-user-bubble\)/));
+  });
+
+  it("leaves the border of the focused header search box to the focus colour", () => {
+    // an ID selector would otherwise beat `.form-control:focus`
+    expect(css).toMatch(/\n#query:not\(:focus\) \{ border-color: /);
+    expect(css).not.toMatch(/\n#query \{[^}]*border-color/);
+  });
+
   it("shows the header logo with white letters in the dark scheme, from a file the theme has", () => {
     const rule = css.match(/\[data-bs-theme="dark"\] \.navbar-brand img \{ content: url\("([^"]+)"\); \}/);
     expect(rule).not.toBeNull();
