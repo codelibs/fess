@@ -592,6 +592,7 @@ public class WebFsIndexHelper {
             // nothing says what an unexpected failure is but its stack trace
             logger.error("[{}] Failed to set up the crawl config, so it is not crawled: id={}", name, id, e);
         }
+        ComponentUtil.getCrawlingInfoHelper().addSkippedConfig(name, id);
         try {
             crawler.close();
         } catch (final Exception ex) {

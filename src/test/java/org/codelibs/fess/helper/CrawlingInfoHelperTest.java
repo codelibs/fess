@@ -218,6 +218,31 @@ public class CrawlingInfoHelperTest extends UnitFessTestCase {
         assertEquals("new_value1", crawlingInfoHelper.infoMap.get("key1"));
     }
 
+    // the skipped configs of the web/file and data store crawls, which run in parallel, are collected in one value
+    @Test
+    public void test_addSkippedConfig() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        crawlingInfoHelper.addSkippedConfig("first", "c1");
+        crawlingInfoHelper.addSkippedConfig("http://user:secret@example.com/", "c2");
+
+        assertEquals("name=first, id=c1; name=http://example.com/, id=c2",
+                crawlingInfoHelper.infoMap.get(Constants.CRAWLER_SKIPPED_CONFIGS));
+    }
+
+    // a changed app.cipher.key can skip every config, while the search engine refuses a too long keyword
+    @Test
+    public void test_addSkippedConfig_abbreviatesALongList() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        for (int i = 0; i < 1000; i++) {
+            crawlingInfoHelper.addSkippedConfig("config-" + i, "c" + i);
+        }
+
+        final String value = crawlingInfoHelper.infoMap.get(Constants.CRAWLER_SKIPPED_CONFIGS);
+        assertEquals(ComponentUtil.getFessConfig().getMaxLogOutputLengthAsInteger().intValue(), value.length());
+        assertTrue(value, value.startsWith("name=config-0, id=c0; name=config-1, id=c1; "));
+        assertTrue(value, value.endsWith("..."));
+    }
+
     @Test
     public void test_store_create() {
         final String sessionId = "test-session-123";
