@@ -53,6 +53,7 @@ import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.UrlCaseUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
+import org.lastaflute.core.security.exception.CipherFailureException;
 
 /**
  * Helper class for web and file system crawling and indexing operations.
@@ -178,7 +179,7 @@ public class WebFsIndexHelper {
                 final String urlsStr = webConfig.getUrls();
                 if (StringUtil.isBlank(urlsStr)) {
                     logger.warn("[{}] No target urls. Skipped.", webConfig.getName());
-                    break;
+                    continue;
                 }
 
                 // interval time
@@ -306,7 +307,7 @@ public class WebFsIndexHelper {
                 final String pathsStr = fileConfig.getPaths();
                 if (StringUtil.isBlank(pathsStr)) {
                     logger.warn("[{}] No target uris. Skipped.", fileConfig.getName());
-                    break;
+                    continue;
                 }
 
                 final int intervalTime =
@@ -583,9 +584,14 @@ public class WebFsIndexHelper {
      * @return The name and ID of the config, for the message that fails the crawl
      */
     protected String skipCrawlConfig(final Crawler crawler, final String name, final String id, final Exception e) {
-        logger.error("[{}] Failed to set up the crawl config, so it is not crawled: id={}, error={}", name, id,
-                CredentialUrlUtil.removeUserInfoInText(e.toString()));
-        logger.debug("Failed to set up the crawl config: id={}", id, e);
+        if (e instanceof CipherFailureException) {
+            logger.error("[{}] Failed to set up the crawl config, so it is not crawled: id={}, error={}", name, id,
+                    CredentialUrlUtil.removeUserInfoInText(e.toString()));
+            logger.debug("Failed to set up the crawl config: id={}", id, e);
+        } else {
+            // nothing says what an unexpected failure is but its stack trace
+            logger.error("[{}] Failed to set up the crawl config, so it is not crawled: id={}", name, id, e);
+        }
         try {
             crawler.close();
         } catch (final Exception ex) {

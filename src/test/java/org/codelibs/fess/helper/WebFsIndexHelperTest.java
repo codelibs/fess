@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.helper;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.curl.CurlException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
@@ -45,11 +47,13 @@ import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.RequestHeader;
 import org.codelibs.fess.opensearch.config.exentity.WebAuthentication;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.crawler.Crawler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.core.security.exception.CipherFailureException;
 
 public class WebFsIndexHelperTest extends UnitFessTestCase {
 
@@ -219,6 +223,41 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
 
         assertEquals(List.of(), crawlers(true));
         assertEquals(2, deletedSessions.size());
+    }
+
+    @Test
+    public void test_doCrawl_configWithoutTargets_doesNotStopTheOthers() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        final WebConfig webConfig = newWebConfig("w0", "web-empty", null);
+        webConfig.setUrls(" ");
+        final FileConfig fileConfig = newFileConfig("f0", "file-empty");
+        fileConfig.setPaths(null);
+
+        helper.doCrawl("sessionId", List.of(webConfig, newWebConfig("w4", "web-last", null)),
+                List.of(fileConfig, newFileConfig("f2", "file-last")));
+
+        assertEquals(List.of("web-last", "file-last"), crawlers(true));
+        assertEquals(List.of("web-empty", "file-empty"), crawlers(false));
+        assertEquals(4, deletedSessions.size());
+    }
+
+    /** A secret that cannot be decrypted is explained by its message; anything else is logged with its stack trace. */
+    @Test
+    public void test_skipCrawlConfig_logsTheStackTraceOfAnUnexpectedFailureOnly() {
+        final IllegalStateException unexpected = new IllegalStateException("unexpected");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(WebFsIndexHelper.class);
+        try {
+            webFsIndexHelper.skipCrawlConfig(new SetupCrawler(), "first", "w1", unexpected);
+            webFsIndexHelper.skipCrawlConfig(new SetupCrawler(), "second", "w2", new CipherFailureException("no key"));
+
+            final List<LogEvent> errors = appender.eventsOnThisThreadAt(Level.ERROR);
+            assertEquals(2, errors.size());
+            assertSame(unexpected, errors.get(0).getThrown());
+            assertNull(errors.get(1).getThrown());
+            assertTrue(errors.get(1).getMessage().getFormattedMessage().contains("no key"));
+        } finally {
+            appender.detach();
+        }
     }
 
     private List<String> crawlers(final boolean executed) {
