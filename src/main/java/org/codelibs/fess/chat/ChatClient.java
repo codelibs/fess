@@ -55,6 +55,7 @@ import org.codelibs.fess.llm.RelevanceEvaluationResult;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
+import org.codelibs.fess.util.DocumentUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.util.LaRequestUtil;
@@ -695,7 +696,7 @@ public class ChatClient {
      */
     protected List<Map<String, Object>> buildDocumentAnswerContext(final String userMessage, final Map<String, Object> doc,
             final ChatPhaseCallback callback) {
-        final String title = doc.get("title") != null ? doc.get("title").toString() : null;
+        final String title = DocumentUtil.getValue(doc, "title", String.class);
         final String url = doc.get("url") != null ? doc.get("url").toString() : null;
         final Object content = doc.get("content");
         final List<String> chunks = content instanceof final List<?> list ? list.stream().map(String::valueOf).toList() : null;

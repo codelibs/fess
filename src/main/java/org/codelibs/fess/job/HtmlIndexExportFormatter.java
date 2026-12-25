@@ -19,6 +19,8 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
+import org.codelibs.fess.util.DocumentUtil;
+
 /**
  * Formatter that outputs index documents as HTML files.
  */
@@ -43,7 +45,7 @@ public class HtmlIndexExportFormatter implements IndexExportFormatter {
 
     @Override
     public String format(final Map<String, Object> source, final Set<String> excludeFields) {
-        final String title = getExportedText(source, "title", excludeFields);
+        final String title = excludeFields.contains("title") ? "" : escapeHtml(DocumentUtil.getValue(source, "title", String.class));
         final String content = getExportedText(source, "content", excludeFields);
         final String lang = getExportedText(source, "lang", excludeFields);
 

@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.codelibs.fess.util.DocumentUtil;
+
 /**
  * Represents a message in a chat conversation.
  *
@@ -295,7 +297,7 @@ public class ChatMessage implements Serializable {
          */
         public ChatSource(final int index, final Map<String, Object> doc) {
             this.index = index;
-            String titleValue = toStringOrNull(doc.get("title"));
+            String titleValue = DocumentUtil.getValue(doc, "title", String.class);
             if (titleValue == null || titleValue.isEmpty()) {
                 titleValue = toStringOrNull(doc.get("content_title"));
             }
