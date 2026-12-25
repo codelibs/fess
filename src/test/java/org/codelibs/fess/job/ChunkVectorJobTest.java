@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.job;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -1210,5 +1211,16 @@ public class ChunkVectorJobTest extends UnitFessTestCase {
                 // Fallback: ignore initialization errors since we override methods anyway
             }
         }
+    }
+
+    @Test
+    public void test_execute_doesNotRunWhileTheDocumentsAreReindexed() {
+        registerMaintenanceHelper(true);
+        createRequiredDirectories();
+
+        assertThrows(JobProcessingException.class, chunkVectorJob::execute);
+
+        // the session is created just before the indexer process is started
+        assertNull(chunkVectorJob.sessionId);
     }
 }

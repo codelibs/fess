@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.job;
 
+import org.codelibs.fess.exception.JobProcessingException;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -248,4 +250,11 @@ public class UpdateLabelJobTest extends UnitFessTestCase {
         assertTrue(result.contains("0 documents"));
     }
 
+    @Test
+    public void test_execute_doesNotWriteWhileTheDocumentsAreReindexed() {
+        registerMaintenanceHelper(true);
+
+        // thrown, not turned into the result message that a failed update returns
+        assertThrows(JobProcessingException.class, updateLabelJob::execute);
+    }
 }

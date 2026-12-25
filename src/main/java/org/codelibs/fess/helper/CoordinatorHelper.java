@@ -384,8 +384,20 @@ public class CoordinatorHelper {
      * @return {@code true} if the lease was acquired.
      */
     public boolean tryStartLease(final String leaseName) {
+        return tryStartLease(leaseName,
+                System.currentTimeMillis() + ComponentUtil.getFessConfig().getCoordinatorOperationTtlAsInteger().longValue());
+    }
+
+    /**
+     * Acquires a lease that the poll loop renews until {@link #completeLease(String)} is called or the given time
+     * is reached. Pass {@link Long#MAX_VALUE} for work whose length must not be limited.
+     *
+     * @param leaseName the lease name used as the lock document ID.
+     * @param deadline the time in milliseconds after which the lease is no longer renewed.
+     * @return {@code true} if the lease was acquired.
+     */
+    public boolean tryStartLease(final String leaseName, final long deadline) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
-        final long deadline = System.currentTimeMillis() + fessConfig.getCoordinatorOperationTtlAsInteger().longValue();
         if (!tryStartOperation(leaseName, null, fessConfig.getCoordinatorHeartbeatTtlAsInteger().longValue(),
                 fessConfig.getCoordinatorOperationRetryAsInteger())) {
             return false;

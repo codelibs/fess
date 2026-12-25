@@ -36,10 +36,20 @@ public abstract class UnitFessTestCase extends WebContainerTestCase {
         LogUtil.resetWarnOnce();
         super.setUp(testInfo);
         // Operations that change something ask it, and the real one needs a search engine to answer.
+        registerMaintenanceHelper(false);
+    }
+
+    /** Registers a maintenance helper which needs no search engine and reports the documents as being reindexed or not. */
+    protected static void registerMaintenanceHelper(final boolean reindexing) {
         ComponentUtil.register(new MaintenanceHelper() {
             @Override
             public boolean isReadOnly() {
                 return false;
+            }
+
+            @Override
+            public boolean isReindexing() {
+                return reindexing;
             }
         }, MaintenanceHelper.class.getCanonicalName());
     }

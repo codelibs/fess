@@ -17,13 +17,14 @@ package org.codelibs.fess.job;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SearchLogHelper;
 import org.codelibs.fess.util.ComponentUtil;
 
 /**
  * Job for aggregating and storing search logs.
  * This job processes search logs and stores them in the search log repository, and applies the
- * queued user tag changes to the documents.
+ * queued user tag changes to the documents, except while the documents are reindexed.
  */
 public class AggregateLogJob {
 
@@ -55,7 +56,8 @@ public class AggregateLogJob {
         }
 
         try {
-            if (ComponentUtil.getFessConfig().isUserTagEnabled()) {
+            // during a reindex the changes stay queued, and go to the new index afterwards
+            if (ComponentUtil.getFessConfig().isUserTagEnabled() && !ComponentUtil.getComponent(MaintenanceHelper.class).isReindexing()) {
                 ComponentUtil.getTagTypeHelper().processQueue();
             }
         } catch (final Exception e) {

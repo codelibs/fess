@@ -46,6 +46,7 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.web.admin.backup.AdminBackupAction;
 import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
 import org.codelibs.fess.exception.FessSystemException;
+import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
@@ -158,23 +159,30 @@ public class MaintenanceHelper {
             return refusedWhileJobsRun(REINDEX, jobNames);
         }
         final CoordinatorHelper coordinator = coordinator();
-        if (!coordinator.tryStartOperation(REINDEX)) {
+        // a lease without a time limit, because a large index can take longer than coordinator.operation.ttl
+        if (!coordinator.tryStartLease(REINDEX, Long.MAX_VALUE)) {
             return alreadyRunning(coordinator, REINDEX);
         }
 
         try {
+            // looked up again under the lock, so that a job starting meanwhile is either found or sees the lock
+            final List<String> startingJobNames = getRunningJobNames();
+            if (!startingJobNames.isEmpty()) {
+                coordinator.completeLease(REINDEX);
+                return refusedWhileJobsRun(REINDEX, startingJobNames);
+            }
             final SearchEngineClient client = searchEngineClient();
             final String docIndex = "fess";
             final String fromIndex = fessConfig().getIndexDocumentUpdateIndex();
             final String toIndex = docIndex + "." + new SimpleDateFormat(Constants.DOCUMENT_INDEX_SUFFIX_PATTERN).format(new Date());
             if (!client.createIndex(docIndex, toIndex, numberOfShards, autoExpandReplicas, resetDictionaries)) {
-                coordinator.completeOperation(REINDEX);
+                coordinator.completeLease(REINDEX);
                 return new OperationResult(Outcome.FAILED, null, fromIndex, toIndex);
             }
             newReindexThread(reindexTask(coordinator, client, fromIndex, toIndex, replaceAliases)).start();
         } catch (final RuntimeException | Error e) {
             // no thread will release it
-            coordinator.completeOperation(REINDEX);
+            coordinator.completeLease(REINDEX);
             throw e;
         }
         return started();
@@ -205,13 +213,14 @@ public class MaintenanceHelper {
                         .execute()
                         .actionGet(fessConfig().getIndexHealthTimeout());
                 client.addMapping("fess", "doc", toIndex);
-                if (client.copyDocIndex(fromIndex, toIndex, replaceAliases) && replaceAliases && !client.updateAlias(toIndex)) {
+                // waited for even without replacing the aliases, so that the lock is held while the documents are copied
+                if (client.copyDocIndex(fromIndex, toIndex, true) && replaceAliases && !client.updateAlias(toIndex)) {
                     logger.warn("Failed to update aliases for {} and {}", fromIndex, toIndex);
                 }
             } catch (final Exception e) {
                 logger.warn("Failed to reindex from {} to {}", fromIndex, toIndex, e);
             } finally {
-                coordinator.completeOperation(REINDEX);
+                coordinator.completeLease(REINDEX);
             }
         };
     }
@@ -417,6 +426,29 @@ public class MaintenanceHelper {
      */
     public boolean isReadOnly() {
         return coordinator().isOperationRunning(CONFIG_READ_ONLY);
+    }
+
+    /**
+     * Tells whether a node is copying the documents into a new index now. What is written to the documents meanwhile
+     * is missing from the new index.
+     *
+     * @return true while the documents are reindexed
+     */
+    public boolean isReindexing() {
+        return coordinator().isOperationRunning(REINDEX);
+    }
+
+    /**
+     * Refuses to go on while the documents are reindexed. A job that writes documents calls this before it writes,
+     * and after it has been registered as running: a reindex takes its lock before it looks for running jobs, so one
+     * of the two sees the other.
+     *
+     * @throws JobProcessingException while the documents are reindexed
+     */
+    public void checkNotReindexing() {
+        if (isReindexing()) {
+            throw new JobProcessingException("The job was not run because documents are being reindexed. Run it again after the reindex.");
+        }
     }
 
     /**

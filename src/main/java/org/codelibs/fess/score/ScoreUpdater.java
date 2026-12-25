@@ -20,6 +20,8 @@ import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.fess.helper.MaintenanceHelper;
+import org.codelibs.fess.util.ComponentUtil;
 
 /**
  * This class updates scores of documents.
@@ -40,6 +42,10 @@ public class ScoreUpdater {
      * @return The result of the execution.
      */
     public String execute() {
+        // without a booster nothing is written, so there is nothing to refuse
+        if (!scoreBoosterList.isEmpty()) {
+            ComponentUtil.getComponent(MaintenanceHelper.class).checkNotReindexing();
+        }
         final StringBuilder resultBuf = new StringBuilder();
         scoreBoosterList.forEach(b -> {
             try {

@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.job;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
@@ -1169,5 +1170,21 @@ public class CrawlJobTest extends UnitFessTestCase {
                 throw new RuntimeException("Failed to initialize TestFessConfig", e);
             }
         }
+    }
+
+    @Test
+    public void test_execute_doesNotCrawlWhileTheDocumentsAreReindexed() {
+        registerMaintenanceHelper(true);
+        final List<String> calls = new ArrayList<>();
+        crawlJob = new CrawlJob() {
+            @Override
+            protected void executeCrawler() {
+                calls.add("crawler");
+            }
+        };
+
+        assertThrows(JobProcessingException.class, crawlJob::execute);
+
+        assertEquals(List.of(), calls);
     }
 }
