@@ -44,8 +44,6 @@ public class SearchEngineClientReindexTest extends UnitFessTestCase {
 
     private static final String GET_TASK = "GET /_tasks/node1:42";
 
-    private static final String DELETE_RESULT = "DELETE /.tasks/_doc/node1:42";
-
     private static final String RUNNING = "{\"completed\":false,\"task\":{}}";
 
     private static final String SUCCEEDED = completed("\"timed_out\":false,\"failures\":[]");
@@ -121,17 +119,6 @@ public class SearchEngineClientReindexTest extends UnitFessTestCase {
                     }
                 };
             }
-
-            @Override
-            public CurlRequest delete(final String path) {
-                return new CurlRequest(Curl.Method.DELETE, "http://localhost:9200") {
-                    @Override
-                    public CurlResponse execute() {
-                        requests.add("DELETE " + path);
-                        return answer(200, "{}");
-                    }
-                };
-            }
         }, "curlHelper");
     }
 
@@ -147,7 +134,7 @@ public class SearchEngineClientReindexTest extends UnitFessTestCase {
         taskAnswers.add(() -> answer(200, SUCCEEDED));
 
         assertTrue(new SearchEngineClient().reindex("from", "to", true));
-        assertEquals(List.of(START + "false", GET_TASK, GET_TASK, DELETE_RESULT), requests);
+        assertEquals(List.of(START + "false", GET_TASK, GET_TASK), requests);
     }
 
     @Test
@@ -178,7 +165,7 @@ public class SearchEngineClientReindexTest extends UnitFessTestCase {
             taskAnswers.add(() -> answer(200, result));
 
             assertFalse(result, new SearchEngineClient().reindex("from", "to", true));
-            assertEquals(result, List.of(START + "false", GET_TASK, DELETE_RESULT), requests);
+            assertEquals(result, List.of(START + "false", GET_TASK), requests);
         }
     }
 
@@ -188,6 +175,18 @@ public class SearchEngineClientReindexTest extends UnitFessTestCase {
 
         assertFalse(new SearchEngineClient().reindex("from", "to", true));
         assertEquals(List.of(START + "false", GET_TASK), requests);
+    }
+
+    @Test
+    public void test_reindex_refusedPollIsNotRepeated() {
+        for (final int status : new int[] { 401, 403 }) {
+            requests.clear();
+            taskAnswers.clear();
+            taskAnswers.add(() -> answer(status, "{\"error\":{\"type\":\"security_exception\"}}"));
+
+            assertFalse(new SearchEngineClient().reindex("from", "to", true));
+            assertEquals(List.of(START + "false", GET_TASK), requests);
+        }
     }
 
     @Test
@@ -216,7 +215,7 @@ public class SearchEngineClientReindexTest extends UnitFessTestCase {
         client.maxReindexTaskPollFailures = 3;
 
         assertTrue(client.reindex("from", "to", true));
-        assertEquals(List.of(START + "false", GET_TASK, GET_TASK, GET_TASK, GET_TASK, GET_TASK, GET_TASK, DELETE_RESULT), requests);
+        assertEquals(List.of(START + "false", GET_TASK, GET_TASK, GET_TASK, GET_TASK, GET_TASK, GET_TASK), requests);
     }
 
     @Test

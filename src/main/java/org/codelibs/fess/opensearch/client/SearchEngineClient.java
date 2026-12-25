@@ -985,9 +985,10 @@ public class SearchEngineClient implements Client {
      * Polls a reindex task until it ends.
      *
      * <p>There is no time limit while the search engine reports the task as running. Waiting is given up when the
-     * engine has neither the task nor its result, when the state cannot be read
-     * {@link #maxReindexTaskPollFailures} times in a row, and when the thread is interrupted. The task is not
-     * canceled then.</p>
+     * engine has neither the task nor its result, when the user is not allowed to read it, when the state cannot
+     * be read {@link #maxReindexTaskPollFailures} times in a row, and when the thread is interrupted. The task is
+     * not canceled then. A result that the engine could not store is reported as a missing task although the
+     * reindex may have succeeded.</p>
      *
      * @param fromIndex the source index name
      * @param toIndex   the destination index name
@@ -1002,7 +1003,8 @@ public class SearchEngineClient implements Client {
                 Thread.sleep(interval);
             } catch (final InterruptedException e) {
                 Thread.currentThread().interrupt();
-                logger.warn("Interrupted while waiting for the reindex: fromIndex={}, toIndex={}, task={}", fromIndex, toIndex, taskId, e);
+                logger.warn("Interrupted while waiting for the reindex, which may still be running: fromIndex={}, toIndex={}, task={}",
+                        fromIndex, toIndex, taskId, e);
                 return false;
             }
             interval = Math.min(interval * 2, 1000L);
@@ -1019,18 +1021,25 @@ public class SearchEngineClient implements Client {
                         logger.warn("Failed to reindex: fromIndex={}, toIndex={}, response={}", fromIndex, toIndex,
                                 response.getContentAsString());
                     }
-                    deleteTaskResult(taskId);
                     return succeeded;
                 }
                 // 404: the task is neither running nor recorded, so asking again cannot find it
-                if (status == 404 || ++failureCount >= maxReindexTaskPollFailures) {
+                if (status == 404) {
                     logger.warn("Failed to get the reindex task: fromIndex={}, toIndex={}, task={}, response={}", fromIndex, toIndex,
                             taskId, response.getContentAsString());
                     return false;
                 }
+                // asking again cannot help a user who is not allowed to read the task
+                if (status == 401 || status == 403 || ++failureCount >= maxReindexTaskPollFailures) {
+                    logger.warn(
+                            "Failed to get the reindex task, which may still be running: fromIndex={}, toIndex={}, task={}, response={}",
+                            fromIndex, toIndex, taskId, response.getContentAsString());
+                    return false;
+                }
             } catch (final Exception e) {
                 if (++failureCount >= maxReindexTaskPollFailures) {
-                    logger.warn("Failed to get the reindex task: fromIndex={}, toIndex={}, task={}", fromIndex, toIndex, taskId, e);
+                    logger.warn("Failed to get the reindex task, which may still be running: fromIndex={}, toIndex={}, task={}", fromIndex,
+                            toIndex, taskId, e);
                     return false;
                 }
                 logger.debug("Failed to get the reindex task: task={}", taskId, e);
@@ -1050,22 +1059,6 @@ public class SearchEngineClient implements Client {
         return !task.containsKey("error") && task.get("response") instanceof final Map<?, ?> response
                 && response.get("failures") instanceof final List<?> failures && failures.isEmpty()
                 && !Boolean.TRUE.equals(response.get("timed_out")) && !response.containsKey("canceled");
-    }
-
-    /**
-     * Deletes the result that the search engine stored for an ended task. A failure is only logged because the
-     * remaining document does no harm.
-     *
-     * @param taskId the task id
-     */
-    protected void deleteTaskResult(final String taskId) {
-        try (CurlResponse response = ComponentUtil.getCurlHelper().delete("/.tasks/_doc/" + taskId).execute()) {
-            if (response.getHttpStatusCode() != 200) {
-                logger.debug("Failed to delete the task result: task={}, response={}", taskId, response.getContentAsString());
-            }
-        } catch (final Exception e) {
-            logger.debug("Failed to delete the task result: task={}", taskId, e);
-        }
     }
 
     /**
