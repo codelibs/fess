@@ -184,8 +184,8 @@ public class RankFusionProcessor implements AutoCloseable {
                     + "=hybrid to search with vectors.");
         }
         if (Boolean.parseBoolean(fessConfig.getOrDefault(REMOVED_ENGINE_FUSION_KEY, "false"))) {
-            warnings.add(
-                    REMOVED_ENGINE_FUSION_KEY + " was removed and is ignored. Set " + FessConfig.RANK_FUSION_MODE + "=hybrid instead.");
+            warnings.add(REMOVED_ENGINE_FUSION_KEY + " was removed and is ignored, so remove it. If semantic search or a searcher "
+                    + "added by a plugin was in use, set " + FessConfig.RANK_FUSION_MODE + "=hybrid.");
         }
         final String searcherNames = System.getProperty("rank.fusion.searchers");
         if (StringUtil.isNotBlank(searcherNames)

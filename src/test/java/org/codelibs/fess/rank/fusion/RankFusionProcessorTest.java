@@ -1562,6 +1562,15 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_getConfigurationWarnings_removedEngineKeyDoesNotAdviseHybridForEveryone() throws Exception {
+        // an installation that only had the engine key on searched by keyword, so hybrid is not the answer for it
+        RankFusionModes.use("keyword", "true");
+        final List<String> warnings = new RankFusionProcessor().getConfigurationWarnings();
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("If semantic search or a searcher added by a plugin was in use"), warnings.get(0));
+    }
+
+    @Test
     public void test_getConfigurationWarnings_legacySearcherInTheAllowList() throws Exception {
         RankFusionModes.use("keyword");
         final String before = System.getProperty("rank.fusion.searchers");

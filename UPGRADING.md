@@ -27,7 +27,7 @@ searches by keyword only until the mode is set**. A restart is needed.
   as in `hybrid` while search results are collapsed, and Fess fuses a search itself when the cluster refuses it.
 
 With Docker, set it with `-Dfess.config.rank.fusion.mode=hybrid` in `FESS_JAVA_OPTS`. At start, the web application
-writes a WARN for a removed setting that is still in place and for `rank.fusion.mode=legacy`. Naming `legacy` in
+writes a WARN for a removed setting that is still set to `true` and for `rank.fusion.mode=legacy`. Naming `legacy` in
 `rank.fusion.searchers` is unrelated: it adds a keyword-only searcher, and `rank.fusion.mode=keyword` replaces it.
 
 A plugin of your own that uses `ChunkVectorHelper#isSemanticSearchEnabled`,
@@ -252,7 +252,7 @@ monitor or client that expects `400`. An over-long request header is still answe
 **A `fess_config.properties` carried over from 15.10 lacks the keys that 15.11 adds**:
 `api.suggest.max.languages`, `api.suggest.max.terms`, `api.summary.rate.limit.per.user.per.minute`,
 `api.summary.stream.keepalive.interval.ms`, `theme.api.login.rate.limit.sweep.interval.seconds`, `theme.api.login.rate.limit.idle.window.seconds`,
-`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, the
+`rate.limit.ipv6.prefix.length`, `thumbnail.html.image.max.pixels`, `rank.fusion.mode`, the
 `bot.challenge.*` keys, the `rag.summary.*` keys, `crawler.ignore.zip.bomb.exception`,
 `crawler.ignore.max.content.length.exception`, the `crawler.document.tika.*` keys, `crawler.data.max.bytes`, `crawler.document.max.content.length` and
 `crawler.document.max.content.length.mimetypes`. Fess uses the value it ships for each of them and writes a warning
