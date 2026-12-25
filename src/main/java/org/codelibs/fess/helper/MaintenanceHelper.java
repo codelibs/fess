@@ -173,7 +173,7 @@ public class MaintenanceHelper {
             }
             // a reload closes the index that is copied from, which fails the copy; looked up under the lock, so
             // that one of the two sees the other
-            if (coordinator.isOperationRunning(RELOAD_DOC_INDEX)) {
+            if (coordinator.isOperationRunningOrThrow(RELOAD_DOC_INDEX)) {
                 coordinator.completeLease(REINDEX);
                 return refusedWhileRunning(coordinator, REINDEX, RELOAD_DOC_INDEX);
             }
@@ -261,7 +261,7 @@ public class MaintenanceHelper {
         }
         try {
             // a closed index fails a reindex that copies from it; looked up under the lock, as startReindex does
-            if (coordinator.isOperationRunning(REINDEX)) {
+            if (coordinator.isOperationRunningOrThrow(REINDEX)) {
                 coordinator.completeOperation(RELOAD_DOC_INDEX);
                 return refusedWhileRunning(coordinator, RELOAD_DOC_INDEX, REINDEX);
             }
