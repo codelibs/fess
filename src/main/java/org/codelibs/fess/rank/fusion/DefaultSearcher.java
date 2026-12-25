@@ -37,6 +37,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient.SearchCondition;
 import org.codelibs.fess.opensearch.query.HybridQueryBuilder;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.core.message.UserMessages;
 import org.codelibs.fesen.opensearch.OpenSearchStatusException;
@@ -99,6 +100,9 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
             List.of("unknown query [", "Invalid processor type ", "is turned off on this cluster",
                     "requires all nodes in the cluster to be on version", "Field is not supported by [hybrid] query");
 
+    /** The error type of a query with more clauses than the search engine accepts. */
+    private static final String TOO_MANY_CLAUSES_ERROR = "type=too_many_nested_clauses";
+
     @Override
     protected Optional<SearchResult> searchWithSubQueries(final String query, final SearchRequestParams params,
             final OptionalThing<FessUserBean> userBean, final List<QueryBuilder> subQueries) {
@@ -127,6 +131,14 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
         } catch (final RuntimeException e) {
             final String unsupported = findUnsupportedFeature(e);
             if (unsupported == null) {
+                if (fusionBlock && isTooManyClauses(e)) {
+                    // Every ranked result of a fusion block takes a clause, so a query that matches many documents can
+                    // exceed the limit. Fess-side fusion sends the branches one by one and is not affected.
+                    logger.warn("The fused request has more clauses than the search engine accepts, so rank fusion is performed by Fess "
+                            + "for this search. Lowering rank.fusion.pagination_depth, now {}, leaves room for the clauses of the query. "
+                            + "query={}", getPaginationDepth(), LogUtil.sanitize(LogUtil.queryText(query)));
+                    return Optional.empty();
+                }
                 if (isRejectedLaterPage(params, e)) {
                     // The engine refuses a page that starts after the last fused hit instead of
                     // returning it empty. Fess-side fusion answers such a page with no hits and the
@@ -150,11 +162,13 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
                         "The search engine cannot run a fused request, so rank fusion falls back to Fess for this search. "
                                 + "Check that every node has the Neural Search plugin installed; rank.fusion.mode=fusion also "
                                 + "needs OpenSearch 3.10 or later with hybrid fusion turned on. reason={}, query={}",
-                        unsupported, query, e);
+                        unsupported, LogUtil.sanitize(LogUtil.queryText(query)), e);
             } else {
-                logger.warn("The search engine cannot run a fused request, so rank fusion falls back to Fess for this search. "
-                        + "Check that every node has the Neural Search plugin installed; rank.fusion.mode=fusion also "
-                        + "needs OpenSearch 3.10 or later with hybrid fusion turned on. reason={}, query={}", unsupported, query);
+                logger.warn(
+                        "The search engine cannot run a fused request, so rank fusion falls back to Fess for this search. "
+                                + "Check that every node has the Neural Search plugin installed; rank.fusion.mode=fusion also "
+                                + "needs OpenSearch 3.10 or later with hybrid fusion turned on. reason={}, query={}",
+                        unsupported, LogUtil.sanitize(LogUtil.queryText(query)));
             }
             return Optional.empty();
         }
@@ -216,6 +230,22 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
             }
         }
         return null;
+    }
+
+    /**
+     * Tells whether a request failed because its query has more clauses than the search engine accepts.
+     *
+     * @param e the exception the request failed with
+     * @return true when the search engine reported too many clauses
+     */
+    protected boolean isTooManyClauses(final Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            final String message = t.getMessage();
+            if (message != null && message.contains(TOO_MANY_CLAUSES_ERROR)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
