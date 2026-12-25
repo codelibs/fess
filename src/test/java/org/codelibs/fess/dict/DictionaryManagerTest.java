@@ -16,6 +16,9 @@
 package org.codelibs.fess.dict;
 
 import java.io.File;
+import java.time.Instant;
+import java.util.Date;
+import java.util.TimeZone;
 
 import org.apache.commons.io.FileUtils;
 import org.codelibs.core.io.FileUtil;
@@ -55,6 +58,18 @@ public class DictionaryManagerTest extends UnitFessTestCase {
         dictionaryManager.addCreator(new CharMappingCreator());
         dictionaryManager.init();
         assertEquals(1, dictionaryManager.creatorList.size());
+    }
+
+    @Test
+    public void test_parseTimestamp_isUtc() throws Exception {
+        final TimeZone original = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
+        try {
+            final Date timestamp = new DictionaryManager().parseTimestamp("2027-01-02T03:04:05.678Z");
+            assertEquals(Instant.parse("2027-01-02T03:04:05.678Z"), timestamp.toInstant());
+        } finally {
+            TimeZone.setDefault(original);
+        }
     }
 
     /*

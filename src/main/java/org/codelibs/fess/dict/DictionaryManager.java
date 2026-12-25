@@ -17,6 +17,7 @@ package org.codelibs.fess.dict;
 
 import java.io.File;
 import java.io.IOException;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -91,8 +92,7 @@ public class DictionaryManager {
             return fileList.stream().map(fileMap -> {
                 try {
                     final String path = fileMap.get("path").toString();
-                    final Date timestamp =
-                            new SimpleDateFormat(Constants.DATE_FORMAT_ISO_8601_EXTEND_UTC).parse(fileMap.get("@timestamp").toString());
+                    final Date timestamp = parseTimestamp(fileMap.get("@timestamp").toString());
                     for (final DictionaryCreator creator : creatorList) {
                         final DictionaryFile<? extends DictionaryItem> file = creator.create(path, timestamp);
                         if (file != null) {
@@ -110,6 +110,20 @@ public class DictionaryManager {
         } catch (final IOException e) {
             throw new DictionaryException("Failed to access dictionaries", e);
         }
+    }
+
+    /**
+     * Parses the timestamp of a dictionary file, which is in UTC.
+     *
+     * @param value the timestamp returned by the ConfigSync API
+     * @return the point in time
+     * @throws ParseException if the value is not a timestamp
+     */
+    protected Date parseTimestamp(final String value) throws ParseException {
+        final SimpleDateFormat format = new SimpleDateFormat(Constants.DATE_FORMAT_ISO_8601_EXTEND_UTC);
+        // the Z of the pattern is a literal, so the time zone has to be given
+        format.setTimeZone(Constants.TIMEZONE_UTC);
+        return format.parse(value);
     }
 
     /**
