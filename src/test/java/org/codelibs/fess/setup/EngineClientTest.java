@@ -24,12 +24,19 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+
+import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -130,6 +137,25 @@ public class EngineClientTest {
         answers.add(new Answer(200, "{\"aggregations\":{\"v\":{\"buckets\":[]}}}"));
         assertEquals(List.of("a", "b"), client.values("i", "userInfoId"));
         assertTrue(requests.get(1).contains("\"after\":{\"v\":\"b\"}"), requests.get(1));
+    }
+
+    @Test
+    public void test_certificatesBeforeAPrivateKeyAreRead() throws Exception {
+        // any certificates will do, so use two of the JVM
+        final TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        factory.init((KeyStore) null);
+        final X509Certificate[] issuers = ((X509TrustManager) factory.getTrustManagers()[0]).getAcceptedIssuers();
+        final String certificates = pem("CERTIFICATE", issuers[0].getEncoded()) + pem("CERTIFICATE", issuers[1].getEncoded());
+        final String key = pem("PRIVATE KEY", KeyPairGenerator.getInstance("EC").generateKeyPair().getPrivate().getEncoded());
+        final List<X509Certificate> expected = List.of(issuers[0], issuers[1]);
+        assertEquals(expected, List.copyOf(EngineClient.readCertificates(certificates.getBytes(StandardCharsets.UTF_8))));
+        assertEquals(expected, List.copyOf(EngineClient.readCertificates((certificates + key).getBytes(StandardCharsets.UTF_8))));
+        assertThrows(CertificateException.class, () -> EngineClient.readCertificates(key.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String pem(final String type, final byte[] content) {
+        return "-----BEGIN " + type + "-----\n" + Base64.getMimeEncoder(64, new byte[] { '\n' }).encodeToString(content) + "\n-----END "
+                + type + "-----\n";
     }
 
     @Test
