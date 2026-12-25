@@ -117,7 +117,7 @@ public class ScriptExecutorJob implements LaJob {
             return;
         }
 
-        // Every run is registered, with or without a job log, so that a rebuild on any instance sees it.
+        // Every run is registered, with or without a job log, so that a maintenance operation on any instance sees it.
         final CoordinatorHelper coordinatorHelper = ComponentUtil.getCoordinatorHelper();
         final String runningJobId = coordinatorHelper.startJob(scheduledJob.getName());
         TimeoutTask task = null;

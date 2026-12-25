@@ -34,6 +34,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -694,7 +695,8 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             }
         };
 
-        for (final Set<String> targetPrefixes : List.of(Set.of("fess_config"), Set.of("fess_user"), Set.of("fess_config", "fess_log"))) {
+        for (final Set<String> targetPrefixes : List.of(Set.of("fess_config"), Set.of("fess_user"), Set.of("fess_log"),
+                Set.of("fess_config", "fess_log"))) {
             coordinator.requested.clear();
             coordinator.released.clear();
             lockedAtLookup.clear();
@@ -769,7 +771,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_rebuildConfigIndices_logIndicesOnlyDoesNotLookUpJobs() throws Exception {
+    public void test_rebuildConfigIndices_logIndicesOnlyIsStartedWhenNoJobRuns() throws Exception {
         final CountDownLatch done = new CountDownLatch(1);
         final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
             @Override
@@ -794,14 +796,61 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
                 };
             }
 
-            @Override
-            protected List<String> getRunningJobNames() {
-                throw new AssertionError("the job logs are not in the log indices");
-            }
         };
 
         assertEquals(Outcome.STARTED, helper.rebuildConfigIndices(false, Set.of("fess_log")).outcome());
         assertTrue(done.await(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void test_otherOperations_areNotStartedWhileJobsAreRunning() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        coordinator.runningJobNames.addAll(List.of("Suggest Indexer", "Default Crawler"));
+        final MaintenanceHelper helper = helperThatMustNotTouchIndices(coordinator);
+
+        for (final Supplier<OperationResult> operation : otherOperations(helper)) {
+            final OperationResult result = operation.get();
+
+            assertEquals(Outcome.JOBS_RUNNING, result.outcome());
+            assertEquals("Default Crawler, Suggest Indexer", result.jobNames());
+            assertEquals(List.of(), coordinator.requested);
+            assertEquals(List.of(), coordinator.released);
+        }
+    }
+
+    @Test
+    public void test_otherOperations_jobsCannotBeLookedUp_areNotStarted() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public List<String> getRunningJobNames() {
+                throw new IllegalStateException("no search engine");
+            }
+        };
+        final MaintenanceHelper helper = helperThatMustNotTouchIndices(coordinator);
+
+        for (final Supplier<OperationResult> operation : otherOperations(helper)) {
+            assertThrows(IllegalStateException.class, operation::get);
+            assertEquals(List.of(), coordinator.requested);
+        }
+    }
+
+    private static List<Supplier<OperationResult>> otherOperations(final MaintenanceHelper helper) {
+        return List.of(() -> helper.startReindex(true, false, "5", "0-1"), () -> helper.startReindex(false, true, "5", "0-1"),
+                helper::reloadDocIndex, helper::clearCrawlerIndex);
+    }
+
+    private static MaintenanceHelper helperThatMustNotTouchIndices(final CoordinatorHelper coordinatorHelper) {
+        return new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinatorHelper;
+            }
+
+            @Override
+            protected SearchEngineClient searchEngineClient() {
+                throw new AssertionError("the indices must be left as they are");
+            }
+        };
     }
 
     @Test

@@ -209,13 +209,19 @@ public class ApiAdminMaintenanceActionTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_put$rebuild_jobsRunning() throws Exception {
+    public void test_operations_jobsRunning() throws Exception {
         helper.result = new OperationResult(Outcome.JOBS_RUNNING, null, null, null, "Default Crawler");
         final RebuildBody body = new RebuildBody();
-        body.rebuildConfigIndex = true;
+        body.rebuildLogIndex = true;
         final ApiAdminMaintenanceAction action = createInjectedAction();
 
-        assertValidationError(FessMessages.ERRORS_rebuild_while_jobs_running,
+        assertValidationError(FessMessages.ERRORS_operation_while_jobs_running,
+                assertThrows(ValidationErrorException.class, () -> action.put$reindex(new ReindexBody())));
+        assertValidationError(FessMessages.ERRORS_operation_while_jobs_running,
+                assertThrows(ValidationErrorException.class, action::put$reload));
+        assertValidationError(FessMessages.ERRORS_operation_while_jobs_running,
+                assertThrows(ValidationErrorException.class, action::delete$crawler));
+        assertValidationError(FessMessages.ERRORS_operation_while_jobs_running,
                 assertThrows(ValidationErrorException.class, () -> action.put$rebuild(body)));
     }
 

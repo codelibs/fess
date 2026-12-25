@@ -59,7 +59,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Helper for the maintenance operations offered by the maintenance screen and the admin API.
+ * Helper for the maintenance operations offered by the maintenance screen and the admin API. None of them is started
+ * while a scheduled job is running on any instance.
  */
 public class MaintenanceHelper {
 
@@ -100,7 +101,7 @@ public class MaintenanceHelper {
         STARTED,
         /** The operation is already running, so nothing was started. */
         ALREADY_RUNNING,
-        /** Nothing was started, because the operation cannot run while scheduled jobs are running. */
+        /** Nothing was started, because scheduled jobs are running. */
         JOBS_RUNNING,
         /** The operation could not be started. */
         FAILED
@@ -113,9 +114,21 @@ public class MaintenanceHelper {
      * @param hostname the host running the operation when it is already running, otherwise null
      * @param fromIndex the source index of a reindex that could not be started, otherwise null
      * @param toIndex the destination index of a reindex that could not be started, otherwise null
-     * @param jobNames the names of the jobs that kept a rebuild from starting, otherwise null
+     * @param jobNames the names of the jobs that kept the operation from starting, otherwise null
      */
     public record OperationResult(Outcome outcome, String hostname, String fromIndex, String toIndex, String jobNames) {
+
+        /**
+         * Creates the result of a request that no running job kept from starting.
+         *
+         * @param outcome what happened
+         * @param hostname the host running the operation when it is already running, otherwise null
+         * @param fromIndex the source index of a reindex that could not be started, otherwise null
+         * @param toIndex the destination index of a reindex that could not be started, otherwise null
+         */
+        public OperationResult(final Outcome outcome, final String hostname, final String fromIndex, final String toIndex) {
+            this(outcome, hostname, fromIndex, toIndex, null);
+        }
     }
 
     /**
@@ -140,6 +153,11 @@ public class MaintenanceHelper {
      */
     public OperationResult startReindex(final boolean replaceAliases, final boolean resetDictionaries, final String numberOfShards,
             final String autoExpandReplicas) {
+        // before the lock is taken and the new index is created, so that a refused request leaves neither behind
+        final List<String> jobNames = getRunningJobNames();
+        if (!jobNames.isEmpty()) {
+            return refusedWhileJobsRun(REINDEX, jobNames);
+        }
         final CoordinatorHelper coordinator = coordinator();
         if (!coordinator.tryStartOperation(REINDEX)) {
             return alreadyRunning(coordinator, REINDEX);
@@ -152,7 +170,7 @@ public class MaintenanceHelper {
             final String toIndex = docIndex + "." + new SimpleDateFormat(Constants.DOCUMENT_INDEX_SUFFIX_PATTERN).format(new Date());
             if (!client.createIndex(docIndex, toIndex, numberOfShards, autoExpandReplicas, resetDictionaries)) {
                 coordinator.completeOperation(REINDEX);
-                return new OperationResult(Outcome.FAILED, null, fromIndex, toIndex, null);
+                return new OperationResult(Outcome.FAILED, null, fromIndex, toIndex);
             }
             client.admin()
                     .cluster()
@@ -205,6 +223,10 @@ public class MaintenanceHelper {
      * @return the result of the request
      */
     public OperationResult reloadDocIndex() {
+        final List<String> jobNames = getRunningJobNames();
+        if (!jobNames.isEmpty()) {
+            return refusedWhileJobsRun(RELOAD_DOC_INDEX, jobNames);
+        }
         final CoordinatorHelper coordinator = coordinator();
         if (!coordinator.tryStartOperation(RELOAD_DOC_INDEX)) {
             return alreadyRunning(coordinator, RELOAD_DOC_INDEX);
@@ -240,6 +262,10 @@ public class MaintenanceHelper {
      * @return the result of the request
      */
     public OperationResult clearCrawlerIndex() {
+        final List<String> jobNames = getRunningJobNames();
+        if (!jobNames.isEmpty()) {
+            return refusedWhileJobsRun(CLEAR_CRAWLER_INDEX, jobNames);
+        }
         final CoordinatorHelper coordinator = coordinator();
         if (!coordinator.tryStartOperation(CLEAR_CRAWLER_INDEX)) {
             return alreadyRunning(coordinator, CLEAR_CRAWLER_INDEX);
@@ -266,23 +292,20 @@ public class MaintenanceHelper {
     }
 
     /**
-     * Rebuilds the selected configuration indices with the latest mappings in a background thread. The
-     * configuration and user indices are not rebuilt while a job is running.
+     * Rebuilds the selected configuration indices with the latest mappings in a background thread.
      *
      * @param loadBulkData whether to load the bundled bulk data
      * @param targetPrefixes the prefixes of the indices to rebuild, which must not be empty
      * @return the result of the request
      */
     public OperationResult rebuildConfigIndices(final boolean loadBulkData, final Set<String> targetPrefixes) {
+        // looked up before any lock is taken, so that a request that is refused or fails here leaves none behind
+        final List<String> runningJobNames = getRunningJobNames();
+        if (!runningJobNames.isEmpty()) {
+            return refusedWhileJobsRun(REINDEX_CONFIG, runningJobNames);
+        }
         final CoordinatorHelper coordinator = coordinator();
         final Set<String> settingPrefixes = targetPrefixes.stream().filter(p -> !LOG_PREFIX.equals(p)).collect(Collectors.toSet());
-        if (!settingPrefixes.isEmpty()) {
-            // looked up before any lock is taken, so that a request that is refused or fails here leaves none behind
-            final List<String> jobNames = getRunningJobNames();
-            if (!jobNames.isEmpty()) {
-                return refusedWhileJobsRun(jobNames);
-            }
-        }
         if (!coordinator.tryStartOperation(REINDEX_CONFIG)) {
             return alreadyRunning(coordinator, REINDEX_CONFIG);
         }
@@ -303,7 +326,7 @@ public class MaintenanceHelper {
             }
             if (!jobNames.isEmpty()) {
                 releaseRebuildLocks(coordinator, settingPrefixes);
-                return refusedWhileJobsRun(jobNames);
+                return refusedWhileJobsRun(REINDEX_CONFIG, jobNames);
             }
         }
 
@@ -340,8 +363,8 @@ public class MaintenanceHelper {
         return started();
     }
 
-    private OperationResult refusedWhileJobsRun(final List<String> jobNames) {
-        logger.info("Did not rebuild the indices, because jobs are running: jobs={}", jobNames);
+    private OperationResult refusedWhileJobsRun(final String operationName, final List<String> jobNames) {
+        logger.info("Did not start the maintenance operation, because jobs are running: operation={}, jobs={}", operationName, jobNames);
         return new OperationResult(Outcome.JOBS_RUNNING, null, null, null, String.join(", ", jobNames));
     }
 
@@ -353,8 +376,8 @@ public class MaintenanceHelper {
     }
 
     /**
-     * Returns the names of the jobs that keep the configuration and user indices from being rebuilt, because what
-     * they write while an index is copied is lost. These are all jobs running on any instance.
+     * Returns the names of the jobs that keep the maintenance operations from being started. These are all jobs
+     * running on any instance, because they may be writing what an operation copies, closes or deletes.
      *
      * @return the job names in alphabetical order, empty if no job is running
      * @throws FessSystemException if the jobs cannot be listed
@@ -407,12 +430,12 @@ public class MaintenanceHelper {
     }
 
     private OperationResult started() {
-        return new OperationResult(Outcome.STARTED, null, null, null, null);
+        return new OperationResult(Outcome.STARTED, null, null, null);
     }
 
     private OperationResult alreadyRunning(final CoordinatorHelper coordinator, final String name) {
         final String hostname = coordinator.getOperationInfo(name).map(info -> info.hostname).orElse("unknown");
-        return new OperationResult(Outcome.ALREADY_RUNNING, hostname, null, null, null);
+        return new OperationResult(Outcome.ALREADY_RUNNING, hostname, null, null);
     }
 
     /**

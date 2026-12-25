@@ -410,11 +410,16 @@ users or registering them in bulk. If Fess stops during a rebuild and saving kee
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
 index as it is, because every node writes to it all the time.
 
-**These indices are not rebuilt while a job is running**: the maintenance screen and `/api/admin/maintenance/rebuild`
-name the running jobs instead, and the rebuild can be run after they have finished or been stopped. Every job on every
-node counts, including those run every minute, such as the Thumbnail Generator, so try again if one of them is named. A
-job of a node that stopped or was restarted while the job ran counts for up to `coordinator.heartbeat.ttl` (3 minutes by
-default).
+**Maintenance operations are not started while a job is running.** On Admin > Maintenance and in
+`/api/admin/maintenance`, reindex, reloading the document index, deleting the crawler index and "Rebuild Config Index"
+(log indices included) name the running jobs and do nothing (the API answers HTTP 400). Run them again after those jobs
+have finished or been stopped. Every job on every node counts, including those run every minute, such as the Thumbnail
+Generator, so try again if one of them is named. A script that cron starts at the beginning of a minute meets those jobs,
+so let it wait some seconds or try again. A job script that calls one of these operations counts too, so it is always
+refused. A job of a node that stopped or was restarted while the job ran counts for up to `coordinator.heartbeat.ttl`
+(3 minutes by default), and the jobs of a node of an earlier release are not seen at all. A job that starts after an
+operation has started is not stopped, and what it writes while a reindex copies the documents may be missing from the new
+index. Only "Rebuild Config Index" keeps jobs from starting, while it rebuilds the configuration or user indices.
 
 **A document that is taken for a zip bomb is indexed with the beginning of its text, and the ratio is 2.** 15.10 rejected
 a text of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it

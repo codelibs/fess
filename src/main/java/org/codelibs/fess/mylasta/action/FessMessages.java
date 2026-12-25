@@ -425,8 +425,8 @@ public class FessMessages extends FessLabels {
     /** The key of the message: Changes are not accepted while the configuration indices are being rebuilt. Try again after the rebuild finishes. */
     public static final String ERRORS_read_only_during_rebuild = "{errors.read_only_during_rebuild}";
 
-    /** The key of the message: The indices were not rebuilt because jobs are running: {0}. Wait for them to finish, or stop them, and try again. */
-    public static final String ERRORS_rebuild_while_jobs_running = "{errors.rebuild_while_jobs_running}";
+    /** The key of the message: The operation was not started because jobs are running: {0}. Wait for them to finish, or stop them, and try again. */
+    public static final String ERRORS_operation_while_jobs_running = "{errors.operation_while_jobs_running}";
 
     /** The key of the message: Failed to read a request file: {0} */
     public static final String ERRORS_failed_to_read_request_file = "{errors.failed_to_read_request_file}";
@@ -2679,17 +2679,17 @@ public class FessMessages extends FessLabels {
     }
 
     /**
-     * Add the created action message for the key 'errors.rebuild_while_jobs_running' with parameters.
+     * Add the created action message for the key 'errors.operation_while_jobs_running' with parameters.
      * <pre>
-     * message: The indices were not rebuilt because jobs are running: {0}. Wait for them to finish, or stop them, and try again.
+     * message: The operation was not started because jobs are running: {0}. Wait for them to finish, or stop them, and try again.
      * </pre>
      * @param property The property name for the message. (NotNull)
      * @param arg0 The parameter arg0 for message. (NotNull)
      * @return this. (NotNull)
      */
-    public FessMessages addErrorsRebuildWhileJobsRunning(String property, String arg0) {
+    public FessMessages addErrorsOperationWhileJobsRunning(String property, String arg0) {
         assertPropertyNotNull(property);
-        add(property, new UserMessage(ERRORS_rebuild_while_jobs_running, arg0));
+        add(property, new UserMessage(ERRORS_operation_while_jobs_running, arg0));
         return this;
     }
 

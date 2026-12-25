@@ -91,18 +91,43 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
     }
 
     // ===================================================================================
-    //                                                            reindexConfigIndices
-    //                                                            ====================
+    //                                                                       running jobs
+    //                                                                       ============
 
     @Test
-    public void test_reindexConfigIndices_namesTheRunningJobs() {
+    public void test_operations_nameTheRunningJobs() {
+        final OperationResult refused = new OperationResult(Outcome.JOBS_RUNNING, null, null, null, "Default Crawler, Suggest Indexer");
         final List<FessMessages> errors = new ArrayList<>();
         final AdminMaintenanceAction action = new AdminMaintenanceAction() {
             {
+                fessConfig = new FessConfig.SimpleImpl() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public String getSearchEngineType() {
+                        return "default";
+                    }
+                };
                 maintenanceHelper = new MaintenanceHelper() {
                     @Override
+                    public OperationResult startReindex(final boolean replaceAliases, final boolean resetDictionaries,
+                            final String numberOfShards, final String autoExpandReplicas) {
+                        return refused;
+                    }
+
+                    @Override
+                    public OperationResult reloadDocIndex() {
+                        return refused;
+                    }
+
+                    @Override
+                    public OperationResult clearCrawlerIndex() {
+                        return refused;
+                    }
+
+                    @Override
                     public OperationResult rebuildConfigIndices(final boolean loadBulkData, final Set<String> targetPrefixes) {
-                        return new OperationResult(Outcome.JOBS_RUNNING, null, null, null, "Default Crawler, Suggest Indexer");
+                        return refused;
                     }
                 };
             }
@@ -131,12 +156,17 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
             }
         };
 
+        action.reindexOnly(new ActionForm());
+        action.reloadDocIndex(new ActionForm());
+        action.clearCrawlerIndex(new ActionForm());
         action.reindexConfigIndices(new ActionForm());
 
-        assertEquals(1, errors.size());
-        final UserMessage message = errors.get(0).accessByIteratorOf(UserMessages.GLOBAL_PROPERTY_KEY).next();
-        assertEquals(FessMessages.ERRORS_rebuild_while_jobs_running, "{" + message.getMessageKey() + "}");
-        assertEquals("Default Crawler, Suggest Indexer", message.getValues()[0]);
+        assertEquals(4, errors.size());
+        for (final FessMessages messages : errors) {
+            final UserMessage message = messages.accessByIteratorOf(UserMessages.GLOBAL_PROPERTY_KEY).next();
+            assertEquals(FessMessages.ERRORS_operation_while_jobs_running, "{" + message.getMessageKey() + "}");
+            assertEquals("Default Crawler, Suggest Indexer", message.getValues()[0]);
+        }
     }
 
     // ===================================================================================
