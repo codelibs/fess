@@ -480,9 +480,7 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
         withTimeZone("Asia/Tokyo", () -> {
             final String query = followLogQuery();
             // BASE (12:00 JST) and BASE + window (12:10 JST) are sent as the UTC instants
-            assertTrue(query.contains(
-                    "\"requestedAt\":{\"from\":\"2026-09-20T03:00:00\",\"to\":\"2026-09-20T03:10:00\",\"include_lower\":false,\"include_upper\":true"),
-                    query);
+            assertTrue(query.contains("\"requestedAt\":{\"gt\":\"2026-09-20T03:00:00\",\"lte\":\"2026-09-20T03:10:00\""), query);
         });
     }
 
@@ -490,9 +488,7 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
     public void test_fetchFollowLogs_rangeInUtc_utcZone() {
         withTimeZone("UTC", () -> {
             final String query = followLogQuery();
-            assertTrue(query.contains(
-                    "\"requestedAt\":{\"from\":\"2026-09-20T12:00:00\",\"to\":\"2026-09-20T12:10:00\",\"include_lower\":false,\"include_upper\":true"),
-                    query);
+            assertTrue(query.contains("\"requestedAt\":{\"gt\":\"2026-09-20T12:00:00\",\"lte\":\"2026-09-20T12:10:00\""), query);
         });
     }
 
@@ -504,7 +500,7 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
             // 2026-09-01T12:00 EDT is 16:00 UTC
             target.fetchSeedLogs(new Seed("", "java", "java", List.of("java")), LocalDateTime.of(2026, 9, 1, 12, 0), settings());
             final String query = queryOf(cb.get());
-            assertTrue(query.contains("\"from\":\"2026-09-01T16:00:00\",\"to\":null,\"include_lower\":true"), query);
+            assertTrue(query.contains("\"gte\":\"2026-09-01T16:00:00\""), query);
         });
     }
 
@@ -520,7 +516,7 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
                 // expected
             }
             final String query = queryOf(cb.get());
-            assertTrue(query.contains("\"from\":\"2026-09-01T03:00:00\",\"to\":null,\"include_lower\":true"), query);
+            assertTrue(query.contains("\"gte\":\"2026-09-01T03:00:00\""), query);
         });
     }
 
@@ -546,7 +542,7 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
     private String queryOf(final SearchLogCB cb) {
         assertNotNull(cb, "the condition was built");
         final Object query = cb.query().getQuery();
-        return query == null ? "" : query.toString().replaceAll("\\s+", "");
+        return query == null ? "" : rangeOperators(query.toString().replaceAll("\\s+", ""));
     }
 
     private RelatedQueryGenerationService serviceCapturing(final AtomicReference<SearchLogCB> holder) {
