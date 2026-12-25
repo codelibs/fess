@@ -21,6 +21,7 @@ import org.codelibs.fesen.opensearch.OpenSearchException;
 import org.codelibs.fesen.opensearch.core.rest.RestStatus;
 import org.codelibs.fess.crawler.exception.OpenSearchAccessException;
 import org.codelibs.fess.opensearch.client.BulkRejectedException;
+import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 
 /**
@@ -56,7 +57,8 @@ public final class EngineFailureUtil {
                 return e.isEngineFailure();
             }
             if (cause instanceof final OpenSearchException e) {
-                return isEngineFailure(e.status());
+                // a closed index is answered with a bad request although no document is at fault
+                return isEngineFailure(e.status()) || SearchEngineClient.isIndexClosed(e);
             }
             if (cause instanceof OpenSearchAccessException || cause instanceof SearchEngineClientException
                     || cause instanceof CurlException) {

@@ -22,6 +22,7 @@ import org.codelibs.fesen.opensearch.OpenSearchStatusException;
 import org.codelibs.fesen.opensearch.core.rest.RestStatus;
 import org.codelibs.fess.crawler.exception.CrawlingAccessException;
 import org.codelibs.fess.crawler.exception.OpenSearchAccessException;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.opensearch.client.BulkRejectedException;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -37,6 +38,16 @@ public class EngineFailureUtilTest extends UnitFessTestCase {
         assertTrue(EngineFailureUtil.isEngineFailure(new OpenSearchStatusException("unavailable", RestStatus.SERVICE_UNAVAILABLE, null)));
         assertTrue(EngineFailureUtil.isEngineFailure(
                 new CrawlingAccessException("failed", new OpenSearchStatusException("blocked", RestStatus.FORBIDDEN, null))));
+    }
+
+    @Test
+    public void test_isEngineFailure_closedIndex() {
+        // a closed index is answered with a bad request, and only the message tells it apart
+        final OpenSearchStatusException closed =
+                new OpenSearchStatusException("OpenSearch exception [type=index_closed_exception]", RestStatus.BAD_REQUEST, null);
+        assertTrue(EngineFailureUtil.isEngineFailure(
+                new CrawlingAccessException("failed", new SearchEngineUnavailableException("The index to search is closed.", closed))));
+        assertTrue(EngineFailureUtil.isEngineFailure(new OpenSearchAccessException("failed", closed)));
     }
 
     @Test
