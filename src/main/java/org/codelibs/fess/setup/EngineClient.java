@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.setup;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -28,10 +29,12 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,11 +82,11 @@ final class EngineClient implements Engine {
     }
 
     private static SSLContext trusting(final Path certificateAuthorities) throws SetupException {
-        try (InputStream in = Files.newInputStream(certificateAuthorities)) {
+        try {
             final KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
             store.load(null, null);
             int number = 0;
-            for (final Certificate certificate : CertificateFactory.getInstance("X.509").generateCertificates(in)) {
+            for (final Certificate certificate : readCertificates(Files.readAllBytes(certificateAuthorities))) {
                 store.setCertificateEntry("ca" + number++, certificate);
             }
             final TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
@@ -93,6 +96,29 @@ final class EngineClient implements Engine {
             return context;
         } catch (final IOException | GeneralSecurityException e) {
             throw new SetupException("Failed to read the certificates in " + certificateAuthorities, e);
+        }
+    }
+
+    /**
+     * Reads the certificates as Fess does: if the file also has other data, such as a private key, the certificates before it are used.
+     */
+    static Collection<? extends Certificate> readCertificates(final byte[] content) throws CertificateException {
+        final CertificateFactory factory = CertificateFactory.getInstance("X.509");
+        try {
+            return factory.generateCertificates(new ByteArrayInputStream(content));
+        } catch (final CertificateException e) {
+            final List<Certificate> certificates = new ArrayList<>();
+            final InputStream in = new ByteArrayInputStream(content);
+            try {
+                while (true) {
+                    certificates.add(factory.generateCertificate(in));
+                }
+            } catch (final CertificateException ignored) {
+                if (certificates.isEmpty()) {
+                    throw e;
+                }
+            }
+            return certificates;
         }
     }
 
