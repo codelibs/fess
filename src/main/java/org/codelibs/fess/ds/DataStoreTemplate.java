@@ -30,8 +30,6 @@ public class DataStoreTemplate {
 
     private final String script;
 
-    private boolean clearDefaultPermission;
-
     /**
      * Creates a template.
      *
@@ -59,25 +57,5 @@ public class DataStoreTemplate {
      */
     public String getScript() {
         return script;
-    }
-
-    /**
-     * Whether inserting this example also removes the default permission of a data config.
-     *
-     * @return true if the default permission is removed
-     */
-    public boolean isClearDefaultPermission() {
-        return clearDefaultPermission;
-    }
-
-    /**
-     * Sets whether inserting this example also removes the default permission of a data config.
-     * Set it when the data store adds the permissions of the data config to those it reads from
-     * the data source, so that the default permission would leave the documents public.
-     *
-     * @param clearDefaultPermission true to remove the default permission
-     */
-    public void setClearDefaultPermission(final boolean clearDefaultPermission) {
-        this.clearDefaultPermission = clearDefaultPermission;
     }
 }
