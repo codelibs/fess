@@ -180,6 +180,15 @@ describe("styles.css palette", () => {
   });
 });
 
+describe("styles.css focused switch", () => {
+  it("draws the knob in the colour of the focused border, in both schemes", () => {
+    const knob = prefix => css.match(new RegExp(`\\n${prefix}\\.form-switch \\.form-check-input:focus:not\\(:checked\\) \\{[^\\n]*fill='%23([0-9a-f]{6})'`))?.[1];
+    const border = [...css.matchAll(/--fess-focus-border: #([0-9a-f]{6});/g)].map(m => m[1]);
+    expect(border).toHaveLength(2);
+    expect([knob(""), knob('\\[data-bs-theme="dark"\\] ')]).toEqual(border);
+  });
+});
+
 describe("styles.css code colour", () => {
   it("reads at 4.5:1 or more in the light scheme, on the help page's code and in a chat answer", () => {
     // Bootstrap's --bs-code-color #d63384 is 4.27:1 on the #f8f9fa of `.help-section code` (the search syntax examples)

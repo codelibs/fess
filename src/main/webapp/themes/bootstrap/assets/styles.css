@@ -39,7 +39,8 @@
 .list-group { --bs-list-group-active-bg: var(--fess-fill); --bs-list-group-active-border-color: var(--fess-fill); }
 .form-check-input:checked { background-color: var(--fess-fill); border-color: var(--fess-fill); }
 .form-control:focus, .form-select:focus, .form-check-input:focus { border-color: var(--fess-focus-border); box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
-.form-switch .form-check-input:focus:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%2382a7b6'/%3e%3c/svg%3e"); }
+.form-switch .form-check-input:focus:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%232b6379'/%3e%3c/svg%3e"); }
+[data-bs-theme="dark"] .form-switch .form-check-input:focus:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%237cc4de'/%3e%3c/svg%3e"); }
 /* Header: the page's own background with a line under it (.bg-body .border-bottom). The search box stays white in both schemes. */
 header .navbar { --bs-navbar-color: var(--bs-secondary-color); --bs-navbar-hover-color: var(--bs-emphasis-color); }
 #query:not(:focus) { border-color: #b3cad4; }
