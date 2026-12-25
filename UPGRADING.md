@@ -66,6 +66,9 @@ With a 15.10 theme left in place:
 `app/images/favicon.svg`, and the themes link their own `assets/favicon.svg`. Browsers that support SVG icons use these
 instead of `favicon.ico`.
 
+**If you replaced `app/images/logo-top.png`, replace `app/images/logo-head.png` as well.** In the dark colour scheme, the
+login and new password screens now show `logo-head.png`, the logo of the admin sidebar, instead of `logo-top.png`.
+
 **The bundled `bootstrap` theme has a new look.** The header is white (dark navy in the dark colour scheme) instead of
 black, and the buttons and links take the navy of the new logo. A theme that you made from a copy of `bootstrap` keeps
 its own look. If you replace the logo of the bundled theme itself, `assets/logo-head.png` now lies on a white header, and
