@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 
 import org.apache.logging.log4j.Level;
@@ -146,8 +147,8 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         assertEquals(4, testClient.createdIndices.size());
         // Should have called addMapping for each created index
         assertEquals(4, testClient.addMappingCalls.size());
-        // Should have called createAlias for each created index
-        assertEquals(4, testClient.createAliasCalls.size());
+        // Each index is created by the request that takes its aliases
+        assertEquals(4, testClient.indicesCreatedWithAliases.size());
         // No reindex calls since indices are new
         assertEquals(0, testClient.reindexPairs.size());
     }
@@ -255,7 +256,6 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         // In test environment resource files don't exist, so insertBulkData won't be called,
         // but the overall flow should still succeed.
         assertTrue(testClient.calledMethods.contains("addMapping"));
-        assertTrue(testClient.calledMethods.contains("createAlias"));
     }
 
     @Test
@@ -273,8 +273,8 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
 
             assertTrue(type[0], client.reindexConfigIndices(true, allTargetPrefixes()));
 
-            // the bulk data file of the index, and the one of the app extension
-            assertEquals(type[0], List.of(type[1], type[1]), client.resourceTypes);
+            // the alias files of the index, its bulk data file, and the one of the app extension
+            assertEquals(type[0], List.of(type[1], type[1], type[1]), client.resourceTypes);
         }
     }
 
@@ -332,26 +332,6 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         assertTrue(result);
         assertEquals("No indices should be created with empty targets", 0, testClient.createdIndices.size());
         assertEquals("No reindex should occur with empty targets", 0, testClient.reindexPairs.size());
-    }
-
-    // ==========================================================================
-    // reindexConfigIndices - atomic alias switching
-    // ==========================================================================
-
-    @Test
-    public void test_reindexConfigIndices_callsCreateAlias() {
-        testClient.existsIndexResult = true;
-        testClient.createIndexResult = true;
-        testClient.deleteIndexResult = true;
-        testClient.reindexResult = true;
-        testClient.documentCount = 10;
-
-        final boolean result = testClient.reindexConfigIndices(false, allTargetPrefixes());
-
-        assertTrue(result);
-        // Each of the 4 indices should have createAlias called
-        assertEquals("createAlias should be called for each index", 4, testClient.createAliasCalls.size());
-        assertTrue(testClient.calledMethods.contains("createAlias"));
     }
 
     // ==========================================================================
@@ -485,7 +465,6 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
             for (final String deleted : testClient.deletedIndices) {
                 assertFalse(deleted.contains(".backup."), "Backup must be kept: " + deleted);
             }
-            assertEquals(4, testClient.createAliasCalls.size());
             // Nothing is known to be missing, so no notification is sent, but the backup is still named
             assertEquals(0, appender.eventsOnThisThreadAt(Level.ERROR).size());
             assertEquals(4,
@@ -581,8 +560,8 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
             }
             final List<String> rebuilt =
                     List.of("fess_config.scheduled_job", "fess_config.access_token", "fess_user.user", "fess_log.search_log");
-            // Aliases are recreated so that the index stays reachable
-            assertEquals(rebuilt, testClient.createAliasCalls.stream().map(call -> call[1]).toList());
+            // Aliases are created with the index, so it stays reachable
+            assertEquals(rebuilt, testClient.indicesCreatedWithAliases);
             // Bulk data would recreate the admin user with the initial password
             assertEquals(0, testClient.insertBulkDataCalls.size());
             // The operator is told which index holds the documents
@@ -829,6 +808,46 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
     }
 
     // ==========================================================================
+    // aliases of the rebuilt indices
+    // ==========================================================================
+
+    @Test
+    public void test_reindexConfigIndices_recreatesAnIndexWithItsAliases() {
+        assertTrue(testClient.reindexConfigIndices(false, Set.of("fess_config", "fess_user", "fess_log")));
+
+        // Fess stopped during the copy back would otherwise leave an index that Admin > Backup skips
+        assertCreatedBeforeRestore("fess_config.access_token", "[fess_basic_config, fess_config]");
+        assertCreatedBeforeRestore("fess_user.user", "[fess_user]");
+        assertCreatedBeforeRestore("fess_log.search_log", "[]");
+        // a backup index in an alias would be read by Admin > Backup as well
+        assertTrue(testClient.operations.stream()
+                .filter(op -> op.startsWith("create:") && op.contains(".backup."))
+                .allMatch(op -> op.endsWith(":[]")), testClient.operations.toString());
+    }
+
+    @Test
+    public void test_reindexConfigIndices_createsAMissingIndexWithItsAliases() {
+        testClient.existsIndexResult = false;
+
+        assertTrue(testClient.reindexConfigIndices(false, Set.of("fess_config", "fess_user")));
+
+        assertTrue(testClient.operations.contains("create:fess_config.access_token:[fess_basic_config, fess_config]"),
+                testClient.operations.toString());
+        assertTrue(testClient.operations.contains("create:fess_user.user:[fess_user]"), testClient.operations.toString());
+    }
+
+    private void assertCreatedBeforeRestore(final String indexName, final String aliases) {
+        final int created = testClient.operations.indexOf("create:" + indexName + ":" + aliases);
+        assertTrue(created >= 0, testClient.operations.toString());
+        final int restored = testClient.operations.stream()
+                .filter(op -> op.startsWith("reindex:" + indexName + ".backup.") && op.endsWith(">" + indexName))
+                .map(testClient.operations::indexOf)
+                .findFirst()
+                .orElse(-1);
+        assertTrue(created < restored, testClient.operations.toString());
+    }
+
+    // ==========================================================================
     // getDocumentCount and getAliasCount edge cases
     // ==========================================================================
 
@@ -907,7 +926,8 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         List<String> deletedIndices = new ArrayList<>();
         List<String[]> reindexPairs = new ArrayList<>();
         List<String[]> addMappingCalls = new ArrayList<>();
-        List<String[]> createAliasCalls = new ArrayList<>();
+        // the indices created by the request that takes their aliases
+        List<String> indicesCreatedWithAliases = new ArrayList<>();
         List<String[]> insertBulkDataCalls = new ArrayList<>();
         boolean lastLoadBulkData = false;
         boolean lastCreateOnly = false;
@@ -930,22 +950,27 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         @Override
         public boolean createIndex(final String index, final String indexName) {
             calledMethods.add("createIndex");
-            createdIndices.add(indexName);
-            createIndexCallCount++;
-            if (createIndexThrowOnNth > 0 && (createIndexCallCount % createIndexThrowOnNth) == 0) {
-                throw new IllegalStateException("simulated ConfigSync failure");
-            }
-            if (createIndexFailOnNth > 0 && (createIndexCallCount % createIndexFailOnNth) == 0) {
-                return false;
-            }
-            return createIndexResult;
+            return recordCreateIndex(indexName, Set.of());
         }
 
         @Override
         public boolean createIndex(final String index, final String indexName, final String numberOfShards, final String autoExpandReplicas,
                 final boolean uploadConfig) {
             calledMethods.add("createIndex5");
+            return recordCreateIndex(indexName, Set.of());
+        }
+
+        @Override
+        protected boolean createIndex(final String index, final String indexName, final String numberOfShards,
+                final String autoExpandReplicas, final boolean uploadConfig, final Map<String, Object> aliases) {
+            calledMethods.add("createIndex6");
+            indicesCreatedWithAliases.add(indexName);
+            return recordCreateIndex(indexName, aliases.keySet());
+        }
+
+        private boolean recordCreateIndex(final String indexName, final Set<String> aliases) {
             createdIndices.add(indexName);
+            operations.add("create:" + indexName + ":" + new TreeSet<>(aliases));
             createIndexCallCount++;
             if (createIndexThrowOnNth > 0 && (createIndexCallCount % createIndexThrowOnNth) == 0) {
                 throw new IllegalStateException("simulated ConfigSync failure");
@@ -967,6 +992,7 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         public boolean reindex(final String fromIndex, final String toIndex, final boolean waitForCompletion) {
             calledMethods.add("reindex");
             reindexPairs.add(new String[] { fromIndex, toIndex });
+            operations.add("reindex:" + fromIndex + ">" + toIndex);
             reindexCallCount++;
             if (reindexThrowOnNth > 0 && (reindexCallCount % reindexThrowOnNth) == 0) {
                 throw new IllegalStateException("simulated reindex timeout");
@@ -1061,12 +1087,6 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         }
 
         @Override
-        protected void createAlias(final String index, final String createdIndexName) {
-            calledMethods.add("createAlias");
-            createAliasCalls.add(new String[] { index, createdIndexName });
-        }
-
-        @Override
         protected boolean switchAliases(final String configIndex, final String oldIndexName, final String newIndexName) {
             calledMethods.add("switchAliases");
             switchAliasesCalls.add(new String[] { configIndex, oldIndexName, newIndexName });
@@ -1107,6 +1127,11 @@ public class SearchEngineClientRebuildTest extends UnitFessTestCase {
         @Override
         public String getIndexLogIndex() {
             return "fess_log";
+        }
+
+        @Override
+        public String getIndexDocumentUpdateIndex() {
+            return "fess.update";
         }
 
         String fesenType = "";

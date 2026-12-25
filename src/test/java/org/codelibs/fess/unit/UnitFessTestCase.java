@@ -15,6 +15,9 @@
  */
 package org.codelibs.fess.unit;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import org.codelibs.core.timer.TimeoutManager;
 import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.util.ComponentUtil;
@@ -67,6 +70,23 @@ public abstract class UnitFessTestCase extends WebContainerTestCase {
     @Override
     protected boolean isAssertionEqualsNumberInsensitive() {
         return true;
+    }
+
+    /**
+     * Rewrites the range queries of a compact JSON string with gt, gte, lt and lte. fesen-httpclient up to 3.10 writes
+     * from, to, include_lower and include_upper instead.
+     *
+     * @param json the JSON string without spaces
+     * @return the JSON string that does not depend on the version of fesen-httpclient
+     */
+    protected static String rangeOperators(final String json) {
+        return Pattern
+                .compile("\"from\":(null|-?\\d+|\"[^\"]*\"),\"to\":(null|-?\\d+|\"[^\"]*\"),"
+                        + "\"include_lower\":(true|false),\"include_upper\":(true|false),")
+                .matcher(json)
+                .replaceAll(m -> Matcher.quoteReplacement(("null".equals(m.group(1)) ? ""
+                        : ("true".equals(m.group(3)) ? "\"gte\":" : "\"gt\":") + m.group(1) + ",")
+                        + ("null".equals(m.group(2)) ? "" : ("true".equals(m.group(4)) ? "\"lte\":" : "\"lt\":") + m.group(2) + ",")));
     }
 
     // ===== Assert methods for JUnit 5 compatibility =====

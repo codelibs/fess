@@ -54,8 +54,8 @@ public class UserInfoServiceTest extends UnitFessTestCase {
 
             service.deleteBefore(7);
 
-            final String json = query.get().toString().replaceAll("\\s+", "");
-            assertTrue(json.contains("\"updatedAt\":{\"from\":null,\"to\":\"2026-10-05T00:00:00\""), json);
+            final String json = rangeOperators(query.get().toString().replaceAll("\\s+", ""));
+            assertTrue(json.contains("\"updatedAt\":{\"lte\":\"2026-10-05T00:00:00\""), json);
         } finally {
             TimeZone.setDefault(original);
         }

@@ -168,8 +168,7 @@ public class DocumentReportServiceTest extends UnitFessTestCase {
         final TestService service = new TestService(new TestFessConfig());
         final String json = service.buildDormantQuery(null, 30, false).toString();
         assertTrue(json.contains("\"last_modified\""), json);
-        assertTrue(json.contains("\"to\" : " + (NOW - 30L * 24 * 60 * 60 * 1000)), json);
-        assertTrue(json.contains("\"include_upper\" : false"), json);
+        assertTrue(rangeOperators(json.replaceAll("\\s", "")).contains("\"lt\":" + (NOW - 30L * 24 * 60 * 60 * 1000)), json);
         assertTrue(json.contains("\"format\" : \"epoch_millis\""), json);
         assertFalse(json.contains("click_count"), json);
         assertFalse(json.contains("prefix"), json);

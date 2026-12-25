@@ -29,7 +29,6 @@ public class AdminDataconfigActionTest extends UnitFessTestCase {
     @Test
     public void test_theExamplesAreGivenToTheScreenInTheOrderOfTheHandlers() {
         final DataStoreTemplate synced = new DataStoreTemplate("url=\n", "url=url\n");
-        synced.setClearDefaultPermission(true);
         final Map<String, DataStoreTemplate> templates = new LinkedHashMap<>();
         templates.put("SyncedDataStore", synced);
         templates.put("PlainDataStore", new DataStoreTemplate("a=1", "b=c"));
@@ -46,9 +45,9 @@ public class AdminDataconfigActionTest extends UnitFessTestCase {
             }
         };
 
-        assertEquals(List.of(
-                Map.of("handlerName", "PlainDataStore", "parameters", "a=1", "script", "b=c", "clearDefaultPermission", "false"),
-                Map.of("handlerName", "SyncedDataStore", "parameters", "url=\n", "script", "url=url\n", "clearDefaultPermission", "true")),
+        assertEquals(
+                List.of(Map.of("handlerName", "PlainDataStore", "parameters", "a=1", "script", "b=c"),
+                        Map.of("handlerName", "SyncedDataStore", "parameters", "url=\n", "script", "url=url\n")),
                 action.getDataStoreTemplateItems());
     }
 }
