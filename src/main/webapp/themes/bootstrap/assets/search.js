@@ -2826,7 +2826,7 @@ async function addFavorite(docId, btn, queryId) {
     // guest click can surface as 403 instead of 401. Logging in through the modal
     // issues a fresh session + token, so treat both the same.
     if (isAuthError(e) && isCurrentSearch(gen)) showLoginModal();
-    if (e?.details?.reason === "rebuild_in_progress") setFavoriteNote(btn, t("error.rebuild_in_progress"));
+    setFavoriteNote(btn, e?.details?.reason === "rebuild_in_progress" ? t("error.rebuild_in_progress") : "");
   }
 }
 

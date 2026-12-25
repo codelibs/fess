@@ -1943,6 +1943,27 @@ describe("runSearch — favorites and similar docs", () => {
     delete window.bootstrap;
   });
 
+  it.each([
+    ["the session has expired", { name: "ApiError", code: "auth_required", httpStatus: 401 }],
+    ["the server fails", { name: "ApiError", code: "internal_error", httpStatus: 500 }],
+  ])("takes the rebuild line away when a later add fails because %s", async (_why, error) => {
+    await searchWithFavorites([]);
+    const refusal = { name: "ApiError", code: "service_unavailable", httpStatus: 503, details: { reason: "rebuild_in_progress" } };
+    api.post.mockRejectedValueOnce(refusal).mockRejectedValueOnce(error);
+    window.bootstrap = { Modal: { getOrCreateInstance: vi.fn(() => ({ show: vi.fn() })) } };
+    const btn = favoriteBtn("d2");
+
+    btn.click();
+    await settle();
+    expect(document.querySelectorAll("#results .favorite-error")).toHaveLength(1);
+
+    btn.click();
+    await settle();
+    expect(document.querySelectorAll("#results .favorite-error")).toHaveLength(0);
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    delete window.bootstrap;
+  });
+
   it("keeps offering to add when the server did not add the favorite", async () => {
     await searchWithFavorites([]);
     api.post.mockResolvedValue({ favorite: false, count: 0 });
