@@ -39,7 +39,6 @@ import org.apache.logging.log4j.Logger;
 import org.codelibs.core.io.CopyUtil;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.curl.CurlResponse;
-import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequestBuilder;
 import org.codelibs.fesen.opensearch.action.support.IndicesOptions;
 import org.codelibs.fesen.opensearch.core.action.ActionListener;
@@ -150,12 +149,9 @@ public class MaintenanceHelper {
                 coordinator.completeOperation(REINDEX);
                 return new OperationResult(Outcome.FAILED, null, fromIndex, toIndex);
             }
-            client.admin()
-                    .cluster()
-                    .prepareHealth(toIndex)
-                    .setWaitForYellowStatus()
-                    .execute(reindexListener(coordinator, client, fromIndex, toIndex, replaceAliases));
-        } catch (final Exception e) {
+            newReindexThread(reindexTask(coordinator, client, fromIndex, toIndex, replaceAliases)).start();
+        } catch (final RuntimeException | Error e) {
+            // no thread will release it
             coordinator.completeOperation(REINDEX);
             throw e;
         }
@@ -163,34 +159,51 @@ public class MaintenanceHelper {
     }
 
     /**
-     * Creates the listener that copies the documents once the new index is ready and releases the
+     * Creates the task that copies the documents once the new index is ready and releases the
      * lock of the reindex.
+     *
+     * <p>It blocks until the copy ends, so it must not run as a listener of a request of the search
+     * engine client: listeners run on the thread pool of the client, which searches share.</p>
      *
      * @param coordinator the helper holding the lock
      * @param client the search engine client
      * @param fromIndex the index to copy from
      * @param toIndex the new index
      * @param replaceAliases whether to replace aliases after reindexing
-     * @return the listener of the health request of the new index
+     * @return the task
      */
-    protected ActionListener<ClusterHealthResponse> reindexListener(final CoordinatorHelper coordinator, final SearchEngineClient client,
-            final String fromIndex, final String toIndex, final boolean replaceAliases) {
-        return ActionListener.wrap(response -> {
+    protected Runnable reindexTask(final CoordinatorHelper coordinator, final SearchEngineClient client, final String fromIndex,
+            final String toIndex, final boolean replaceAliases) {
+        return () -> {
             try {
+                client.admin()
+                        .cluster()
+                        .prepareHealth(toIndex)
+                        .setWaitForYellowStatus()
+                        .execute()
+                        .actionGet(fessConfig().getIndexHealthTimeout());
                 client.addMapping("fess", "doc", toIndex);
                 if (client.copyDocIndex(fromIndex, toIndex, replaceAliases) && replaceAliases && !client.updateAlias(toIndex)) {
                     logger.warn("Failed to update aliases for {} and {}", fromIndex, toIndex);
                 }
             } catch (final Exception e) {
-                // not left to wrap(), which would hand it to the failure handler and release the lock twice
                 logger.warn("Failed to reindex from {} to {}", fromIndex, toIndex, e);
             } finally {
                 coordinator.completeOperation(REINDEX);
             }
-        }, e -> {
-            coordinator.completeOperation(REINDEX);
-            logger.warn("Failed to reindex from {} to {}", fromIndex, toIndex, e);
-        });
+        };
+    }
+
+    /**
+     * Creates the thread that copies the documents of a reindex.
+     *
+     * @param reindex the task of the reindex
+     * @return the daemon thread, which is not started
+     */
+    protected Thread newReindexThread(final Runnable reindex) {
+        final Thread thread = new Thread(reindex, "reindex");
+        thread.setDaemon(true);
+        return thread;
     }
 
     /**
