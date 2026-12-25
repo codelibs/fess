@@ -524,7 +524,6 @@ password of the first BASIC, DIGEST or NTLM web authentication were given to eve
 name, over HTTP and HTTPS, and all of them apply, not only the first. If a crawl has to log in to another host as well,
 add a web authentication for it. With a blank port, a redirect that the browser follows by itself to another port is not
 covered until a URL of that port is crawled. With a blank hostname, the credentials still go to every server that asks.
-With `client.sharedClient=true`, the authentications of the client that was initialized first apply to all.
 
 ## Upgrading to 15.10
 
