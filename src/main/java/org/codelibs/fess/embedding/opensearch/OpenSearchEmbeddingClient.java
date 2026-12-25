@@ -361,8 +361,9 @@ public class OpenSearchEmbeddingClient extends AbstractEmbeddingClient {
      * @param texts the texts to embed, in the form to send as-is to the API
      * @return the parsed vectors, one per input text, in the same order
      * @throws RetryableEmbeddingException if the provider could not be reached or kept failing with a
-     *         retryable condition through every attempt, or rejected the request while no node has the
-     *         model loaded (see {@link #isModelLoadedOnNoNode()}): nothing that says the texts are at fault
+     *         retryable condition through every attempt, answered {@code 402} (an empty balance), or
+     *         rejected the request while no node has the model loaded (see
+     *         {@link #isModelLoadedOnNoNode()}): nothing that says the texts are at fault
      * @throws EmbeddingException if the model id is not configured, the provider rejected the request,
      *         or the response is unusable
      */
@@ -403,6 +404,11 @@ public class OpenSearchEmbeddingClient extends AbstractEmbeddingClient {
                         }
                         logger.warn("[Embedding:OPENSEARCH] API error. url={}, statusCode={}, message={}", url, statusCode,
                                 response.getReasonPhrase());
+                        // An empty balance (402) says nothing about the texts, whether or not the model is loaded.
+                        if (statusCode == 402) {
+                            throw new RetryableEmbeddingException(
+                                    "OpenSearch ML predict API error: " + statusCode + " " + response.getReasonPhrase());
+                        }
                         // Release the connection before the probe below asks for another one.
                         EntityUtils.consumeQuietly(response.getEntity());
                         if (isModelLoadedOnNoNode()) {

@@ -573,6 +573,27 @@ public class OpenSearchEmbeddingClientTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_embedDocuments_paymentRequired_throwsRetryableWithoutProfileCheck() throws Exception {
+        final MockWebServer server = new MockWebServer();
+        try {
+            // An empty balance is not about the texts, even while the nodes hold the model.
+            server.enqueue(new MockResponse().setResponseCode(402)
+                    .setBody("{\"error\":{\"type\":\"status_exception\",\"reason\":\"Error from remote service\"},\"status\":402}"));
+            server.enqueue(new MockResponse().setBody(profileResponse("DEPLOYED")).setHeader("Content-Type", "application/json"));
+            server.start();
+
+            client.setTestApiUrl(server.url("/").toString().replaceAll("/$", ""));
+            client.setTestDimension(3);
+            client.initHttpClient();
+
+            Assertions.assertThrows(RetryableEmbeddingException.class, () -> client.embedDocuments(List.of("chunk")));
+            assertEquals("a 402 is not retried and needs no profile check", 1, server.getRequestCount());
+        } finally {
+            server.shutdown();
+        }
+    }
+
+    @Test
     public void test_embedDocuments_rejectedWhileModelIsStillDeploying_throwsRetryable() throws Exception {
         final MockWebServer server = new MockWebServer();
         try {
