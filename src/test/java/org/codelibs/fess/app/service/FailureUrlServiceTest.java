@@ -234,10 +234,10 @@ public class FailureUrlServiceTest extends UnitFessTestCase {
         pager.errorCountMax = "9";
         pager.errorName = "*Timeout*";
         service(bhv).exportCsv(pager, new StringWriter());
-        final String query = String.valueOf(bhv.cursorCb.get().query().getQuery()).replaceAll("\\s+", "");
+        final String query = rangeOperators(String.valueOf(bhv.cursorCb.get().query().getQuery()).replaceAll("\\s+", ""));
         assertTrue(query, query.contains("\"wildcard\":{\"url\":{\"wildcard\":\"*docs*\""));
         assertTrue(query, query.contains("\"wildcard\":{\"errorName\":{\"wildcard\":\"*Timeout*\""));
-        assertTrue(query, query.contains("\"errorCount\":{\"from\":3,\"to\":9,\"include_lower\":true,\"include_upper\":true"));
+        assertTrue(query, query.contains("\"errorCount\":{\"gte\":3,\"lte\":9"));
     }
 
     @Test

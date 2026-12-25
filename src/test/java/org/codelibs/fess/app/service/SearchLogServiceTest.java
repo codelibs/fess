@@ -170,7 +170,7 @@ public class SearchLogServiceTest extends UnitFessTestCase {
         final AtomicReference<SearchLogCB> cb = new AtomicReference<>();
         serviceWith(List.of(), cb).exportCsv(pager, new StringWriter());
         final Object query = cb.get().query().getQuery();
-        return query == null ? "" : query.toString().replaceAll("\\s+", "");
+        return query == null ? "" : rangeOperators(query.toString().replaceAll("\\s+", ""));
     }
 
     @Test
@@ -182,7 +182,7 @@ public class SearchLogServiceTest extends UnitFessTestCase {
 
         pager.hitCount = SearchLogPager.HIT_COUNT_NONZERO;
         final String nonzero = searchLogQuery(pager);
-        assertTrue(nonzero.contains("\"range\":{\"hitCount\":{\"from\":0,\"to\":null,\"include_lower\":false"), nonzero);
+        assertTrue(nonzero.contains("\"range\":{\"hitCount\":{\"gt\":0,\"boost\""), nonzero);
 
         pager.hitCount = null;
         assertFalse(searchLogQuery(pager).contains("hitCount"), "no hit count filter");
@@ -199,9 +199,7 @@ public class SearchLogServiceTest extends UnitFessTestCase {
             pager.requestedTimeRange = "2026-09-01 00:00 - 2026-09-30 23:59";
             final String query = searchLogQuery(pager);
             // [2026-09-01T00:00, 2026-10-01T00:00): a log written at 23:59:30 on the last day is included
-            assertTrue(query.contains(
-                    "\"from\":\"2026-09-01T00:00:00\",\"to\":\"2026-10-01T00:00:00\",\"include_lower\":true,\"include_upper\":false"),
-                    query);
+            assertTrue(query.contains("\"gte\":\"2026-09-01T00:00:00\",\"lt\":\"2026-10-01T00:00:00\""), query);
         } finally {
             TimeZone.setDefault(original);
         }
@@ -412,7 +410,7 @@ public class SearchLogServiceTest extends UnitFessTestCase {
         try {
             final AtomicReference<Object> query = new AtomicReference<>();
             delete.accept(serviceAt(Instant.parse("2026-10-12T00:00:00Z"), query));
-            return query.get().toString().replaceAll("\\s+", "");
+            return rangeOperators(query.get().toString().replaceAll("\\s+", ""));
         } finally {
             TimeZone.setDefault(original);
         }
@@ -421,24 +419,24 @@ public class SearchLogServiceTest extends UnitFessTestCase {
     @Test
     public void test_deleteBefore_cutoffIsUtc() {
         final String query = deleteCutoffQuery(service -> service.deleteBefore(7));
-        assertTrue(query.contains("\"requestedAt\":{\"from\":null,\"to\":\"2026-10-05T00:00:00\""), query);
+        assertTrue(query.contains("\"requestedAt\":{\"lte\":\"2026-10-05T00:00:00\""), query);
     }
 
     @Test
     public void test_deleteClickLogBefore_cutoffIsUtc() {
         final String query = deleteCutoffQuery(service -> service.deleteClickLogBefore(7));
-        assertTrue(query.contains("\"requestedAt\":{\"from\":null,\"to\":\"2026-10-05T00:00:00\""), query);
+        assertTrue(query.contains("\"requestedAt\":{\"lte\":\"2026-10-05T00:00:00\""), query);
     }
 
     @Test
     public void test_deleteFavoriteLogBefore_cutoffIsUtc() {
         final String query = deleteCutoffQuery(service -> service.deleteFavoriteLogBefore(7));
-        assertTrue(query.contains("\"createdAt\":{\"from\":null,\"to\":\"2026-10-05T00:00:00\""), query);
+        assertTrue(query.contains("\"createdAt\":{\"lte\":\"2026-10-05T00:00:00\""), query);
     }
 
     @Test
     public void test_deleteChatLogBefore_cutoffIsUtc() {
         final String query = deleteCutoffQuery(service -> service.deleteChatLogBefore(7));
-        assertTrue(query.contains("\"requestedAt\":{\"from\":null,\"to\":\"2026-10-05T00:00:00\""), query);
+        assertTrue(query.contains("\"requestedAt\":{\"lte\":\"2026-10-05T00:00:00\""), query);
     }
 }
