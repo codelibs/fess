@@ -28,7 +28,10 @@ public class SearchBody extends BaseSearchBody {
     public SearchBody() {
     }
 
-    /** Job log ID */
+    /** Job log ID (exact match) */
     public String id;
+
+    /** Job name (partial match) */
+    public String jobName;
 
 }
