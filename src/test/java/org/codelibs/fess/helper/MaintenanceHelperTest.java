@@ -36,7 +36,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -350,6 +352,13 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         final List<String> released = new ArrayList<>();
 
         final Map<String, OperationInfo> operations = new HashMap<>();
+
+        final List<String> runningJobNames = new ArrayList<>();
+
+        @Override
+        public List<String> getRunningJobNames() {
+            return runningJobNames;
+        }
 
         @Override
         public boolean tryStartOperation(final String operationName) {
@@ -852,6 +861,11 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             }
 
             @Override
+            protected List<String> getRunningJobNames() {
+                return List.of();
+            }
+
+            @Override
             protected Thread newRebuildThread(final Runnable rebuild) {
                 return new Thread(rebuild) {
                     @Override
@@ -868,6 +882,196 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         coordinator.released.clear();
         assertThrows(OutOfMemoryError.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_log")));
         assertEquals(List.of("reindex_config"), coordinator.released);
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_isNotStartedWhileJobsAreRunning() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final List<List<String>> lockedAtLookup = new ArrayList<>();
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected List<String> getRunningJobNames() {
+                lockedAtLookup.add(new ArrayList<>(coordinator.requested));
+                return List.of("Default Crawler", "Suggest Indexer");
+            }
+
+            @Override
+            protected Thread newRebuildThread(final Runnable rebuild) {
+                throw new AssertionError("nothing must be rebuilt");
+            }
+        };
+
+        for (final Set<String> targetPrefixes : List.of(Set.of("fess_config"), Set.of("fess_user"), Set.of("fess_log"),
+                Set.of("fess_config", "fess_log"))) {
+            coordinator.requested.clear();
+            coordinator.released.clear();
+            lockedAtLookup.clear();
+
+            final OperationResult result = helper.rebuildConfigIndices(false, targetPrefixes);
+
+            assertEquals(Outcome.JOBS_RUNNING, result.outcome());
+            assertEquals("Default Crawler, Suggest Indexer", result.jobNames());
+            // refused without a lock: the lease would stop changes and job starts
+            assertEquals(List.of(List.of()), lockedAtLookup);
+            assertEquals(List.of(), coordinator.released);
+        }
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_isNotStartedByAJobThatStartedBeforeTheLease() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        final List<List<String>> lockedAtLookup = new ArrayList<>();
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected List<String> getRunningJobNames() {
+                lockedAtLookup.add(new ArrayList<>(coordinator.requested));
+                return lockedAtLookup.size() == 1 ? List.of() : List.of("Default Crawler");
+            }
+
+            @Override
+            protected Thread newRebuildThread(final Runnable rebuild) {
+                throw new AssertionError("nothing must be rebuilt");
+            }
+        };
+
+        assertEquals(Outcome.JOBS_RUNNING, helper.rebuildConfigIndices(false, Set.of("fess_config")).outcome());
+        // no node starts a job once the lease is taken, so the jobs are looked up again under it
+        assertEquals(List.of(List.of(), List.of("reindex_config", "config_read_only")), lockedAtLookup);
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_jobsCannotBeLookedUp_releasesTheLocks() {
+        // the jobs are looked up before the lease is taken and again under it
+        for (final int failingLookup : new int[] { 1, 2 }) {
+            final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+            final AtomicInteger lookups = new AtomicInteger();
+            final MaintenanceHelper helper = new MaintenanceHelper() {
+                @Override
+                protected CoordinatorHelper coordinator() {
+                    return coordinator;
+                }
+
+                @Override
+                protected List<String> getRunningJobNames() {
+                    if (lookups.incrementAndGet() == failingLookup) {
+                        throw new IllegalStateException("no search engine");
+                    }
+                    return List.of();
+                }
+
+                @Override
+                protected Thread newRebuildThread(final Runnable rebuild) {
+                    throw new AssertionError("nothing must be rebuilt");
+                }
+            };
+
+            assertThrows(IllegalStateException.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
+            assertEquals(failingLookup == 1 ? List.of() : List.of("config_read_only", "reindex_config"), coordinator.released);
+        }
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_logIndicesOnlyIsStartedWhenNoJobRuns() throws Exception {
+        final CountDownLatch done = new CountDownLatch(1);
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public void completeOperation(final String operationName) {
+                super.completeOperation(operationName);
+                done.countDown();
+            }
+        };
+        final MaintenanceHelper helper = new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinator;
+            }
+
+            @Override
+            protected SearchEngineClient searchEngineClient() {
+                return new SearchEngineClient() {
+                    @Override
+                    public boolean reindexConfigIndices(final boolean loadBulkData, final Set<String> targetPrefixes) {
+                        return true;
+                    }
+                };
+            }
+
+        };
+
+        assertEquals(Outcome.STARTED, helper.rebuildConfigIndices(false, Set.of("fess_log")).outcome());
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void test_otherOperations_areNotStartedWhileJobsAreRunning() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        coordinator.runningJobNames.addAll(List.of("Suggest Indexer", "Default Crawler"));
+        final MaintenanceHelper helper = helperThatMustNotTouchIndices(coordinator);
+
+        for (final Supplier<OperationResult> operation : otherOperations(helper)) {
+            final OperationResult result = operation.get();
+
+            assertEquals(Outcome.JOBS_RUNNING, result.outcome());
+            assertEquals("Default Crawler, Suggest Indexer", result.jobNames());
+            assertEquals(List.of(), coordinator.requested);
+            assertEquals(List.of(), coordinator.released);
+        }
+    }
+
+    @Test
+    public void test_otherOperations_jobsCannotBeLookedUp_areNotStarted() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public List<String> getRunningJobNames() {
+                throw new IllegalStateException("no search engine");
+            }
+        };
+        final MaintenanceHelper helper = helperThatMustNotTouchIndices(coordinator);
+
+        for (final Supplier<OperationResult> operation : otherOperations(helper)) {
+            assertThrows(IllegalStateException.class, operation::get);
+            assertEquals(List.of(), coordinator.requested);
+        }
+    }
+
+    private static List<Supplier<OperationResult>> otherOperations(final MaintenanceHelper helper) {
+        return List.of(() -> helper.startReindex(true, false, "5", "0-1"), () -> helper.startReindex(false, true, "5", "0-1"),
+                helper::reloadDocIndex, helper::clearCrawlerIndex);
+    }
+
+    private static MaintenanceHelper helperThatMustNotTouchIndices(final CoordinatorHelper coordinatorHelper) {
+        return new MaintenanceHelper() {
+            @Override
+            protected CoordinatorHelper coordinator() {
+                return coordinatorHelper;
+            }
+
+            @Override
+            protected SearchEngineClient searchEngineClient() {
+                throw new AssertionError("the indices must be left as they are");
+            }
+        };
+    }
+
+    @Test
+    public void test_getRunningJobNames_namesEachJobOfAnyInstanceOnce() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        // two instances run the crawler
+        coordinator.runningJobNames.addAll(List.of("Thumbnail Generator", "Default Crawler", "Default Crawler"));
+
+        assertEquals(List.of("Default Crawler", "Thumbnail Generator"),
+                helperWith(coordinator, new SearchEngineClient()).getRunningJobNames());
     }
 
     @Test

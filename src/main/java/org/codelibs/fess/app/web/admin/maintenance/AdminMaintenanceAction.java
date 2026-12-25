@@ -208,6 +208,7 @@ public class AdminMaintenanceAction extends FessAdminAction {
         switch (result.outcome()) {
         case STARTED -> saveInfo(messages -> messages.addSuccessStartedDataUpdate(GLOBAL));
         case ALREADY_RUNNING -> saveError(messages -> messages.addErrorsOperationAlreadyRunning(GLOBAL, result.hostname()));
+        case JOBS_RUNNING -> saveError(messages -> messages.addErrorsOperationWhileJobsRunning(GLOBAL, result.jobNames()));
         case FAILED -> saveError(messages -> messages.addErrorsFailedToReindex(GLOBAL, result.fromIndex(), result.toIndex()));
         }
     }

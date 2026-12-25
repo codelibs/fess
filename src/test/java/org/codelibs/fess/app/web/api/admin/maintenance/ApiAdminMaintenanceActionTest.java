@@ -40,7 +40,7 @@ public class ApiAdminMaintenanceActionTest extends UnitFessTestCase {
 
     private static class StubMaintenanceHelper extends MaintenanceHelper {
 
-        OperationResult result = new OperationResult(Outcome.STARTED, null, null, null);
+        OperationResult result = new OperationResult(Outcome.STARTED, null, null, null, null);
 
         final List<List<Object>> calls = new ArrayList<>();
 
@@ -120,7 +120,7 @@ public class ApiAdminMaintenanceActionTest extends UnitFessTestCase {
 
     @Test
     public void test_put$reindex_alreadyRunning() throws Exception {
-        helper.result = new OperationResult(Outcome.ALREADY_RUNNING, "host1", null, null);
+        helper.result = new OperationResult(Outcome.ALREADY_RUNNING, "host1", null, null, null);
         final ApiAdminMaintenanceAction action = createInjectedAction();
 
         assertValidationError(FessMessages.ERRORS_operation_already_running,
@@ -129,7 +129,7 @@ public class ApiAdminMaintenanceActionTest extends UnitFessTestCase {
 
     @Test
     public void test_put$reindex_failed() throws Exception {
-        helper.result = new OperationResult(Outcome.FAILED, null, "fess.update", "fess.new");
+        helper.result = new OperationResult(Outcome.FAILED, null, "fess.update", "fess.new", null);
         final ApiAdminMaintenanceAction action = createInjectedAction();
 
         assertValidationError(FessMessages.ERRORS_failed_to_reindex,
@@ -201,11 +201,28 @@ public class ApiAdminMaintenanceActionTest extends UnitFessTestCase {
         assertOkResponse(action.delete$crawler());
         assertEquals(List.of(List.of("reload"), List.of("crawler")), helper.calls);
 
-        helper.result = new OperationResult(Outcome.ALREADY_RUNNING, "host1", null, null);
+        helper.result = new OperationResult(Outcome.ALREADY_RUNNING, "host1", null, null, null);
         assertValidationError(FessMessages.ERRORS_operation_already_running,
                 assertThrows(ValidationErrorException.class, action::put$reload));
         assertValidationError(FessMessages.ERRORS_operation_already_running,
                 assertThrows(ValidationErrorException.class, action::delete$crawler));
+    }
+
+    @Test
+    public void test_operations_jobsRunning() throws Exception {
+        helper.result = new OperationResult(Outcome.JOBS_RUNNING, null, null, null, "Default Crawler");
+        final RebuildBody body = new RebuildBody();
+        body.rebuildLogIndex = true;
+        final ApiAdminMaintenanceAction action = createInjectedAction();
+
+        assertValidationError(FessMessages.ERRORS_operation_while_jobs_running,
+                assertThrows(ValidationErrorException.class, () -> action.put$reindex(new ReindexBody())));
+        assertValidationError(FessMessages.ERRORS_operation_while_jobs_running,
+                assertThrows(ValidationErrorException.class, action::put$reload));
+        assertValidationError(FessMessages.ERRORS_operation_while_jobs_running,
+                assertThrows(ValidationErrorException.class, action::delete$crawler));
+        assertValidationError(FessMessages.ERRORS_operation_while_jobs_running,
+                assertThrows(ValidationErrorException.class, () -> action.put$rebuild(body)));
     }
 
     // ===================================================================================

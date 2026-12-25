@@ -161,6 +161,7 @@ public class ApiAdminMaintenanceAction extends FessApiAdminAction {
     private JsonResponse<ApiResult> asResultResponse(final OperationResult result) {
         switch (result.outcome()) {
         case ALREADY_RUNNING -> throwValidationErrorApi(messages -> messages.addErrorsOperationAlreadyRunning(GLOBAL, result.hostname()));
+        case JOBS_RUNNING -> throwValidationErrorApi(messages -> messages.addErrorsOperationWhileJobsRunning(GLOBAL, result.jobNames()));
         case FAILED -> throwValidationErrorApi(messages -> messages.addErrorsFailedToReindex(GLOBAL, result.fromIndex(), result.toIndex()));
         case STARTED -> {
             // nothing to report

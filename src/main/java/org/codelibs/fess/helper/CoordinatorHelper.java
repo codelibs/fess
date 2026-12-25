@@ -15,10 +15,13 @@
  */
 package org.codelibs.fess.helper;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
@@ -28,6 +31,7 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.core.timer.TimeoutManager;
 import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.curl.CurlResponse;
+import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.util.ComponentUtil;
 
@@ -39,7 +43,7 @@ import jakarta.annotation.PreDestroy;
 
 /**
  * Helper for inter-instance coordination via OpenSearch.
- * Provides heartbeat registration, distributed operation locking, and event notification
+ * Provides heartbeat registration, distributed operation locking, registration of running jobs, and event notification
  * to prevent concurrent execution of maintenance operations across multiple Fess instances.
  */
 public class CoordinatorHelper {
@@ -54,11 +58,18 @@ public class CoordinatorHelper {
 
     private static final String TYPE_EVENT = "event";
 
+    private static final String TYPE_JOB = "job";
+
     private static final String STATUS_ACTIVE = "active";
 
     private static final String STATUS_RUNNING = "running";
 
     private static final String TARGET_ALL = "*";
+
+    private static final int MAX_RUNNING_JOBS = 1000;
+
+    /** The connect and read timeout of the requests for running jobs, which a job itself waits for. */
+    private static final int JOB_REQUEST_TIMEOUT = 10 * 1000;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -72,6 +83,9 @@ public class CoordinatorHelper {
 
     /** The leases held by this instance, and the time after which each one is no longer renewed. */
     private final Map<String, Long> leases = new ConcurrentHashMap<>();
+
+    /** The jobs that this instance is running: the ID of each registration and the job name. */
+    private final Map<String, String> runningJobs = new ConcurrentHashMap<>();
 
     /**
      * Default constructor.
@@ -558,6 +572,124 @@ public class CoordinatorHelper {
     }
 
     // ===================================================================================
+    //                                                                         Running Job
+    //                                                                         ===========
+
+    /**
+     * Registers a job that this instance is running, so that every instance can see it. The poll loop renews the
+     * registration until {@link #completeJob(String)} is called, however long the job takes, and the registration
+     * expires after {@code coordinator.heartbeat.ttl} if this instance stops. A failure is logged and does not stop
+     * the job; the next renewal writes the registration again.
+     *
+     * @param jobName the job name.
+     * @return the ID of the registration.
+     */
+    public String startJob(final String jobName) {
+        final String jobId = "job-" + UUID.randomUUID().toString().replace("-", "");
+        runningJobs.put(jobId, jobName);
+        writeRunningJob(jobId, jobName);
+        return jobId;
+    }
+
+    /**
+     * Removes the registration of a job that has ended.
+     *
+     * @param jobId the ID returned by {@link #startJob(String)}.
+     */
+    public void completeJob(final String jobId) {
+        // removed first, so that a renewal that is writing the document finds the job gone and deletes it again
+        runningJobs.remove(jobId);
+        deleteRunningJob(jobId);
+    }
+
+    private void deleteRunningJob(final String jobId) {
+        try (CurlResponse response = ComponentUtil.getCurlHelper() //
+                .delete("/" + getIndexName() + "/_doc/" + jobId + "?refresh=true") //
+                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT) //
+                .execute()) {
+            // 404: it was never written, or it expired and was cleaned up
+            if (response.getHttpStatusCode() != 200 && response.getHttpStatusCode() != 404) {
+                logger.warn("Failed to remove a running job: id={}, status={}", jobId, response.getHttpStatusCode());
+            }
+        } catch (final Exception e) {
+            logger.warn("Failed to remove a running job: id={}", jobId, e);
+        }
+    }
+
+    /**
+     * Returns the names of the jobs that are running on any instance.
+     *
+     * @return the job names, one for each running job.
+     * @throws FessSystemException if the jobs cannot be listed.
+     */
+    public List<String> getRunningJobNames() {
+        final String query = toJson(Map.of( //
+                "query", Map.of("bool", Map.of("filter", List.of( //
+                        Map.of("term", Map.of("type", TYPE_JOB)), //
+                        Map.of("range", Map.of("expiredTime", Map.of("gte", System.currentTimeMillis())))))), //
+                "size", MAX_RUNNING_JOBS));
+
+        // no partial result, because a job that is missed would be taken for one that is not running
+        try (CurlResponse response = ComponentUtil.getCurlHelper() //
+                .post("/" + getIndexName() + "/_search?allow_partial_search_results=false") //
+                .body(query)
+                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT)
+                .execute()) {
+            if (response.getHttpStatusCode() != 200) {
+                throw new FessSystemException("Failed to list the running jobs: status=" + response.getHttpStatusCode());
+            }
+            final Map<String, Object> hits = getMapValue(parseJson(response.getContentAsString()), "hits");
+            final List<Map<String, Object>> hitList = hits != null ? getListValue(hits, "hits") : null;
+            if (hitList == null) {
+                throw new FessSystemException("Failed to list the running jobs: the response has no hits.");
+            }
+            // the jobs of this instance count even if they could not be registered
+            final Map<String, String> jobs = new HashMap<>(runningJobs);
+            hitList.forEach(hit -> jobs.put(getStringValue(hit, "_id"), getStringValue(getMapValue(hit, "_source"), "data")));
+            return new ArrayList<>(jobs.values());
+        } catch (final IOException e) {
+            throw new FessSystemException("Failed to list the running jobs.", e);
+        }
+    }
+
+    /**
+     * Extends the expiry of the jobs that this instance is running.
+     */
+    protected void renewRunningJobs() {
+        // no lock, because a request that gets no answer would keep the jobs of this instance from ending
+        runningJobs.forEach((jobId, jobName) -> {
+            writeRunningJob(jobId, jobName);
+            if (!runningJobs.containsKey(jobId)) {
+                deleteRunningJob(jobId);
+            }
+        });
+    }
+
+    private void writeRunningJob(final String jobId, final String jobName) {
+        final long now = System.currentTimeMillis();
+        final String body = toJson(Map.of( //
+                "type", TYPE_JOB, //
+                "instanceId", instanceId, //
+                "hostname", ComponentUtil.getSystemHelper().getHostname(), //
+                "status", STATUS_RUNNING, //
+                "data", jobName, //
+                "createdTime", now, //
+                "expiredTime", now + ComponentUtil.getFessConfig().getCoordinatorHeartbeatTtlAsInteger().longValue()));
+
+        try (CurlResponse response = ComponentUtil.getCurlHelper() //
+                .put("/" + getIndexName() + "/_doc/" + jobId + "?refresh=true") //
+                .body(body)
+                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT)
+                .execute()) {
+            if (response.getHttpStatusCode() != 200 && response.getHttpStatusCode() != 201) {
+                logger.warn("Failed to register a running job: job={}, status={}", jobName, response.getHttpStatusCode());
+            }
+        } catch (final Exception e) {
+            logger.warn("Failed to register a running job: job={}", jobName, e);
+        }
+    }
+
+    // ===================================================================================
     //                                                                              Event
     //                                                                              ======
 
@@ -676,7 +808,8 @@ public class CoordinatorHelper {
     //                                                                         ===========
 
     /**
-     * Periodic poll that sends a heartbeat, renews leases, processes new events, and cleans up expired documents.
+     * Periodic poll that sends a heartbeat, renews leases and running jobs, processes new events, and cleans up expired
+     * documents.
      */
     protected void poll() {
         try {
@@ -689,6 +822,12 @@ public class CoordinatorHelper {
             renewLeases();
         } catch (final Exception e) {
             logger.warn("Failed to renew leases in poll.", e);
+        }
+
+        try {
+            renewRunningJobs();
+        } catch (final Exception e) {
+            logger.warn("Failed to renew running jobs in poll.", e);
         }
 
         try {
@@ -726,7 +865,7 @@ public class CoordinatorHelper {
     }
 
     /**
-     * Deletes expired heartbeat, operation, and event documents from the coordinator index.
+     * Deletes expired heartbeat, operation, job, and event documents from the coordinator index.
      */
     protected void cleanupExpiredDocuments() {
         final long now = System.currentTimeMillis();

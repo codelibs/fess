@@ -17,17 +17,23 @@ package org.codelibs.fess.app.web.admin.maintenance;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.MaintenanceHelper.OperationResult;
+import org.codelibs.fess.helper.MaintenanceHelper.Outcome;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
+import org.lastaflute.core.message.UserMessage;
+import org.lastaflute.core.message.UserMessages;
 import org.lastaflute.web.response.HtmlResponse;
+import org.lastaflute.web.token.TokenErrorHook;
 import org.lastaflute.web.validation.VaErrorHook;
+import org.lastaflute.web.validation.VaMessenger;
 import org.lastaflute.web.validation.VaMore;
 import org.lastaflute.web.validation.ValidationSuccess;
 
@@ -81,6 +87,85 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
             assertEquals(type, 1, validated.size());
             assertEquals(type, 1, redirects.size());
             assertTrue(type, AdminMaintenanceAction.class.isAssignableFrom(redirects.get(0)));
+        }
+    }
+
+    // ===================================================================================
+    //                                                                       running jobs
+    //                                                                       ============
+
+    @Test
+    public void test_operations_nameTheRunningJobs() {
+        final OperationResult refused = new OperationResult(Outcome.JOBS_RUNNING, null, null, null, "Default Crawler, Suggest Indexer");
+        final List<FessMessages> errors = new ArrayList<>();
+        final AdminMaintenanceAction action = new AdminMaintenanceAction() {
+            {
+                fessConfig = new FessConfig.SimpleImpl() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public String getSearchEngineType() {
+                        return "default";
+                    }
+                };
+                maintenanceHelper = new MaintenanceHelper() {
+                    @Override
+                    public OperationResult startReindex(final boolean replaceAliases, final boolean resetDictionaries,
+                            final String numberOfShards, final String autoExpandReplicas) {
+                        return refused;
+                    }
+
+                    @Override
+                    public OperationResult reloadDocIndex() {
+                        return refused;
+                    }
+
+                    @Override
+                    public OperationResult clearCrawlerIndex() {
+                        return refused;
+                    }
+
+                    @Override
+                    public OperationResult rebuildConfigIndices(final boolean loadBulkData, final Set<String> targetPrefixes) {
+                        return refused;
+                    }
+                };
+            }
+
+            @Override
+            public ValidationSuccess validate(final Object form, final VaMore<FessMessages> moreValidationLambda,
+                    final VaErrorHook validationErrorLambda) {
+                return null;
+            }
+
+            @Override
+            protected void verifyToken(final TokenErrorHook errorResponseLambda) {
+                // no session in the unit test
+            }
+
+            @Override
+            protected void saveError(final VaMessenger<FessMessages> validationMessagesLambda) {
+                final FessMessages messages = new FessMessages();
+                validationMessagesLambda.message(messages);
+                errors.add(messages);
+            }
+
+            @Override
+            protected HtmlResponse redirect(final Class<?> actionType) {
+                return HtmlResponse.undefined();
+            }
+        };
+
+        action.reindexOnly(new ActionForm());
+        action.reloadDocIndex(new ActionForm());
+        action.clearCrawlerIndex(new ActionForm());
+        action.reindexConfigIndices(new ActionForm());
+
+        assertEquals(4, errors.size());
+        for (final FessMessages messages : errors) {
+            final UserMessage message = messages.accessByIteratorOf(UserMessages.GLOBAL_PROPERTY_KEY).next();
+            assertEquals(FessMessages.ERRORS_operation_while_jobs_running, "{" + message.getMessageKey() + "}");
+            assertEquals("Default Crawler, Suggest Indexer", message.getValues()[0]);
         }
     }
 
