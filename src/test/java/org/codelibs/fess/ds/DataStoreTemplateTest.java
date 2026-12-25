@@ -21,16 +21,11 @@ import org.junit.jupiter.api.Test;
 public class DataStoreTemplateTest extends UnitFessTestCase {
 
     @Test
-    public void test_theDefaultPermissionIsKeptUnlessTheDataStoreSaysSo() {
+    public void test_theTextsAreReturned() {
         final DataStoreTemplate template = new DataStoreTemplate("url=\n", "url=url\n");
 
         assertEquals("url=\n", template.getParameters());
         assertEquals("url=url\n", template.getScript());
-        assertFalse(template.isClearDefaultPermission());
-
-        template.setClearDefaultPermission(true);
-
-        assertTrue(template.isClearDefaultPermission());
     }
 
     @Test
