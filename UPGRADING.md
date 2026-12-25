@@ -518,6 +518,14 @@ upgrade are not matched: the typed text is compared with the new `originalSearch
 only 15.11 writes. They are still listed when the empty box is clicked, and they match again once they are searched
 again. Fess adds the field to the existing search log index at startup.
 
+**The Playwright crawler gives web authentication only to the configured servers.** Until 15.10, the user name and
+password of the first BASIC, DIGEST or NTLM web authentication were given to every server that asked for them. With the
+15.11 `fess-crawler-playwright` plugin, each web authentication is given only to the server that its hostname and port
+name, over HTTP and HTTPS, and all of them apply, not only the first. If a crawl has to log in to another host as well,
+add a web authentication for it. With a blank port, a redirect that the browser follows by itself to another port is not
+covered until a URL of that port is crawled. With a blank hostname, the credentials still go to every server that asks.
+With `client.sharedClient=true`, the authentications of the client that was initialized first apply to all.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
