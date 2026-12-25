@@ -430,7 +430,9 @@ missing ones with a `_reindex` request that has `"op_type": "create"` (and `"con
 existing documents as they are. Do not copy a backup over an index that already has your data without these settings,
 because that overwrites what was changed since the backup was made. Even with them, documents deleted since then come
 back. Once the documents are recovered, run the rebuild again for the same indices: a user index can still reject
-writes, and a recreated index can lack its aliases, so that Admin > Backup can leave it out.
+writes. A recreated index has its aliases from the start, so Admin > Backup reads it even while it holds only part of
+the documents. A rebuild of an earlier release added them after the copy back, so an index that such a rebuild left
+without aliases is not in the backup file until you rebuild it again.
 
 **Scheduled jobs do not start while the configuration or user indices are rebuilt.** A job that is due then is not run
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
