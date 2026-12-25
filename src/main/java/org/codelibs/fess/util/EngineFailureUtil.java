@@ -20,6 +20,7 @@ import org.codelibs.curl.CurlException;
 import org.codelibs.fesen.opensearch.OpenSearchException;
 import org.codelibs.fesen.opensearch.core.rest.RestStatus;
 import org.codelibs.fess.crawler.exception.OpenSearchAccessException;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.opensearch.client.BulkRejectedException;
 import org.codelibs.fess.opensearch.client.SearchEngineClientException;
 
@@ -54,6 +55,10 @@ public final class EngineFailureUtil {
         for (final Throwable cause : ExceptionUtils.getThrowableList(t)) {
             if (cause instanceof final BulkRejectedException e) {
                 return e.isEngineFailure();
+            }
+            if (cause instanceof SearchEngineUnavailableException) {
+                // a closed index is answered with a bad request, but no document is at fault
+                return true;
             }
             if (cause instanceof final OpenSearchException e) {
                 return isEngineFailure(e.status());
