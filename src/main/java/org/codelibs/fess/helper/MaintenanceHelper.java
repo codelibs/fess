@@ -275,26 +275,35 @@ public class MaintenanceHelper {
      */
     public OperationResult rebuildConfigIndices(final boolean loadBulkData, final Set<String> targetPrefixes) {
         final CoordinatorHelper coordinator = coordinator();
+        final Set<String> settingPrefixes = targetPrefixes.stream().filter(p -> !LOG_PREFIX.equals(p)).collect(Collectors.toSet());
+        if (!settingPrefixes.isEmpty()) {
+            // looked up before any lock is taken, so that a request that is refused or fails here leaves none behind
+            final List<String> jobNames = getRunningJobNames();
+            if (!jobNames.isEmpty()) {
+                return refusedWhileJobsRun(jobNames);
+            }
+        }
         if (!coordinator.tryStartOperation(REINDEX_CONFIG)) {
             return alreadyRunning(coordinator, REINDEX_CONFIG);
         }
 
-        final Set<String> settingPrefixes = targetPrefixes.stream().filter(p -> !LOG_PREFIX.equals(p)).collect(Collectors.toSet());
         if (!settingPrefixes.isEmpty()) {
-            // looked up before the lease too, so that a request refused anyway does not stop changes and job starts
-            final OperationResult refusal = refuseWhileJobsRun(coordinator, Set.of());
-            if (refusal != null) {
-                return refusal;
-            }
             // acquired here, so that every node refuses changes by the time the request is answered
             if (!coordinator.tryStartLease(CONFIG_READ_ONLY)) {
                 coordinator.completeOperation(REINDEX_CONFIG);
                 return alreadyRunning(coordinator, CONFIG_READ_ONLY);
             }
             // looked up again under the lease, so that a job starting meanwhile is either found or does not run
-            final OperationResult lateRefusal = refuseWhileJobsRun(coordinator, settingPrefixes);
-            if (lateRefusal != null) {
-                return lateRefusal;
+            final List<String> jobNames;
+            try {
+                jobNames = getRunningJobNames();
+            } catch (final RuntimeException | Error e) {
+                releaseRebuildLocks(coordinator, settingPrefixes);
+                throw e;
+            }
+            if (!jobNames.isEmpty()) {
+                releaseRebuildLocks(coordinator, settingPrefixes);
+                return refusedWhileJobsRun(jobNames);
             }
         }
 
@@ -331,23 +340,7 @@ public class MaintenanceHelper {
         return started();
     }
 
-    /**
-     * Releases the locks and returns the refusal if a job is running.
-     *
-     * @return the refusal, or null if the rebuild can go on
-     */
-    private OperationResult refuseWhileJobsRun(final CoordinatorHelper coordinator, final Set<String> leasedPrefixes) {
-        final List<String> jobNames;
-        try {
-            jobNames = getRunningJobNames();
-        } catch (final RuntimeException | Error e) {
-            releaseRebuildLocks(coordinator, leasedPrefixes);
-            throw e;
-        }
-        if (jobNames.isEmpty()) {
-            return null;
-        }
-        releaseRebuildLocks(coordinator, leasedPrefixes);
+    private OperationResult refusedWhileJobsRun(final List<String> jobNames) {
         logger.info("Did not rebuild the indices, because jobs are running: jobs={}", jobNames);
         return new OperationResult(Outcome.JOBS_RUNNING, null, null, null, String.join(", ", jobNames));
     }

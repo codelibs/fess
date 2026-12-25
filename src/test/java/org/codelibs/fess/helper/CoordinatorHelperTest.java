@@ -20,11 +20,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1694,11 +1697,12 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         setupMockFessConfig();
         final AtomicReference<String> capturedPath = new AtomicReference<>();
         final AtomicReference<String> capturedBody = new AtomicReference<>();
-        final CoordinatorHelper helper = createCapturingHelper("node1@host1", capturedPath, capturedBody, createMockResponse(200,
-                "{\"hits\":{\"hits\":[{\"_source\":{\"data\":\"Default Crawler\"}},{\"_source\":{\"data\":\"Log Aggregator\"}}]}}"));
+        final CoordinatorHelper helper = createCapturingHelper("node1@host1", capturedPath, capturedBody,
+                createMockResponse(200, "{\"hits\":{\"hits\":[{\"_id\":\"job-1\",\"_source\":{\"data\":\"Default Crawler\"}},"
+                        + "{\"_id\":\"job-2\",\"_source\":{\"data\":\"Log Aggregator\"}}]}}"));
         final long before = System.currentTimeMillis();
 
-        assertEquals(List.of("Default Crawler", "Log Aggregator"), helper.getRunningJobNames());
+        assertEquals(List.of("Default Crawler", "Log Aggregator"), helper.getRunningJobNames().stream().sorted().toList());
 
         assertEquals("/fess_config.coordinator/_search?allow_partial_search_results=false", capturedPath.get());
         final String body = capturedBody.get();
@@ -1718,5 +1722,79 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
 
             assertThrows(FessSystemException.class, () -> helper.getRunningJobNames());
         }
+    }
+
+    @Test
+    public void test_getRunningJobNames_countsTheJobsOfThisInstanceThatAreNotRegistered() {
+        setupMockFessConfig();
+        final CoordinatorHelper helper =
+                createCapturingHelper("node1@host1", null, null, createMockResponse(200, "{\"hits\":{\"hits\":[]}}"));
+
+        final String jobId = helper.startJob("Default Crawler");
+
+        assertEquals(List.of("Default Crawler"), helper.getRunningJobNames());
+        helper.completeJob(jobId);
+        assertEquals(List.of(), helper.getRunningJobNames());
+    }
+
+    @Test
+    public void test_completeJob_doesNotWaitForARenewalThatGetsNoAnswer() throws Exception {
+        setupMockFessConfig();
+        final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+        final CountDownLatch writing = new CountDownLatch(1);
+        final CountDownLatch answer = new CountDownLatch(1);
+        final AtomicBoolean hold = new AtomicBoolean();
+        final CoordinatorHelper helper = createCapturingHelper("node1@host1", null, null, null);
+        ComponentUtil.register(new CurlHelper() {
+            @Override
+            public CurlRequest put(final String path) {
+                return request("PUT", path);
+            }
+
+            @Override
+            public CurlRequest delete(final String path) {
+                return request("DELETE", path);
+            }
+
+            private CurlRequest request(final String verb, final String path) {
+                return new CurlRequest(org.codelibs.curl.Curl.Method.GET, "http://localhost:9200") {
+                    @Override
+                    public CurlRequest body(final String body) {
+                        return this;
+                    }
+
+                    @Override
+                    public CurlResponse execute() {
+                        if ("PUT".equals(verb) && hold.get()) {
+                            writing.countDown();
+                            try {
+                                answer.await(30, TimeUnit.SECONDS);
+                            } catch (final InterruptedException e) {
+                                throw new IllegalStateException(e);
+                            }
+                        }
+                        requests.add(verb + " " + path);
+                        return createMockResponse(200, "{}");
+                    }
+                };
+            }
+        }, "curlHelper");
+        final String jobId = helper.startJob("Default Crawler");
+        requests.clear();
+        hold.set(true);
+        final Thread renewal = new Thread(helper::renewRunningJobs);
+        renewal.start();
+        assertTrue(writing.await(10, TimeUnit.SECONDS));
+
+        final Thread completion = new Thread(() -> helper.completeJob(jobId));
+        completion.start();
+        completion.join(10000);
+
+        assertFalse(completion.isAlive());
+        answer.countDown();
+        renewal.join(10000);
+        // the write that arrives late is followed by another removal
+        final String delete = "DELETE /fess_config.coordinator/_doc/" + jobId + "?refresh=true";
+        assertEquals(List.of(delete, "PUT /fess_config.coordinator/_doc/" + jobId + "?refresh=true", delete), requests);
     }
 }

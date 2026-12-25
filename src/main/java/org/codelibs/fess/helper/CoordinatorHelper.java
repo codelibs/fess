@@ -17,6 +17,7 @@ package org.codelibs.fess.helper;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,6 +67,9 @@ public class CoordinatorHelper {
     private static final String TARGET_ALL = "*";
 
     private static final int MAX_RUNNING_JOBS = 1000;
+
+    /** The connect and read timeout of the requests for running jobs, which a job itself waits for. */
+    private static final int JOB_REQUEST_TIMEOUT = 10 * 1000;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -592,11 +596,16 @@ public class CoordinatorHelper {
      *
      * @param jobId the ID returned by {@link #startJob(String)}.
      */
-    public synchronized void completeJob(final String jobId) {
-        // synchronized with renewRunningJobs(), so that a renewal does not write the document again once it is deleted
+    public void completeJob(final String jobId) {
+        // removed first, so that a renewal that is writing the document finds the job gone and deletes it again
         runningJobs.remove(jobId);
+        deleteRunningJob(jobId);
+    }
+
+    private void deleteRunningJob(final String jobId) {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .delete("/" + getIndexName() + "/_doc/" + jobId + "?refresh=true") //
+                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT) //
                 .execute()) {
             // 404: it was never written, or it expired and was cleaned up
             if (response.getHttpStatusCode() != 200 && response.getHttpStatusCode() != 404) {
@@ -624,6 +633,7 @@ public class CoordinatorHelper {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .post("/" + getIndexName() + "/_search?allow_partial_search_results=false") //
                 .body(query)
+                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() != 200) {
                 throw new FessSystemException("Failed to list the running jobs: status=" + response.getHttpStatusCode());
@@ -633,7 +643,10 @@ public class CoordinatorHelper {
             if (hitList == null) {
                 throw new FessSystemException("Failed to list the running jobs: the response has no hits.");
             }
-            return hitList.stream().map(hit -> getStringValue(getMapValue(hit, "_source"), "data")).toList();
+            // the jobs of this instance count even if they could not be registered
+            final Map<String, String> jobs = new HashMap<>(runningJobs);
+            hitList.forEach(hit -> jobs.put(getStringValue(hit, "_id"), getStringValue(getMapValue(hit, "_source"), "data")));
+            return new ArrayList<>(jobs.values());
         } catch (final IOException e) {
             throw new FessSystemException("Failed to list the running jobs.", e);
         }
@@ -642,8 +655,14 @@ public class CoordinatorHelper {
     /**
      * Extends the expiry of the jobs that this instance is running.
      */
-    protected synchronized void renewRunningJobs() {
-        runningJobs.forEach(this::writeRunningJob);
+    protected void renewRunningJobs() {
+        // no lock, because a request that gets no answer would keep the jobs of this instance from ending
+        runningJobs.forEach((jobId, jobName) -> {
+            writeRunningJob(jobId, jobName);
+            if (!runningJobs.containsKey(jobId)) {
+                deleteRunningJob(jobId);
+            }
+        });
     }
 
     private void writeRunningJob(final String jobId, final String jobName) {
@@ -660,6 +679,7 @@ public class CoordinatorHelper {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .put("/" + getIndexName() + "/_doc/" + jobId + "?refresh=true") //
                 .body(body)
+                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() != 200 && response.getHttpStatusCode() != 201) {
                 logger.warn("Failed to register a running job: job={}, status={}", jobName, response.getHttpStatusCode());

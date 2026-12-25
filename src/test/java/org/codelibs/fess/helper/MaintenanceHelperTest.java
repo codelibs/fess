@@ -703,9 +703,9 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
             assertEquals(Outcome.JOBS_RUNNING, result.outcome());
             assertEquals("Default Crawler, Suggest Indexer", result.jobNames());
-            // refused without the lease, which would stop changes and job starts
-            assertEquals(List.of(List.of("reindex_config")), lockedAtLookup);
-            assertEquals(List.of("reindex_config"), coordinator.released);
+            // refused without a lock: the lease would stop changes and job starts
+            assertEquals(List.of(List.of()), lockedAtLookup);
+            assertEquals(List.of(), coordinator.released);
         }
     }
 
@@ -733,7 +733,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
         assertEquals(Outcome.JOBS_RUNNING, helper.rebuildConfigIndices(false, Set.of("fess_config")).outcome());
         // no node starts a job once the lease is taken, so the jobs are looked up again under it
-        assertEquals(List.of(List.of("reindex_config"), List.of("reindex_config", "config_read_only")), lockedAtLookup);
+        assertEquals(List.of(List.of(), List.of("reindex_config", "config_read_only")), lockedAtLookup);
         assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
     }
 
@@ -764,8 +764,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             };
 
             assertThrows(IllegalStateException.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
-            assertEquals(failingLookup == 1 ? List.of("reindex_config") : List.of("config_read_only", "reindex_config"),
-                    coordinator.released);
+            assertEquals(failingLookup == 1 ? List.of() : List.of("config_read_only", "reindex_config"), coordinator.released);
         }
     }
 
