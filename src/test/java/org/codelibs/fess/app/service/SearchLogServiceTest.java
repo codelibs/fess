@@ -182,7 +182,7 @@ public class SearchLogServiceTest extends UnitFessTestCase {
 
         pager.hitCount = SearchLogPager.HIT_COUNT_NONZERO;
         final String nonzero = searchLogQuery(pager);
-        assertTrue(nonzero.contains("\"range\":{\"hitCount\":{\"gt\":0"), nonzero);
+        assertTrue(nonzero.contains("\"range\":{\"hitCount\":{\"gt\":0,\"boost\""), nonzero);
 
         pager.hitCount = null;
         assertFalse(searchLogQuery(pager).contains("hitCount"), "no hit count filter");

@@ -500,7 +500,7 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
             // 2026-09-01T12:00 EDT is 16:00 UTC
             target.fetchSeedLogs(new Seed("", "java", "java", List.of("java")), LocalDateTime.of(2026, 9, 1, 12, 0), settings());
             final String query = queryOf(cb.get());
-            assertTrue(query.contains("\"gte\":\"2026-09-01T16:00:00\""), query);
+            assertTrue(query.contains("\"gte\":\"2026-09-01T16:00:00\",\"boost\""), query);
         });
     }
 
@@ -516,7 +516,7 @@ public class RelatedQueryGenerationServiceTest extends UnitFessTestCase {
                 // expected
             }
             final String query = queryOf(cb.get());
-            assertTrue(query.contains("\"gte\":\"2026-09-01T03:00:00\""), query);
+            assertTrue(query.contains("\"gte\":\"2026-09-01T03:00:00\",\"boost\""), query);
         });
     }
 
