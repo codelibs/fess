@@ -525,6 +525,29 @@ name, over HTTP and HTTPS, and all of them apply, not only the first. If a crawl
 add a web authentication for it. With a blank port, a redirect that the browser follows by itself to another port is not
 covered until a URL of that port is crawled. With a blank hostname, the credentials still go to every server that asks.
 
+**FTPS checks the server certificate and transfers data over TLS.** This concerns file crawls of `ftp://` paths that set
+`client.isImplicit` (`true` for implicit FTPS, `false` for explicit FTPS); plain FTP is not changed. Until 15.10, by
+default only the validity period of the certificate was checked, and listings and files were transferred unencrypted.
+15.11 verifies the certificate chain with the trust store of the JVM, requires the certificate to name the host in the
+path, and protects the data connection (`PROT P`). A server with a self-signed certificate, a
+certificate from a private CA or one that does not name that host is now rejected. Import the CA certificate into the
+trust store of the Fess JVMs (the crawler, and the web application, which reads a file that is opened from the search
+results) and use a host name that the certificate names, or accept any certificate with `client.trustManager=all` in
+the "Config Parameters" of the file crawl (`crawler.param.trustManager=all` for a data store that crawls files).
+A server that requires TLS session resumption on data connections, as vsftpd does by default (`require_ssl_reuse=YES`), does not
+work: turn the requirement off on the server (`require_ssl_reuse=NO`). `trustManager=all` does not change this.
+
+**The Playwright crawler sends request headers only to the crawled site.** With Chromium (the default) and the 15.11
+`fess-crawler-playwright` plugin, the request headers of a web crawl (the "Request Header" page) are added only to a
+request whose scheme, host and port are those of the URL being crawled, and for an `http` URL on port 80 also to
+`https` on port 443 of that host. Until 15.10, the browser sent them with every request, including those for images,
+scripts and frames of other servers. A redirect to another host, a subdomain included, no longer gets them: if
+`example.com` redirects to `www.example.com`, crawl the `www` URL. The robots.txt of a redirect target on another
+scheme, host or port is fetched without them, and a `401` or `403` answer there allows every URL of that origin for the
+rest of the crawl. Windows that a page opens and WebSocket connections do not get them, and service workers are
+bypassed while headers are configured. Every URL that the crawler itself fetches still gets them, whatever its host.
+Firefox and WebKit still send them with every request, and now log a warning.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a
