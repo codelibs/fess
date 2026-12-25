@@ -67,11 +67,13 @@ public class AllJobScheduler implements LaJobScheduler {
     @Resource
     private AccessContextLogic accessContextLogic;
 
+    /** The service that reads the scheduled jobs */
     @Resource
-    private ScheduledJobService scheduledJobService;
+    protected ScheduledJobService scheduledJobService;
 
+    /** The helper that tells the current time */
     @Resource
-    private SystemHelper systemHelper;
+    protected SystemHelper systemHelper;
 
     @Resource
     private JobHelper jobHelper;
@@ -84,6 +86,8 @@ public class AllJobScheduler implements LaJobScheduler {
     protected int jobLogCheckInterval = 60;
 
     private final AtomicBoolean updatingJobLogStatus = new AtomicBoolean();
+
+    private final AtomicBoolean updatingScheduledJobs = new AtomicBoolean();
 
     /** The job class to be executed by this scheduler */
     protected Class<? extends LaJob> jobClass = ScriptExecutorJob.class;
@@ -109,7 +113,18 @@ public class AllJobScheduler implements LaJobScheduler {
         updateJobLogStatus();
         TimeoutManager.getInstance().addTimeoutTarget(this::updateJobLogStatus, jobLogCheckInterval, true);
 
-        TimeoutManager.getInstance().addTimeoutTarget(() -> {
+        TimeoutManager.getInstance().addTimeoutTarget(this::updateScheduledJobs, fessConfig.getSchedulerMonitorIntervalAsInteger(), true);
+    }
+
+    /**
+     * Registers the jobs that were changed since the last run, on this or another instance.
+     */
+    protected void updateScheduledJobs() {
+        // TimeoutManager submits a task again every second until its previous run returns
+        if (!updatingScheduledJobs.compareAndSet(false, true)) {
+            return;
+        }
+        try {
             if (logger.isDebugEnabled()) {
                 logger.debug("Updating scheduled jobs: time={}", schedulerTime);
             }
@@ -125,7 +140,9 @@ public class AllJobScheduler implements LaJobScheduler {
                 }
             });
             schedulerTime = now;
-        }, fessConfig.getSchedulerMonitorIntervalAsInteger(), true);
+        } finally {
+            updatingScheduledJobs.set(false);
+        }
     }
 
     /**

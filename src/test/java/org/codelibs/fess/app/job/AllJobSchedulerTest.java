@@ -15,11 +15,17 @@
  */
 package org.codelibs.fess.app.job;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.codelibs.fess.app.service.JobLogService;
+import org.codelibs.fess.app.service.ScheduledJobService;
+import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.job.LaJob;
@@ -91,6 +97,61 @@ public class AllJobSchedulerTest extends UnitFessTestCase {
 
         scheduler.updateJobLogStatus();
         scheduler.updateJobLogStatus();
+
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    public void test_updateScheduledJobs_skipsRunWhileUpdating() throws Exception {
+        final AtomicInteger calls = new AtomicInteger();
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch block = new CountDownLatch(1);
+        final AllJobScheduler scheduler = new AllJobScheduler();
+        scheduler.systemHelper = new SystemHelper();
+        scheduler.scheduledJobService = new ScheduledJobService() {
+            @Override
+            public List<ScheduledJob> getScheduledJobListAfter(final long updateTime) {
+                calls.incrementAndGet();
+                entered.countDown();
+                try {
+                    block.await(5L, TimeUnit.SECONDS);
+                } catch (final InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return List.of();
+            }
+        };
+        final Thread first = new Thread(scheduler::updateScheduledJobs);
+        first.start();
+        assertTrue(entered.await(5L, TimeUnit.SECONDS));
+
+        final Thread second = new Thread(scheduler::updateScheduledJobs);
+        second.start();
+        second.join(1000L);
+        final boolean secondReturned = !second.isAlive();
+        block.countDown();
+        first.join(5000L);
+        second.join(5000L);
+
+        assertTrue(secondReturned);
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    public void test_updateScheduledJobs_runsAgainAfterFailure() {
+        final AtomicInteger calls = new AtomicInteger();
+        final AllJobScheduler scheduler = new AllJobScheduler();
+        scheduler.systemHelper = new SystemHelper();
+        scheduler.scheduledJobService = new ScheduledJobService() {
+            @Override
+            public List<ScheduledJob> getScheduledJobListAfter(final long updateTime) {
+                calls.incrementAndGet();
+                throw new IllegalStateException("no search engine");
+            }
+        };
+
+        assertThrows(IllegalStateException.class, scheduler::updateScheduledJobs);
+        assertThrows(IllegalStateException.class, scheduler::updateScheduledJobs);
 
         assertEquals(2, calls.get());
     }
