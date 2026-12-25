@@ -424,10 +424,12 @@ creates a missing index again at startup with the default data. A copy that the 
 can go on after Fess has stopped, so first wait until `GET /_tasks?actions=*reindex` lists no task. Before you delete a
 backup, check that your own settings and users are in the original index, and recover them from the backup if they are
 not. Do not judge this by the document counts alone: an index with only the default data can have as many documents as
-the backup. Do not copy a backup over an index that already has your data either, because that overwrites what was
-changed since the backup was made and brings back what was deleted. After that, run the rebuild again for the same
-indices: a user index can still reject writes, and a recreated index can lack its aliases, so that Admin > Backup can
-leave it out.
+the backup. One that has some of your data but fewer documents than the backup may be only partly restored: add the
+missing ones with a `_reindex` request that has `"op_type": "create"` (and `"conflicts": "proceed"`), which leaves
+existing documents as they are. Do not copy a backup over an index that already has your data without these settings,
+because that overwrites what was changed since the backup was made. Even with them, documents deleted since then come
+back. Once the documents are recovered, run the rebuild again for the same indices: a user index can still reject
+writes, and a recreated index can lack its aliases, so that Admin > Backup can leave it out.
 
 **Scheduled jobs do not start while the configuration or user indices are rebuilt.** A job that is due then is not run
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
