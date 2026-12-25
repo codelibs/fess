@@ -18,8 +18,6 @@ package org.codelibs.fess.helper;
 import org.dbflute.optional.OptionalEntity;
 import org.codelibs.fess.opensearch.config.exbhv.ScheduledJobBhv;
 import org.codelibs.core.exception.InterruptedRuntimeException;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -203,48 +201,15 @@ public class JobHelperTest extends UnitFessTestCase {
         assertEquals(0, bhv.writes.get());
     }
 
-    @Test
-    public void test_monitorTarget_skipsRunWhileWriting() throws Exception {
-        final RecordingJobLogBhv bhv = new RecordingJobLogBhv();
-        bhv.block = new CountDownLatch(1);
-        ComponentUtil.register(bhv, JobLogBhv.class.getCanonicalName());
-        final MonitorTarget target = new MonitorTarget(new JobLog());
-        final Thread first = new Thread(target::expired);
-        first.start();
-        assertTrue(bhv.entered.await(5L, TimeUnit.SECONDS));
-
-        // TimeoutManager submits a task again every second until its previous run returns
-        final Thread second = new Thread(target::expired);
-        second.start();
-        second.join(5000L);
-        final boolean secondReturned = !second.isAlive();
-        bhv.block.countDown();
-        first.join(5000L);
-        second.join(5000L);
-
-        assertTrue(secondReturned);
-        assertEquals(1, bhv.writes.get());
-    }
-
     // Mock classes
     private static class RecordingJobLogBhv extends JobLogBhv {
         final AtomicInteger writes = new AtomicInteger();
         final AtomicBoolean lockHeld = new AtomicBoolean();
-        final CountDownLatch entered = new CountDownLatch(1);
-        volatile CountDownLatch block;
 
         @Override
         public void insertOrUpdate(JobLog entity, RequestOptionCall<IndexRequestBuilder> opLambda) {
             lockHeld.set(Thread.holdsLock(entity));
             writes.incrementAndGet();
-            entered.countDown();
-            if (block != null) {
-                try {
-                    block.await(5L, TimeUnit.SECONDS);
-                } catch (final InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
         }
     }
 

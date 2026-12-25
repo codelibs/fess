@@ -24,7 +24,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import org.apache.logging.log4j.LogManager;
@@ -91,9 +90,6 @@ public class CoordinatorHelper {
 
     /** The jobs that this instance is running: the ID of each registration and the job name. */
     private final Map<String, String> runningJobs = new ConcurrentHashMap<>();
-
-    /** Whether a poll is running. */
-    private final AtomicBoolean polling = new AtomicBoolean();
 
     /**
      * Default constructor.
@@ -881,24 +877,10 @@ public class CoordinatorHelper {
     //                                                                         ===========
 
     /**
-     * Periodic poll. It does nothing while another poll is running: the timer submits it again every second until it
-     * returns, and those runs would fill the threads that all timer tasks share.
+     * Periodic poll: sends a heartbeat, renews leases and running jobs, processes new events, and cleans up expired
+     * documents.
      */
     protected void poll() {
-        if (!polling.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            pollOnce();
-        } finally {
-            polling.set(false);
-        }
-    }
-
-    /**
-     * Sends a heartbeat, renews leases and running jobs, processes new events, and cleans up expired documents.
-     */
-    private void pollOnce() {
         try {
             sendHeartbeat();
         } catch (final Exception e) {

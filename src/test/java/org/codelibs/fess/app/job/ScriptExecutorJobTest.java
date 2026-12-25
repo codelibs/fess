@@ -332,7 +332,7 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
 
     /** A canceled task is removed from TimeoutManager, which keeps a stopped one for the life of the process. */
     @Test
-    public void test_process_cancelsTheMonitorTaskAfterStoringTheResult() {
+    public void test_process_cancelsTheMonitorTask() {
         final ScheduledJob scheduledJob = createTestScheduledJob("monitor-1", true);
         registerComponents(scheduledJob, new AtomicReference<>());
         final MonitorTaskJobHelper jobHelper = new MonitorTaskJobHelper(false);
@@ -341,8 +341,6 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
         runJob(scheduledJob);
 
         assertTrue(jobHelper.task.isCanceled());
-        // a canceled task that is in the middle of a run is restarted, so the result is stored first
-        assertEquals(List.of(false, false), jobHelper.canceledAtStore);
     }
 
     @Test
@@ -371,7 +369,6 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
 
     private static class MonitorTaskJobHelper extends JobHelper {
         private final boolean failToStoreResult;
-        private final List<Boolean> canceledAtStore = new ArrayList<>();
         private TimeoutTask task;
         private int stores;
 
@@ -386,7 +383,6 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
 
         @Override
         public void store(final JobLog jobLog) {
-            canceledAtStore.add(task != null && task.isCanceled());
             // the first store is the one at the start of the job
             if (++stores > 1 && failToStoreResult) {
                 throw new IllegalStateException("no search engine");

@@ -15,8 +15,6 @@
  */
 package org.codelibs.fess.app.job;
 
-import java.util.concurrent.atomic.AtomicBoolean;
-
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -67,13 +65,11 @@ public class AllJobScheduler implements LaJobScheduler {
     @Resource
     private AccessContextLogic accessContextLogic;
 
-    /** The service that reads the scheduled jobs */
     @Resource
-    protected ScheduledJobService scheduledJobService;
+    private ScheduledJobService scheduledJobService;
 
-    /** The helper that tells the current time */
     @Resource
-    protected SystemHelper systemHelper;
+    private SystemHelper systemHelper;
 
     @Resource
     private JobHelper jobHelper;
@@ -84,10 +80,6 @@ public class AllJobScheduler implements LaJobScheduler {
 
     /** Interval in seconds to check for job logs that are no longer updated */
     protected int jobLogCheckInterval = 60;
-
-    private final AtomicBoolean updatingJobLogStatus = new AtomicBoolean();
-
-    private final AtomicBoolean updatingScheduledJobs = new AtomicBoolean();
 
     /** The job class to be executed by this scheduler */
     protected Class<? extends LaJob> jobClass = ScriptExecutorJob.class;
@@ -120,29 +112,21 @@ public class AllJobScheduler implements LaJobScheduler {
      * Registers the jobs that were changed since the last run, on this or another instance.
      */
     protected void updateScheduledJobs() {
-        // TimeoutManager submits a task again every second until its previous run returns
-        if (!updatingScheduledJobs.compareAndSet(false, true)) {
-            return;
+        if (logger.isDebugEnabled()) {
+            logger.debug("Updating scheduled jobs: time={}", schedulerTime);
         }
-        try {
+        final long now = systemHelper.getCurrentTimeAsLong();
+        scheduledJobService.getScheduledJobListAfter(schedulerTime).forEach(scheduledJob -> {
             if (logger.isDebugEnabled()) {
-                logger.debug("Updating scheduled jobs: time={}", schedulerTime);
+                logger.debug("Updating job schedule: name={}", scheduledJob.getName());
             }
-            final long now = systemHelper.getCurrentTimeAsLong();
-            scheduledJobService.getScheduledJobListAfter(schedulerTime).forEach(scheduledJob -> {
-                if (logger.isDebugEnabled()) {
-                    logger.debug("Updating job schedule: name={}", scheduledJob.getName());
-                }
-                try {
-                    jobHelper.register(scheduledJob);
-                } catch (final Exception e) {
-                    logger.error("Failed to update schedule: job={}", scheduledJob, e);
-                }
-            });
-            schedulerTime = now;
-        } finally {
-            updatingScheduledJobs.set(false);
-        }
+            try {
+                jobHelper.register(scheduledJob);
+            } catch (final Exception e) {
+                logger.error("Failed to update schedule: job={}", scheduledJob, e);
+            }
+        });
+        schedulerTime = now;
     }
 
     /**
@@ -150,10 +134,6 @@ public class AllJobScheduler implements LaJobScheduler {
      * left by an instance that is gone is closed by any other one, or by the same one after a restart.
      */
     protected void updateJobLogStatus() {
-        // TimeoutManager submits a task again every second until its previous run returns
-        if (!updatingJobLogStatus.compareAndSet(false, true)) {
-            return;
-        }
         try {
             jobLogService.updateStatus();
         } catch (final Exception e) {
@@ -162,8 +142,6 @@ public class AllJobScheduler implements LaJobScheduler {
             if (logger.isDebugEnabled()) {
                 logger.debug("Failed to update the status of job logs.", e);
             }
-        } finally {
-            updatingJobLogStatus.set(false);
         }
     }
 

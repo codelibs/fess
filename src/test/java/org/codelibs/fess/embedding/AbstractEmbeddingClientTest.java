@@ -497,10 +497,8 @@ public class AbstractEmbeddingClientTest extends UnitFessTestCase {
         assertEquals(probes, client.availabilityProbeCount());
     }
 
-    // corelib's TimeoutManager calls restart() on a permanent task after every run, which undoes a cancel()
-    // made from inside that run. Cancelling the running check when the interval changed therefore left it
-    // running next to its replacement: after 60 -> 5 -> 60 the 5 s check never stopped. Driven by the real
-    // TimeoutManager, so it takes about ten seconds.
+    // A changed interval must leave one check running, not the old one next to its replacement. Driven by the
+    // real TimeoutManager, so it takes about ten seconds.
     @Test
     public void test_availabilityCheck_intervalChangeLeavesOneCheckRunning() throws Exception {
         final TestEmbeddingClient client = new TestEmbeddingClient();
