@@ -42,9 +42,12 @@ public class EngineFailureUtilTest extends UnitFessTestCase {
 
     @Test
     public void test_isEngineFailure_closedIndex() {
-        // the search of a closed index is answered with a bad request
-        assertTrue(EngineFailureUtil.isEngineFailure(new CrawlingAccessException("failed", new SearchEngineUnavailableException(
-                "The index to search is closed.", new OpenSearchStatusException("closed", RestStatus.BAD_REQUEST, null)))));
+        // a closed index is answered with a bad request, and only the message tells it apart
+        final OpenSearchStatusException closed =
+                new OpenSearchStatusException("OpenSearch exception [type=index_closed_exception]", RestStatus.BAD_REQUEST, null);
+        assertTrue(EngineFailureUtil.isEngineFailure(
+                new CrawlingAccessException("failed", new SearchEngineUnavailableException("The index to search is closed.", closed))));
+        assertTrue(EngineFailureUtil.isEngineFailure(new OpenSearchAccessException("failed", closed)));
     }
 
     @Test
