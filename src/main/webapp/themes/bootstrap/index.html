@@ -36,7 +36,7 @@
        EVERY view (only hidden on /chat — toggled by app.js setSearchFormVisible).
        =================================================================== -->
   <header>
-    <nav class="navbar navbar-expand-md navbar-dark fixed-top bg-dark d-print-none" data-bs-theme="dark">
+    <nav class="navbar navbar-expand-md fixed-top bg-body border-bottom d-print-none">
       <div id="content" class="container">
         <a class="navbar-brand d-inline-flex" href="./" id="brand-link" data-spa><img src="{{themePath}}/assets/logo-head.png" alt="" data-i18n-alt="labels.header_brand_name" class="align-items-center"></a>
         <div class="d-flex col-md-6 col-sm-8 col-7 me-auto p-0" role="search" id="search-form-wrap">
@@ -123,7 +123,7 @@
         </fieldset>
       </div>
       <div>
-        <button type="button" class="btn btn-light" id="searchOptionsClearButton" data-i18n="facet.clear">Clear</button>
+        <button type="button" class="btn btn-outline-secondary" id="searchOptionsClearButton" data-i18n="facet.clear">Clear</button>
         <button type="submit" class="btn btn-primary" form="search-form">
           <i class="fa fa-search" aria-hidden="true"></i> <span data-i18n="nav.search">Search</span>
         </button>

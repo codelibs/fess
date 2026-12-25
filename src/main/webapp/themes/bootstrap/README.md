@@ -35,6 +35,7 @@ bootstrap/
 │   │                     # keeps the page hidden until app.js has set it up
 │   ├── logo.png          # home page logo
 │   ├── logo-head.png     # header logo
+│   ├── logo-head-dark.png # header logo of the dark colour scheme
 │   ├── favicon.svg       # tab icon
 │   ├── styles.css        # overrides on top of vendor/bootstrap/bootstrap.min.css
 │   └── vendor/           # the theme's own copies of Bootstrap 5.3.9, Popper 2.11.8 and

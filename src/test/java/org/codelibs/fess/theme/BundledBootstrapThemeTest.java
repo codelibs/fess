@@ -1296,19 +1296,19 @@ public class BundledBootstrapThemeTest {
     // ── Parity Round 4 regression tests ────────────────────────────────────────
 
     /**
-     * R4-1: index.html header must be dark, fixed-top, and hidden on print.
+     * R4-1: index.html header must take the colours of the page, be fixed-top, and be hidden on print.
      * The old navbar-expand-lg bg-body-tertiary pattern must be gone.
      */
     @Test
-    public void test_indexHtml_headerIsDarkFixedTopPrintNone() throws Exception {
+    public void test_indexHtml_headerFollowsPageFixedTopPrintNone() throws Exception {
         final String html = Files.readString(THEME_DIR.resolve("index.html"), StandardCharsets.UTF_8);
         // Positive assertions — required Bootstrap/Fess classes on the header element
         assertTrue(html.contains("fixed-top"), "header must carry fixed-top class (parity R4 GAP-A)");
-        assertTrue(html.contains("bg-dark"), "header must carry bg-dark class (parity R4 GAP-A)");
+        assertTrue(html.contains("bg-body border-bottom"), "header must lie on the page's background with a line under it");
         assertTrue(html.contains("navbar-expand-md"), "header must carry navbar-expand-md class (parity R4 GAP-A)");
         assertTrue(html.contains("d-print-none"), "header must carry d-print-none to hide on print (parity R4 GAP-A)");
-        // data-bs-theme="dark" on the header element so child controls inherit dark palette
-        assertTrue(html.contains("data-bs-theme=\"dark\""), "header must set data-bs-theme=\"dark\" (parity R4 GAP-A)");
+        // No scheme of its own: the header follows the light/dark setting of <html>
+        assertFalse(html.contains("data-bs-theme=\"dark\""), "header must not force the dark scheme");
         // Negative assertions — the old classes must no longer appear on the header
         assertFalse(html.contains("navbar-expand-lg bg-body-tertiary"),
                 "header must not use old navbar-expand-lg bg-body-tertiary classes (parity R4 GAP-A)");
@@ -1367,7 +1367,7 @@ public class BundledBootstrapThemeTest {
 
     /**
      * R4-4: index.html suggest-dropdown must carry data-bs-theme="light" so
-     * autocomplete suggestions remain readable regardless of the header's dark theme.
+     * autocomplete suggestions match the search box, which stays white in both colour schemes.
      */
     @Test
     public void test_indexHtml_suggestDropdownForcedLight() throws Exception {

@@ -1,5 +1,50 @@
 /* Bootstrap theme — overrides on top of vendor/bootstrap/bootstrap.min.css */
 :root { --fess-card-radius: 0.5rem; }
+/* Palette: the navy of the Fess logo (#144459) for the filled controls and a brighter blue of the same family for the links.
+   Bootstrap's variables take the values of each scheme; its components that carry the blue as a literal are set below.
+   --bs-primary-rgb is what .bg-primary fills with, under white text, so in the dark scheme it is the fill colour and not
+   the light blue of --bs-primary, which is for lines and text. */
+[data-bs-theme="light"] {
+  --bs-primary: #144459; --bs-primary-rgb: 20, 68, 89;
+  --bs-primary-text-emphasis: #144459; --bs-primary-bg-subtle: #eef4f6; --bs-primary-border-subtle: #b3cad4;
+  --bs-link-color: #12678a; --bs-link-color-rgb: 18, 103, 138; --bs-link-hover-color: #144459; --bs-link-hover-color-rgb: 20, 68, 89;
+  --bs-body-color: #14232b; --bs-body-color-rgb: 20, 35, 43;
+  --bs-secondary-color: #4c5b64; --bs-tertiary-color: #5c6b74;
+  --bs-tertiary-bg: #eef4f6; --bs-tertiary-bg-rgb: 238, 244, 246; --bs-border-color: #d9e2e7;
+  --fess-fill: #144459; --fess-fill-hover: #0f3445; --fess-focus-border: #82a7b6; --fess-visited: #5b4a78;
+  --fess-user-bubble: #d9e8ee; --fess-focus-rgb: 18, 103, 138; --bs-focus-ring-color: rgba(18, 103, 138, .35);
+}
+[data-bs-theme="dark"] {
+  --bs-primary: #7cc4de; --bs-primary-rgb: 43, 99, 121;
+  --bs-primary-text-emphasis: #b3dff0; --bs-primary-bg-subtle: #1c3a49; --bs-primary-border-subtle: #2b6379;
+  --bs-link-color: #7cc4de; --bs-link-color-rgb: 124, 196, 222; --bs-link-hover-color: #b3dff0; --bs-link-hover-color-rgb: 179, 223, 240;
+  --bs-body-bg: #0b1a22; --bs-body-bg-rgb: 11, 26, 34; --bs-body-color: #dbe5ea; --bs-body-color-rgb: 219, 229, 234;
+  --bs-secondary-color: #a9bac2; --bs-tertiary-color: #8ea3ad;
+  --bs-tertiary-bg: #13252f; --bs-tertiary-bg-rgb: 19, 37, 47; --bs-border-color: #2a3f4a;
+  --fess-fill: #2b6379; --fess-fill-hover: #1c5168; --fess-focus-border: #7cc4de; --fess-visited: #b9a6dc;
+  --fess-user-bubble: #1c3a49; --fess-focus-rgb: 124, 196, 222; --bs-focus-ring-color: rgba(124, 196, 222, .5);
+}
+.btn-primary {
+  --bs-btn-bg: var(--fess-fill); --bs-btn-border-color: var(--fess-fill);
+  --bs-btn-hover-bg: var(--fess-fill-hover); --bs-btn-hover-border-color: var(--fess-fill-hover);
+  --bs-btn-active-bg: var(--fess-fill-hover); --bs-btn-active-border-color: var(--fess-fill-hover);
+  --bs-btn-disabled-bg: var(--fess-fill); --bs-btn-disabled-border-color: var(--fess-fill);
+}
+.btn-primary, .btn-link, header .btn-light { --bs-btn-focus-shadow-rgb: var(--fess-focus-rgb); }
+.btn-close { --bs-btn-close-focus-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
+.nav-link:focus-visible { box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
+.dropdown-menu { --bs-dropdown-link-active-bg: var(--fess-fill); }
+.pagination { --bs-pagination-focus-box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); --bs-pagination-active-bg: var(--fess-fill); --bs-pagination-active-border-color: var(--fess-fill); }
+.list-group { --bs-list-group-active-bg: var(--fess-fill); --bs-list-group-active-border-color: var(--fess-fill); }
+.form-check-input:checked { background-color: var(--fess-fill); border-color: var(--fess-fill); }
+.form-control:focus, .form-select:focus, .form-check-input:focus { border-color: var(--fess-focus-border); box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
+.form-switch .form-check-input:focus:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%2382a7b6'/%3e%3c/svg%3e"); }
+/* Header: the page's own background with a line under it (.bg-body .border-bottom). The search box stays white in both schemes. */
+header .navbar { --bs-navbar-color: var(--bs-secondary-color); --bs-navbar-hover-color: var(--bs-emphasis-color); }
+#query:not(:focus) { border-color: #b3cad4; }
+/* The box has the light scheme of its own, whose ring does not show on the dark header. */
+[data-bs-theme="dark"] #query:focus { box-shadow: 0 0 0 .25rem rgba(124, 196, 222, .5); }
+header .btn-light { --bs-btn-bg: #fff; --bs-btn-border-color: #b3cad4; --bs-btn-color: #4c5b64; }
 /* Offset for fixed-top navbar (GAP A). JS (app.js) refines this to the live header
    height + 1em gap (JSP parity); these are fallbacks (≈3.5rem navbar + 1rem gap). */
 body { padding-top: 4.5rem; }
@@ -56,7 +101,7 @@ html[data-fess-loading] footer { visibility: hidden; }
 #searchOptionsButton { border-top-right-radius: var(--bs-border-radius); border-bottom-right-radius: var(--bs-border-radius); }
 #chat-column .chat-log { height: 60vh; overflow-y: auto; }
 #chat-column .chat-msg { padding: .5rem .75rem; border-radius: .5rem; margin-bottom: .5rem; max-width: 90%; }
-#chat-column .chat-msg.user { background: var(--bs-primary-bg-subtle); margin-left: auto; }
+#chat-column .chat-msg.user { background: var(--fess-user-bubble); margin-left: auto; }
 #chat-column .chat-msg.assistant { background: var(--bs-tertiary-bg); }
 #page-root *:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
 /* showView() programmatically focuses each view's first heading/root (given tabindex=-1)
@@ -64,7 +109,7 @@ html[data-fess-loading] footer { visibility: hidden; }
    the visible focus ring — otherwise a blue outline flashes (e.g. around the home logo) on load. */
 #page-root [tabindex="-1"]:focus, #page-root [tabindex="-1"]:focus-visible { outline: none; }
 /* Search options drawer (index.jsp / header.jsp #searchOptions + css/style.css parity):
-   a fixed right-side slide-in panel (dark, white text) toggled by the options button,
+   a fixed right-side slide-in panel, in the colours of the page, toggled by the options button,
    instead of an inline drop-down. Bootstrap's .collapse still controls show/hide; the
    inner .container slides in via the right offset transition. */
 #searchOptions { position: fixed; z-index: 10; }
@@ -72,10 +117,10 @@ html[data-fess-loading] footer { visibility: hidden; }
   width: 500px; max-width: 100%; height: 100%; overflow: auto;
   position: fixed; top: 0; bottom: 0; right: -500px;
   padding-top: 72px; padding-bottom: 20px;
-  color: #fff; background-color: rgba(60, 60, 60, 0.93);
+  color: var(--bs-body-color); background-color: var(--bs-body-bg); border-left: 1px solid var(--bs-border-color);
   transition: all .4s ease 0s;
 }
-#searchOptions.show .container { right: 0; }
+#searchOptions.show .container { right: 0; box-shadow: 0 0 1.5rem rgba(0, 0, 0, .15); }
 @media (prefers-reduced-motion: reduce) {
   .result-card { transition: none; }
   #searchOptions .container { transition: none; }
@@ -98,8 +143,8 @@ html[data-fess-loading] footer { visibility: hidden; }
 .help-section { margin-bottom: 2rem; }
 .help-section h2 { font-size: 1.5rem; border-bottom: 1px solid #dee2e6; padding-bottom: 0.5rem; }
 .help-section code { background: #f8f9fa; padding: 0.125rem 0.25rem; border-radius: 3px; }
-/* Bootstrap's code colour (#d63384) is 4.27:1 on the #f8f9fa of the help page's code (the search syntax examples) and of the
-   code in a chat answer (--bs-tertiary-bg), below WCAG AA (4.5:1). The light scheme takes the pink darkened by 20%, 6.1:1. The
+/* Bootstrap's code colour (#d63384) is under 4.5:1 (WCAG AA) on the #f8f9fa of the help page's code (the search syntax examples)
+   and on --bs-tertiary-bg, the ground of the code in a chat answer. The light scheme takes the pink darkened by 20%. The
    dark scheme keeps Bootstrap's own #e685b5. */
 [data-bs-theme="light"] { --bs-code-color: #ab296a; }
 /* JSP parity (advance.jsp): the form lives in a full Bootstrap .container and uses a
@@ -171,12 +216,12 @@ cite.result-site-path { color: var(--bs-success); font-size: .85rem; font-style:
 .chat-msg-wrap.assistant { align-items: flex-start; }
 /* Bubbles */
 .chat-msg { padding: 0.5rem 0.75rem; border-radius: 0.75rem; max-width: 85%; word-break: break-word; }
-.chat-msg.user { background: var(--bs-primary-bg-subtle); }
+.chat-msg.user { background: var(--fess-user-bubble); }
 .chat-msg.assistant { background: var(--bs-tertiary-bg); }
 /* Inline chat sidebar bubble (legacy) */
 #chat-column .chat-log { height: 60vh; overflow-y: auto; }
 #chat-column .chat-msg { padding: .5rem .75rem; border-radius: .5rem; margin-bottom: .5rem; max-width: 90%; }
-#chat-column .chat-msg.user { background: var(--bs-primary-bg-subtle); margin-left: auto; }
+#chat-column .chat-msg.user { background: var(--fess-user-bubble); margin-left: auto; }
 #chat-column .chat-msg.assistant { background: var(--bs-tertiary-bg); }
 /* Bubble header (copy button row) */
 .chat-bubble-header { opacity: 0; transition: opacity 0.15s; min-height: 1.5rem; }
@@ -214,12 +259,11 @@ cite.result-site-path { color: var(--bs-success); font-size: .85rem; font-style:
    icon badge + emphasised title for the chat empty/welcome state. */
 .chat-welcome-icon {
   width: 80px; height: 80px; border-radius: 50%;
-  background: linear-gradient(135deg, #0052cc 0%, #2684ff 100%);
+  background: linear-gradient(135deg, #144459 0%, #2b6379 100%);
   display: inline-flex; align-items: center; justify-content: center;
-  box-shadow: 0 4px 12px rgba(0, 82, 204, 0.25);
 }
 .chat-welcome-icon i { font-size: 2rem; color: #fff; }
-.chat-welcome-title { font-size: 1.25rem; font-weight: 600; color: #172b4d; margin-bottom: 0.5rem; }
+.chat-welcome-title { font-size: 1.25rem; font-weight: 600; color: var(--bs-emphasis-color); margin-bottom: 0.5rem; }
 /* Input area */
 .input-wrapper .input-footer { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--bs-secondary-color); }
 .char-counter { white-space: nowrap; }
@@ -305,22 +349,23 @@ footer[role="contentinfo"] {
 }
 
 /* ---- Search results list (searchResults.jsp + css/style.css #result parity) ---- */
-/* JSP global h3 rule: font-size 18px / line-height 32px applies to the result title. */
-#result .title { font-size: 1.125rem; line-height: 2rem; }
+/* The titles stand out by size and colour; the underline shows on hover and focus. */
+#result .title { font-size: 1.2rem; line-height: 2rem; }
+#result .title a:not(:hover, :focus-visible), #result .info a:not(:hover, :focus-visible) { text-decoration: none; }
 #result ol li { margin: 1em 0; }
 #result ol li:first-child { margin-top: 0; }
-#result .title a:visited { color: #014c8c; }
+#result .title a:visited { color: var(--fess-visited); }
 /* Thumbnail + description sit on one flex row (thumbnail left, text right). */
 #result .body { display: flex; align-items: flex-start; }
 /* The snippet takes the rest of the row: shrink-wrapped, a right-to-left snippet (dir="auto") would sit at the left edge of it. */
 #result .body .description { flex: 1 1 auto; min-width: 0; }
-/* Site path shown as non-italic green, like JSP (#00852c: 4.78:1 on white, WCAG AA). */
-#result .site cite { color: #00852c; font-style: normal; }
+/* Site path shown as non-italic green, like JSP (#1f7a4d: 5.3:1 on white, WCAG AA). */
+#result .site cite { color: #1f7a4d; font-style: normal; }
 /* "More" link is desktop-hidden (shown only on phones, see media query below). */
 #result .more { display: none; }
 /* Each value of the options bar (sort, count, language, label) is a link that opens the options
    drawer. Bootstrap's badge is about 20px high; keep the link at least 24 x 24 CSS px (WCAG 2.5.8). */
-#options-bar .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; }
+#options-bar .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: .3em .7em; font-weight: 500; color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); border: 1px solid var(--bs-primary-border-subtle); }
 /* Info line (date / size / cache / similar / favorite) is small. */
 #result .info { font-size: 80%; }
 /* The copy control is a <button> so it is focusable and keyboard-operable;
@@ -331,7 +376,7 @@ footer[role="contentinfo"] {
    from the global :focus-visible rule. The box is at least 24 x 24 CSS px (WCAG 2.5.8) with the glyph
    centred in it. */
 #result .url-copy-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; background: none; border: 0; padding: 0; margin: 0; font: inherit; line-height: 1; vertical-align: middle; color: inherit; cursor: pointer; }
-#result .url-copy { color: #007bff; }
+#result .url-copy { color: var(--bs-link-color); }
 #result .url-copied { color: #2c974b; }
 #result .favorited { display: none; }
 #result .favorited i { color: #fab005; }
@@ -352,26 +397,28 @@ footer[role="contentinfo"] {
   header > nav > .container { gap: .5rem; }
   #search-form-wrap { flex: 1 1 0; width: auto; min-width: 0; max-width: none; }
   #header-nav.show { position: absolute; top: 100%; right: .75rem; z-index: 1056; flex-direction: column; align-items: stretch; min-width: 12rem;
-    padding: .35rem; background: var(--bs-dark); border: 1px solid var(--bs-border-color-translucent); border-radius: var(--fess-card-radius); box-shadow: 0 .25rem .75rem rgba(0,0,0,.3); }
+    padding: .35rem; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: var(--fess-card-radius); box-shadow: 0 .25rem .75rem rgba(0,0,0,.15); }
   #header-nav.show .nav-link { padding: .6rem .75rem; }
 }
 
 /* Dark colour scheme (theme-init.js sets data-bs-theme="dark" when the system asks for it).
    Bootstrap's own variables already switch; these are the few fixed light colours above. */
 [data-bs-theme="dark"] .result-card .result-url, [data-bs-theme="dark"] cite.result-site-path, [data-bs-theme="dark"] #result .site cite { color: var(--bs-success-text-emphasis); }
-[data-bs-theme="dark"] #result .title a:visited { color: #b197fc; }
 [data-bs-theme="dark"] .result-thumbnail { background: var(--bs-tertiary-bg); }
 [data-bs-theme="dark"] .error-detail { background: var(--bs-tertiary-bg); border-left-color: var(--bs-border-color); }
 [data-bs-theme="dark"] .help-section h2 { border-bottom-color: var(--bs-border-color); }
 [data-bs-theme="dark"] .help-section code { background: var(--bs-tertiary-bg); }
 [data-bs-theme="dark"] .chat-welcome { background: none; }
-[data-bs-theme="dark"] .chat-welcome-title { color: var(--bs-emphasis-color); }
 /* Bootstrap keeps the text of .btn-outline-secondary (#6c757d), .btn-outline-danger and .text-danger (#dc3545) the same
-   in dark mode: 3.29:1 and 3.41:1 on the dark page, below WCAG AA (the Options button of the home page, the Filters
+   in dark mode, which is below WCAG AA (4.5:1) on the dark page (the Options button of the home page, the Filters
    button on a phone, the export menu, the passkey button; Delete of a passkey or a tag; the inline error texts).
-   The dark scheme's own secondary and danger text colours read at 6:1 or more; hover and active keep the filled colours. */
+   The dark scheme's own secondary and danger text colours read at 6:1 or more; hover and active keep the filled colours.
+   The light scheme does the same for .btn-outline-secondary, which also lies on the tinted --bs-tertiary-bg. */
+[data-bs-theme="light"] .btn-outline-secondary { --bs-btn-color: var(--bs-secondary-color); }
 [data-bs-theme="dark"] .btn-outline-secondary { --bs-btn-color: var(--bs-secondary-color); }
 [data-bs-theme="dark"] .btn-outline-danger { --bs-btn-color: var(--bs-danger-text-emphasis); }
 [data-bs-theme="dark"] .text-danger { color: var(--bs-danger-text-emphasis) !important; }
 /* The home logo is dark blue on a transparent background; on a dark page it is turned white. */
 [data-bs-theme="dark"] #home-view .mainLogo img { filter: brightness(0) invert(1); }
+/* The header logo has a version with white letters, which keeps the orange bar of the F. */
+[data-bs-theme="dark"] .navbar-brand img { content: url("logo-head-dark.png"); }
