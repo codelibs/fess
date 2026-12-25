@@ -17,7 +17,7 @@ searches by keyword only until the mode is set**. A restart is needed.
 | `true` | `true` | `hybrid` |
 
 - `keyword`: keyword search only. Only the main searcher runs, so a searcher added by a plugin takes no part; if you
-  fuse such a searcher, use `legacy`, or `hybrid` if the searcher can be fused by the search engine.
+  fuse such a searcher, use `hybrid` or `legacy`.
 - `hybrid`: the search engine fuses the searchers into one request. A search that it cannot fuse (an explicit sort,
   the advanced search conditions, a geographic filter) is still fused by Fess. It was experimental as
   `rank.fusion.engine.enabled` and is now the recommended setting.
