@@ -47,7 +47,9 @@ public class CrawlerEngineClient extends FesenClient {
         final Builder builder = Settings.builder()
                 .putList("http.hosts", hosts)
                 .put("processors", fessConfig.getCrawlerHttpProcessors())
-                .put("http.heartbeat_interval", fessConfig.getFesenHeartbeatInterval());
+                .put("http.heartbeat_interval", fessConfig.getFesenHeartbeatInterval())
+                .put("http.connection_timeout", fessConfig.getFesenHttpConnectionTimeout())
+                .put("http.socket_timeout", fessConfig.getFesenHttpSocketTimeout());
         final String username = fessConfig.getFesenUsername();
         final String password = fessConfig.getFesenPassword();
         if (StringUtil.isNotBlank(username) && StringUtil.isNotBlank(password)) {

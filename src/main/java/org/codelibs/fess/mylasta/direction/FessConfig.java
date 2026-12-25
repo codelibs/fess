@@ -43,6 +43,12 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 10000 */
     String search_engine_heartbeat_interval = "search_engine.heartbeat_interval";
 
+    /** The key of the configuration. e.g. 10000 */
+    String search_engine_http_connection_timeout = "search_engine.http.connection_timeout";
+
+    /** The key of the configuration. e.g. 300000 */
+    String search_engine_http_socket_timeout = "search_engine.http.socket_timeout";
+
     /** The key of the configuration. e.g. aes */
     String APP_CIPHER_ALGORITHM = "app.cipher.algorithm";
 
@@ -2549,6 +2555,40 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getSearchEngineHeartbeatIntervalAsInteger();
+
+    /**
+     * Get the value for the key 'search_engine.http.connection_timeout'. <br>
+     * The value is, e.g. 10000 <br>
+     * comment: Timeout (ms) for connecting to the search engine. 0 means no timeout.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getSearchEngineHttpConnectionTimeout();
+
+    /**
+     * Get the value for the key 'search_engine.http.connection_timeout' as {@link Integer}. <br>
+     * The value is, e.g. 10000 <br>
+     * comment: Timeout (ms) for connecting to the search engine. 0 means no timeout.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getSearchEngineHttpConnectionTimeoutAsInteger();
+
+    /**
+     * Get the value for the key 'search_engine.http.socket_timeout'. <br>
+     * The value is, e.g. 300000 <br>
+     * comment: Timeout (ms) for waiting for data from the search engine. 0 means no timeout. Keep it longer than the index.*.timeout values, except index.health.timeout.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getSearchEngineHttpSocketTimeout();
+
+    /**
+     * Get the value for the key 'search_engine.http.socket_timeout' as {@link Integer}. <br>
+     * The value is, e.g. 300000 <br>
+     * comment: Timeout (ms) for waiting for data from the search engine. 0 means no timeout. Keep it longer than the index.*.timeout values, except index.health.timeout.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getSearchEngineHttpSocketTimeoutAsInteger();
 
     /**
      * Get the value for the key 'app.cipher.algorithm'. <br>
@@ -12232,6 +12272,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.search_engine_heartbeat_interval);
         }
 
+        public String getSearchEngineHttpConnectionTimeout() {
+            return get(FessConfig.search_engine_http_connection_timeout);
+        }
+
+        public Integer getSearchEngineHttpConnectionTimeoutAsInteger() {
+            return getAsInteger(FessConfig.search_engine_http_connection_timeout);
+        }
+
+        public String getSearchEngineHttpSocketTimeout() {
+            return get(FessConfig.search_engine_http_socket_timeout);
+        }
+
+        public Integer getSearchEngineHttpSocketTimeoutAsInteger() {
+            return getAsInteger(FessConfig.search_engine_http_socket_timeout);
+        }
+
         public String getAppCipherAlgorithm() {
             return get(FessConfig.APP_CIPHER_ALGORITHM);
         }
@@ -16706,6 +16762,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.search_engine_USERNAME, "");
             defaultMap.put(FessConfig.search_engine_PASSWORD, "");
             defaultMap.put(FessConfig.search_engine_heartbeat_interval, "10000");
+            defaultMap.put(FessConfig.search_engine_http_connection_timeout, "10000");
+            defaultMap.put(FessConfig.search_engine_http_socket_timeout, "300000");
             defaultMap.put(FessConfig.APP_CIPHER_ALGORITHM, "aes");
             defaultMap.put(FessConfig.APP_CIPHER_KEY, "___change__me___");
             defaultMap.put(FessConfig.APP_DIGEST_ALGORITHM, "sha256");

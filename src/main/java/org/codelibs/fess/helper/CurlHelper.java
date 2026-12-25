@@ -177,6 +177,8 @@ public class CurlHelper {
         if (sslSocketFactory != null) {
             request.sslSocketFactory(sslSocketFactory);
         }
+        // no read timeout, because a request such as a reindex is answered when it is done
+        request.timeout(fessConfig.getFesenHttpConnectionTimeout(), 0);
         return request;
     }
 }

@@ -316,6 +316,11 @@ public class CurlHelperTest extends UnitFessTestCase {
             }
 
             @Override
+            public int getFesenHttpConnectionTimeout() {
+                return 10000;
+            }
+
+            @Override
             public String getFesenHttpUrl() {
                 return fesenUrl;
             }
