@@ -779,9 +779,13 @@ public class DefaultSearcherTest extends UnitFessTestCase {
         for (final String message : new String[] { "[hybrid] query [fusion] is turned off on this cluster",
                 "[hybrid] query [fusion] requires all nodes in the cluster to be on version [3.10.0] or later",
                 "Field is not supported by [hybrid] query" }) {
-            assertNotNull(target.findUnsupportedFeature(new RuntimeException(message)), message);
+            assertNotNull(target.findUnsupportedFeature(new RuntimeException(message), true), message);
+            assertNull(target.findUnsupportedFeature(new RuntimeException(message), false), "only for a fusion block: " + message);
         }
-        assertNull(target.findUnsupportedFeature(new RuntimeException("Result window is too large")));
+        for (final String message : new String[] { "unknown query [hybrid]", "Invalid processor type score-ranker-processor" }) {
+            assertNotNull(target.findUnsupportedFeature(new RuntimeException(message), false), message);
+        }
+        assertNull(target.findUnsupportedFeature(new RuntimeException("Result window is too large"), true));
     }
 
     // -------------------------------------------------------------------------------------

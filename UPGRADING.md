@@ -16,8 +16,8 @@ searches by keyword only until the mode is set**. A restart is needed.
 | `true` | `false` (default) | `hybrid` (recommended), or `legacy` to keep the same ranking |
 | `true` | `true` | `hybrid` |
 
-- `keyword`: keyword search only. Only the main searcher runs, so a searcher added by a plugin takes no part; if you
-  fuse such a searcher, use `hybrid` or `legacy`.
+- `keyword`: the semantic searcher takes no part, so with the searchers shipped with Fess this is keyword search
+  only. A searcher added by a plugin is still fused by Fess, as before.
 - `hybrid`: the search engine fuses the searchers into one request. A search that it cannot fuse (an explicit sort,
   the advanced search conditions, a geographic filter) is still fused by Fess. It was experimental as
   `rank.fusion.engine.enabled` and is now the recommended setting.
@@ -28,7 +28,7 @@ searches by keyword only until the mode is set**. A restart is needed.
 
 With Docker, set it with `-Dfess.config.rank.fusion.mode=hybrid` in `FESS_JAVA_OPTS`. At start, the web application
 writes a WARN for a removed setting that is still set to `true` and for `rank.fusion.mode=legacy`. Naming `legacy` in
-`rank.fusion.searchers` is unrelated: it adds a keyword-only searcher, and `rank.fusion.mode=keyword` replaces it.
+`rank.fusion.searchers` is unrelated: it adds a keyword-only searcher.
 
 A plugin of your own that uses `ChunkVectorHelper#isSemanticSearchEnabled`,
 `ChunkVectorHelper.SEMANTIC_SEARCH_ENABLED_PROPERTY`, `SemanticChunkSearcher.SEARCH_ENABLED_PROPERTY` or

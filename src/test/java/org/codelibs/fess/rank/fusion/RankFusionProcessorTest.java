@@ -1492,7 +1492,7 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_keywordMode_runsOnlyTheFirstSearcher() throws Exception {
+    public void test_keywordMode_fusesAnAddedSearcherInFess() throws Exception {
         givenEngineFusion("");
         RankFusionModes.use("keyword");
         final FusingMainSearcher main = new FusingMainSearcher();
@@ -1501,8 +1501,8 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
             processor.search("q", fusionParams(0), OptionalThing.empty());
         }
         assertEquals(0, sub.buildCount.get(), "keyword mode builds no sub query");
-        assertEquals(0, sub.searchCount.get(), "keyword mode runs no other searcher");
-        assertEquals(0, main.fusedCount.get(), "nothing is fused");
+        assertEquals(1, sub.searchCount.get(), "a searcher that registered itself still takes part");
+        assertEquals(0, main.fusedCount.get(), "the search engine fuses nothing");
     }
 
     @Test
@@ -1578,7 +1578,7 @@ public class RankFusionProcessorTest extends UnitFessTestCase {
         try {
             final List<String> warnings = new RankFusionProcessor().getConfigurationWarnings();
             assertEquals(1, warnings.size(), warnings.toString());
-            assertTrue(warnings.get(0).contains("rank.fusion.mode=keyword"), warnings.get(0));
+            assertTrue(warnings.get(0).contains("unrelated to rank.fusion.mode=legacy"), warnings.get(0));
         } finally {
             if (before == null) {
                 System.clearProperty("rank.fusion.searchers");
