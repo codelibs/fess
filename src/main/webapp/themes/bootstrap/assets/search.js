@@ -1130,7 +1130,7 @@ function renderOptionsBar() {
     const li = el("li", { className: "list-inline-item" });
     li.appendChild(document.createTextNode(labelText + " "));
     const a = el("a", {
-      className: "badge text-bg-primary text-decoration-none",
+      className: "badge text-decoration-none",
       text: valueText,
       attrs: { href: "#searchOptions", "data-bs-toggle": "collapse" }
     });

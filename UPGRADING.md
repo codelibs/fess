@@ -66,6 +66,11 @@ With a 15.10 theme left in place:
 `app/images/favicon.svg`, and the themes link their own `assets/favicon.svg`. Browsers that support SVG icons use these
 instead of `favicon.ico`.
 
+**The bundled `bootstrap` theme has a new look.** The header is white (dark navy in the dark colour scheme) instead of
+black, and the buttons and links take the navy of the new logo. A theme that you made from a copy of `bootstrap` keeps
+its own look. If you replace the logo of the bundled theme itself, `assets/logo-head.png` now lies on a white header, and
+the dark colour scheme shows `assets/logo-head-dark.png` instead.
+
 **`theme.yml` takes one value per field.** A theme whose `theme.yml` gives a list or a mapping to a field such as
 `author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
 `Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
