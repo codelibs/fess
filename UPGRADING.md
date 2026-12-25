@@ -405,11 +405,24 @@ favorite, tag and passkey requests of `/api/v2` answer HTTP 503, and the passwor
 Search, chat and signing in with a password go on. A passkey sign-in can fail, because it is recorded in the passkey index,
 which also blocks writes while it is copied.
 
+This lasts until the rebuild ends, however long that takes, and a second rebuild is refused until then. If the node that
+rebuilds stops, it ends within `coordinator.heartbeat.ttl` (3 minutes by default). If a rebuild hangs, you have to
+restart the node that runs it: until then changes are refused, and deleting the document in `fess_config.coordinator`
+does not help, because the node writes it again. If that node cannot renew this state for as long as
+`coordinator.heartbeat.ttl`, because it stalls or cannot reach the search engine, the other nodes accept changes and a
+second rebuild until it can again.
+
 A node of an earlier release does not know this state, so update every node before you rebuild. On such a node, or for a
-change that was already being saved when the rebuild started, saving a user, role, group or passkey fails instead of being
-lost, and a part of the change, such as the LDAP entry, may already be written. A write that arrives while an index is
-being recreated can stop the rebuild, with its documents left only in the backup index, so rebuild while no one is changing
-users or registering them in bulk. If Fess stops during a rebuild and saving keeps failing, run the rebuild again.
+change that was already being saved when the rebuild started, saving a user, role, group or passkey fails instead of
+being lost, and a part of the change, such as the LDAP entry, may already be written. A write that arrives while an
+index is being recreated can stop the rebuild, with its documents left only in the backup index, so rebuild while no one
+is changing users or registering them in bulk.
+
+If Fess stops during a rebuild, an index named `<index name>.backup.<timestamp>` can be left. Fess does not delete it,
+and it may be the only complete copy of the documents: the original index can be missing or partly filled, and Fess
+creates a missing index again at startup with the default data. Before you delete a backup, check that your own settings
+and users are in the original index, for example by comparing the document counts of the two, and recover them from the
+backup if they are not. After that, if saving keeps failing, run the rebuild again.
 
 **Scheduled jobs do not start while the configuration or user indices are rebuilt.** A job that is due then is not run
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`

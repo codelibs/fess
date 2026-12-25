@@ -1496,6 +1496,7 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         assertTrue(helper.tryStartLease("config_read_only"));
         helper.completeLease("config_read_only");
         requests.clear();
+        leaseReadStatus = 404;
 
         helper.renewLeases();
 
@@ -1503,25 +1504,11 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_renewLeases_stopsAfterTheOperationTtl() {
+    public void test_renewLeases_goesOnPastTheOperationTtl() {
         setupMockFessConfig();
         final List<String> requests = new ArrayList<>();
         final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 0);
-        assertTrue(helper.tryStartLease("config_read_only"));
-        requests.clear();
-
-        helper.renewLeases();
-        helper.renewLeases();
-
-        assertEquals(List.of(), requests);
-    }
-
-    @Test
-    public void test_renewLeases_goesOnPastTheOperationTtlForALeaseWithoutATimeLimit() {
-        setupMockFessConfig();
-        final List<String> requests = new ArrayList<>();
-        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 0);
-        assertTrue(helper.tryStartLease("reindex", Long.MAX_VALUE));
+        assertTrue(helper.tryStartLease("reindex"));
         requests.clear();
 
         helper.renewLeases();
@@ -1544,6 +1531,165 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         assertEquals(1, requests.size());
         assertTrue(requests.get(0).startsWith("GET "), requests.get(0));
     }
+
+    @Test
+    public void test_renewLeases_takesALapsedLeaseAgain() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+        assertTrue(helper.tryStartLease("config_read_only"));
+        requests.clear();
+        // removed as expired after the poll had stalled
+        leaseReadStatus = 404;
+        final long before = System.currentTimeMillis();
+
+        helper.renewLeases();
+
+        assertEquals(2, requests.size());
+        assertTrue(requests.get(1).startsWith("PUT /fess_config.coordinator/_create/config_read_only"), requests.get(1));
+        assertTrue(expiredTimeOf(requests.get(1)) >= before + 180000, requests.get(1));
+    }
+
+    @Test
+    public void test_renewLeases_leavesALapsedLeaseThatAnotherInstanceTook() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node2@host2", 7200000);
+        assertTrue(helper.tryStartLease("config_read_only"));
+        requests.clear();
+        // another instance creates it between the read and the create
+        leaseReadStatus = 404;
+        leaseCreateStatus = 409;
+
+        helper.renewLeases();
+
+        // no attempt to remove what is there
+        assertEquals(2, requests.size());
+        assertTrue(requests.get(1).startsWith("PUT /fess_config.coordinator/_create/"), requests.get(1));
+    }
+
+    @Test
+    public void test_tryStartLease_isNotTakenTwiceByOneInstance() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+        assertTrue(helper.tryStartLease("reindex_config"));
+        requests.clear();
+
+        // not even when the document has lapsed and could be created
+        assertFalse(helper.tryStartLease("reindex_config"));
+        assertEquals(List.of(), requests);
+
+        helper.completeLease("reindex_config");
+        assertTrue(helper.tryStartLease("reindex_config"));
+    }
+
+    @Test
+    public void test_completeLease_waitsForARenewalThatTakesTheLeaseAgain() throws Exception {
+        setupMockFessConfig();
+        final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+        assertTrue(helper.tryStartLease("config_read_only"));
+        requests.clear();
+        final CountDownLatch reading = new CountDownLatch(1);
+        final CountDownLatch answer = new CountDownLatch(1);
+        final AtomicBoolean first = new AtomicBoolean(true);
+        onLeaseRead = () -> {
+            if (first.getAndSet(false)) {
+                reading.countDown();
+                try {
+                    answer.await(30, TimeUnit.SECONDS);
+                } catch (final InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        leaseReadStatus = 404;
+        final Thread renewal = new Thread(helper::renewLeases);
+        renewal.start();
+        assertTrue(reading.await(10, TimeUnit.SECONDS));
+        leaseReadStatus = 200;
+
+        final Thread completion = new Thread(() -> helper.completeLease("config_read_only"));
+        completion.start();
+        completion.join(500);
+
+        assertTrue(completion.isAlive());
+        answer.countDown();
+        renewal.join(10000);
+        completion.join(10000);
+        // the document that the renewal creates is removed by the release, not left behind
+        assertEquals(4, requests.size());
+        assertTrue(requests.get(1).startsWith("PUT /fess_config.coordinator/_create/config_read_only"), requests.get(1));
+        assertTrue(requests.get(3).startsWith("DELETE /fess_config.coordinator/_doc/config_read_only"), requests.get(3));
+    }
+
+    @Test
+    public void test_isOperationRunning_trueForAHeldLeaseThatCannotBeRead() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+        assertTrue(helper.tryStartLease("config_read_only"));
+        leaseReadStatus = 500;
+
+        assertTrue(helper.isOperationRunning("config_read_only"));
+        // only what this instance holds
+        assertFalse(helper.isOperationRunning("reload_doc_index"));
+
+        helper.completeLease("config_read_only");
+        assertFalse(helper.isOperationRunning("config_read_only"));
+    }
+
+    @Test
+    public void test_requestsOfThePollLoop_haveATimeout() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+
+        helper.sendHeartbeat();
+        assertTrue(helper.tryStartLease("config_read_only"));
+        helper.renewLeases();
+        helper.completeLease("config_read_only");
+        helper.fetchNewEvents();
+        helper.cleanupExpiredDocuments();
+
+        // heartbeat, create, renewal read and write, release read and delete, events, cleanup
+        assertEquals(8, requests.size());
+        assertEquals(requests, timedRequests);
+
+        // a failed search for instances looks like none being active, so it is not cut short
+        requests.clear();
+        timedRequests.clear();
+        helper.getActiveInstances();
+        assertEquals(1, requests.size());
+        assertEquals(List.of(), timedRequests);
+    }
+
+    @Test
+    public void test_requestsToTakeOverALock_haveATimeout() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node2@host2", 7200000);
+        // an expired document of another instance is in the way
+        leaseCreateStatus = 409;
+
+        assertFalse(helper.tryStartLease("reindex_config"));
+
+        assertTrue(requests.stream().anyMatch(r -> r.startsWith("GET ")));
+        assertTrue(requests.stream().anyMatch(r -> r.startsWith("DELETE ")));
+        assertEquals(requests, timedRequests);
+    }
+
+    /** What the helper of {@link #createLeaseHelper} runs while a lease is being read. */
+    private Runnable onLeaseRead = () -> {};
+
+    /** The requests of that helper which were given a timeout. */
+    private final List<String> timedRequests = new ArrayList<>();
+
+    /** What the helper of {@link #createLeaseHelper} answers when a lease is read, and when one is created. */
+    private int leaseReadStatus = 200;
+
+    private int leaseCreateStatus = 201;
 
     private long expiredTimeOf(final String request) {
         return ((Number) coordinatorHelper.parseJson(request.substring(request.indexOf('{'))).get("expiredTime")).longValue();
@@ -1574,18 +1720,29 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
             public Integer getCoordinatorOperationRetryAsInteger() {
                 return 3;
             }
+
+            @Override
+            public Integer getCoordinatorEventTtlAsInteger() {
+                return 600000;
+            }
+
+            @Override
+            public String getSchedulerTargetName() {
+                return "";
+            }
         });
         createCapturingHelper("node1@host1", null, null, null);
         ComponentUtil.register(new CurlHelper() {
             @Override
             public CurlRequest get(final String path) {
-                return record("GET " + path, 200, "{\"found\":true,\"_seq_no\":5,\"_primary_term\":2,\"_source\":{\"instanceId\":\""
-                        + storedOwner + "\",\"expiredTime\":1}}");
+                return record("GET " + path, leaseReadStatus,
+                        "{\"found\":true,\"_seq_no\":5,\"_primary_term\":2,\"_source\":{\"instanceId\":\"" + storedOwner
+                                + "\",\"expiredTime\":1}}");
             }
 
             @Override
             public CurlRequest put(final String path) {
-                return record("PUT " + path, path.contains("/_create/") ? 201 : 200, "{}");
+                return record("PUT " + path, path.contains("/_create/") ? leaseCreateStatus : 200, "{}");
             }
 
             @Override
@@ -1593,9 +1750,16 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
                 return record("DELETE " + path, 200, "{}");
             }
 
+            @Override
+            public CurlRequest post(final String path) {
+                return record("POST " + path, 200, "{}");
+            }
+
             private CurlRequest record(final String request, final int status, final String response) {
                 return new CurlRequest(org.codelibs.curl.Curl.Method.GET, "http://localhost:9200") {
                     private String requestBody = "";
+
+                    private boolean timed;
 
                     @Override
                     public CurlRequest body(final String body) {
@@ -1604,8 +1768,20 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
                     }
 
                     @Override
+                    public CurlRequest timeout(final int connectTimeoutMillis, final int readTimeoutMillis) {
+                        timed = true;
+                        return this;
+                    }
+
+                    @Override
                     public CurlResponse execute() {
                         requests.add(request + " " + requestBody);
+                        if (timed) {
+                            timedRequests.add(request + " " + requestBody);
+                        }
+                        if (request.startsWith("GET ")) {
+                            onLeaseRead.run();
+                        }
                         return createMockResponse(status, response);
                     }
                 };

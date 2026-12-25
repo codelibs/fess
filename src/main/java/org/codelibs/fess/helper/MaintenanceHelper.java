@@ -159,8 +159,8 @@ public class MaintenanceHelper {
             return refusedWhileJobsRun(REINDEX, jobNames);
         }
         final CoordinatorHelper coordinator = coordinator();
-        // a lease without a time limit, because a large index can take longer than coordinator.operation.ttl
-        if (!coordinator.tryStartLease(REINDEX, Long.MAX_VALUE)) {
+        // a lease, which is renewed for as long as the copy takes
+        if (!coordinator.tryStartLease(REINDEX)) {
             return alreadyRunning(coordinator, REINDEX);
         }
 
@@ -328,14 +328,22 @@ public class MaintenanceHelper {
         }
         final CoordinatorHelper coordinator = coordinator();
         final Set<String> settingPrefixes = targetPrefixes.stream().filter(p -> !LOG_PREFIX.equals(p)).collect(Collectors.toSet());
-        if (!coordinator.tryStartOperation(REINDEX_CONFIG)) {
+        // both this and the read-only state are leases, which are renewed for as long as the rebuild takes
+        if (!coordinator.tryStartLease(REINDEX_CONFIG)) {
             return alreadyRunning(coordinator, REINDEX_CONFIG);
         }
 
         if (!settingPrefixes.isEmpty()) {
             // acquired here, so that every node refuses changes by the time the request is answered
-            if (!coordinator.tryStartLease(CONFIG_READ_ONLY)) {
-                coordinator.completeOperation(REINDEX_CONFIG);
+            final boolean readOnly;
+            try {
+                readOnly = coordinator.tryStartLease(CONFIG_READ_ONLY);
+            } catch (final RuntimeException | Error e) {
+                coordinator.completeLease(REINDEX_CONFIG);
+                throw e;
+            }
+            if (!readOnly) {
+                coordinator.completeLease(REINDEX_CONFIG);
                 return alreadyRunning(coordinator, CONFIG_READ_ONLY);
             }
             // looked up again under the lease, so that a job starting meanwhile is either found or does not run
@@ -372,7 +380,7 @@ public class MaintenanceHelper {
             } catch (final Exception e) {
                 logger.warn("Failed to rebuild config indices", e);
             } finally {
-                coordinator.completeOperation(REINDEX_CONFIG);
+                coordinator.completeLease(REINDEX_CONFIG);
             }
         };
         try {
@@ -394,7 +402,7 @@ public class MaintenanceHelper {
         if (!settingPrefixes.isEmpty()) {
             coordinator.completeLease(CONFIG_READ_ONLY);
         }
-        coordinator.completeOperation(REINDEX_CONFIG);
+        coordinator.completeLease(REINDEX_CONFIG);
     }
 
     /**

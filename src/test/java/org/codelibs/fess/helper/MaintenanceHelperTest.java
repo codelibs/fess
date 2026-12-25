@@ -356,14 +356,10 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
         final List<String> runningJobNames = new ArrayList<>();
 
-        final List<Long> leaseDeadlines = new ArrayList<>();
+        /** The names taken and released as leases, apart from those taken and released as plain locks. */
+        final List<String> leased = new ArrayList<>();
 
-        @Override
-        public boolean tryStartLease(final String leaseName, final long deadline) {
-            leaseDeadlines.add(deadline);
-            requested.add(leaseName);
-            return acquirable;
-        }
+        final List<String> releasedLeases = new ArrayList<>();
 
         @Override
         public List<String> getRunningJobNames() {
@@ -388,12 +384,14 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
         @Override
         public boolean tryStartLease(final String leaseName) {
+            leased.add(leaseName);
             requested.add(leaseName);
             return acquirable;
         }
 
         @Override
         public void completeLease(final String leaseName) {
+            releasedLeases.add(leaseName);
             released.add(leaseName);
         }
 
@@ -443,8 +441,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
         assertEquals("host1", result.hostname());
         assertEquals(List.of("reindex"), coordinator.requested);
-        // a lease that no time limit ends
-        assertEquals(List.of(Long.MAX_VALUE), coordinator.leaseDeadlines);
+        assertEquals(List.of("reindex"), coordinator.leased);
         assertTrue(coordinator.released.isEmpty());
     }
 
@@ -868,9 +865,11 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         final CountDownLatch done = new CountDownLatch(1);
         final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
             @Override
-            public void completeOperation(final String operationName) {
-                super.completeOperation(operationName);
-                done.countDown();
+            public void completeLease(final String leaseName) {
+                super.completeLease(leaseName);
+                if ("reindex_config".equals(leaseName)) {
+                    done.countDown();
+                }
             }
         };
         final MaintenanceHelper helper = helperWith(coordinator, new SearchEngineClient() {
@@ -883,7 +882,8 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertEquals(Outcome.STARTED, helper.rebuildConfigIndices(false, Set.of("fess_config")).outcome());
 
         assertTrue(done.await(10, TimeUnit.SECONDS));
-        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+        assertEquals(List.of("reindex_config", "config_read_only"), coordinator.leased);
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.releasedLeases);
     }
 
     @Test
@@ -901,9 +901,11 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         final CountDownLatch done = new CountDownLatch(1);
         final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
             @Override
-            public void completeOperation(final String operationName) {
-                super.completeOperation(operationName);
-                done.countDown();
+            public void completeLease(final String leaseName) {
+                super.completeLease(leaseName);
+                if ("reindex_config".equals(leaseName)) {
+                    done.countDown();
+                }
             }
         };
         final List<String> calls = new ArrayList<>();
@@ -919,6 +921,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
         assertTrue(done.await(10, TimeUnit.SECONDS));
         assertEquals(targetPrefixes.equals(Set.of("fess_log")), !coordinator.requested.contains("config_read_only"));
+        assertTrue(coordinator.leased.contains("reindex_config"));
         return calls;
     }
 
@@ -948,11 +951,11 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         };
 
         assertThrows(OutOfMemoryError.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
-        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.releasedLeases);
 
-        coordinator.released.clear();
+        coordinator.releasedLeases.clear();
         assertThrows(OutOfMemoryError.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_log")));
-        assertEquals(List.of("reindex_config"), coordinator.released);
+        assertEquals(List.of("reindex_config"), coordinator.releasedLeases);
     }
 
     @Test
@@ -1018,7 +1021,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertEquals(Outcome.JOBS_RUNNING, helper.rebuildConfigIndices(false, Set.of("fess_config")).outcome());
         // no node starts a job once the lease is taken, so the jobs are looked up again under it
         assertEquals(List.of(List.of(), List.of("reindex_config", "config_read_only")), lockedAtLookup);
-        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.released);
+        assertEquals(List.of("config_read_only", "reindex_config"), coordinator.releasedLeases);
     }
 
     @Test
@@ -1048,8 +1051,43 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             };
 
             assertThrows(IllegalStateException.class, () -> helper.rebuildConfigIndices(false, Set.of("fess_config")));
-            assertEquals(failingLookup == 1 ? List.of() : List.of("config_read_only", "reindex_config"), coordinator.released);
+            assertEquals(failingLookup == 1 ? List.of() : List.of("config_read_only", "reindex_config"), coordinator.releasedLeases);
         }
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_readOnlyHeldElsewhere_releasesOnlyTheRebuildLease() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public boolean tryStartLease(final String leaseName) {
+                return super.tryStartLease(leaseName) && !"config_read_only".equals(leaseName);
+            }
+        };
+
+        final OperationResult result = helperThatMustNotTouchIndices(coordinator).rebuildConfigIndices(false, Set.of("fess_config"));
+
+        assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
+        assertEquals(List.of("reindex_config"), coordinator.released);
+        assertEquals(List.of("reindex_config"), coordinator.releasedLeases);
+    }
+
+    @Test
+    public void test_rebuildConfigIndices_readOnlyCannotBeTaken_releasesOnlyTheRebuildLease() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public boolean tryStartLease(final String leaseName) {
+                if ("config_read_only".equals(leaseName)) {
+                    throw new IllegalStateException("no lease");
+                }
+                return super.tryStartLease(leaseName);
+            }
+        };
+
+        assertThrows(IllegalStateException.class,
+                () -> helperThatMustNotTouchIndices(coordinator).rebuildConfigIndices(false, Set.of("fess_config")));
+
+        assertEquals(List.of("reindex_config"), coordinator.released);
+        assertEquals(List.of("reindex_config"), coordinator.releasedLeases);
     }
 
     @Test
@@ -1057,9 +1095,11 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         final CountDownLatch done = new CountDownLatch(1);
         final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
             @Override
-            public void completeOperation(final String operationName) {
-                super.completeOperation(operationName);
-                done.countDown();
+            public void completeLease(final String leaseName) {
+                super.completeLease(leaseName);
+                if ("reindex_config".equals(leaseName)) {
+                    done.countDown();
+                }
             }
         };
         final MaintenanceHelper helper = new MaintenanceHelper() {

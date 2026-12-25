@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -68,8 +69,13 @@ public class CoordinatorHelper {
 
     private static final int MAX_RUNNING_JOBS = 1000;
 
-    /** The connect and read timeout of the requests for running jobs, which a job itself waits for. */
-    private static final int JOB_REQUEST_TIMEOUT = 10 * 1000;
+    /**
+     * The connect and read timeout of the requests that the poll loop, or a job, waits for. The poll is submitted
+     * again every second until it returns, so a request that gets no answer must end. The search for active
+     * instances has none: it answers with an empty list when it fails, and the locks of live instances would then
+     * look stale.
+     */
+    private static final int REQUEST_TIMEOUT = 10 * 1000;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -81,8 +87,8 @@ public class CoordinatorHelper {
 
     private final Map<String, List<Consumer<EventInfo>>> eventHandlers = new ConcurrentHashMap<>();
 
-    /** The leases held by this instance, and the time after which each one is no longer renewed. */
-    private final Map<String, Long> leases = new ConcurrentHashMap<>();
+    /** The leases held by this instance. */
+    private final Set<String> leases = ConcurrentHashMap.newKeySet();
 
     /** The jobs that this instance is running: the ID of each registration and the job name. */
     private final Map<String, String> runningJobs = new ConcurrentHashMap<>();
@@ -156,6 +162,7 @@ public class CoordinatorHelper {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .put("/" + getIndexName() + "/_doc/" + instanceId + "?refresh=true") //
                 .body(body)
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() != 200 && response.getHttpStatusCode() != 201) {
                 logger.warn("Failed to send heartbeat: status={}", response.getHttpStatusCode());
@@ -292,6 +299,7 @@ public class CoordinatorHelper {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .put("/" + getIndexName() + "/_create/" + operationName + "?refresh=true") //
                 .body(toJson(bodyMap))
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() == 201) {
                 if (logger.isInfoEnabled()) {
@@ -330,6 +338,7 @@ public class CoordinatorHelper {
     private boolean tryCleanupAndRetry(final String operationName, final String data, final long ttl, final int remainingRetries) {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .get("/" + getIndexName() + "/_doc/" + operationName) //
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() != 200) {
                 return false;
@@ -354,6 +363,7 @@ public class CoordinatorHelper {
                 try (CurlResponse deleteResponse = ComponentUtil.getCurlHelper() //
                         .delete("/" + getIndexName() + "/_doc/" + operationName //
                                 + "?refresh=true&if_seq_no=" + seqNo + "&if_primary_term=" + primaryTerm) //
+                        .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                         .execute()) {
                     if (deleteResponse.getHttpStatusCode() == 200) {
                         if (logger.isInfoEnabled()) {
@@ -376,33 +386,24 @@ public class CoordinatorHelper {
 
     /**
      * Acquires a lease, which is an operation lock that expires after {@code coordinator.heartbeat.ttl} unless
-     * this instance renews it. The poll loop renews it until {@link #completeLease(String)} is called, or for
-     * {@code coordinator.operation.ttl} at most. It therefore ends by itself soon after the instance that holds
-     * it stops.
+     * this instance renews it. The poll loop renews it until {@link #completeLease(String)} is called, however
+     * long that takes. It therefore ends by itself soon after the instance that holds it stops.
      *
      * @param leaseName the lease name used as the lock document ID.
      * @return {@code true} if the lease was acquired.
      */
     public boolean tryStartLease(final String leaseName) {
-        return tryStartLease(leaseName,
-                System.currentTimeMillis() + ComponentUtil.getFessConfig().getCoordinatorOperationTtlAsInteger().longValue());
-    }
-
-    /**
-     * Acquires a lease that the poll loop renews until {@link #completeLease(String)} is called or the given time
-     * is reached. Pass {@link Long#MAX_VALUE} for work whose length must not be limited.
-     *
-     * @param leaseName the lease name used as the lock document ID.
-     * @param deadline the time in milliseconds after which the lease is no longer renewed.
-     * @return {@code true} if the lease was acquired.
-     */
-    public boolean tryStartLease(final String leaseName, final long deadline) {
+        // The owner of a lock is told apart by its instance only, so a lease that lapsed here is not taken a
+        // second time: whatever ended first would release it for both.
+        if (leases.contains(leaseName)) {
+            return false;
+        }
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         if (!tryStartOperation(leaseName, null, fessConfig.getCoordinatorHeartbeatTtlAsInteger().longValue(),
                 fessConfig.getCoordinatorOperationRetryAsInteger())) {
             return false;
         }
-        leases.put(leaseName, deadline);
+        leases.add(leaseName);
         return true;
     }
 
@@ -422,20 +423,25 @@ public class CoordinatorHelper {
      */
     protected synchronized void renewLeases() {
         final long now = System.currentTimeMillis();
-        leases.forEach((leaseName, deadline) -> {
-            if (now >= deadline) {
-                logger.warn("Stopped renewing a lease held longer than coordinator.operation.ttl: lease={}", leaseName);
-                leases.remove(leaseName);
-            } else {
-                renewLease(leaseName, now);
-            }
-        });
+        leases.forEach(leaseName -> renewLease(leaseName, now));
     }
 
     private void renewLease(final String leaseName, final long now) {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .get("/" + getIndexName() + "/_doc/" + leaseName) //
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
+            if (response.getHttpStatusCode() == 404) {
+                // It lapsed and was removed as expired, while what it stands for still goes on. Only created, so
+                // that a lease which another instance has taken meanwhile is left to it.
+                if (tryStartOperation(leaseName, null, ComponentUtil.getFessConfig().getCoordinatorHeartbeatTtlAsInteger().longValue(),
+                        0)) {
+                    logger.warn("Took a lapsed lease again: lease={}", leaseName);
+                } else {
+                    logger.warn("Failed to take a lapsed lease again: lease={}", leaseName);
+                }
+                return;
+            }
             if (response.getHttpStatusCode() != 200) {
                 logger.warn("Failed to read a lease: lease={}, status={}", leaseName, response.getHttpStatusCode());
                 return;
@@ -453,6 +459,7 @@ public class CoordinatorHelper {
                             + "?refresh=true&if_seq_no=" + getLongValue(result, "_seq_no") //
                             + "&if_primary_term=" + getLongValue(result, "_primary_term")) //
                     .body(toJson(bodyMap))
+                    .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                     .execute()) {
                 if (putResponse.getHttpStatusCode() != 200) {
                     logger.warn("Failed to renew a lease: lease={}, status={}", leaseName, putResponse.getHttpStatusCode());
@@ -472,6 +479,7 @@ public class CoordinatorHelper {
     public void completeOperation(final String operationName) {
         try (CurlResponse getResponse = ComponentUtil.getCurlHelper() //
                 .get("/" + getIndexName() + "/_doc/" + operationName) //
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (getResponse.getHttpStatusCode() != 200) {
                 logger.debug("Operation document not found: operation={}", operationName);
@@ -497,6 +505,7 @@ public class CoordinatorHelper {
             try (CurlResponse deleteResponse = ComponentUtil.getCurlHelper() //
                     .delete("/" + getIndexName() + "/_doc/" + operationName //
                             + "?refresh=true&if_seq_no=" + seqNo + "&if_primary_term=" + primaryTerm) //
+                    .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                     .execute()) {
                 if (deleteResponse.getHttpStatusCode() == 200) {
                     if (logger.isInfoEnabled()) {
@@ -513,12 +522,16 @@ public class CoordinatorHelper {
     }
 
     /**
-     * Checks whether the specified operation is currently running (lock held by an active instance).
+     * Checks whether the specified operation is currently running (lock held by an active instance). A lease of
+     * this instance counts until it is released, even while its document is missing or cannot be read.
      *
      * @param operationName the operation name to check.
      * @return {@code true} if the operation is running.
      */
     public boolean isOperationRunning(final String operationName) {
+        if (leases.contains(operationName)) {
+            return true;
+        }
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .get("/" + getIndexName() + "/_doc/" + operationName) //
                 .execute()) {
@@ -617,7 +630,7 @@ public class CoordinatorHelper {
     private void deleteRunningJob(final String jobId) {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .delete("/" + getIndexName() + "/_doc/" + jobId + "?refresh=true") //
-                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT) //
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT) //
                 .execute()) {
             // 404: it was never written, or it expired and was cleaned up
             if (response.getHttpStatusCode() != 200 && response.getHttpStatusCode() != 404) {
@@ -645,7 +658,7 @@ public class CoordinatorHelper {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .post("/" + getIndexName() + "/_search?allow_partial_search_results=false") //
                 .body(query)
-                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT)
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() != 200) {
                 throw new FessSystemException("Failed to list the running jobs: status=" + response.getHttpStatusCode());
@@ -691,7 +704,7 @@ public class CoordinatorHelper {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .put("/" + getIndexName() + "/_doc/" + jobId + "?refresh=true") //
                 .body(body)
-                .timeout(JOB_REQUEST_TIMEOUT, JOB_REQUEST_TIMEOUT)
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() != 200 && response.getHttpStatusCode() != 201) {
                 logger.warn("Failed to register a running job: job={}, status={}", jobName, response.getHttpStatusCode());
@@ -783,6 +796,7 @@ public class CoordinatorHelper {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .post("/" + getIndexName() + "/_search") //
                 .body(query)
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() == 200) {
                 final Map<String, Object> result = parseJson(response.getContentAsString());
@@ -887,6 +901,7 @@ public class CoordinatorHelper {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .post("/" + getIndexName() + "/_delete_by_query?refresh=true") //
                 .body(query)
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() == 200) {
                 final Map<String, Object> result = parseJson(response.getContentAsString());
