@@ -39,4 +39,12 @@ public class CrawlingInfoParamTest extends UnitFessTestCase {
             assertFalse(key, key.equals(keyMsg));
         }
     }
+
+    @Test
+    public void test_getKeyMsg_keyWithoutLabel() {
+        final CrawlingInfoParam crawlingInfoParam = new CrawlingInfoParam();
+        crawlingInfoParam.setKey("UnknownKey");
+
+        assertEquals("UnknownKey", crawlingInfoParam.getKeyMsg());
+    }
 }
