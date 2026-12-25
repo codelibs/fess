@@ -64,6 +64,7 @@
   "chat.thinking": "Pensando...",
   "error.network": "Error de red. Por favor, verifique su conexión.",
   "error.server": "Error del servidor. Inténtelo más tarde.",
+  "error.rebuild_in_progress": "No se admiten cambios mientras se reconstruyen los índices de configuración. Vuelva a intentarlo cuando termine la reconstrucción.",
   "error.auth_required": "Por favor, inicie sesión para continuar.",
   "error.rate_limit": "Demasiadas solicitudes. Por favor, espere.",
   "error.auth_error": "El servicio de chat no está configurado correctamente. Póngase en contacto con el administrador.",

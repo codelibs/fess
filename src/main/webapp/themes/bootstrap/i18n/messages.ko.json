@@ -64,6 +64,7 @@
   "chat.thinking": "생각 중...",
   "error.network": "네트워크 오류. 연결을 확인하세요.",
   "error.server": "서버 오류. 나중에 다시 시도하세요.",
+  "error.rebuild_in_progress": "설정 색인을 다시 빌드하는 동안에는 변경할 수 없습니다. 다시 빌드가 끝난 후에 다시 시도하세요.",
   "error.auth_required": "계속하려면 로그인하세요.",
   "error.rate_limit": "요청이 너무 많습니다. 잠시 기다려 주세요.",
   "error.auth_error": "채팅 서비스가 올바르게 설정되지 않았습니다. 사이트 관리자에게 문의하세요.",

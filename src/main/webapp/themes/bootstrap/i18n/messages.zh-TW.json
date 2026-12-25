@@ -64,6 +64,7 @@
   "chat.thinking": "思考中...",
   "error.network": "網路錯誤。請檢查您的連線。",
   "error.server": "伺服器錯誤。請稍後重試。",
+  "error.rebuild_in_progress": "正在重建設定索引，暫時無法進行變更。請在重建完成後再試一次。",
   "error.auth_required": "請登入後繼續。",
   "error.rate_limit": "請求過多。請稍候。",
   "error.auth_error": "聊天服務設定有誤。請聯絡您的網站管理員。",

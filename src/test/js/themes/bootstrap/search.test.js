@@ -1911,6 +1911,38 @@ describe("runSearch — favorites and similar docs", () => {
     expect(btn.getAttribute("aria-label")).toBe("result.favorite_added");
   });
 
+  it("says under the star that a favorite is not accepted during a rebuild, once, until it is added", async () => {
+    await searchWithFavorites([]);
+    const refusal = { name: "ApiError", code: "service_unavailable", httpStatus: 503, details: { reason: "rebuild_in_progress" } };
+    api.post.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal).mockResolvedValueOnce({ favorite: true, count: 1 });
+    const modalShow = vi.fn();
+    window.bootstrap = { Modal: { getOrCreateInstance: vi.fn(() => ({ show: modalShow })) } };
+    const btn = favoriteBtn("d2");
+    const notes = () => [...document.querySelectorAll('li[data-doc-id="d2"] .favorite-error')];
+
+    btn.click();
+    await settle();
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0].textContent).toBe("error.rebuild_in_progress");
+    expect(notes()[0].getAttribute("role")).toBe("alert");
+    // Under the row of the star, not inside it: the row is hidden on phones until "more".
+    expect(btn.parentElement.nextElementSibling).toBe(notes()[0]);
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    expect(btn.hasAttribute("aria-disabled")).toBe(false);
+    expect(document.querySelectorAll('li[data-doc-id="d1"] .favorite-error')).toHaveLength(0);
+
+    btn.click();
+    await settle();
+    expect(notes()).toHaveLength(1);
+
+    btn.click();
+    await settle();
+    expect(notes()).toHaveLength(0);
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(modalShow).not.toHaveBeenCalled();
+    delete window.bootstrap;
+  });
+
   it("keeps offering to add when the server did not add the favorite", async () => {
     await searchWithFavorites([]);
     api.post.mockResolvedValue({ favorite: false, count: 0 });

@@ -946,6 +946,8 @@ describe("localizePasswordError", () => {
     [{ code: "auth_required", details: { reason: "invalid_current_password" } }, "profile.error_wrong_current"],
     [{ code: "SOMETHING_UNMAPPED" }, "error.server"],
     [null, "error.server"],
+    // Refused while the configuration indices are rebuilt (503 with this reason).
+    [{ code: "service_unavailable", httpStatus: 503, details: { reason: "rebuild_in_progress" } }, "error.rebuild_in_progress"],
   ])("%o → %s", (err, key) => {
     expect(localizePasswordError(err)).toBe(key);
   });
@@ -1168,6 +1170,21 @@ describe("attach — forced password change", () => {
     await flush();
     expect(document.getElementById("password-change-error").textContent).toBe("profile.error_password_blacklisted");
     expect(isShown("password-change-step")).toBe(true);
+  });
+
+  it("says that the change is not accepted during a rebuild and keeps the form", async () => {
+    api.post
+      .mockResolvedValueOnce({ user: ADMIN, csrf_token: "A", password_change_required: true })
+      .mockRejectedValueOnce({ name: "ApiError", code: "service_unavailable", httpStatus: 503, details: { reason: "rebuild_in_progress" } });
+    submit("login-form");
+    await flush();
+    setNewPassword("N3w-password!");
+    submit("login-form");
+    await flush();
+    expect(document.getElementById("password-change-error").textContent).toBe("error.rebuild_in_progress");
+    expect(isShown("password-change-error")).toBe(true);
+    expect(isShown("password-change-step")).toBe(true);
+    expect(hide).not.toHaveBeenCalled();
   });
 
   it("returns to the login form when the login with the new password fails", async () => {

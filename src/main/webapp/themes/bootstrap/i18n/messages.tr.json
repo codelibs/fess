@@ -64,6 +64,7 @@
   "chat.thinking": "Düşünüyor...",
   "error.network": "Ağ hatası. Bağlantınızı kontrol edin.",
   "error.server": "Sunucu hatası. Daha sonra tekrar deneyin.",
+  "error.rebuild_in_progress": "Yapılandırma indeksleri yeniden oluşturulurken değişiklik kabul edilmez. İşlem tamamlandıktan sonra tekrar deneyin.",
   "error.auth_required": "Devam etmek için giriş yapın.",
   "error.rate_limit": "Çok fazla istek. Lütfen yavaşlayın.",
   "error.auth_error": "Sohbet hizmeti doğru yapılandırılmamış. Lütfen site yöneticinize başvurun.",

@@ -717,6 +717,8 @@ export function localizePasswordError(err) {
       return t("profile.error_blank_password");
     case "password_mismatch":
       return t("profile.error_mismatch");
+    case "rebuild_in_progress":
+      return t("error.rebuild_in_progress");
     default:
       break;
   }

@@ -178,6 +178,7 @@ function tagFailMessage(e) {
     showLoginModal();
     return null;
   }
+  if (e?.details?.reason === "rebuild_in_progress") return t("error.rebuild_in_progress");
   const userFacing = e && (e.code === "invalid_request" || e.code === "INVALID_REQUEST" || e.code === "conflict" ||
     e.httpStatus === 400 || e.httpStatus === 409);
   return userFacing && e.message ? e.message : t("tag.error");
@@ -2817,6 +2818,7 @@ async function addFavorite(docId, btn, queryId) {
     // #3 (parity js/search.js:137): include query_id so the click is attributed to its query.
     const env = await api.post("/documents/" + encodeURIComponent(docId) + "/favorite", { query_id: queryId || "" });
     setFavoriteUi(btn, !!env.favorite, env.count || 0);
+    setFavoriteNote(btn, "");
   } catch (e) {
     // 401/AUTH_REQUIRED: adding a favorite requires login (FavoritePostHandler gate).
     // 403: the CSRF gate rejects a stale session-bound token (e.g. the guest session
@@ -2824,7 +2826,15 @@ async function addFavorite(docId, btn, queryId) {
     // guest click can surface as 403 instead of 401. Logging in through the modal
     // issues a fresh session + token, so treat both the same.
     if (isAuthError(e) && isCurrentSearch(gen)) showLoginModal();
+    if (e?.details?.reason === "rebuild_in_progress") setFavoriteNote(btn, t("error.rebuild_in_progress"));
   }
+}
+
+/** Why a favorite was not added, in a line under the row of the star; an empty message takes it away. */
+function setFavoriteNote(btn, message) {
+  const row = btn.parentElement;
+  if (row.nextElementSibling?.classList.contains("favorite-error")) row.nextElementSibling.remove();
+  if (message) row.after(el("div", { className: "favorite-error small text-danger mt-1", text: message, attrs: { role: "alert" } }));
 }
 
 /**
