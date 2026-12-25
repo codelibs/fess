@@ -171,6 +171,12 @@ public class MaintenanceHelper {
                 coordinator.completeLease(REINDEX);
                 return refusedWhileJobsRun(REINDEX, startingJobNames);
             }
+            // a reload closes the index that is copied from, which fails the copy; looked up under the lock, so
+            // that one of the two sees the other
+            if (coordinator.isOperationRunningOrThrow(RELOAD_DOC_INDEX)) {
+                coordinator.completeLease(REINDEX);
+                return refusedWhileRunning(coordinator, REINDEX, RELOAD_DOC_INDEX);
+            }
             final SearchEngineClient client = searchEngineClient();
             final String docIndex = "fess";
             final String fromIndex = fessConfig().getIndexDocumentUpdateIndex();
@@ -254,6 +260,11 @@ public class MaintenanceHelper {
             return alreadyRunning(coordinator, RELOAD_DOC_INDEX);
         }
         try {
+            // a closed index fails a reindex that copies from it; looked up under the lock, as startReindex does
+            if (coordinator.isOperationRunningOrThrow(REINDEX)) {
+                coordinator.completeOperation(RELOAD_DOC_INDEX);
+                return refusedWhileRunning(coordinator, RELOAD_DOC_INDEX, REINDEX);
+            }
             final SearchEngineClient client = searchEngineClient();
             client.flushConfigFiles(() -> {
                 final String docIndex = fessConfig().getIndexDocumentUpdateIndex();
@@ -396,6 +407,12 @@ public class MaintenanceHelper {
     private OperationResult refusedWhileJobsRun(final String operationName, final List<String> jobNames) {
         logger.info("Did not start the maintenance operation, because jobs are running: operation={}, jobs={}", operationName, jobNames);
         return new OperationResult(Outcome.JOBS_RUNNING, null, null, null, String.join(", ", jobNames));
+    }
+
+    private OperationResult refusedWhileRunning(final CoordinatorHelper coordinator, final String operationName, final String runningName) {
+        logger.info("Did not start the maintenance operation, because another one is running: operation={}, running={}", operationName,
+                runningName);
+        return alreadyRunning(coordinator, runningName);
     }
 
     private void releaseRebuildLocks(final CoordinatorHelper coordinator, final Set<String> settingPrefixes) {

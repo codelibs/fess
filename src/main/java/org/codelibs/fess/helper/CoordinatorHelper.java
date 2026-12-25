@@ -551,19 +551,44 @@ public class CoordinatorHelper {
      * @return {@code true} if the operation is running.
      */
     public boolean isOperationRunning(final String operationName) {
+        try {
+            return isOperationRunningOrThrow(operationName);
+        } catch (final Exception e) {
+            logger.debug("Failed to check operation status: operation={}", operationName, e);
+        }
+        return false;
+    }
+
+    /**
+     * Same as {@link #isOperationRunning(String)}, for a caller that must not take a lock that cannot be read for
+     * one that is free.
+     *
+     * @param operationName the operation name to check.
+     * @return {@code true} if the operation is running.
+     * @throws RuntimeException if the lock cannot be read.
+     */
+    public boolean isOperationRunningOrThrow(final String operationName) {
         if (leases.contains(operationName)) {
             return true;
         }
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .get("/" + getIndexName() + "/_doc/" + operationName) //
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT) //
                 .execute()) {
-            if (response.getHttpStatusCode() != 200) {
+            if (response.getHttpStatusCode() == 404) {
                 return false;
+            }
+            if (response.getHttpStatusCode() != 200) {
+                throw new FessSystemException("Failed to read the lock of " + operationName + ": status=" + response.getHttpStatusCode());
             }
 
             final Map<String, Object> result = parseJson(response.getContentAsString());
             final Boolean found = (Boolean) result.get("found");
-            if (found == null || !found) {
+            if (found == null) {
+                // what parseJson returns for a body it cannot read
+                throw new FessSystemException("Failed to read the lock of " + operationName + ": the response has no result.");
+            }
+            if (!found) {
                 return false;
             }
 
@@ -579,10 +604,9 @@ public class CoordinatorHelper {
 
             final String ownerInstanceId = getStringValue(source, "instanceId");
             return isInstanceActive(ownerInstanceId);
-        } catch (final Exception e) {
-            logger.debug("Failed to check operation status: operation={}", operationName, e);
+        } catch (final IOException e) {
+            throw new FessSystemException("Failed to read the lock of " + operationName, e);
         }
-        return false;
     }
 
     /**
@@ -594,6 +618,7 @@ public class CoordinatorHelper {
     public Optional<OperationInfo> getOperationInfo(final String operationName) {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .get("/" + getIndexName() + "/_doc/" + operationName) //
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT) //
                 .execute()) {
             if (response.getHttpStatusCode() == 200) {
                 final Map<String, Object> result = parseJson(response.getContentAsString());

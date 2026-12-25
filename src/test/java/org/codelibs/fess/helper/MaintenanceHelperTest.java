@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.helper;
 
+import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.exception.JobProcessingException;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -379,6 +380,11 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
         @Override
         public boolean isOperationRunning(final String operationName) {
+            return operations.containsKey(operationName);
+        }
+
+        @Override
+        public boolean isOperationRunningOrThrow(final String operationName) {
             return operations.containsKey(operationName);
         }
 
@@ -805,6 +811,71 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             @Override
             public AdminClient admin() {
                 throw new IllegalStateException("no connection");
+            }
+        };
+    }
+
+    /** A reload closes the index that a reindex copies from, which fails the copy. */
+    @Test
+    public void test_startReindex_isNotStartedWhileTheDocumentIndexIsReloaded() {
+        // the reload appears only once the reindex lock is held: a check made before it would miss the reload
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public boolean isOperationRunningOrThrow(final String operationName) {
+                return !requested.isEmpty() && super.isOperationRunningOrThrow(operationName);
+            }
+        };
+        coordinator.addOperation("reload_doc_index", "host2", 1000L);
+
+        final OperationResult result = helperThatMustNotTouchIndices(coordinator).startReindex(true, false, "5", "0-1");
+
+        assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
+        assertEquals("host2", result.hostname());
+        assertEquals(List.of("reindex"), coordinator.releasedLeases);
+    }
+
+    @Test
+    public void test_reloadDocIndex_isNotStartedWhileDocumentsAreReindexed() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper() {
+            @Override
+            public boolean isOperationRunningOrThrow(final String operationName) {
+                return !requested.isEmpty() && super.isOperationRunningOrThrow(operationName);
+            }
+        };
+        coordinator.addOperation("reindex", "host1", 1000L);
+
+        final OperationResult result = helperThatMustNotTouchIndices(coordinator).reloadDocIndex();
+
+        assertEquals(Outcome.ALREADY_RUNNING, result.outcome());
+        assertEquals("host1", result.hostname());
+        assertEquals(List.of("reload_doc_index"), coordinator.released);
+    }
+
+    @Test
+    public void test_startReindex_isNotStartedIfTheReloadLockCannotBeRead() {
+        final StubCoordinatorHelper coordinator = unreadableCoordinator();
+        final MaintenanceHelper helper = helperThatMustNotTouchIndices(coordinator);
+
+        assertThrows(FessSystemException.class, () -> helper.startReindex(true, false, "5", "0-1"));
+
+        assertEquals(List.of("reindex"), coordinator.releasedLeases);
+    }
+
+    @Test
+    public void test_reloadDocIndex_isNotStartedIfTheReindexLockCannotBeRead() {
+        final StubCoordinatorHelper coordinator = unreadableCoordinator();
+        final MaintenanceHelper helper = helperThatMustNotTouchIndices(coordinator);
+
+        assertThrows(FessSystemException.class, helper::reloadDocIndex);
+
+        assertEquals(List.of("reload_doc_index"), coordinator.released);
+    }
+
+    private static StubCoordinatorHelper unreadableCoordinator() {
+        return new StubCoordinatorHelper() {
+            @Override
+            public boolean isOperationRunningOrThrow(final String operationName) {
+                throw new FessSystemException("Failed to read the lock of " + operationName);
             }
         };
     }

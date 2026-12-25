@@ -1840,6 +1840,34 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_readsOfALock_haveATimeout() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node2@host2", 7200000);
+
+        helper.isOperationRunning("reload_doc_index");
+        helper.getOperationInfo("reload_doc_index");
+
+        assertEquals(2, requests.size());
+        assertEquals(requests, timedRequests);
+    }
+
+    @Test
+    public void test_isOperationRunningOrThrow_tellsAMissingLockFromOneThatCannotBeRead() {
+        setupMockFessConfig();
+        final CoordinatorHelper missing = createCapturingHelper("node1@host1", null, null, createMockResponse(404, "{\"found\":false}"));
+        assertFalse(missing.isOperationRunningOrThrow("reindex"));
+
+        for (final CurlResponse response : List.of(createMockResponse(429, "{}"), createMockResponse(503, "{}"),
+                createMockResponse(200, "not json"))) {
+            final CoordinatorHelper helper = createCapturingHelper("node1@host1", null, null, response);
+
+            assertThrows(RuntimeException.class, () -> helper.isOperationRunningOrThrow("reindex"));
+            assertFalse(helper.isOperationRunning("reindex"));
+        }
+    }
+
+    @Test
     public void test_requestsToTakeOverALock_haveATimeout() {
         setupMockFessConfig();
         final List<String> requests = new ArrayList<>();
