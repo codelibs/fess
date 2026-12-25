@@ -420,9 +420,14 @@ is changing users or registering them in bulk.
 
 If Fess stops during a rebuild, an index named `<index name>.backup.<timestamp>` can be left. Fess does not delete it,
 and it may be the only complete copy of the documents: the original index can be missing or partly filled, and Fess
-creates a missing index again at startup with the default data. Before you delete a backup, check that your own settings
-and users are in the original index, for example by comparing the document counts of the two, and recover them from the
-backup if they are not. After that, if saving keeps failing, run the rebuild again.
+creates a missing index again at startup with the default data. A copy that the rebuild started runs in OpenSearch and
+can go on after Fess has stopped, so first wait until `GET /_tasks?actions=*reindex` lists no task. Before you delete a
+backup, check that your own settings and users are in the original index, and recover them from the backup if they are
+not. Do not judge this by the document counts alone: an index with only the default data can have as many documents as
+the backup. Do not copy a backup over an index that already has your data either, because that overwrites what was
+changed since the backup was made and brings back what was deleted. After that, run the rebuild again for the same
+indices: a user index can still reject writes, and a recreated index can lack its aliases, so that Admin > Backup can
+leave it out.
 
 **Scheduled jobs do not start while the configuration or user indices are rebuilt.** A job that is due then is not run
 later; a WARN names it if job logging is on for it. "Rebuild Config Index" also leaves the `fess_config.coordinator`
