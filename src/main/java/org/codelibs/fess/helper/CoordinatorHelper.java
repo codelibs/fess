@@ -338,6 +338,7 @@ public class CoordinatorHelper {
     private boolean tryCleanupAndRetry(final String operationName, final String data, final long ttl, final int remainingRetries) {
         try (CurlResponse response = ComponentUtil.getCurlHelper() //
                 .get("/" + getIndexName() + "/_doc/" + operationName) //
+                .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                 .execute()) {
             if (response.getHttpStatusCode() != 200) {
                 return false;
@@ -362,6 +363,7 @@ public class CoordinatorHelper {
                 try (CurlResponse deleteResponse = ComponentUtil.getCurlHelper() //
                         .delete("/" + getIndexName() + "/_doc/" + operationName //
                                 + "?refresh=true&if_seq_no=" + seqNo + "&if_primary_term=" + primaryTerm) //
+                        .timeout(REQUEST_TIMEOUT, REQUEST_TIMEOUT)
                         .execute()) {
                     if (deleteResponse.getHttpStatusCode() == 200) {
                         if (logger.isInfoEnabled()) {

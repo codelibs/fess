@@ -1665,6 +1665,21 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         assertEquals(List.of(), timedRequests);
     }
 
+    @Test
+    public void test_requestsToTakeOverALock_haveATimeout() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node2@host2", 7200000);
+        // an expired document of another instance is in the way
+        leaseCreateStatus = 409;
+
+        assertFalse(helper.tryStartLease("reindex_config"));
+
+        assertTrue(requests.stream().anyMatch(r -> r.startsWith("GET ")));
+        assertTrue(requests.stream().anyMatch(r -> r.startsWith("DELETE ")));
+        assertEquals(requests, timedRequests);
+    }
+
     /** What the helper of {@link #createLeaseHelper} runs while a lease is being read. */
     private Runnable onLeaseRead = () -> {};
 
