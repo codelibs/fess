@@ -19,6 +19,7 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
@@ -157,6 +158,18 @@ public class CurlHelperTest extends UnitFessTestCase {
 
     @Test
     public void test_loadCertificates_readsAllCertificates() throws Exception {
+        assertLoadsTwoCertificates("");
+    }
+
+    @Test
+    public void test_loadCertificates_withPrivateKey() throws Exception {
+        final KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        final Base64.Encoder encoder = Base64.getMimeEncoder(64, new byte[] { '\n' });
+        assertLoadsTwoCertificates("-----BEGIN PRIVATE KEY-----\n"
+                + encoder.encodeToString(generator.generateKeyPair().getPrivate().getEncoded()) + "\n-----END PRIVATE KEY-----\n");
+    }
+
+    private void assertLoadsTwoCertificates(final String trailer) throws Exception {
         // any certificates will do, so use two of the JVM
         final TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         factory.init((KeyStore) null);
@@ -168,6 +181,7 @@ public class CurlHelperTest extends UnitFessTestCase {
                     .append(encoder.encodeToString(issuers[i].getEncoded()))
                     .append("\n-----END CERTIFICATE-----\n");
         }
+        buf.append(trailer);
         final File file = File.createTempFile("bundle", ".pem");
         try {
             Files.writeString(file.toPath(), buf);
@@ -313,6 +327,11 @@ public class CurlHelperTest extends UnitFessTestCase {
             @Override
             public long getFesenHeartbeatInterval() {
                 return 10000L;
+            }
+
+            @Override
+            public int getFesenHttpConnectionTimeout() {
+                return 10000;
             }
 
             @Override

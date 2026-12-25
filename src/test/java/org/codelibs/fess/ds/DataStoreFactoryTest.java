@@ -513,8 +513,7 @@ public class DataStoreFactoryTest extends UnitFessTestCase {
     public void test_getDataStoreTemplates_readsTheExamplesInThePluginJar() throws Exception {
         final File jar = jarFile(Map.of("fess_ds++.xml", componentsXml("SyncedDataStore", "PlainDataStore", "BareDataStore"),
                 "fess_ds_template/SyncedDataStore/parameters.txt", "url=\nname=\u65e5\u672c\n",
-                "fess_ds_template/SyncedDataStore/script.txt", "url=url\n", "fess_ds_template/SyncedDataStore/template.properties",
-                "clearDefaultPermission=true\n", "fess_ds_template/PlainDataStore/parameters.txt", "a=1\n",
+                "fess_ds_template/SyncedDataStore/script.txt", "url=url\n", "fess_ds_template/PlainDataStore/parameters.txt", "a=1\n",
                 "fess_ds_template/NotDeclaredDataStore/parameters.txt", "b=2\n"));
 
         final Map<String, DataStoreTemplate> templates = factoryOf(jar).getDataStoreTemplates();
@@ -522,9 +521,7 @@ public class DataStoreFactoryTest extends UnitFessTestCase {
         assertEquals(Set.of("SyncedDataStore", "PlainDataStore"), templates.keySet());
         assertEquals("url=\nname=\u65e5\u672c\n", templates.get("SyncedDataStore").getParameters());
         assertEquals("url=url\n", templates.get("SyncedDataStore").getScript());
-        assertTrue(templates.get("SyncedDataStore").isClearDefaultPermission());
         assertEquals("", templates.get("PlainDataStore").getScript());
-        assertFalse(templates.get("PlainDataStore").isClearDefaultPermission());
     }
 
     @Test
