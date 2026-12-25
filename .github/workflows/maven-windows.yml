@@ -77,6 +77,9 @@ jobs:
     # config\dictionary of the OpenSearch fess-setup installed by itself.
     - name: Run OpenSearch, Fess and Integration Test
       shell: pwsh
+      env:
+        # Hosts are separated by "|", which fess.in.bat must keep cmd.exe from reading as a pipe.
+        FESS_NON_PROXY_HOSTS: "localhost|127.0.0.1|*.example.com"
       run: |
         function Wait-Http([string] $Url, [int] $Seconds) {
           $deadline = (Get-Date).AddSeconds($Seconds)
