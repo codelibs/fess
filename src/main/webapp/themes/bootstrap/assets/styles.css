@@ -11,7 +11,7 @@
   --bs-body-color: #14232b; --bs-body-color-rgb: 20, 35, 43;
   --bs-secondary-color: #4c5b64; --bs-tertiary-color: #5c6b74;
   --bs-tertiary-bg: #eef4f6; --bs-tertiary-bg-rgb: 238, 244, 246; --bs-border-color: #d9e2e7;
-  --fess-fill: #144459; --fess-fill-hover: #0f3445; --fess-focus-border: #82a7b6; --fess-visited: #5b4a78;
+  --fess-fill: #144459; --fess-fill-hover: #0f3445; --fess-focus-border: #2b6379; --fess-visited: #5b4a78;
   --fess-user-bubble: #d9e8ee; --fess-focus-rgb: 18, 103, 138; --bs-focus-ring-color: rgba(18, 103, 138, .35);
 }
 [data-bs-theme="dark"] {
@@ -32,7 +32,8 @@
 }
 .btn-primary, .btn-link, header .btn-light { --bs-btn-focus-shadow-rgb: var(--fess-focus-rgb); }
 .btn-close { --bs-btn-close-focus-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
-.nav-link:focus-visible { box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); }
+/* The header is the page's own ground, where the translucent ring is under 3:1: its links take the outline of the page. */
+.nav-link:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; box-shadow: none; }
 .dropdown-menu { --bs-dropdown-link-active-bg: var(--fess-fill); }
 .pagination { --bs-pagination-focus-box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color); --bs-pagination-active-bg: var(--fess-fill); --bs-pagination-active-border-color: var(--fess-fill); }
 .list-group { --bs-list-group-active-bg: var(--fess-fill); --bs-list-group-active-border-color: var(--fess-fill); }
@@ -45,6 +46,9 @@ header .navbar { --bs-navbar-color: var(--bs-secondary-color); --bs-navbar-hover
 /* The box has the light scheme of its own, whose ring does not show on the dark header. */
 [data-bs-theme="dark"] #query:focus { box-shadow: 0 0 0 .25rem rgba(124, 196, 222, .5); }
 header .btn-light { --bs-btn-bg: #fff; --bs-btn-border-color: #b3cad4; --bs-btn-color: #4c5b64; }
+/* The skip link comes before the fixed header (z-index 1030) in the page: raise it above the header when it has the focus,
+   on the page's ground so that it does not run into the logo. */
+.skip-link { z-index: 1080; padding: .25rem .5rem; background: var(--bs-body-bg); border-radius: var(--bs-border-radius); }
 /* Offset for fixed-top navbar (GAP A). JS (app.js) refines this to the live header
    height + 1em gap (JSP parity); these are fallbacks (≈3.5rem navbar + 1rem gap). */
 body { padding-top: 4.5rem; }
@@ -71,7 +75,7 @@ html[data-fess-loading] footer { visibility: hidden; }
 }
 .facet-group { margin-bottom: 1rem; }
 .facet-group h3 { font-size: .9rem; font-weight: 600; margin-bottom: .25rem; }
-#suggest-dropdown .list-group-item { cursor: pointer; }
+#suggest-dropdown .list-group-item { cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
 #suggest-dropdown .list-group-item.active { background: var(--bs-tertiary-bg); }
 /* A candidate is highlighted by .active only: the search box's script sets it when the pointer moves over an item, and the
    arrow keys move it, so a pointer that merely rests on an item (the list was redrawn or the selection was cleared under it)
@@ -86,8 +90,11 @@ html[data-fess-loading] footer { visibility: hidden; }
 .suggest-dropdown .list-group-item.active { background: var(--bs-tertiary-bg); }
 .suggest-dropdown .list-group-item.active { color: var(--bs-body-color); }
 /* A long candidate with no space wraps inside the home and advanced search lists instead of widening the page on a phone.
-   Not the header list: it is narrow on a phone and fixed with the header, so wrapped rows could leave the screen. */
+   Not the header list: it is narrow on a phone and fixed with the header, so wrapped rows could leave the screen.
+   It cuts such a word with an ellipsis instead: the query is a box of its own, no wider than the row, so that the
+   conditions of a recent search follow it in sight; the row cuts a long word among the conditions. */
 .suggest-dropdown .list-group-item { overflow-wrap: anywhere; }
+#suggest-dropdown .candidate-text { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 /* The kind icon of a candidate sits in a widened left padding, apart from both the border and the text. It is positioned
    there rather than laid out inline, so every query starts at the same place, wrapped lines included. */
 .list-group-item[data-candidate-type] { padding-left: 2.25rem; }
@@ -357,8 +364,9 @@ footer[role="contentinfo"] {
 #result .title a:visited { color: var(--fess-visited); }
 /* Thumbnail + description sit on one flex row (thumbnail left, text right). */
 #result .body { display: flex; align-items: flex-start; }
-/* The snippet takes the rest of the row: shrink-wrapped, a right-to-left snippet (dir="auto") would sit at the left edge of it. */
-#result .body .description { flex: 1 1 auto; min-width: 0; }
+/* The snippet takes the rest of the row: shrink-wrapped, a right-to-left snippet (dir="auto") would sit at the left edge of it.
+   Its colour is the body text of DESIGN.md, under the headings and the running text. */
+#result .body .description { flex: 1 1 auto; min-width: 0; color: var(--bs-secondary-color); }
 /* Site path shown as non-italic green, like JSP (#1f7a4d: 5.3:1 on white, WCAG AA). */
 #result .site cite { color: #1f7a4d; font-style: normal; }
 /* "More" link is desktop-hidden (shown only on phones, see media query below). */

@@ -26,6 +26,41 @@ describe("styles.css suggest lists", () => {
   it("wraps a long candidate that has no space, in the home and advanced search lists", () => {
     expect(css).toMatch(/\n\.suggest-dropdown \.list-group-item \{ overflow-wrap: anywhere; \}/);
   });
+
+  it("cuts a long candidate that has no space with an ellipsis in the header list, instead of letting it out of its row", () => {
+    // the query is a box no wider than the row, and the row cuts what its conditions overflow
+    for (const selector of ["\\.candidate-text", "\\.list-group-item"]) {
+      const rule = css.match(new RegExp(`\\n#suggest-dropdown ${selector} \\{([^}]*)\\}`));
+      expect(rule, selector).not.toBeNull();
+      expect(rule[1]).toMatch(/overflow: hidden/);
+      expect(rule[1]).toMatch(/text-overflow: ellipsis/);
+    }
+    const text = css.match(/\n#suggest-dropdown \.candidate-text \{([^}]*)\}/);
+    expect(text[1]).toMatch(/display: inline-block/);
+    expect(text[1]).toMatch(/max-width: 100%/);
+  });
+});
+
+describe("styles.css result snippet", () => {
+  it("gives the snippet DESIGN.md's body text, under the headings and the running text", () => {
+    const rule = css.match(/\n#result \.body \.description \{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/color: var\(--bs-secondary-color\)/);
+  });
+});
+
+describe("styles.css skip link", () => {
+  it("raises the skip link of index.html above the fixed header, on the page's ground", () => {
+    const html = readFileSync(join(repoRoot, "src/main/webapp/themes/bootstrap/index.html"), "utf8");
+    const link = new DOMParser().parseFromString(html, "text/html").querySelector('a[href="#page-root"]');
+    expect(link.classList.contains("skip-link")).toBe(true);
+    const bootstrap = readFileSync(join(repoRoot, "src/main/webapp/themes/bootstrap/assets/vendor/bootstrap/bootstrap.min.css"), "utf8");
+    const header = Number(bootstrap.match(/\.fixed-top\{[^}]*z-index:(\d+)/)[1]);
+    const rule = css.match(/\n\.skip-link \{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(Number(rule[1].match(/z-index: (\d+)/)[1])).toBeGreaterThan(header);
+    expect(rule[1]).toMatch(/background: var\(--bs-body-bg\)/);
+  });
 });
 
 describe("styles.css target size", () => {
@@ -110,6 +145,17 @@ describe("styles.css palette", () => {
     // white text on the filled buttons and badges
     expect(contrast("#ffffff", p["--fess-fill"])).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#ffffff", p["--fess-fill-hover"])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([["light", "#ffffff"], ["dark", null]])("draws the focus of a field and of a header link at 3:1 or more in the %s scheme", (scheme, page) => {
+    const p = palette(scheme);
+    const ground = page ?? p["--bs-body-bg"];
+    expect(contrast(p["--fess-focus-border"], ground)).toBeGreaterThanOrEqual(3);
+    const rule = css.match(/\n\.nav-link:focus-visible \{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/outline: 2px solid var\(--bs-primary\)/);
+    expect(rule[1]).toMatch(/box-shadow: none/);
+    expect(contrast(p["--bs-primary"], ground)).toBeGreaterThanOrEqual(3);
   });
 
   it.each(["light", "dark"])("tells the user's chat bubble from the answer's in the %s scheme", scheme => {
