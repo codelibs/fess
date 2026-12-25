@@ -174,24 +174,6 @@ public class JobLogService extends FessAppService {
     }
 
     /**
-     * Returns the logs of the jobs that are running on any instance. A log that was not updated for the expired job
-     * interval belongs to a job that is gone, so it is not returned, whether {@link #updateStatus()} has marked it
-     * as failed or not.
-     *
-     * @return the job logs without an end time that were updated within the expired job interval
-     */
-    public List<JobLog> getRunningJobLogList() {
-        final long expiry = ComponentUtil.getSystemHelper().getCurrentTimeAsLong() - expiredJobInterval;
-        return jobLogBhv.selectList(cb -> {
-            cb.query().bool((must, should, mustNot, filter) -> {
-                filter.setLastUpdated_GreaterThan(expiry);
-                mustNot.setEndTime_Exists();
-            });
-            cb.fetchFirst(fessConfig.getPageScheduledJobMaxFetchSizeAsInteger());
-        });
-    }
-
-    /**
      * Updates the status of expired jobs that haven't finished.
      * Running jobs whose log has not been updated for the expired job interval
      * are marked as failed.

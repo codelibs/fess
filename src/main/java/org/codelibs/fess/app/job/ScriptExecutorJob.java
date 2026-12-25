@@ -23,6 +23,7 @@ import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.ScheduledJobException;
 import org.codelibs.fess.exception.ScriptEngineException;
+import org.codelibs.fess.helper.CoordinatorHelper;
 import org.codelibs.fess.helper.JobHelper;
 import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SystemHelper;
@@ -116,19 +117,23 @@ public class ScriptExecutorJob implements LaJob {
             return;
         }
 
+        // Every run is registered, with or without a job log, so that a rebuild on any instance sees it.
+        final CoordinatorHelper coordinatorHelper = ComponentUtil.getCoordinatorHelper();
+        final String runningJobId = coordinatorHelper.startJob(scheduledJob.getName());
         TimeoutTask task = null;
         try {
             if (scheduledJob.isLoggingEnabled()) {
                 jobHelper.store(jobLog);
                 task = jobHelper.startMonitorTask(jobLog);
-                // A rebuild can have started since the check above. It takes the lease before it looks for running
-                // jobs, so one that did not see the job log stored here is seen now.
-                if (ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
-                    reportNotStartedDuringRebuild(scheduledJob);
-                    jobLog.setJobStatus(Constants.FAIL);
-                    jobLog.setScriptResult("The job was not started because the configuration indices are being rebuilt.");
-                    return;
-                }
+            }
+
+            // A rebuild can have started since the check above. It takes the lease before it looks for running
+            // jobs, so one that did not see this run registered is seen now.
+            if (ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly()) {
+                reportNotStartedDuringRebuild(scheduledJob);
+                jobLog.setJobStatus(Constants.FAIL);
+                jobLog.setScriptResult("The job was not started because the configuration indices are being rebuilt.");
+                return;
             }
 
             if (isStopRequested(runtime)) {
@@ -187,6 +192,8 @@ public class ScriptExecutorJob implements LaJob {
                     // time.
                     task.cancel();
                 }
+                // after the result is stored, which a rebuild must not miss either
+                coordinatorHelper.completeJob(runningJobId);
             }
         }
     }

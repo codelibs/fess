@@ -31,6 +31,7 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.exception.ScriptEngineException;
 import org.codelibs.fess.helper.JobHelper;
+import org.codelibs.fess.helper.CoordinatorHelper;
 import org.codelibs.fess.helper.MaintenanceHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.job.JobExecutor;
@@ -60,10 +61,25 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
         return true;
     }
 
+    /** What a run did, in order: the registration of the job, its job log, its script and the release. */
+    private final List<String> steps = new ArrayList<>();
+
     @Override
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
         ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.register(new CoordinatorHelper() {
+            @Override
+            public String startJob(final String jobName) {
+                steps.add("start:" + jobName);
+                return "job-1";
+            }
+
+            @Override
+            public void completeJob(final String jobId) {
+                steps.add("complete:" + jobId);
+            }
+        }, "coordinatorHelper");
         registerReadOnly(false);
     }
 
@@ -112,7 +128,73 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
             }
             assertTrue(executed.isEmpty());
             assertNull(storedJobLog.get());
+            assertTrue(steps.isEmpty(), steps.toString());
         }
+    }
+
+    @Test
+    public void test_process_registersEveryRunUntilItsResultIsStored() {
+        for (final boolean logging : new boolean[] { true, false }) {
+            for (final boolean failing : new boolean[] { false, true }) {
+                final ScheduledJob scheduledJob = createTestScheduledJob("running-" + logging + "-" + failing, logging);
+                steps.clear();
+                registerComponents(scheduledJob, new AtomicReference<>(), new JobExecutor() {
+                    @Override
+                    public Object execute(final String scriptType, final String script) {
+                        steps.add("execute");
+                        if (failing) {
+                            throw new IllegalStateException("failed");
+                        }
+                        return "OK";
+                    }
+                });
+                ComponentUtil.register(new JobHelper() {
+                    @Override
+                    public boolean isAvailable(final String id) {
+                        return true;
+                    }
+
+                    @Override
+                    public void store(final JobLog jobLog) {
+                        steps.add("store:" + jobLog.getJobStatus());
+                    }
+
+                    @Override
+                    public TimeoutTask startMonitorTask(final JobLog jobLog) {
+                        return null;
+                    }
+                }, "jobHelper");
+
+                runJob(scheduledJob);
+
+                final String result = failing ? Constants.FAIL : Constants.OK;
+                assertEquals(logging ? List.of("start:Test Job", "store:running", "execute", "store:" + result, "complete:job-1")
+                        : List.of("start:Test Job", "execute", "complete:job-1"), steps);
+            }
+        }
+    }
+
+    @Test
+    public void test_process_doesNotRunAJobWithoutALogWhenARebuildStartsBeforeItIsRegistered() {
+        final ScheduledJob scheduledJob = createTestScheduledJob("readonly-unlogged", false);
+        registerComponents(scheduledJob, new AtomicReference<>(), new JobExecutor() {
+            @Override
+            public Object execute(final String scriptType, final String script) {
+                steps.add("execute");
+                return "OK";
+            }
+        });
+        // the rebuild takes the lease after the first check and does not see the run that is not registered yet
+        ComponentUtil.register(new MaintenanceHelper() {
+            @Override
+            public boolean isReadOnly() {
+                return !steps.isEmpty();
+            }
+        }, MaintenanceHelper.class.getCanonicalName());
+
+        runJob(scheduledJob);
+
+        assertEquals(List.of("start:Test Job", "complete:job-1"), steps);
     }
 
     @Test
@@ -141,6 +223,7 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
         assertEquals(Constants.FAIL, storedJobLog.get().getJobStatus());
         assertEquals("The job was not started because the configuration indices are being rebuilt.", storedJobLog.get().getScriptResult());
         assertNotNull(storedJobLog.get().getEndTime());
+        assertEquals(List.of("start:Test Job", "complete:job-1"), steps);
     }
 
     public void test_ScriptExecutorJob_implementsLaJob() {

@@ -33,7 +33,6 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.bhv.readable.CBCall;
 import org.dbflute.bhv.readable.EntityRowHandler;
-import org.dbflute.cbean.result.ListResultBean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
@@ -115,29 +114,8 @@ public class JobLogServiceTest extends UnitFessTestCase {
         }
     }
 
-    @Test
-    public void test_getRunningJobLogList_asksForLogsThatHaveNoEndAndWereUpdatedRecently() {
-        ComponentUtil.register(new SystemHelper() {
-            @Override
-            public long getCurrentTimeAsLong() {
-                return 100_000_000L;
-            }
-        }, "systemHelper");
-        jobLogService.fessConfig = ComponentUtil.getFessConfig();
-
-        jobLogService.getRunningJobLogList();
-
-        final JobLogCB cb = jobLogBhv.listConditions.get(0);
-        final String query = cb.query().getQuery().toString().replaceAll("\\s", "");
-        assertTrue(query, query.contains("\"must_not\":[{\"exists\":{\"field\":\"endTime\""));
-        // a log not updated for the expired job interval is one of a job that is gone
-        assertTrue(query, query.contains("\"filter\":[{\"range\":{\"lastUpdated\":{\"from\":99400000,\"to\":null,\"include_lower\":false"));
-        assertEquals(ComponentUtil.getFessConfig().getPageScheduledJobMaxFetchSizeAsInteger().intValue(), cb.getFetchSize());
-    }
-
     private static class StaleJobLogBhv extends JobLogBhv {
         final List<JobLog> stale = new ArrayList<>();
-        final List<JobLogCB> listConditions = new ArrayList<>();
         final List<JobLog> updated = new ArrayList<>();
         final List<IndexRequestBuilder> requests = new ArrayList<>();
 
@@ -153,14 +131,6 @@ public class JobLogServiceTest extends UnitFessTestCase {
         @Override
         public void selectCursor(final CBCall<JobLogCB> cbLambda, final EntityRowHandler<JobLog> entityLambda) {
             stale.forEach(entityLambda::handle);
-        }
-
-        @Override
-        public ListResultBean<JobLog> selectList(final CBCall<JobLogCB> cbLambda) {
-            final JobLogCB cb = new JobLogCB();
-            cbLambda.callback(cb);
-            listConditions.add(cb);
-            return new ListResultBean<>();
         }
 
         @Override

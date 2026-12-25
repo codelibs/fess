@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.helper;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -26,10 +28,13 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.codelibs.curl.CurlRequest;
 import org.codelibs.curl.CurlResponse;
 import org.codelibs.curl.io.ContentCache;
+import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.helper.CoordinatorHelper.EventInfo;
 import org.codelibs.fess.helper.CoordinatorHelper.InstanceInfo;
 import org.codelibs.fess.helper.CoordinatorHelper.OperationInfo;
@@ -1597,5 +1602,121 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
             throw new RuntimeException(e);
         }
         return helper;
+    }
+
+    // ===================================================================================
+    //                                                                         Running Job
+    //                                                                         ===========
+
+    @Test
+    public void test_startJob_registersTheJobWithTheHeartbeatTtl() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 7200000);
+        final long before = System.currentTimeMillis();
+
+        final String jobId = helper.startJob("Default Crawler");
+
+        assertEquals(1, requests.size());
+        assertTrue(requests.get(0).startsWith("PUT /fess_config.coordinator/_doc/" + jobId + "?refresh=true "), requests.get(0));
+        final Map<String, Object> body = coordinatorHelper.parseJson(requests.get(0).substring(requests.get(0).indexOf('{')));
+        assertEquals("job", body.get("type"));
+        assertEquals("node1@host1", body.get("instanceId"));
+        assertEquals("Default Crawler", body.get("data"));
+        final long expiredTime = expiredTimeOf(requests.get(0));
+        assertTrue(expiredTime >= before + 180000 && expiredTime <= System.currentTimeMillis() + 180000, requests.get(0));
+        // another run of the same job is registered by itself
+        assertFalse(jobId.equals(helper.startJob("Default Crawler")));
+    }
+
+    @Test
+    public void test_renewRunningJobs_goesOnBeyondTheOperationTtlUntilTheJobIsCompleted() {
+        setupMockFessConfig();
+        final List<String> requests = new ArrayList<>();
+        final CoordinatorHelper helper = createLeaseHelper(requests, "node1@host1", 0);
+        final String jobId = helper.startJob("Default Crawler");
+        requests.clear();
+        final long before = System.currentTimeMillis();
+
+        helper.renewRunningJobs();
+        helper.renewRunningJobs();
+
+        assertEquals(2, requests.size());
+        for (final String request : requests) {
+            assertTrue(request.startsWith("PUT /fess_config.coordinator/_doc/" + jobId + "?refresh=true "), request);
+            assertTrue(expiredTimeOf(request) >= before + 180000, request);
+        }
+
+        requests.clear();
+        helper.completeJob(jobId);
+        helper.renewRunningJobs();
+
+        assertEquals(List.of("DELETE /fess_config.coordinator/_doc/" + jobId + "?refresh=true "), requests);
+    }
+
+    @Test
+    public void test_startJob_failedRegistrationIsWrittenByTheNextRenewal() {
+        setupMockFessConfig();
+        final AtomicReference<String> capturedPath = new AtomicReference<>();
+        final CoordinatorHelper helper = createCapturingHelper("node1@host1", capturedPath, null, createMockResponse(503, "{}"));
+
+        final String jobId = helper.startJob("Default Crawler");
+        capturedPath.set(null);
+        helper.renewRunningJobs();
+
+        assertEquals("/fess_config.coordinator/_doc/" + jobId + "?refresh=true", capturedPath.get());
+    }
+
+    @Test
+    public void test_startJob_andCompleteJob_doNotThrowWithoutASearchEngine() {
+        setupMockFessConfig();
+        final CoordinatorHelper helper = createCapturingHelper("node1@host1", null, null, null);
+        ComponentUtil.register(new CurlHelper() {
+            @Override
+            public CurlRequest put(final String path) {
+                throw new IllegalStateException("no search engine");
+            }
+
+            @Override
+            public CurlRequest delete(final String path) {
+                throw new IllegalStateException("no search engine");
+            }
+        }, "curlHelper");
+
+        final String jobId = helper.startJob("Default Crawler");
+        helper.completeJob(jobId);
+
+        assertNotNull(jobId);
+    }
+
+    @Test
+    public void test_getRunningJobNames_asksForTheUnexpiredJobsOfEveryInstance() {
+        setupMockFessConfig();
+        final AtomicReference<String> capturedPath = new AtomicReference<>();
+        final AtomicReference<String> capturedBody = new AtomicReference<>();
+        final CoordinatorHelper helper = createCapturingHelper("node1@host1", capturedPath, capturedBody, createMockResponse(200,
+                "{\"hits\":{\"hits\":[{\"_source\":{\"data\":\"Default Crawler\"}},{\"_source\":{\"data\":\"Log Aggregator\"}}]}}"));
+        final long before = System.currentTimeMillis();
+
+        assertEquals(List.of("Default Crawler", "Log Aggregator"), helper.getRunningJobNames());
+
+        assertEquals("/fess_config.coordinator/_search?allow_partial_search_results=false", capturedPath.get());
+        final String body = capturedBody.get();
+        assertTrue(body.contains("{\"term\":{\"type\":\"job\"}}"), body);
+        final Matcher matcher = Pattern.compile("\"expiredTime\":\\{\"gte\":(\\d+)\\}").matcher(body);
+        assertTrue(matcher.find(), body);
+        assertTrue(Long.parseLong(matcher.group(1)) >= before, body);
+        assertFalse(body.contains("instanceId"), body);
+    }
+
+    @Test
+    public void test_getRunningJobNames_throwsIfTheJobsCannotBeListed() {
+        setupMockFessConfig();
+        for (final CurlResponse response : List.of(createMockResponse(503, "{}"), createMockResponse(200, "{}"),
+                createMockResponse(200, "not json"))) {
+            final CoordinatorHelper helper = createCapturingHelper("node1@host1", null, null, response);
+
+            assertThrows(FessSystemException.class, () -> helper.getRunningJobNames());
+        }
     }
 }

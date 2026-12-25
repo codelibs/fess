@@ -22,7 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -45,15 +44,12 @@ import org.codelibs.fesen.opensearch.action.admin.indices.delete.DeleteIndexRequ
 import org.codelibs.fesen.opensearch.action.support.IndicesOptions;
 import org.codelibs.fesen.opensearch.core.action.ActionListener;
 import org.codelibs.fess.Constants;
-import org.codelibs.fess.app.service.JobLogService;
 import org.codelibs.fess.app.web.admin.backup.AdminBackupAction;
 import org.codelibs.fess.app.web.admin.systeminfo.AdminSysteminfoAction;
+import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.mylasta.direction.FessConfig.SimpleImpl;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
-import org.codelibs.fess.opensearch.config.exbhv.ScheduledJobBhv;
-import org.codelibs.fess.opensearch.config.exentity.JobLog;
-import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.IpAddressUtil;
@@ -365,41 +361,13 @@ public class MaintenanceHelper {
 
     /**
      * Returns the names of the jobs that keep the configuration and user indices from being rebuilt, because what
-     * they write while an index is copied is lost. These are the jobs with a running job log, on any instance, and
-     * all jobs executed by this instance. A job without a job log on another instance is not seen.
+     * they write while an index is copied is lost. These are all jobs running on any instance.
      *
-     * @return the job names in alphabetical order, empty if no such job is running
+     * @return the job names in alphabetical order, empty if no job is running
+     * @throws FessSystemException if the jobs cannot be listed
      */
     protected List<String> getRunningJobNames() {
-        return Stream
-                .concat(getRunningJobLogList().stream().map(JobLog::getJobName), getExecutingJobList().stream().map(ScheduledJob::getName))
-                .distinct()
-                .sorted()
-                .toList();
-    }
-
-    /**
-     * Returns the logs of the jobs that are running on any instance.
-     *
-     * @return the job logs
-     */
-    protected List<JobLog> getRunningJobLogList() {
-        return ComponentUtil.getComponent(JobLogService.class).getRunningJobLogList();
-    }
-
-    /**
-     * Returns the scheduled jobs that this instance is executing.
-     *
-     * @return the scheduled jobs
-     */
-    protected List<ScheduledJob> getExecutingJobList() {
-        final List<ScheduledJob> jobList = new ArrayList<>();
-        ComponentUtil.getComponent(ScheduledJobBhv.class).selectCursor(cb -> cb.query().matchAll(), scheduledJob -> {
-            if (scheduledJob.isRunning()) {
-                jobList.add(scheduledJob);
-            }
-        });
-        return jobList;
+        return coordinator().getRunningJobNames().stream().distinct().sorted().toList();
     }
 
     /**

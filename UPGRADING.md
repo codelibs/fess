@@ -411,9 +411,10 @@ later; a WARN names it if job logging is on for it. "Rebuild Config Index" also 
 index as it is, because every node writes to it all the time.
 
 **These indices are not rebuilt while a job is running**: the maintenance screen and `/api/admin/maintenance/rebuild`
-name the running jobs instead, and the rebuild can be run after they have finished or been stopped. Jobs run every
-minute, such as the Thumbnail Generator, count while they run, so try again if one is named. A job that was running when
-Fess was restarted counts for up to 10 minutes.
+name the running jobs instead, and the rebuild can be run after they have finished or been stopped. Every job on every
+node counts, including those run every minute, such as the Thumbnail Generator, so try again if one of them is named. A
+job of a node that stopped or was restarted while the job ran counts for up to `coordinator.heartbeat.ttl` (3 minutes by
+default).
 
 **A document that is taken for a zip bomb is indexed with the beginning of its text, and the ratio is 2.** 15.10 rejected
 a text of more than 10,000,000 characters only when it was also more than 100 times longer than its file, and recorded it

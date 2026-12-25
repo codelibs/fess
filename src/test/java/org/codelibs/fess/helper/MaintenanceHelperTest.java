@@ -58,8 +58,6 @@ import org.codelibs.fess.helper.MaintenanceHelper.OperationStatus;
 import org.codelibs.fess.helper.MaintenanceHelper.Outcome;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
-import org.codelibs.fess.opensearch.config.exentity.JobLog;
-import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.BooleanFunction;
 import org.codelibs.fess.util.ComponentUtil;
@@ -344,6 +342,13 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
         final Map<String, OperationInfo> operations = new HashMap<>();
 
+        final List<String> runningJobNames = new ArrayList<>();
+
+        @Override
+        public List<String> getRunningJobNames() {
+            return runningJobNames;
+        }
+
         @Override
         public boolean tryStartOperation(final String operationName) {
             requested.add(operationName);
@@ -395,16 +400,6 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
             @Override
             protected SearchEngineClient searchEngineClient() {
                 return client;
-            }
-
-            @Override
-            protected List<JobLog> getRunningJobLogList() {
-                return List.of();
-            }
-
-            @Override
-            protected List<ScheduledJob> getExecutingJobList() {
-                return List.of();
             }
         };
     }
@@ -811,37 +806,13 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_getRunningJobNames_mergesJobLogsAndTheJobsOfThisInstance() {
-        final MaintenanceHelper helper = new MaintenanceHelper() {
-            @Override
-            protected List<JobLog> getRunningJobLogList() {
-                // two instances run the crawler
-                return List.of(jobLog("Default Crawler"), jobLog("Default Crawler"), jobLog("Remote Job"));
-            }
+    public void test_getRunningJobNames_namesEachJobOfAnyInstanceOnce() {
+        final StubCoordinatorHelper coordinator = new StubCoordinatorHelper();
+        // two instances run the crawler
+        coordinator.runningJobNames.addAll(List.of("Thumbnail Generator", "Default Crawler", "Default Crawler"));
 
-            @Override
-            protected List<ScheduledJob> getExecutingJobList() {
-                return List.of(scheduledJob("Default Crawler", true, true), scheduledJob("Unlogged Crawler", false, true),
-                        scheduledJob("Thumbnail Purger", true, false), scheduledJob("Search Engine Monitor", false, false));
-            }
-        };
-
-        assertEquals(List.of("Default Crawler", "Remote Job", "Search Engine Monitor", "Thumbnail Purger", "Unlogged Crawler"),
-                helper.getRunningJobNames());
-    }
-
-    private static JobLog jobLog(final String name) {
-        final JobLog jobLog = new JobLog();
-        jobLog.setJobName(name);
-        return jobLog;
-    }
-
-    private static ScheduledJob scheduledJob(final String name, final boolean logging, final boolean crawler) {
-        final ScheduledJob scheduledJob = new ScheduledJob();
-        scheduledJob.setName(name);
-        scheduledJob.setJobLogging(logging ? Constants.T : Constants.F);
-        scheduledJob.setCrawler(crawler ? Constants.T : Constants.F);
-        return scheduledJob;
+        assertEquals(List.of("Default Crawler", "Thumbnail Generator"),
+                helperWith(coordinator, new SearchEngineClient()).getRunningJobNames());
     }
 
     @Test
