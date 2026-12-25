@@ -19,10 +19,10 @@ import static org.codelibs.fess.api.v2.handlers.TagHandlerTestSupport.docTag;
 import static org.codelibs.fess.api.v2.handlers.TagHandlerTestSupport.list;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.codelibs.fess.api.v2.handlers.TagHandlerTestSupport.Env;
 import org.codelibs.fess.api.v2.handlers.TagHandlerTestSupport.Response;
@@ -52,7 +52,8 @@ public class DocumentTagsHandlerTest extends UnitFessTestCase {
     /** The document the caller can see, or null when it cannot. */
     private Map<String, Object> doc;
 
-    private final List<String> documentLookups = new ArrayList<>();
+    /** Some tests send requests from several threads. */
+    private final List<String> documentLookups = new CopyOnWriteArrayList<>();
 
     @Override
     protected void setUp(final TestInfo testInfo) throws Exception {
