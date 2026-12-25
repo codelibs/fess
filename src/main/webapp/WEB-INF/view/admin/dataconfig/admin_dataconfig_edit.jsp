@@ -74,12 +74,10 @@ ${fe:html(true)}
                                         <c:forEach var="tpl" items="${dataStoreTemplateItems}">
                                             <template data-handler="${f:h(tpl.handlerName)}"
                                                       data-parameters="${f:h(tpl.parameters)}"
-                                                      data-script="${f:h(tpl.script)}"
-                                                      data-clear-permission="${f:h(tpl.clearDefaultPermission)}"></template>
+                                                      data-script="${f:h(tpl.script)}"></template>
                                         </c:forEach>
                                         <div class="mt-2" id="insertExampleBox" hidden>
-                                            <button type="button" class="btn btn-default btn-sm" id="insertExample"
-                                                    data-default-permission="${f:h(defaultPermission)}">
+                                            <button type="button" class="btn btn-default btn-sm" id="insertExample">
                                                 <la:message key="labels.handler_insert_example"/>
                                             </button>
                                         </div>
@@ -122,9 +120,6 @@ ${fe:html(true)}
                                         <la:textarea styleId="permissions" property="permissions"
                                                      styleClass="form-control"
                                                      rows="5"/>
-                                        <div class="small text-muted mt-1" id="permissionsCleared" role="status" hidden>
-                                            <la:message key="labels.handler_example_permission_cleared"/>
-                                        </div>
                                     </div>
                                 </div>
                                 <div class="form-group row">

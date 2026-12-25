@@ -2924,6 +2924,26 @@ public interface FessProp {
         return 10000L;
     }
 
+    Integer getSearchEngineHttpConnectionTimeoutAsInteger();
+
+    default int getFesenHttpConnectionTimeout() {
+        final Integer value = getSearchEngineHttpConnectionTimeoutAsInteger();
+        if (value != null) {
+            return value.intValue();
+        }
+        return 10000;
+    }
+
+    Integer getSearchEngineHttpSocketTimeoutAsInteger();
+
+    default int getFesenHttpSocketTimeout() {
+        final Integer value = getSearchEngineHttpSocketTimeoutAsInteger();
+        if (value != null) {
+            return value.intValue();
+        }
+        return 300000;
+    }
+
     // ===================================================================================
     //                                                                         Rate Limit
     //                                                                         ==========

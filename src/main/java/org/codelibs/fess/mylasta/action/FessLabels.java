@@ -1700,9 +1700,6 @@ public class FessLabels extends UserMessages {
     /** The key of the message: Nothing was inserted because Parameters or Script already contains your own text. Clear them to insert the example. */
     public static final String LABELS_handler_example_not_inserted = "{labels.handler_example_not_inserted}";
 
-    /** The key of the message: The default permission was removed so that the permissions synced from the data source apply. Documents which get no synced permission will not be searchable; give them one, for example with default_permissions. */
-    public static final String LABELS_handler_example_permission_cleared = "{labels.handler_example_permission_cleared}";
-
     /** The key of the message: Create */
     public static final String LABELS_data_crawling_button_create = "{labels.data_crawling_button_create}";
 

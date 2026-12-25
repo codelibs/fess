@@ -394,37 +394,6 @@ public class OpenSearchEmbeddingClientTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_embedDocuments_doesNotRetryOn404() throws Exception {
-        final MockWebServer server = new MockWebServer();
-        try {
-            // Captured live: unknown model_id is a 404 status_exception ("Failed to find
-            // model") - a configuration error that must never be retried.
-            server.enqueue(new MockResponse().setResponseCode(404)
-                    .setBody("{\"error\":{\"type\":\"status_exception\",\"reason\":\"Failed to find model\"},\"status\":404}"));
-            // The rejection is then checked against what the nodes report about the model.
-            server.enqueue(new MockResponse().setBody(profileResponse("DEPLOYED")).setHeader("Content-Type", "application/json"));
-            server.start();
-
-            client.setTestApiUrl(server.url("/").toString().replaceAll("/$", ""));
-            client.setTestDimension(3);
-            client.setTestRetryMax(5);
-            client.setTestRetryBaseDelayMs(1L);
-            client.initHttpClient();
-
-            try {
-                client.embedDocuments(List.of("chunk"));
-                fail("expected EmbeddingException");
-            } catch (final EmbeddingException e) {
-                // expected
-            }
-            assertEquals("404 must not be retried: one predict, then one profile check", 2, server.getRequestCount());
-            assertEquals(PREDICT_PATH, takeRequest(server).getPath());
-        } finally {
-            server.shutdown();
-        }
-    }
-
-    @Test
     public void test_embedDocuments_retriesOn429CircuitBreaker() throws Exception {
         final MockWebServer server = new MockWebServer();
         // The ML memory circuit breaker is the primary transient failure mode of a
@@ -569,6 +538,34 @@ public class OpenSearchEmbeddingClientTest extends UnitFessTestCase {
             assertEquals("GET", profileRequest.getMethod());
         } finally {
             server.shutdown();
+        }
+    }
+
+    @Test
+    public void test_embedDocuments_providerRejection_throwsRetryableWithoutRetryOrProfileCheck() throws Exception {
+        // Missing or rejected credentials (401), an empty balance (402), a missing permission (403) and
+        // an unknown model or path (404, "Failed to find model") are not about the texts, even while the
+        // nodes hold the model.
+        for (final int statusCode : new int[] { 401, 402, 403, 404 }) {
+            final MockWebServer server = new MockWebServer();
+            try {
+                server.enqueue(new MockResponse().setResponseCode(statusCode)
+                        .setBody("{\"error\":{\"type\":\"status_exception\"},\"status\":" + statusCode + "}"));
+                server.enqueue(new MockResponse().setBody(profileResponse("DEPLOYED")).setHeader("Content-Type", "application/json"));
+                server.start();
+
+                client.setTestApiUrl(server.url("/").toString().replaceAll("/$", ""));
+                client.setTestDimension(3);
+                client.setTestRetryMax(5);
+                client.setTestRetryBaseDelayMs(1L);
+                client.initHttpClient();
+
+                Assertions.assertThrows(RetryableEmbeddingException.class, () -> client.embedDocuments(List.of("chunk")));
+                assertEquals(statusCode + " is not retried and needs no profile check", 1, server.getRequestCount());
+                assertEquals(PREDICT_PATH, takeRequest(server).getPath());
+            } finally {
+                server.shutdown();
+            }
         }
     }
 
