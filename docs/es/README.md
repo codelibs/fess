@@ -17,7 +17,7 @@ Fess es un servidor de búsqueda de código abierto que usted mismo ejecuta. Ras
 Con [Docker](https://docs.docker.com/get-docker/) y Docker Compose 2.24.4 o posterior:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash -s -- --sample
+curl -fsSL https://github.com/codelibs/docker-fess/releases/latest/download/install.sh | bash -s -- --sample
 ```
 
 Este comando inicia Fess y OpenSearch desde `./fess-docker`, rastrea hasta 50 páginas de la documentación de Fess para que haya algo que buscar, y muestra la URL y la contraseña de administrador. Para leer el script antes de ejecutarlo y conocer sus opciones, consulte [Quick Install](https://github.com/codelibs/docker-fess#quick-install). En Linux, OpenSearch necesita un valor mayor de `vm.max_map_count`; si no es suficiente, el script se detiene y muestra el comando para configurarlo.
