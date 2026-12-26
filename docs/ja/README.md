@@ -55,14 +55,14 @@ Fess は、Java ランタイムがある任意のプラットフォームにイ�
 
 ```bash
 mkdir fess-docker && cd fess-docker
-curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/main/compose/compose.yaml
-curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/main/compose/compose-opensearch3.yaml
+curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/v15.10.0-2/compose/compose.yaml
+curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/v15.10.0-2/compose/compose-opensearch3.yaml
 docker compose -f compose.yaml -f compose-opensearch3.yaml up -d
 ```
 
 初回の実行ではイメージがダウンロードされます。その後、サービスが起動するまで数分待ってください。停止するには、`docker compose -f compose.yaml -f compose-opensearch3.yaml down` を実行します。
 
-Linux では、OpenSearch のために `vm.max_map_count` を大きくする必要があります。[Docker でのインストール](https://fess.codelibs.org/ja/stable/install/install-docker.html)を参照してください。LLM を使う AI検索モードなど、その他の構成については [docker-fess の Compose ファイル](https://github.com/codelibs/docker-fess/tree/main/compose)を参照してください。
+Linux では、OpenSearch のために `vm.max_map_count` を大きくする必要があります。[Docker でのインストール](https://fess.codelibs.org/ja/stable/install/install-docker.html)を参照してください。LLM を使う AI検索モードなど、その他の構成については [docker-fess の Compose ファイル](https://github.com/codelibs/docker-fess/tree/v15.10.0-2/compose)を参照してください。
 
 ### ZIP パッケージ
 

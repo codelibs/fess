@@ -55,14 +55,14 @@ Fess 是一款企业搜索服务器，可以在任何带有 Java 运行时的平
 
 ```bash
 mkdir fess-docker && cd fess-docker
-curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/main/compose/compose.yaml
-curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/main/compose/compose-opensearch3.yaml
+curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/v15.10.0-2/compose/compose.yaml
+curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/v15.10.0-2/compose/compose-opensearch3.yaml
 docker compose -f compose.yaml -f compose-opensearch3.yaml up -d
 ```
 
 首次运行会下载镜像。之后请等待几分钟，让各服务启动完成。要停止服务，请运行 `docker compose -f compose.yaml -f compose-opensearch3.yaml down`。
 
-在 Linux 上，OpenSearch 需要更大的 `vm.max_map_count`；请参阅[使用 Docker 安装](https://fess.codelibs.org/zh-cn/stable/install/install-docker.html)。其他部署方式（包括结合 LLM 的 AI搜索模式），请参阅 [docker-fess 中的 Compose 文件](https://github.com/codelibs/docker-fess/tree/main/compose)。
+在 Linux 上，OpenSearch 需要更大的 `vm.max_map_count`；请参阅[使用 Docker 安装](https://fess.codelibs.org/zh-cn/stable/install/install-docker.html)。其他部署方式（包括结合 LLM 的 AI搜索模式），请参阅 [docker-fess 中的 Compose 文件](https://github.com/codelibs/docker-fess/tree/v15.10.0-2/compose)。
 
 ### ZIP 软件包
 
