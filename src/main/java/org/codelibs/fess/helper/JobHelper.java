@@ -122,6 +122,12 @@ public class JobHelper {
                 logger.info("Starting Job {}:{}", id, scheduledJob.getName());
                 final String cronExpression = scheduledJob.getCronExpression();
                 job.reschedule(cronExpression, op -> op.changeNoticeLogToDebug().params(paramsOp));
+            } else {
+                logger.info("Inactive Job: id={}, name={}", id, scheduledJob.getName());
+                // reschedule() needs a cron expression, so the unscheduled job is replaced by a new one.
+                job.disappear();
+                cron.registerNonCron(fessConfig.getSchedulerJobClassAsClass(), fessConfig.getSchedulerConcurrentExecModeAsEnum(),
+                        op -> op.uniqueBy(id).changeNoticeLogToDebug().params(paramsOp));
             }
         }).orElse(() -> {
             if (StringUtil.isNotBlank(scheduledJob.getCronExpression())) {

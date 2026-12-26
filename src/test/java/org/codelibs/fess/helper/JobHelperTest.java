@@ -18,6 +18,7 @@ package org.codelibs.fess.helper;
 import org.dbflute.optional.OptionalEntity;
 import org.codelibs.fess.opensearch.config.exbhv.ScheduledJobBhv;
 import org.codelibs.core.exception.InterruptedRuntimeException;
+import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -33,7 +34,16 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.job.JobManager;
 import org.lastaflute.job.LaCron;
+import org.lastaflute.job.LaJobRunner;
+import org.lastaflute.job.LaScheduledJob;
+import org.lastaflute.job.SimpleJobManager;
+import org.lastaflute.job.cron4j.Cron4jNow;
+import org.lastaflute.job.cron4j.Cron4jScheduler;
+import org.lastaflute.job.key.LaJobUnique;
+
+import it.sauronsoftware.cron4j.RomanticCron4jNativeScheduler;
 
 public class JobHelperTest extends UnitFessTestCase {
 
@@ -65,6 +75,58 @@ public class JobHelperTest extends UnitFessTestCase {
 
         assertTrue(new JobHelper().isAvailable("job-1"));
         assertEquals(2, reads.get());
+    }
+
+    @Test
+    public void test_register_unscheduledJobComesBackWithoutCron() {
+        final JobManager jobManager = registerJobManager();
+        jobHelper.register(createScheduledJob("0 0 * * *"));
+        // what a run of a disabled job does
+        jobHelper.unregister(createScheduledJob("0 0 * * *"));
+        assertTrue(jobManager.findJobByUniqueOf(LaJobUnique.of("job-1")).get().isUnscheduled());
+
+        jobHelper.register(createScheduledJob(""));
+
+        final LaScheduledJob job = jobManager.findJobByUniqueOf(LaJobUnique.of("job-1")).get();
+        assertFalse(job.isUnscheduled());
+        assertTrue(job.isNonCron());
+        assertEquals(1, jobManager.getJobList().size());
+    }
+
+    @Test
+    public void test_register_unscheduledJobComesBackWithCron() {
+        final JobManager jobManager = registerJobManager();
+        jobHelper.register(createScheduledJob(""));
+        jobHelper.unregister(createScheduledJob(""));
+
+        jobHelper.register(createScheduledJob("0 0 * * *"));
+
+        final LaScheduledJob job = jobManager.findJobByUniqueOf(LaJobUnique.of("job-1")).get();
+        assertFalse(job.isUnscheduled());
+        assertFalse(job.isNonCron());
+        assertEquals(1, jobManager.getJobList().size());
+    }
+
+    /** Registers a job manager with the real job registry. Its scheduler is not started, so no job runs. */
+    private static JobManager registerJobManager() {
+        final JobManager jobManager = new SimpleJobManager() {
+            {
+                schedulingNow = new Cron4jNow(new Cron4jScheduler(new RomanticCron4jNativeScheduler()), new LaJobRunner(),
+                        LocalDateTime::now, false);
+                schedulingDone = true;
+            }
+        };
+        ComponentUtil.register(jobManager, JobManager.class.getCanonicalName());
+        return jobManager;
+    }
+
+    private static ScheduledJob createScheduledJob(final String cronExpression) {
+        final ScheduledJob scheduledJob = new ScheduledJob();
+        scheduledJob.setId("job-1");
+        scheduledJob.setName("Job 1");
+        scheduledJob.setAvailable(Boolean.TRUE);
+        scheduledJob.setCronExpression(cronExpression);
+        return scheduledJob;
     }
 
     @Test
