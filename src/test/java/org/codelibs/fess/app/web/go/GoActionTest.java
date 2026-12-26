@@ -344,10 +344,9 @@ public class GoActionTest extends UnitFessTestCase {
     /**
      * An absent {@code hash} is optional and must be reported as absent rather than throwing.
      *
-     * <p>The blank check is load-bearing for whitespace alone: {@code URLUtil.decode(" ")} returns
-     * {@code " "} rather than failing, so without it a blank fragment would be appended. A null or
-     * empty argument instead raises EmptyArgumentException, which is an IllegalArgumentException
-     * and so is already absorbed by the same catch that handles a malformed escape.</p>
+     * <p>The blank check is load-bearing: {@code URLDecoder.decode} returns {@code " "} or {@code ""}
+     * as it is, so without the check a blank fragment would be appended, and a null argument raises
+     * NullPointerException, which the catch for a malformed escape does not absorb.</p>
      */
     @Test
     public void test_decodeHash_blank_treatedAsAbsent() {

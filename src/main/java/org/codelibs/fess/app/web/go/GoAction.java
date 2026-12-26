@@ -17,6 +17,7 @@ package org.codelibs.fess.app.web.go;
 
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -25,7 +26,6 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
-import org.codelibs.core.net.URLUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.app.web.base.FessSearchAction;
@@ -287,7 +287,7 @@ public class GoAction extends FessSearchAction {
     protected String decodeHash(final String hash) {
         if (StringUtil.isNotBlank(hash)) {
             try {
-                return URLUtil.decode(hash, Constants.UTF_8);
+                return URLDecoder.decode(hash, Constants.CHARSET_UTF_8);
             } catch (final IllegalArgumentException e) {
                 // Attacker-controlled input: log at debug only so a malformed hash cannot flood logs.
                 if (logger.isDebugEnabled()) {
