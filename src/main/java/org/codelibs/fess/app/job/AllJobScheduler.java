@@ -15,6 +15,9 @@
  */
 package org.codelibs.fess.app.job;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -65,14 +68,17 @@ public class AllJobScheduler implements LaJobScheduler {
     @Resource
     private AccessContextLogic accessContextLogic;
 
+    /** The service that reads the scheduled jobs */
     @Resource
-    private ScheduledJobService scheduledJobService;
+    protected ScheduledJobService scheduledJobService;
 
+    /** The helper that tells the current time */
     @Resource
-    private SystemHelper systemHelper;
+    protected SystemHelper systemHelper;
 
+    /** The helper that registers the jobs */
     @Resource
-    private JobHelper jobHelper;
+    protected JobHelper jobHelper;
 
     /** The service that closes the job logs of jobs that stopped updating them */
     @Resource
@@ -86,6 +92,15 @@ public class AllJobScheduler implements LaJobScheduler {
 
     /** The timestamp when the scheduler was last updated */
     protected long schedulerTime;
+
+    /**
+     * Time in seconds to look back before the last sync. The update time of a job is set before the job is written,
+     * so a job can show up in the index with a time before a sync that did not find it.
+     */
+    protected int syncOverlap = 60;
+
+    /** The update times, by job ID, of the jobs found by the last sync */
+    protected Map<String, Long> lastUpdatedJobs = Map.of();
 
     @Override
     public void schedule(final LaCron cron) {
@@ -116,7 +131,13 @@ public class AllJobScheduler implements LaJobScheduler {
             logger.debug("Updating scheduled jobs: time={}", schedulerTime);
         }
         final long now = systemHelper.getCurrentTimeAsLong();
-        scheduledJobService.getScheduledJobListAfter(schedulerTime).forEach(scheduledJob -> {
+        final Map<String, Long> updatedJobs = new HashMap<>();
+        scheduledJobService.getScheduledJobListAfter(schedulerTime - syncOverlap * 1000L).forEach(scheduledJob -> {
+            final Long updatedTime = scheduledJob.getUpdatedTime();
+            updatedJobs.put(scheduledJob.getId(), updatedTime);
+            if (updatedTime.equals(lastUpdatedJobs.get(scheduledJob.getId()))) {
+                return;
+            }
             if (logger.isDebugEnabled()) {
                 logger.debug("Updating job schedule: name={}", scheduledJob.getName());
             }
@@ -126,6 +147,7 @@ public class AllJobScheduler implements LaJobScheduler {
                 logger.error("Failed to update schedule: job={}", scheduledJob, e);
             }
         });
+        lastUpdatedJobs = updatedJobs;
         schedulerTime = now;
     }
 
