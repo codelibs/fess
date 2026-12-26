@@ -17,7 +17,6 @@ package org.codelibs.fess.app.web.admin.wizard;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
-import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -36,8 +35,6 @@ import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.util.ComponentUtil;
-import org.lastaflute.job.JobManager;
-import org.lastaflute.job.key.LaJobUnique;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.ruts.process.ActionRuntime;
@@ -403,18 +400,32 @@ public class AdminWizardAction extends FessAdminAction {
     @Secured({ ROLE })
     public HtmlResponse startCrawling(final StartCrawlingForm form) {
         verifyToken(this::asIndexHtml);
-        if (!processHelper.isProcessRunning()) {
-            final List<ScheduledJob> scheduledJobList = scheduledJobService.getCrawlerJobList();
-            final JobManager jobManager = ComponentUtil.getJobManager();
-            for (final ScheduledJob scheduledJob : scheduledJobList) {
-                jobManager.findJobByUniqueOf(LaJobUnique.of(scheduledJob.getId())).ifPresent(job -> {
-                    job.launchNow();
-                });
-            }
+        if (!processHelper.isProcessRunning() && startCrawlerJobs()) {
             saveInfo(messages -> messages.addSuccessStartCrawlProcess(GLOBAL));
         } else {
             saveError(messages -> messages.addErrorsFailedToStartCrawlProcess(GLOBAL));
         }
         return redirect(AdminWizardAction.class);
+    }
+
+    /**
+     * Starts the enabled crawler jobs. A job that cannot be started does not keep the others from being started.
+     *
+     * @return true if at least one job was started
+     */
+    protected boolean startCrawlerJobs() {
+        boolean started = false;
+        for (final ScheduledJob scheduledJob : scheduledJobService.getCrawlerJobList()) {
+            if (!scheduledJob.isEnabled()) {
+                continue;
+            }
+            try {
+                scheduledJob.start();
+                started = true;
+            } catch (final Exception e) {
+                logger.warn("Failed to start a crawler job: id={}, name={}", scheduledJob.getId(), scheduledJob.getName(), e);
+            }
+        }
+        return started;
     }
 }
