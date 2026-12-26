@@ -15,9 +15,15 @@
  */
 package org.codelibs.fess.app.job;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.codelibs.fess.app.service.JobLogService;
+import org.codelibs.fess.app.service.ScheduledJobService;
+import org.codelibs.fess.helper.JobHelper;
+import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.job.LaJob;
@@ -67,6 +73,83 @@ public class AllJobSchedulerTest extends UnitFessTestCase {
         assertTrue(text.startsWith("java.lang.IllegalStateException: all shards failed"));
         assertTrue(text.endsWith("(cause: java.net.ConnectException: Connection refused)"));
         assertEquals("java.lang.IllegalStateException: alone", AllJobScheduler.describe(new IllegalStateException("alone")));
+    }
+
+    /**
+     * The update time of a job is set before the job is written, so a sync can run in between and not find the job.
+     */
+    @Test
+    public void test_updateScheduledJobs_registersJobWrittenDuringPreviousSync() {
+        final JobSync sync = new JobSync(1_000_000L);
+        final ScheduledJob job = sync.newJob("job1", 1_029_990L);
+
+        sync.runAt(1_030_000L);
+        assertEquals(List.of(), sync.registered);
+
+        sync.stored.add(job);
+        sync.runAt(1_060_000L);
+        assertEquals(List.of("job1@1029990"), sync.registered);
+    }
+
+    @Test
+    public void test_updateScheduledJobs_registersEachChangeOnce() {
+        final JobSync sync = new JobSync(1_000_000L);
+        final ScheduledJob job = sync.newJob("job1", 1_010_000L);
+        sync.stored.add(job);
+
+        for (long time = 1_030_000L; time <= 1_150_000L; time += 30_000L) {
+            sync.runAt(time);
+        }
+        assertEquals(List.of("job1@1010000"), sync.registered);
+
+        job.setUpdatedTime(1_160_000L);
+        sync.runAt(1_180_000L);
+        job.setUpdatedTime(1_190_000L);
+        sync.runAt(1_210_000L);
+        sync.runAt(1_240_000L);
+        assertEquals(List.of("job1@1010000", "job1@1160000", "job1@1190000"), sync.registered);
+    }
+
+    // Runs the sync of a scheduler at given times against jobs kept in memory
+    private static class JobSync {
+        private final List<ScheduledJob> stored = new ArrayList<>();
+        private final List<String> registered = new ArrayList<>();
+        private final AllJobScheduler scheduler = new AllJobScheduler();
+        private long now;
+
+        JobSync(final long startTime) {
+            scheduler.schedulerTime = startTime;
+            scheduler.systemHelper = new SystemHelper() {
+                @Override
+                public long getCurrentTimeAsLong() {
+                    return now;
+                }
+            };
+            scheduler.scheduledJobService = new ScheduledJobService() {
+                @Override
+                public List<ScheduledJob> getScheduledJobListAfter(final long updateTime) {
+                    return stored.stream().filter(job -> job.getUpdatedTime() > updateTime).toList();
+                }
+            };
+            scheduler.jobHelper = new JobHelper() {
+                @Override
+                public void register(final ScheduledJob scheduledJob) {
+                    registered.add(scheduledJob.getId() + "@" + scheduledJob.getUpdatedTime());
+                }
+            };
+        }
+
+        ScheduledJob newJob(final String id, final long updatedTime) {
+            final ScheduledJob job = new ScheduledJob();
+            job.setId(id);
+            job.setUpdatedTime(updatedTime);
+            return job;
+        }
+
+        void runAt(final long time) {
+            now = time;
+            scheduler.updateScheduledJobs();
+        }
     }
 
     // Test job class for testing setJobClass
