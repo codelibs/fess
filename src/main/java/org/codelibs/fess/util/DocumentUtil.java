@@ -252,11 +252,18 @@ public final class DocumentUtil {
             } else if (CharUtil.isUrlChar(c)) {
                 buf.append(c);
             } else {
+                final String s;
+                if (Character.isHighSurrogate(c) && i + 1 < chars.length && Character.isLowSurrogate(chars[i + 1])) {
+                    s = new String(chars, i, 2);
+                    i++;
+                } else {
+                    s = String.valueOf(c);
+                }
                 try {
                     // URLEncoder writes a space as "+", which a path treats as a literal plus sign
-                    buf.append(URLEncoder.encode(String.valueOf(c), enc).replace("+", "%20"));
+                    buf.append(URLEncoder.encode(s, enc).replace("+", "%20"));
                 } catch (final UnsupportedEncodingException e) {
-                    buf.append(c);
+                    buf.append(s);
                 }
             }
         }

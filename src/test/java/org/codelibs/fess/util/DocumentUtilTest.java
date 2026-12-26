@@ -347,6 +347,13 @@ public class DocumentUtilTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_encodeUrl_supplementary_character() throws Exception {
+        getMockRequest().setCharacterEncoding("UTF-8");
+        assertEquals("http://example.com/%F0%9F%98%80.txt", DocumentUtil.encodeUrl("http://example.com/\uD83D\uDE00.txt"));
+        assertEquals("a%F0%A0%AE%B7b", DocumentUtil.encodeUrl("a\uD842\uDFB7b"));
+    }
+
+    @Test
     public void test_encodeUrl_percent_escape_is_not_encoded_twice() {
         assertEquals("http://example.com/a%20b/%E3%81%82.txt", DocumentUtil.encodeUrl("http://example.com/a%20b/%E3%81%82.txt"));
         assertEquals("http://example.com/a%2fb%2Fc", DocumentUtil.encodeUrl("http://example.com/a%2fb%2Fc"));
