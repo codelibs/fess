@@ -18,6 +18,7 @@ package org.codelibs.fess.setup;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -68,25 +69,27 @@ final class EngineClient implements Engine {
      * @param username the user name, empty for an engine that asks for none
      * @param password the password
      * @param certificateAuthorities a PEM file of the certificates to trust, or null for those of the JDK
+     * @param err the stream for warnings
      * @throws SetupException if the certificates cannot be read
      */
-    EngineClient(final String url, final String username, final String password, final Path certificateAuthorities) throws SetupException {
+    EngineClient(final String url, final String username, final String password, final Path certificateAuthorities, final PrintStream err)
+            throws SetupException {
         this.url = url;
         this.authorization = username.isEmpty() ? null
                 : "Basic " + Base64.getEncoder().encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8));
         final HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10));
         if (certificateAuthorities != null) {
-            builder.sslContext(trusting(certificateAuthorities));
+            builder.sslContext(trusting(certificateAuthorities, err));
         }
         this.client = builder.build();
     }
 
-    private static SSLContext trusting(final Path certificateAuthorities) throws SetupException {
+    private static SSLContext trusting(final Path certificateAuthorities, final PrintStream err) throws SetupException {
         try {
             final KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
             store.load(null, null);
             int number = 0;
-            for (final Certificate certificate : readCertificates(Files.readAllBytes(certificateAuthorities))) {
+            for (final Certificate certificate : readCertificates(certificateAuthorities, err)) {
                 store.setCertificateEntry("ca" + number++, certificate);
             }
             final TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
@@ -100,9 +103,12 @@ final class EngineClient implements Engine {
     }
 
     /**
-     * Reads the certificates as Fess does: if the file also has other data, such as a private key, the certificates before it are used.
+     * Reads the certificates as Fess does: if the file also has other data, such as a private key, the certificates before it are used and
+     * a warning says so.
      */
-    static Collection<? extends Certificate> readCertificates(final byte[] content) throws CertificateException {
+    static Collection<? extends Certificate> readCertificates(final Path file, final PrintStream err)
+            throws IOException, CertificateException {
+        final byte[] content = Files.readAllBytes(file);
         final CertificateFactory factory = CertificateFactory.getInstance("X.509");
         try {
             return factory.generateCertificates(new ByteArrayInputStream(content));
@@ -118,6 +124,8 @@ final class EngineClient implements Engine {
                     throw e;
                 }
             }
+            err.println("warning: " + file + " has data other than valid certificates. Only the " + certificates.size()
+                    + " certificate(s) before it are used.");
             return certificates;
         }
     }
