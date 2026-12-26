@@ -191,11 +191,14 @@ public class AdminWizardAction extends FessAdminAction {
             } else if (CharUtil.isUrlChar(c)) {
                 buf.append(c);
             } else {
+                // both halves of a surrogate pair are encoded together
+                final String s = Character.toString(configPath.codePointAt(i));
+                i += s.length() - 1;
                 try {
-                    buf.append(URLEncoder.encode(String.valueOf(c), Constants.UTF_8));
+                    buf.append(URLEncoder.encode(s, Constants.UTF_8));
                 } catch (final UnsupportedEncodingException e) {
                     // UTF-8 should always be supported, but log if it somehow isn't
-                    logger.warn("UTF-8 encoding not supported - this should not happen: char={}", c, e);
+                    logger.warn("UTF-8 encoding not supported - this should not happen: char={}", s, e);
                 }
             }
         }

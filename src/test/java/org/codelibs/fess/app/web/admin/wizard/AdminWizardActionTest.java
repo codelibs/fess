@@ -66,6 +66,31 @@ public class AdminWizardActionTest extends UnitFessTestCase {
         }
     }
 
+    @Test
+    public void test_crawlingConfigInternal_encodesPath() {
+        assertEquals("https://example.com/%E3%81%82%20b", encodeCrawlingPath("https://example.com/あ b"));
+        assertEquals("https://example.com/a%F0%9F%98%80b", encodeCrawlingPath("https://example.com/a\uD83D\uDE00b"));
+    }
+
+    // Returns the encoded path crawlingConfigInternal passes to convertCrawlingPath, and stops before anything is stored
+    private String encodeCrawlingPath(final String path) {
+        final AdminWizardAction action = new AdminWizardAction() {
+            @Override
+            protected String convertCrawlingPath(final String encodedPath) {
+                throw new IllegalStateException(encodedPath);
+            }
+        };
+        final CrawlingConfigForm form = new CrawlingConfigForm();
+        form.crawlingConfigName = "test";
+        form.crawlingConfigPath = path;
+        try {
+            action.crawlingConfigInternal(form);
+        } catch (final IllegalStateException e) {
+            return e.getMessage();
+        }
+        return null;
+    }
+
     // ==================================================================================
     //                                                            convertCrawlingPath Tests
     //                                                            =========================

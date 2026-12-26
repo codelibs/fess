@@ -190,6 +190,16 @@ public class ViewHelperTest extends UnitFessTestCase {
         assertUrlLink("ftp:/home/taro/%E3%81%82.txt", //
                 "file://home/taro/%E3%81%82.txt");
 
+        pathMapping = new PathMapping();
+        pathMapping.setRegex("smb://server/");
+        pathMapping.setReplacement("http://server/");
+        ComponentUtil.getPathMappingHelper().cachedPathMappingList.add(pathMapping);
+        // smb->http
+        assertUrlLink("smb://server/share/あ.txt", //
+                "http://server/share/%E3%81%82.txt");
+        assertUrlLink("smb://server/share/a\uD83D\uDE00b.txt", //
+                "http://server/share/a%F0%9F%98%80b.txt");
+
         assertUrlLink(null, "#not-found-docId");
         assertUrlLink("", "#not-found-docId");
         assertUrlLink(" ", "#not-found-docId");

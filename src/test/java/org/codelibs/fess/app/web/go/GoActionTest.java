@@ -341,6 +341,11 @@ public class GoActionTest extends UnitFessTestCase {
         assertEquals("", goAction.toFragment("%23section", "https://intranet.example.com/a#already"));
     }
 
+    @Test
+    public void test_toFragment_supplementaryCharacter() {
+        assertEquals("#a%F0%9F%98%80b", goAction.toFragment("%23a%F0%9F%98%80b", "https://intranet.example.com"));
+    }
+
     /**
      * An absent {@code hash} is optional and must be reported as absent rather than throwing.
      *

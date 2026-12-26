@@ -468,14 +468,18 @@ public class ViewHelper {
             //  smb/ftp->http
             // encode
             final StringBuilder buf = new StringBuilder(url.length() + 100);
-            for (final char c : url.toCharArray()) {
+            for (int i = 0; i < url.length(); i++) {
+                final char c = url.charAt(i);
                 if (CharUtil.isUrlChar(c)) {
                     buf.append(c);
                 } else {
+                    // both halves of a surrogate pair are encoded together
+                    final String s = Character.toString(url.codePointAt(i));
+                    i += s.length() - 1;
                     try {
-                        buf.append(URLEncoder.encode(String.valueOf(c), urlLinkEncoding));
+                        buf.append(URLEncoder.encode(s, urlLinkEncoding));
                     } catch (final UnsupportedEncodingException e) {
-                        buf.append(c);
+                        buf.append(s);
                     }
                 }
             }
