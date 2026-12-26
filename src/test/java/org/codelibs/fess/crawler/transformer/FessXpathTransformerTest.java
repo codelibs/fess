@@ -2234,4 +2234,30 @@ public class FessXpathTransformerTest extends UnitFessTestCase {
             appender.detach();
         }
     }
+
+    @Test
+    public void test_addChildUrlFromTagAttribute_queryOnly() throws Exception {
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        final String[][] cases = { //
+                { "http://example.com/dir/list.html", "?page=2", "http://example.com/dir/list.html?page=2" },
+                { "http://example.com/dir/list.html?page=1&q=a/b#top", "?page=2", "http://example.com/dir/list.html?page=2" },
+                { "http://example.com/dir/", "?page=2", "http://example.com/dir/?page=2" },
+                { "http://example.com", "?page=2", "http://example.com/?page=2" },
+                { "http://user:pass@example.com:8080/list", "?page=2", "http://user:pass@example.com:8080/list?page=2" },
+                { "file:/tmp/dir/list.html", "?page=2", "file:/tmp/dir/list.html?page=2" },
+                { "http://example.com/dir/list.html?page=1", "other.html", "http://example.com/dir/other.html" } };
+        for (final String[] values : cases) {
+            final List<String> urlList = new ArrayList<>();
+            transformer.addChildUrlFromTagAttribute(urlList, new URL(values[0]), values[1], "UTF-8");
+            assertEquals(List.of(values[2]), urlList);
+        }
+    }
+
+    @Test
+    public void test_getURL_queryOnly() throws Exception {
+        final FessXpathTransformer transformer = new FessXpathTransformer();
+        assertEquals("http://example.com/dir/page.html?v=2",
+                transformer.getURL("http://example.com/dir/page.html?v=1", "?v=2").toExternalForm());
+        assertEquals("http://example.com/dir/page.html?v=2", transformer.normalizeCanonicalUrl("http://example.com/dir/page.html", "?v=2"));
+    }
 }

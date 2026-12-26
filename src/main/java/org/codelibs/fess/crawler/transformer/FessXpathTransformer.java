@@ -44,6 +44,7 @@ import javax.xml.xpath.XPathEvaluationResult;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathNodes;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.io.InputStreamUtil;
@@ -832,7 +833,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
         try {
             final URL u = new URL(baseUrl);
             final String resolveTarget = canonicalUrl.startsWith(":") ? u.getProtocol() + canonicalUrl : canonicalUrl;
-            return new URL(u, resolveTarget).toString();
+            return resolveUrl(u, resolveTarget).toString();
         } catch (final MalformedURLException e) {
             logger.warn("Invalid canonical URL: baseUrl={}, canonicalUrl={}", CredentialUrlUtil.removeUserInfo(baseUrl),
                     CredentialUrlUtil.removeUserInfoInText(canonicalUrl), e);
@@ -1273,7 +1274,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
         final String urlValue = attrValue.trim();
         String u = null;
         try {
-            final URL childUrl = new URL(url, urlValue.startsWith(":") ? url.getProtocol() + urlValue : urlValue);
+            final URL childUrl = resolveUrl(url, urlValue.startsWith(":") ? url.getProtocol() + urlValue : urlValue);
             String childUrlStr = childUrl.toExternalForm();
             final String path = childUrl.getPath();
             if (path != null && path.startsWith("/../")) {
@@ -1458,6 +1459,25 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
     }
 
     /**
+     * Resolves a relative reference against a base URL. A reference that starts with its query keeps the path of the
+     * base (RFC 3986, section 5.2.2), which {@link URL#URL(URL, String)} would cut back to its directory.
+     *
+     * @param base the base URL
+     * @param reference the relative or absolute reference
+     * @return the resolved URL
+     * @throws MalformedURLException if the URL is malformed
+     */
+    protected static URL resolveUrl(final URL base, final String reference) throws MalformedURLException {
+        if (!reference.startsWith("?")) {
+            return new URL(base, reference);
+        }
+        final String baseValue = base.toExternalForm();
+        final int end = StringUtils.indexOfAny(baseValue, '?', '#');
+        final String head = end < 0 ? baseValue : baseValue.substring(0, end);
+        return new URL(base, (base.getPath().isEmpty() ? head + "/" : head) + reference);
+    }
+
+    /**
      * Creates a URL object from the current URL and a relative or absolute URL string.
      *
      * @param currentUrl the current URL as base
@@ -1476,7 +1496,7 @@ public class FessXpathTransformer extends XpathTransformer implements FessTransf
                 return new URL(protocol + ":" + url);
             }
             if (url.startsWith("/") || url.indexOf(':') == -1) {
-                return new URL(new URL(currentUrl), url);
+                return resolveUrl(new URL(currentUrl), url);
             }
             return new URL(url);
         }
