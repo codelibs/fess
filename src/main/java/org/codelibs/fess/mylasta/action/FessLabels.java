@@ -1487,6 +1487,12 @@ public class FessLabels extends UserMessages {
     /** The key of the message: Crawler Status */
     public static final String LABELS_crawling_info_CrawlerStatus = "{labels.crawling_info_CrawlerStatus}";
 
+    /** The key of the message: Crawler Errors */
+    public static final String LABELS_crawling_info_CrawlerErrors = "{labels.crawling_info_CrawlerErrors}";
+
+    /** The key of the message: Skipped Crawl Configs */
+    public static final String LABELS_crawling_info_CrawlerSkippedConfigs = "{labels.crawling_info_CrawlerSkippedConfigs}";
+
     /** The key of the message: Crawl Execution Time (Web/File) */
     public static final String LABELS_crawling_info_WebFsCrawlExecTime = "{labels.crawling_info_WebFsCrawlExecTime}";
 

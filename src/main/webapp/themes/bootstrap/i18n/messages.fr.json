@@ -64,6 +64,7 @@
   "chat.thinking": "En train de réfléchir...",
   "error.network": "Erreur réseau. Veuillez vérifier votre connexion.",
   "error.server": "Erreur serveur. Veuillez réessayer plus tard.",
+  "error.rebuild_in_progress": "Aucune modification n'est acceptée pendant la reconstruction des index de configuration. Réessayez une fois la reconstruction terminée.",
   "error.auth_required": "Veuillez vous connecter pour continuer.",
   "error.rate_limit": "Trop de requêtes. Veuillez ralentir.",
   "error.auth_error": "Le service de chat n'est pas configuré correctement. Veuillez contacter votre administrateur.",

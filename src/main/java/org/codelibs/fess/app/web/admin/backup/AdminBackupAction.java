@@ -51,6 +51,7 @@ import org.apache.logging.log4j.Logger;
 import org.codelibs.core.exception.IORuntimeException;
 import org.codelibs.core.io.CopyUtil;
 import org.codelibs.core.lang.StringUtil;
+import org.codelibs.core.misc.DynamicProperties;
 import org.codelibs.core.misc.Pair;
 import org.codelibs.curl.CurlResponse;
 import org.codelibs.fess.Constants;
@@ -442,12 +443,15 @@ public class AdminBackupAction extends FessAdminAction {
         }
 
         try (final InputStream in = new FileInputStream(tempFile)) {
-            ComponentUtil.getSystemProperties().load(in);
+            final DynamicProperties systemProperties = ComponentUtil.getSystemProperties();
+            systemProperties.load(in);
+            // load() only replaces the values in memory, so they are lost on restart unless the file is written
+            systemProperties.store();
 
             if (logger.isInfoEnabled()) {
                 logger.info("System properties import completed successfully: fileName={}", fileName);
             }
-        } catch (final IOException e) {
+        } catch (final Exception e) {
             logger.warn("Failed to import system.properties file: fileName={}, error={}", fileName, e.getMessage(), e);
         } finally {
             deleteTempFile(tempFile);

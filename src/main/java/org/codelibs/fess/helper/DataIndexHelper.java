@@ -36,6 +36,7 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exentity.DataConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.lastaflute.core.security.exception.CipherFailureException;
 import org.codelibs.fesen.opensearch.index.query.BoolQueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilder;
 import org.codelibs.fesen.opensearch.index.query.QueryBuilders;
@@ -398,6 +399,10 @@ public class DataIndexHelper {
                     succeeded = true;
                 } catch (final Throwable e) {
                     logger.error("Failed to process a data crawling: {}", dataConfig.getName(), e);
+                    if (e instanceof CipherFailureException) {
+                        // the job does not fail for a data crawl, so its result has to name the config
+                        ComponentUtil.getCrawlingInfoHelper().addSkippedConfig(dataConfig.getName(), dataConfig.getId());
+                    }
                     storeFailureUrl(e);
                 } finally {
                     boolean committed = false;

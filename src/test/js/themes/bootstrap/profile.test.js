@@ -246,6 +246,21 @@ describe("attach (submit)", () => {
     expect(auth.promptLogin).not.toHaveBeenCalled();
   });
 
+  it("says that the change is not accepted during a rebuild and keeps the session", async () => {
+    api.post.mockRejectedValue({ name: "ApiError", code: "service_unavailable", httpStatus: 503, details: { reason: "rebuild_in_progress" } });
+    mountProfile();
+    setPasswords("current", "newpass1", "newpass1");
+
+    submitForm();
+
+    const err = document.getElementById("profile-error");
+    await vi.waitFor(() => expect(err.classList.contains("d-none")).toBe(false));
+    expect(err.textContent).toBe("error.rebuild_in_progress");
+    expect(auth.endSession).not.toHaveBeenCalled();
+    expect(auth.promptLogin).not.toHaveBeenCalled();
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the localized API error when the request rejects", async () => {
     api.post.mockRejectedValue({ code: "RATE_LIMITED" });
     mountProfile();
@@ -501,6 +516,54 @@ describe("passkey section", () => {
     expect(api.del).toHaveBeenCalledWith("/auth/passkey/Ag");
     expect(document.getElementById("passkey-success").textContent).toBe("profile.passkey_deleted");
     expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  const REBUILD = { name: "ApiError", code: "service_unavailable", httpStatus: 503, details: { reason: "rebuild_in_progress" } };
+
+  it("says that a registration is not accepted during a rebuild, without asking the browser", async () => {
+    api.post.mockRejectedValue(REBUILD);
+    await mountAndLoad();
+
+    submitPasskeyForm("My phone", "secret");
+    await flush();
+
+    expect(create).not.toHaveBeenCalled();
+    expect(document.getElementById("passkey-error").textContent).toBe("error.rebuild_in_progress");
+    expect(auth.endSession).not.toHaveBeenCalled();
+  });
+
+  it("says so too when the rebuild starts before the verification", async () => {
+    api.post.mockImplementation(async (path) => {
+      if (path === "/auth/passkey/register/options") return { challenge: "AQI", user: { id: "AwQ" } };
+      throw REBUILD;
+    });
+    create.mockResolvedValue({
+      id: "AQ", rawId: new Uint8Array([1]).buffer, type: "public-key",
+      response: { clientDataJSON: new Uint8Array([2]).buffer, attestationObject: new Uint8Array([3]).buffer },
+      getClientExtensionResults: () => ({}),
+    });
+    await mountAndLoad();
+
+    submitPasskeyForm("My phone", "secret");
+    await flush();
+
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(document.getElementById("passkey-error").textContent).toBe("error.rebuild_in_progress");
+    expect(document.getElementById("passkey-success").classList.contains("d-none")).toBe(true);
+  });
+
+  it("says that a deletion is not accepted during a rebuild and keeps the passkey listed", async () => {
+    api.del.mockRejectedValue(REBUILD);
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    await mountAndLoad();
+
+    document.querySelector("#passkey-list li button").click();
+    await flush();
+
+    expect(document.getElementById("passkey-error").textContent).toBe("error.rebuild_in_progress");
+    expect(document.getElementById("passkey-error").classList.contains("d-none")).toBe(false);
+    expect(document.querySelectorAll("#passkey-list li").length).toBe(2);
+    expect(auth.endSession).not.toHaveBeenCalled();
   });
 
   it("deletes with a new token when the token of the same user went stale", async () => {

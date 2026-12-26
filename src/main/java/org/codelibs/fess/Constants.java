@@ -390,6 +390,9 @@ public class Constants extends CoreLibConstants {
     /** Info map key for crawler error information. */
     public static final String CRAWLER_ERRORS = "CrawlerErrors";
 
+    /** The crawl configs that were not crawled because they could not be set up. */
+    public static final String CRAWLER_SKIPPED_CONFIGS = "CrawlerSkippedConfigs";
+
     /** Info map key for crawler start time. */
     public static final String CRAWLER_START_TIME = "CrawlerStartTime";
 

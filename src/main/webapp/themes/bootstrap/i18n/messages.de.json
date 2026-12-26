@@ -64,6 +64,7 @@
   "chat.thinking": "Denke nach...",
   "error.network": "Netzwerkfehler. Bitte Verbindung prüfen.",
   "error.server": "Serverfehler. Bitte später erneut versuchen.",
+  "error.rebuild_in_progress": "Während die Konfigurationsindizes neu aufgebaut werden, sind keine Änderungen möglich. Versuchen Sie es nach Abschluss erneut.",
   "error.auth_required": "Bitte anmelden, um fortzufahren.",
   "error.rate_limit": "Zu viele Anfragen. Bitte langsamer vorgehen.",
   "error.auth_error": "Der Chat-Dienst ist nicht richtig eingerichtet. Bitte wenden Sie sich an Ihren Administrator.",

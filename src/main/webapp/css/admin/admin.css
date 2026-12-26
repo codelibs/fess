@@ -767,11 +767,11 @@ a[data-toggle="collapse"][href="#listSearchForm"][aria-expanded="true"] { color:
 .login-card-body { padding: 1.75rem 1.5rem; }
 .login-box-msg { margin: 0 0 1.25rem; text-align: center; color: var(--ink-2); font-size: 1.05rem; font-weight: 600; }
 
-/* the login logo is dark ink on transparent: lift it on the dark theme */
+/* the login logo has navy letters: the dark theme takes the sidebar's one, with white letters and the same orange band */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .login-logo img { filter: brightness(0) invert(1); }
+  :root:not([data-theme="light"]) .login-logo img { content: url("../../images/logo-head.png"); }
 }
-:root[data-theme="dark"] .login-logo img { filter: brightness(0) invert(1); }
+:root[data-theme="dark"] .login-logo img { content: url("../../images/logo-head.png"); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

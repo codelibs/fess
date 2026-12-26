@@ -20,10 +20,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.cert.CertificateException;
@@ -41,6 +45,7 @@ import javax.net.ssl.X509TrustManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.sun.net.httpserver.HttpServer;
 
@@ -58,6 +63,11 @@ public class EngineClientTest {
     private HttpServer server;
 
     private EngineClient client;
+
+    private final ByteArrayOutputStream err = new ByteArrayOutputStream();
+
+    @TempDir
+    Path directory;
 
     @BeforeEach
     public void startServer() throws IOException, SetupException {
@@ -77,7 +87,7 @@ public class EngineClientTest {
             }
         });
         server.start();
-        client = new EngineClient("http://127.0.0.1:" + server.getAddress().getPort(), "admin", "pa:ss", null);
+        client = new EngineClient("http://127.0.0.1:" + server.getAddress().getPort(), "admin", "pa:ss", null, warnings());
     }
 
     @AfterEach
@@ -148,9 +158,24 @@ public class EngineClientTest {
         final String certificates = pem("CERTIFICATE", issuers[0].getEncoded()) + pem("CERTIFICATE", issuers[1].getEncoded());
         final String key = pem("PRIVATE KEY", KeyPairGenerator.getInstance("EC").generateKeyPair().getPrivate().getEncoded());
         final List<X509Certificate> expected = List.of(issuers[0], issuers[1]);
-        assertEquals(expected, List.copyOf(EngineClient.readCertificates(certificates.getBytes(StandardCharsets.UTF_8))));
-        assertEquals(expected, List.copyOf(EngineClient.readCertificates((certificates + key).getBytes(StandardCharsets.UTF_8))));
-        assertThrows(CertificateException.class, () -> EngineClient.readCertificates(key.getBytes(StandardCharsets.UTF_8)));
+        final Path file = directory.resolve("ca.pem");
+
+        Files.writeString(file, certificates);
+        assertEquals(expected, List.copyOf(EngineClient.readCertificates(file, warnings())));
+        assertEquals("", err.toString(StandardCharsets.UTF_8));
+
+        Files.writeString(file, key);
+        assertThrows(CertificateException.class, () -> EngineClient.readCertificates(file, warnings()));
+        assertEquals("", err.toString(StandardCharsets.UTF_8));
+
+        Files.writeString(file, certificates + key);
+        assertEquals(expected, List.copyOf(EngineClient.readCertificates(file, warnings())));
+        assertEquals("warning: " + file + " has data other than valid certificates. Only the 2 certificate(s) before it are used.",
+                err.toString(StandardCharsets.UTF_8).strip());
+    }
+
+    private PrintStream warnings() {
+        return new PrintStream(err, true, StandardCharsets.UTF_8);
     }
 
     private static String pem(final String type, final byte[] content) {

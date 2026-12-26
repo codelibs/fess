@@ -64,6 +64,7 @@
   "chat.thinking": "Sto pensando...",
   "error.network": "Errore di rete. Controllare la connessione.",
   "error.server": "Errore del server. Riprovare più tardi.",
+  "error.rebuild_in_progress": "Le modifiche non sono accettate durante la ricostruzione degli indici di configurazione. Riprovare al termine della ricostruzione.",
   "error.auth_required": "Accedere per continuare.",
   "error.rate_limit": "Troppe richieste. Rallentare.",
   "error.auth_error": "Il servizio di chat non è configurato correttamente. Contattare l'amministratore del sito.",

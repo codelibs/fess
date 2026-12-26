@@ -64,6 +64,7 @@
   "chat.thinking": "Thinking...",
   "error.network": "Network error. Please check your connection.",
   "error.server": "Server error. Try again later.",
+  "error.rebuild_in_progress": "Changes are not accepted while the configuration indices are being rebuilt. Try again after the rebuild finishes.",
   "error.auth_required": "Please log in to continue.",
   "error.rate_limit": "Too many requests. Please slow down.",
   "error.auth_error": "The chat service is not set up correctly. Please contact your administrator.",

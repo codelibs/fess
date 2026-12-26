@@ -346,7 +346,7 @@ public final class FessSetup {
                 + (settings.keyFromEnvironment() ? "the environment)" : "this file)"));
         out.println("System properties  " + systemProperties + (Files.isRegularFile(systemProperties) ? "" : " (not found)"));
         final EngineClient engine =
-                new EngineClient(settings.engineUrl(), settings.username(), settings.password(), settings.certificateAuthorities());
+                new EngineClient(settings.engineUrl(), settings.username(), settings.password(), settings.certificateAuthorities(), err);
         engine.ping();
         final CipherKeyMigration.Report report =
                 new CipherKeyMigration(engine, new KeyConverter(new StoredValueCipher(oldKey), new StoredValueCipher(settings.key())),
@@ -1079,8 +1079,8 @@ public final class FessSetup {
 
         out.println("Engine  " + url + (pluginless ? "  (search_engine.type=" + engineType + ")" : ""));
         try {
-            final EngineClient engine = settings == null ? new EngineClient(url, "", "", null)
-                    : new EngineClient(url, settings.username(), settings.password(), settings.certificateAuthorities());
+            final EngineClient engine = settings == null ? new EngineClient(url, "", "", null, err)
+                    : new EngineClient(url, settings.username(), settings.password(), settings.certificateAuthorities(), err);
             engine.ping();
             checks.add(new Diagnostics.Check(Diagnostics.Status.OK, "reachable", "yes"));
             final ComponentDefinition opensearch = definitions.get("opensearch");

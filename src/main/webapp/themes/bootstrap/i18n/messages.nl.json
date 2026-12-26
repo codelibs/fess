@@ -64,6 +64,7 @@
   "chat.thinking": "Nadenken...",
   "error.network": "Netwerkfout. Controleer uw verbinding.",
   "error.server": "Serverfout. Probeer het later opnieuw.",
+  "error.rebuild_in_progress": "Wijzigingen worden niet geaccepteerd terwijl de configuratie-indexen opnieuw worden opgebouwd. Probeer het opnieuw nadat dit is voltooid.",
   "error.auth_required": "Log in om door te gaan.",
   "error.rate_limit": "Te veel verzoeken. Vertraag alstublieft.",
   "error.auth_error": "De chatservice is niet juist geconfigureerd. Neem contact op met uw sitebeheerder.",

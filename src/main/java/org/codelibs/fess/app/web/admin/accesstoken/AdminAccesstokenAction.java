@@ -35,6 +35,7 @@ import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.config.exentity.AccessToken;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.RenderDataUtil;
+import org.codelibs.fess.util.ServerTimeDateConverter;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
 import org.lastaflute.web.Execute;
@@ -216,7 +217,7 @@ public class AdminAccesstokenAction extends FessAdminAction {
                     copyBeanToBean(entity, form,
                             copyOp -> copyOp.exclude(Constants.PERMISSIONS, EXPIRED_TIME)
                                     .excludeNull()
-                                    .dateConverter(Constants.DEFAULT_DATETIME_FORMAT, EXPIRES));
+                                    .converter(new ServerTimeDateConverter(Constants.DEFAULT_DATETIME_FORMAT), EXPIRES));
                     final PermissionHelper permissionHelper = ComponentUtil.getPermissionHelper();
                     form.permissions = stream(entity.getPermissions()).get(stream -> stream.map(permissionHelper::decode)
                             .filter(StringUtil::isNotBlank)
@@ -239,8 +240,8 @@ public class AdminAccesstokenAction extends FessAdminAction {
         validate(form, messages -> {}, this::asListHtml);
         final String id = form.id;
         accessTokenService.getAccessToken(id).ifPresent(entity -> {
-            copyBeanToBean(entity, form,
-                    op -> op.exclude(Constants.PERMISSIONS, EXPIRED_TIME).dateConverter(Constants.DEFAULT_DATETIME_FORMAT, EXPIRES));
+            copyBeanToBean(entity, form, op -> op.exclude(Constants.PERMISSIONS, EXPIRED_TIME)
+                    .converter(new ServerTimeDateConverter(Constants.DEFAULT_DATETIME_FORMAT), EXPIRES));
             final PermissionHelper permissionHelper = ComponentUtil.getPermissionHelper();
             form.permissions = stream(entity.getPermissions()).get(stream -> stream.map(permissionHelper::decode)
                     .filter(StringUtil::isNotBlank)
@@ -383,7 +384,7 @@ public class AdminAccesstokenAction extends FessAdminAction {
             BeanUtil.copyBeanToBean(form, entity,
                     op -> op.exclude(Constants.COMMON_CONVERSION_RULE)
                             .exclude(TOKEN, Constants.PERMISSIONS, EXPIRED_TIME)
-                            .dateConverter(Constants.DEFAULT_DATETIME_FORMAT, EXPIRES));
+                            .converter(new ServerTimeDateConverter(Constants.DEFAULT_DATETIME_FORMAT), EXPIRES));
             entity.setPermissions(encodePermissions(form.permissions));
             return entity;
         });

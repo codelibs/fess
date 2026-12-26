@@ -15,17 +15,22 @@
  */
 package org.codelibs.fess.app.web.admin.backup;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringWriter;
 import java.io.Serializable;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
@@ -36,6 +41,7 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
 import org.codelibs.core.io.ResourceUtil;
+import org.codelibs.core.misc.DynamicProperties;
 import org.codelibs.fess.app.web.base.FessBaseAction;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.entity.FessUser;
@@ -393,6 +399,37 @@ public class AdminBackupActionTest extends UnitFessTestCase {
     // ===================================================================================
     //                                                                            Helpers
     //                                                                            =======
+
+    /** A restored system.properties is written to the file, so that it is still there after a restart. */
+    @Test
+    public void test_importSystemProperties_writesTheFile() throws Exception {
+        final DynamicProperties systemProperties = ComponentUtil.getSystemProperties();
+        final Map<String, String> original = new HashMap<>();
+        systemProperties.stringPropertyNames().forEach(key -> original.put(key, systemProperties.getProperty(key)));
+        final Field field = DynamicProperties.class.getDeclaredField("propertiesFile");
+        field.setAccessible(true);
+        final File file = (File) field.get(systemProperties);
+        final File uploaded = File.createTempFile("fess_restore_", ".tmp");
+        try {
+            Files.writeString(uploaded.toPath(), "restored.key=restored\n");
+            final Method method = AdminBackupAction.class.getDeclaredMethod("importSystemProperties", String.class, File.class);
+            method.setAccessible(true);
+
+            method.invoke(newAction(), "system.properties", uploaded);
+
+            final Properties stored = new Properties();
+            try (InputStream in = Files.newInputStream(file.toPath())) {
+                stored.load(in);
+            }
+            assertEquals("restored", stored.getProperty("restored.key"));
+            assertFalse(uploaded.exists());
+        } finally {
+            uploaded.delete();
+            systemProperties.clear();
+            original.forEach(systemProperties::setProperty);
+            systemProperties.store();
+        }
+    }
 
     private AdminBackupAction newAction() throws Exception {
         final AdminBackupAction action = new AdminBackupAction() {
