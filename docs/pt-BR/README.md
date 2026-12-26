@@ -55,14 +55,14 @@ Além do script do [Início rápido](#início-rápido), você pode executar os a
 
 ```bash
 mkdir fess-docker && cd fess-docker
-curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/main/compose/compose.yaml
-curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/main/compose/compose-opensearch3.yaml
+curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/v15.10.0-2/compose/compose.yaml
+curl -OL https://raw.githubusercontent.com/codelibs/docker-fess/v15.10.0-2/compose/compose-opensearch3.yaml
 docker compose -f compose.yaml -f compose-opensearch3.yaml up -d
 ```
 
 A primeira execução baixa as imagens. Depois, aguarde alguns minutos até que os serviços sejam iniciados. Para interrompê-los, execute `docker compose -f compose.yaml -f compose-opensearch3.yaml down`.
 
-No Linux, o OpenSearch precisa de um valor maior de `vm.max_map_count`; consulte [Instalação com Docker](https://fess.codelibs.org/stable/install/install-docker.html). Para outras configurações, incluindo o modo de busca com IA com um LLM, consulte os [arquivos do Compose no docker-fess](https://github.com/codelibs/docker-fess/tree/main/compose).
+No Linux, o OpenSearch precisa de um valor maior de `vm.max_map_count`; consulte [Instalação com Docker](https://fess.codelibs.org/stable/install/install-docker.html). Para outras configurações, incluindo o modo de busca com IA com um LLM, consulte os [arquivos do Compose no docker-fess](https://github.com/codelibs/docker-fess/tree/v15.10.0-2/compose).
 
 ### Pacote ZIP
 
