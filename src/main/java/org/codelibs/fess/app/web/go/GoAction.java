@@ -259,12 +259,16 @@ public class GoAction extends FessSearchAction {
             return StringUtil.EMPTY;
         }
         final StringBuilder buf = new StringBuilder(value.length() + 100);
-        for (final char c : value.toCharArray()) {
+        for (int i = 0; i < value.length(); i++) {
+            final char c = value.charAt(i);
             if (CharUtil.isUrlChar(c) || c == ' ') {
                 buf.append(c);
             } else {
+                // both halves of a surrogate pair are encoded together
+                final String s = Character.toString(value.codePointAt(i));
+                i += s.length() - 1;
                 try {
-                    buf.append(URLEncoder.encode(String.valueOf(c), Constants.UTF_8));
+                    buf.append(URLEncoder.encode(s, Constants.UTF_8));
                 } catch (final UnsupportedEncodingException e) {
                     // NOP
                 }
