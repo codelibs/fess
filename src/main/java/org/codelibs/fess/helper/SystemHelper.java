@@ -357,6 +357,9 @@ public class SystemHelper {
                 final char c = path.charAt(i);
                 if (CharUtil.isUrlChar(c) || c == '^' || c == '{' || c == '}' || c == '|' || c == '\\') {
                     buf.append(c);
+                } else if (Character.isHighSurrogate(c) && i + 1 < path.length() && Character.isLowSurrogate(path.charAt(i + 1))) {
+                    buf.append(URLEncoder.encode(path.substring(i, i + 2), filterPathEncoding));
+                    i++;
                 } else {
                     buf.append(URLEncoder.encode(String.valueOf(c), filterPathEncoding));
                 }
