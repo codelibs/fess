@@ -836,6 +836,13 @@ public class SystemHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_encodeUrlFilter_supplementaryCharacter() {
+        systemHelper.filterPathEncoding = "UTF-8";
+        assertEquals("/docs/%F0%9F%98%80.*", systemHelper.encodeUrlFilter("/docs/\uD83D\uDE00.*"));
+        assertEquals("a%F0%A0%AE%B7b", systemHelper.encodeUrlFilter("a\uD842\uDFB7b"));
+    }
+
+    @Test
     public void test_normalizeHtmlLang() {
         assertEquals("ja", systemHelper.normalizeHtmlLang("ja"));
 
