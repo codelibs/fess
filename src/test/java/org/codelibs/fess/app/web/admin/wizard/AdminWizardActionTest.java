@@ -15,8 +15,13 @@
  */
 package org.codelibs.fess.app.web.admin.wizard;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.codelibs.fess.app.service.ScheduledJobService;
 import org.codelibs.fess.helper.ProtocolHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -89,6 +94,62 @@ public class AdminWizardActionTest extends UnitFessTestCase {
             return e.getMessage();
         }
         return null;
+    }
+
+    @Test
+    public void test_startCrawlerJobs_skipsDisabledJob() {
+        final List<String> startedJobs = new ArrayList<>();
+
+        assertTrue(startCrawlerJobs(createJob("job1", false, startedJobs), createJob("job2", true, startedJobs)));
+        assertEquals(List.of("job2"), startedJobs);
+    }
+
+    @Test
+    public void test_startCrawlerJobs_continuesAfterFailure() {
+        final List<String> startedJobs = new ArrayList<>();
+        final ScheduledJob failingJob = new ScheduledJob() {
+            @Override
+            public void start() {
+                throw new IllegalStateException("already unscheduled");
+            }
+        };
+        failingJob.setId("job1");
+        failingJob.setAvailable(true);
+
+        assertTrue(startCrawlerJobs(failingJob, createJob("job2", true, startedJobs)));
+        assertEquals(List.of("job2"), startedJobs);
+        assertFalse(startCrawlerJobs(failingJob));
+    }
+
+    @Test
+    public void test_startCrawlerJobs_noEnabledJob() {
+        final List<String> startedJobs = new ArrayList<>();
+
+        assertFalse(startCrawlerJobs(createJob("job1", false, startedJobs)));
+        assertTrue(startedJobs.isEmpty());
+    }
+
+    private static boolean startCrawlerJobs(final ScheduledJob... jobs) {
+        final AdminWizardAction action = new AdminWizardAction();
+        action.scheduledJobService = new ScheduledJobService() {
+            @Override
+            public List<ScheduledJob> getCrawlerJobList() {
+                return List.of(jobs);
+            }
+        };
+        return action.startCrawlerJobs();
+    }
+
+    private static ScheduledJob createJob(final String id, final boolean available, final List<String> startedJobs) {
+        final ScheduledJob scheduledJob = new ScheduledJob() {
+            @Override
+            public void start() {
+                startedJobs.add(getId());
+            }
+        };
+        scheduledJob.setId(id);
+        scheduledJob.setAvailable(available);
+        return scheduledJob;
     }
 
     // ==================================================================================
