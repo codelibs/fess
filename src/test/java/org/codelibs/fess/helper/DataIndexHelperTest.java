@@ -337,6 +337,65 @@ public class DataIndexHelperTest extends UnitFessTestCase {
         assertFalse("stale documents must not be deleted after a failed commit", deleted.get());
     }
 
+    @Test
+    public void test_process_deletesStaleDocumentsAfterASuccessfulCrawl() {
+        assertTrue("stale documents must be deleted after a successful crawl", runProcessAndCheckSweep(new FastMockDataStore()));
+    }
+
+    @Test
+    public void test_process_keepsStaleDocumentsWhenTheDataStoreFails() {
+        final DataStore failingStore = new FastMockDataStore() {
+            @Override
+            public void store(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams params) {
+                throw new IllegalStateException("source unreachable");
+            }
+        };
+
+        assertFalse("stale documents must not be deleted after a failed crawl", runProcessAndCheckSweep(failingStore));
+    }
+
+    @Test
+    public void test_process_keepsStaleDocumentsWhenTheCrawlIsStopped() {
+        final DataStore stoppedStore = new FastMockDataStore() {
+            @Override
+            public void store(final DataConfig dataConfig, final IndexUpdateCallback callback, final DataStoreParams params) {
+                ComponentUtil.getSystemHelper().setForceStop(true);
+            }
+        };
+
+        assertFalse("stale documents must not be deleted after a stopped crawl", runProcessAndCheckSweep(stoppedStore));
+    }
+
+    private boolean runProcessAndCheckSweep(final DataStore dataStore) {
+        ComponentUtil.register(new DataStoreFactory() {
+            @Override
+            public DataStore getDataStore(final String name) {
+                return dataStore;
+            }
+        }, "dataStoreFactory");
+        ComponentUtil.register(new FailureUrlService() {
+            @Override
+            public FailureUrl store(final CrawlingConfig crawlingConfig, final String errorName, final String url, final Throwable e) {
+                return null;
+            }
+        }, FailureUrlService.class.getCanonicalName());
+        final AtomicBoolean swept = new AtomicBoolean(false);
+        final DataConfig dataConfig = new DataConfig();
+        dataConfig.setId("config1");
+        dataConfig.setName("test");
+        final DataStoreParams params = new DataStoreParams();
+        params.put(Constants.SESSION_ID, "session1");
+
+        new DataIndexHelper.DataCrawlingThread(dataConfig, new FastMockIndexUpdateCallback(), params) {
+            @Override
+            protected void deleteOldDocs() {
+                swept.set(true);
+            }
+        }.process();
+
+        return swept.get();
+    }
+
     // Fast mock implementations to minimize overhead
 
     private static class FastMockIndexUpdateCallback implements IndexUpdateCallback {

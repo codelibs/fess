@@ -3,6 +3,14 @@
 Notes for moving an existing Fess installation to a newer release. For moving to Fess from another
 search system, see [MIGRATION.md](MIGRATION.md).
 
+## Upgrading to 15.10.1
+
+**A data store crawl that fails or is stopped keeps the documents it did not reach.** In 15.10.0 and earlier, the sweep
+of old documents also ran after such a crawl, so with "Delete old documents" set to `-1`, or with
+`keep_expires_docs=false`, an unreachable data source removed every document of its configuration. They are now deleted
+by the next crawl that completes. A data store plugin that logs its own errors and returns normally still counts as
+completed. Documents that have an expiration date are not affected: they are removed when it passes, as before.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

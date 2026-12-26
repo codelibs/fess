@@ -396,7 +396,12 @@ public class DataIndexHelper {
                     try {
                         indexUpdateCallback.commit();
                         committed = true;
-                        deleteOldDocs();
+                        if (succeeded && !ComponentUtil.getSystemHelper().isForceStop()) {
+                            deleteOldDocs();
+                        } else {
+                            // the documents this crawl did not reach would be taken for removed ones
+                            logger.info("[{}] Stale documents are not deleted because the crawl did not complete.", dataConfig.getName());
+                        }
                     } catch (final Throwable e) {
                         // The last batch was not indexed. Stale documents are not deleted in that case, because
                         // the documents of the batch are the ones that should have replaced them.
@@ -476,7 +481,7 @@ public class DataIndexHelper {
          *   <li>Executes the deletion query against the search engine</li>
          * </ul>
          */
-        private void deleteOldDocs() {
+        protected void deleteOldDocs() {
             if (Constants.FALSE.equals(initParamMap.getAsString(DELETE_OLD_DOCS))) {
                 return;
             }
