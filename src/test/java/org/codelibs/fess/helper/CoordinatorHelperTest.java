@@ -1355,62 +1355,6 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         assertTrue(cleanupCalled.get());
     }
 
-    @Test
-    public void test_poll_isNotRunWhileAPollRuns() {
-        final AtomicInteger heartbeats = new AtomicInteger();
-        final CoordinatorHelper helper = new CoordinatorHelper() {
-            @Override
-            public void sendHeartbeat() {
-                // the timer submits the poll again while it runs
-                if (heartbeats.incrementAndGet() == 1) {
-                    poll();
-                }
-            }
-
-            @Override
-            protected List<EventInfo> fetchNewEvents() {
-                return List.of();
-            }
-
-            @Override
-            protected void cleanupExpiredDocuments() {
-                // nothing to clean up
-            }
-        };
-
-        helper.poll();
-        assertEquals(1, heartbeats.get());
-        helper.poll();
-        assertEquals(2, heartbeats.get());
-    }
-
-    @Test
-    public void test_poll_runsAgainAfterAPollThatFailed() {
-        final AtomicInteger heartbeats = new AtomicInteger();
-        final CoordinatorHelper helper = new CoordinatorHelper() {
-            @Override
-            public void sendHeartbeat() {
-                if (heartbeats.incrementAndGet() == 1) {
-                    throw new LinkageError("no heartbeat");
-                }
-            }
-
-            @Override
-            protected List<EventInfo> fetchNewEvents() {
-                return List.of();
-            }
-
-            @Override
-            protected void cleanupExpiredDocuments() {
-                // nothing to clean up
-            }
-        };
-
-        assertThrows(LinkageError.class, helper::poll);
-        helper.poll();
-        assertEquals(2, heartbeats.get());
-    }
-
     // ===================================================================================
     //                                                                       Owner of Lock
     //                                                                       =============

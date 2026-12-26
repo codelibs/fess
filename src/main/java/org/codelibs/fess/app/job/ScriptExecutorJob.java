@@ -186,10 +186,7 @@ public class ScriptExecutorJob implements LaJob {
                 }
             } finally {
                 if (task != null) {
-                    // TimeoutManager removes a canceled task, and keeps a stopped one. A run of the task that is
-                    // still in progress restarts it when it returns, so it is canceled after the result is
-                    // stored, which leaves less room for that. The monitor does not write a log that has an end
-                    // time.
+                    // TimeoutManager removes a canceled task, and keeps a stopped one.
                     task.cancel();
                 }
                 // after the result is stored, which a rebuild must not miss either

@@ -323,10 +323,8 @@ public abstract class AbstractEmbeddingClient implements EmbeddingClient {
      * Runs one availability check and arms the next one. The interval is a system property that
      * changes at runtime, so it is read again every time a check is armed.
      *
-     * <p>A permanent {@link TimeoutTask} cannot be used for this: {@link TimeoutManager} calls
-     * {@code restart()} on a permanent task after every run, which undoes a {@code cancel()} made
-     * from inside that run, so a task that cancels itself to be replaced would keep running next to
-     * its replacement.</p>
+     * <p>A permanent {@link TimeoutTask} of {@link TimeoutManager} keeps the interval it was
+     * created with, so it cannot follow a change.</p>
      */
     protected void runAvailabilityCheck() {
         if (destroyed) {

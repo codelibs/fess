@@ -17,7 +17,6 @@ package org.codelibs.fess.helper;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.dbflute.optional.OptionalEntity;
 import org.codelibs.core.exception.InterruptedRuntimeException;
@@ -264,8 +263,6 @@ public class JobHelper {
         /** The job log being monitored */
         private final JobLog jobLog;
 
-        private final AtomicBoolean updating = new AtomicBoolean();
-
         /**
          * Constructor for MonitorTarget.
          *
@@ -280,24 +277,16 @@ public class JobHelper {
          */
         @Override
         public void expired() {
-            // TimeoutManager submits a task again every second until its previous run returns
-            if (!updating.compareAndSet(false, true)) {
-                return;
-            }
-            try {
-                synchronized (jobLog) {
-                    if (jobLog.getEndTime() == null) {
-                        jobLog.setLastUpdated(ComponentUtil.getSystemHelper().getCurrentTimeAsLong());
-                        if (logger.isDebugEnabled()) {
-                            logger.debug("Update {}", jobLog);
-                        }
-                        ComponentUtil.getComponent(JobLogBhv.class).insertOrUpdate(jobLog, op -> {
-                            op.setRefreshPolicy(Constants.TRUE);
-                        });
+            synchronized (jobLog) {
+                if (jobLog.getEndTime() == null) {
+                    jobLog.setLastUpdated(ComponentUtil.getSystemHelper().getCurrentTimeAsLong());
+                    if (logger.isDebugEnabled()) {
+                        logger.debug("Update {}", jobLog);
                     }
+                    ComponentUtil.getComponent(JobLogBhv.class).insertOrUpdate(jobLog, op -> {
+                        op.setRefreshPolicy(Constants.TRUE);
+                    });
                 }
-            } finally {
-                updating.set(false);
             }
         }
 
