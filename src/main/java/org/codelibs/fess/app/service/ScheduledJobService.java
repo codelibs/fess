@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess.app.service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.logging.log4j.LogManager;
@@ -84,16 +85,18 @@ public class ScheduledJobService extends FessAppService {
     }
 
     /**
-     * Gets a list of scheduled jobs that have been updated after a specific time.
+     * Gets the scheduled jobs that have been updated after a specific time. All of them are returned, because the
+     * caller registers what it gets and does not ask for the rest later.
      * @param updateTime The update time.
      * @return A list of scheduled jobs.
      */
     public List<ScheduledJob> getScheduledJobListAfter(final long updateTime) {
-        return scheduledJobBhv.selectPage(cb -> {
-            cb.fetchFirst(fessConfig.getPageScheduledJobMaxFetchSizeAsInteger());
+        final List<ScheduledJob> scheduledJobList = new ArrayList<>();
+        scheduledJobBhv.selectCursor(cb -> {
             cb.query().setAvailable_Equal(Boolean.TRUE);
             cb.query().setUpdatedTime_GreaterThan(updateTime);
-        });
+        }, scheduledJobList::add);
+        return scheduledJobList;
     }
 
     /**
