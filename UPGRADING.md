@@ -46,9 +46,17 @@ does not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-w
 searches fail with `AbstractMethodError`, because `SearchRequestParams#getSimilarDocHash` is now `getCollapseGroup`:
 `/api/v1` and `/json` answer `500`, with the trace in `logs/server_0.log`. With the 15.10 JAR of `fess-storage-gcs`,
 `gcs://` crawls that set an `endpoint` index nothing and record `NoSuchMethodError` as a failure URL, while the crawl
-job still ends successfully. Run `bin/fess-setup upgrade plugins` after the upgrade (with Docker, change the versions
+job still ends successfully. With the 15.10 JAR of `fess-ds-git`, the crawl job also ends successfully, but added and
+changed files are not indexed (`NoSuchMethodError`), renamed files are removed from the index, and the saved commit ID
+still advances, so replace it before the next crawl. The first crawl with the 15.11 JAR indexes all files again,
+including the missed ones. Run `bin/fess-setup upgrade plugins` after the upgrade (with Docker, change the versions
 listed in `FESS_PLUGINS`), and rebuild a plugin of your own that extends `SearchRequestParams`. `bin/fess-setup check`
 reports each JAR that was built for another release.
+
+**The Playwright plugins need newer browser builds.** The 15.11 `fess-crawler-playwright` and
+`fess-thumbnail-playwright` plugins use Playwright 1.66 and download its browsers on first use: on a host that cannot,
+install the browsers of Playwright 1.66 beforehand. Without them, a Playwright crawl job reports success while the log
+says `Failed to install browsers`.
 
 **Install the themes again.** Upgrading Fess does not update a theme that you installed, such as one of
 [fess-themes](https://github.com/codelibs/fess-themes); only the bundled `bootstrap` theme comes with the
@@ -382,6 +390,9 @@ user can write to. With a directory such as `/var/run`, `/etc/init.d/fess start`
 running, and `stop` and `status` do not find it. The default (`/var/run/fess`) and the systemd service need no change.
 On a DEB system where you edited `/etc/init.d/fess`, `dpkg` asks whether to keep your version.
 
+**The SysV init scripts now pass `FESS_PORT`, `FESS_LOG_LEVEL` and similar values of the environment file to Fess.** The
+15.10 scripts ignored them, so check the values in `/etc/sysconfig/fess` or `/etc/default/fess`.
+
 **Editing a document on the search screen of the administration pages is narrower.** The screen no longer sets
 `thumbnail`, the `config_id` of an existing document cannot be changed, changing its `url` removes its stored
 thumbnail, and a `file:`, `smb:`, `smb1:`, `ftp:`, `s3:` or `gcs:` URL cannot be added or changed. Crawling and the
@@ -487,6 +498,9 @@ data store crawl keeps the beginning of the text in the same way. With `crawler.
 plugin handles a failed extraction. If you have your own copy of `crawler/extractor+tikaExtractor.xml`, take the 15.11
 file and set the limits with the `crawler.document.tika.*` keys: a copy from 15.10 keeps its own limits, ignores these
 keys, and keeps none of the text of a document over those limits.
+
+**`library` also finds `library's` in the title and content after the index is rebuilt** with Admin > Maintenance >
+reindex: the analyzer now strips the English possessive.
 
 **Portuguese (Brazil) plurals such as `ações` and `animais` are found by their singular after the index is rebuilt.**
 `brazilian_analyzer` now stems the singular of these plural endings as well as the word as written. An existing index
