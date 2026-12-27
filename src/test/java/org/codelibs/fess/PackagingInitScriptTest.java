@@ -15,6 +15,7 @@
  */
 package org.codelibs.fess;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -24,16 +25,21 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
 /**
  * The System V init scripts of the packages source the environment file and pass on only the variables that they export, so
  * every variable that the shipped environment file sets has to be exported by both of them.
+ * The build also filters the package files, so a shell variable in them must not look like a placeholder.
  */
 public class PackagingInitScriptTest {
 
     private static final Pattern ASSIGNMENT = Pattern.compile("^([A-Z][A-Z0-9_]*)=");
+
+    /** A placeholder that the build is not meant to replace: it would, if a property of that name is set where it runs. */
+    private static final Pattern UNINTENDED_PLACEHOLDER = Pattern.compile("\\$\\{(?!packaging\\.|project\\.)[^}]*\\}");
 
     /** Variables that the installation guide tells to set in the environment file, though the shipped file does not set them. */
     private static final List<String> DOCUMENTED_VARIABLES = List.of("FESS_HEAP_NEWSIZE", "FESS_LOG_LEVEL", "FESS_USE_IPV4",
@@ -47,6 +53,21 @@ public class PackagingInitScriptTest {
     @Test
     public void test_rpmInitScriptExportsTheVariablesOfTheEnvFile() throws IOException {
         assertExported(Path.of("src/packaging/rpm/init.d/fess"));
+    }
+
+    @Test
+    public void test_packageFilesWriteShellVariablesWithoutBraces() throws IOException {
+        final List<Path> files;
+        try (Stream<Path> paths = Files.walk(Path.of("src/packaging"))) {
+            // packaging.properties are the filters themselves
+            files = paths.filter(Files::isRegularFile).filter(path -> !path.endsWith("packaging.properties")).toList();
+        }
+        assertFalse(files.isEmpty());
+        for (final Path file : files) {
+            // the pattern is ASCII, and ISO-8859-1 does not fail on a stray binary file such as .DS_Store
+            final Matcher matcher = UNINTENDED_PLACEHOLDER.matcher(Files.readString(file, StandardCharsets.ISO_8859_1));
+            assertFalse(matcher.find(), () -> file + " contains " + matcher.group());
+        }
     }
 
     private void assertExported(final Path initScript) throws IOException {

@@ -45,7 +45,7 @@ fi
 
 exec="$FESS_HOME/bin/fess"
 prog="fess"
-pidfile="$PID_DIR/${prog}.pid"
+pidfile="$PID_DIR/$prog.pid"
 
 export FESS_TEMP_PATH
 export FESS_LOG_PATH
