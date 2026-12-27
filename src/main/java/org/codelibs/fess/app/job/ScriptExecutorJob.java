@@ -68,6 +68,7 @@ public class ScriptExecutorJob implements LaJob {
     protected void process(final LaJobRuntime runtime) {
         if (!runtime.getParameterMap().containsKey(Constants.SCHEDULED_JOB)) {
             logger.warn("Scheduled job is empty: key={}", Constants.SCHEDULED_JOB);
+            runtime.getJobUnique().ifPresent(jobUnique -> removeDeletedJob(jobUnique.value()));
             return;
         }
         // Stopping a job also interrupts its thread, and an interrupted thread cannot read or write the job log.
@@ -193,6 +194,24 @@ public class ScriptExecutorJob implements LaJob {
                 coordinatorHelper.completeJob(runningJobId);
             }
         }
+    }
+
+    /**
+     * Removes the registration of a job that does not exist any more. It is left when the job was deleted on another
+     * instance, or while this one synced the job schedules, because the sync only registers jobs.
+     *
+     * @param id the id of the job
+     */
+    protected void removeDeletedJob(final String id) {
+        // A job is not found either while its index is rebuilt, so it is read again when no rebuild is running.
+        final JobHelper jobHelper = ComponentUtil.getJobHelper();
+        if (ComponentUtil.getComponent(MaintenanceHelper.class).isReadOnly() || jobHelper.isAvailable(id)) {
+            return;
+        }
+        logger.info("Job is deleted, removing its registration: id={}", id);
+        final ScheduledJob scheduledJob = new ScheduledJob();
+        scheduledJob.setId(id);
+        jobHelper.remove(scheduledJob);
     }
 
     /**
