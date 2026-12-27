@@ -657,6 +657,22 @@ public class ViewHelper {
     }
 
     /**
+     * Gives the address the message of a cached page names. The crawled address may be an internal one,
+     * so path mapping is applied to it as it is to the links of the search results.
+     *
+     * @param doc the document data map
+     * @param locale the locale of the message
+     * @return the address to show, or the "unknown" label when the document has none
+     */
+    protected String getCacheMessageUrl(final Map<String, Object> doc, final Locale locale) {
+        final String url = DocumentUtil.getValue(doc, ComponentUtil.getFessConfig().getIndexFieldUrl(), String.class);
+        if (url == null) {
+            return ComponentUtil.getMessageManager().getMessage(locale, "labels.search_unknown");
+        }
+        return ComponentUtil.getPathMappingHelper().replaceUrl(url);
+    }
+
+    /**
      * Creates cached content with highlighting for a document.
      * Uses Handlebars templates to render the cached content.
      *
@@ -670,10 +686,7 @@ public class ViewHelper {
         final Handlebars handlebars = new Handlebars(loader);
 
         final Locale locale = getCacheMessageLocale(ComponentUtil.getRequestManager().getUserLocale());
-        String url = DocumentUtil.getValue(doc, fessConfig.getIndexFieldUrl(), String.class);
-        if (url == null) {
-            url = ComponentUtil.getMessageManager().getMessage(locale, "labels.search_unknown");
-        }
+        final String url = getCacheMessageUrl(doc, locale);
         doc.put(fessConfig.getResponseFieldUrlLink(), getUrlLink(doc));
         String createdStr;
         final Date created = DocumentUtil.getValue(doc, fessConfig.getIndexFieldCreated(), Date.class);

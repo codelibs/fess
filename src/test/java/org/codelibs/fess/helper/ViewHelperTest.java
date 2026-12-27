@@ -643,6 +643,20 @@ public class ViewHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_getCacheMessageUrl_appliesPathMapping() {
+        final PathMapping pathMapping = new PathMapping();
+        pathMapping.setRegex("http://content/");
+        pathMapping.setReplacement("https://www.example.com/");
+        ComponentUtil.getPathMappingHelper().cachedPathMappingList.add(pathMapping);
+
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("url", "http://content/page.html");
+        assertEquals("https://www.example.com/page.html", viewHelper.getCacheMessageUrl(doc, Locale.ENGLISH));
+        doc.put("url", "http://other.example.com/page.html");
+        assertEquals("http://other.example.com/page.html", viewHelper.getCacheMessageUrl(doc, Locale.ENGLISH));
+    }
+
+    @Test
     public void test_getCacheMessageLocale_readsAChineseScriptOrHongKongLocale() {
         // Tomcat's default Accept-Language parser hands zh-Hans over as the variant (zh__HANS)
         assertEquals(Locale.SIMPLIFIED_CHINESE, viewHelper.getCacheMessageLocale(Locale.of("zh", "", "HANS")));
