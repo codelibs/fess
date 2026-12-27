@@ -77,6 +77,17 @@ function resolveSrcset(srcset, base) {
 const BASE_TAG = /<base\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
 
 /**
+ * Whether following a link would load another document. The frame cannot: the page's
+ * policy allows only blob: frames, so the link has to open in a new tab.
+ */
+function leavesPage(el) {
+  const href = el.getAttribute("href") ?? el.getAttribute("xlink:href");
+  if (href === null) return false;
+  const v = href.trim();
+  return v !== "" && !v.startsWith("#") && !/^javascript:/i.test(v);
+}
+
+/**
  * Rewrite the relative URLs of a cached HTML document so that they point at the
  * original site.
  *
@@ -94,6 +105,7 @@ const BASE_TAG = /<base\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
  * resources, and serialised again; nothing is inserted into the viewer's DOM.
  * A <base> must not reach that parser either: it is subject to the same policy.
  *
+ * Links that leave the page open in a new tab, since the frame cannot load them.
  * Links, image maps and forms are also given rel="noopener noreferrer": the frame lets
  * popups escape the sandbox, so a cached <a target="_blank" rel="opener"> would
  * otherwise open an unsandboxed window that keeps a reference to the viewer.
@@ -129,6 +141,7 @@ function resolveRelativeUrls(html, pageUrl) {
       if (!tokens.some(existing => existing.toLowerCase() === token)) tokens.push(token);
     });
     el.setAttribute("rel", tokens.join(" "));
+    if (el.localName !== "form" && leavesPage(el)) el.setAttribute("target", "_blank");
   });
   return (doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">" : "") + doc.documentElement.outerHTML;
 }
