@@ -187,9 +187,11 @@ public class JobHelper {
         try {
             final JobManager jobManager = ComponentUtil.getJobManager();
             if (jobManager.isSchedulingDone()) {
-                jobManager.findJobByUniqueOf(LaJobUnique.of(scheduledJob.getId())).ifPresent(job -> {
+                // disappear() locks the job and then the job registry, while register() locks them the other way round.
+                // schedule() locks the registry first here too, so that the two cannot wait for each other forever.
+                jobManager.schedule(cron -> jobManager.findJobByUniqueOf(LaJobUnique.of(scheduledJob.getId())).ifPresent(job -> {
                     job.disappear();
-                }).orElse(() -> logger.debug("Job {} is not scheduled.", scheduledJob.getId()));
+                }).orElse(() -> logger.debug("Job {} is not scheduled.", scheduledJob.getId())));
             }
         } catch (final Exception e) {
             throw new ScheduledJobException("Failed to delete Job: " + scheduledJob, e);

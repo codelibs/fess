@@ -19,9 +19,12 @@ import org.dbflute.optional.OptionalEntity;
 import org.codelibs.fess.opensearch.config.exbhv.ScheduledJobBhv;
 import org.codelibs.core.exception.InterruptedRuntimeException;
 import java.time.LocalDateTime;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
+import org.codelibs.core.lang.ThreadUtil;
 import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fesen.opensearch.action.index.IndexRequestBuilder;
 import org.codelibs.fess.exception.ScheduledJobException;
@@ -105,6 +108,38 @@ public class JobHelperTest extends UnitFessTestCase {
         assertFalse(job.isUnscheduled());
         assertFalse(job.isNonCron());
         assertEquals(1, jobManager.getJobList().size());
+    }
+
+    @Test
+    public void test_remove_whileJobIsRegistered() throws Exception {
+        final JobManager jobManager = registerJobManager();
+        jobHelper.register(createScheduledJob("0 0 * * *"));
+
+        final CountDownLatch registryLocked = new CountDownLatch(1);
+        final AtomicReference<Thread> removeThread = new AtomicReference<>();
+        final Thread registerThread = startDaemon(() -> jobManager.schedule(cron -> {
+            registryLocked.countDown();
+            // the delete has started and waits for the registry, which is locked here
+            while (removeThread.get() == null || removeThread.get().getState() != Thread.State.BLOCKED) {
+                ThreadUtil.sleep(10L);
+            }
+            jobHelper.register(cron, createScheduledJob("0 0 1 * *"));
+        }));
+        registryLocked.await();
+        removeThread.set(startDaemon(() -> jobHelper.remove(createScheduledJob("0 0 * * *"))));
+
+        registerThread.join(5000L);
+        removeThread.get().join(5000L);
+        assertFalse(registerThread.isAlive());
+        assertFalse(removeThread.get().isAlive());
+        assertTrue(jobManager.getJobList().isEmpty());
+    }
+
+    private static Thread startDaemon(final Runnable runnable) {
+        final Thread thread = new Thread(runnable);
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
     }
 
     /** Registers a job manager with the real job registry. Its scheduler is not started, so no job runs. */
