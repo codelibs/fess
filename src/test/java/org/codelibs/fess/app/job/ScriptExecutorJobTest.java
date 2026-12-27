@@ -133,6 +133,41 @@ public class ScriptExecutorJobTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_process_removesTheRegistrationOfADeletedJob() {
+        assertEquals(List.of("job-1"), runJobThatWasNotFound(false, false));
+    }
+
+    @Test
+    public void test_process_keepsTheRegistrationWhileTheSettingsAreReadOnly() {
+        assertEquals(List.of(), runJobThatWasNotFound(true, false));
+    }
+
+    @Test
+    public void test_process_keepsTheRegistrationOfAJobThatIsFoundAgain() {
+        assertEquals(List.of(), runJobThatWasNotFound(false, true));
+    }
+
+    /** Runs a job that was not found when its run began, and returns the ids of the jobs that the run removed. */
+    private List<String> runJobThatWasNotFound(final boolean readOnly, final boolean foundAgain) {
+        final List<String> removed = new ArrayList<>();
+        registerReadOnly(readOnly);
+        ComponentUtil.register(new JobHelper() {
+            @Override
+            public boolean isAvailable(final String id) {
+                return foundAgain;
+            }
+
+            @Override
+            public void remove(final ScheduledJob scheduledJob) {
+                removed.add(scheduledJob.getId());
+            }
+        }, "jobHelper");
+
+        new ScriptExecutorJob().run(MockJobRuntime.of(ScriptExecutorJob.class, op -> op.uniqueBy("job-1")));
+        return removed;
+    }
+
+    @Test
     public void test_process_registersEveryRunUntilItsResultIsStored() {
         for (final boolean logging : new boolean[] { true, false }) {
             for (final boolean failing : new boolean[] { false, true }) {
