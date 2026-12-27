@@ -280,7 +280,10 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
             return OptionalThing.empty();
         }
         final boolean annMode = isKnnIndexReady();
-        warnExactModeOnce(annMode);
+        // an interrupted probe answers nothing about the index, and its request is abandoned
+        if (!Thread.currentThread().isInterrupted()) {
+            warnExactModeOnce(annMode);
+        }
         return OptionalThing.of(new SemanticQueryContext(queryVector, annMode, conditionFilter));
     }
 
@@ -682,16 +685,40 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
             if (now - knnReadyCheckedAt < KNN_READY_CHECK_INTERVAL_MS) {
                 return knnReady;
             }
-            boolean ready = false;
+            boolean ready = knnReady;
             try {
                 ready = hasKnnIndexSetting() && hasAnnChunkVectorMapping();
             } catch (final Exception e) {
-                logger.warn("Failed to probe the live index for ann readiness; using the exact vector scan for now.", e);
+                if (isInterrupted(e)) {
+                    // the caller gave up on this request (rank.fusion.timeout): nothing is learned
+                    // about the index, so the next request has to probe it again
+                    Thread.currentThread().interrupt();
+                    return ready;
+                }
+                logger.warn("Failed to probe the live index for ann readiness; keeping the previous answer (ann={}) for now.", ready, e);
             }
             knnReady = ready;
             knnReadyCheckedAt = System.currentTimeMillis();
             return ready;
         }
+    }
+
+    /**
+     * Checks whether a probe failed because its thread was interrupted.
+     *
+     * @param e the failure of the probe
+     * @return true if the thread is interrupted or the failure was caused by an interruption
+     */
+    private static boolean isInterrupted(final Throwable e) {
+        if (Thread.currentThread().isInterrupted()) {
+            return true;
+        }
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof InterruptedException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

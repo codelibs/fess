@@ -17,6 +17,7 @@ package org.codelibs.fess.rank.fusion;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
@@ -1788,6 +1789,33 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
         final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
         probe.probeFailure = new RuntimeException("probe boom");
         assertFalse(probe.isKnnIndexReady(), "a failed probe must degrade to the exact mode, not propagate");
+    }
+
+    @Test
+    public void test_isKnnIndexReady_doesNotCacheAnInterruptedProbe() {
+        final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
+        probe.probeFailure = new IllegalStateException("Future got interrupted", new InterruptedException());
+        try {
+            assertFalse(probe.isKnnIndexReady());
+            assertTrue(Thread.currentThread().isInterrupted(), "the interrupt status must be kept");
+        } finally {
+            Thread.interrupted();
+        }
+        probe.probeFailure = null;
+        assertTrue(probe.isKnnIndexReady(), "the next request must probe again");
+        assertEquals(2, probe.settingProbeCount);
+    }
+
+    @Test
+    public void test_isKnnIndexReady_keepsThePreviousAnswerWhenAProbeFails() throws Exception {
+        final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
+        assertTrue(probe.isKnnIndexReady());
+        final Field checkedAt = SemanticChunkSearcher.class.getDeclaredField("knnReadyCheckedAt");
+        checkedAt.setAccessible(true);
+        checkedAt.setLong(probe, 0L);
+        probe.probeFailure = new RuntimeException("probe boom");
+        assertTrue(probe.isKnnIndexReady(), "a failed probe says nothing about the index");
+        assertEquals(2, probe.settingProbeCount);
     }
 
     @Test
