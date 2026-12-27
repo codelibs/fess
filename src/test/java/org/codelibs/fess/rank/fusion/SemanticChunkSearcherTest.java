@@ -1866,6 +1866,24 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
         assertEquals(2, probe.settingProbeCount, "a failed ann search must invalidate the readiness cache");
     }
 
+    @Test
+    public void test_search_keepsTheKnnReadyAnswerWhenTheSearchIsInterrupted() throws Exception {
+        final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
+        probe.search("plain query", new StubSearchRequestParams(0, 10), OptionalThing.empty());
+        final Field checkedAt = SemanticChunkSearcher.class.getDeclaredField("knnReadyCheckedAt");
+        checkedAt.setAccessible(true);
+        checkedAt.setLong(probe, 1L); // expired
+        probe.probeFailure = new IllegalStateException("Future got interrupted", new InterruptedException());
+        try {
+            probe.search("plain query", new StubSearchRequestParams(0, 10), OptionalThing.empty());
+        } finally {
+            Thread.interrupted();
+        }
+        probe.probeFailure = null;
+        probe.search("plain query", new StubSearchRequestParams(0, 10), OptionalThing.empty());
+        assertEquals(2, probe.settingProbeCount, "a cancelled ann search refutes nothing about the index");
+    }
+
     // -------------------------------------------------------------------------------------
     //                                                                          test helpers
     //                                                                          ------------
@@ -1989,6 +2007,10 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
                 final SearchCondition<SearchRequestBuilder> condition) {
             if (failSendRequest) {
                 throw new RuntimeException("engine boom");
+            }
+            if (Thread.currentThread().isInterrupted()) {
+                // as the client does when the request of an interrupted thread is awaited
+                throw new IllegalStateException("Future got interrupted", new InterruptedException());
             }
             return OptionalEntity.empty();
         }

@@ -194,7 +194,8 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
             // warm) escape as a search error -- RankFusionProcessor rethrows InvalidQueryException
             // and the escape-retry cannot change a plain query. Degrade to keyword-only results
             // and re-probe the index on the next request.
-            if (context.isAnnMode()) {
+            // a cancelled request (rank.fusion.timeout) says nothing about the index
+            if (context.isAnnMode() && !isInterrupted(e)) {
                 knnReadyCheckedAt = 0;
             }
             logger.warn("Semantic chunk search failed (mode={}); falling back to keyword-only results. query={}",
