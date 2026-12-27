@@ -690,12 +690,20 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
                 ready = hasKnnIndexSetting() && hasAnnChunkVectorMapping();
             } catch (final Exception e) {
                 if (isInterrupted(e)) {
-                    // the caller gave up on this request (rank.fusion.timeout): nothing is learned
-                    // about the index, so the next request has to probe it again
+                    // the caller gave up on this request (rank.fusion.timeout): nothing is learned about the index
                     Thread.currentThread().interrupt();
-                    return ready;
+                    if (logger.isDebugEnabled()) {
+                        logger.debug("The ann readiness probe was interrupted.", e);
+                    }
+                    if (knnReadyCheckedAt == 0) {
+                        // no answer to keep (never probed, or refuted by a failed search): probe again next time
+                        return ready;
+                    }
+                    // cache the previous answer, so the next searches do not wait out the same timeout
+                } else {
+                    logger.warn("Failed to probe the live index for ann readiness; keeping the previous answer (ann={}) for now.", ready,
+                            e);
                 }
-                logger.warn("Failed to probe the live index for ann readiness; keeping the previous answer (ann={}) for now.", ready, e);
             }
             knnReady = ready;
             knnReadyCheckedAt = System.currentTimeMillis();

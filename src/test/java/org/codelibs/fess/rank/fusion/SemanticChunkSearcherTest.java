@@ -1807,6 +1807,42 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_isKnnIndexReady_cachesThePreviousAnswerWhenALaterProbeIsInterrupted() throws Exception {
+        final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
+        assertTrue(probe.isKnnIndexReady());
+        final Field checkedAt = SemanticChunkSearcher.class.getDeclaredField("knnReadyCheckedAt");
+        checkedAt.setAccessible(true);
+        checkedAt.setLong(probe, 1L); // expired
+        probe.probeFailure = new IllegalStateException("Future got interrupted", new InterruptedException());
+        try {
+            assertTrue(probe.isKnnIndexReady());
+            assertTrue(Thread.currentThread().isInterrupted(), "the interrupt status must be kept");
+        } finally {
+            Thread.interrupted();
+        }
+        assertTrue(probe.isKnnIndexReady());
+        assertEquals(2, probe.settingProbeCount, "the next searches must not wait for the probe again");
+    }
+
+    @Test
+    public void test_isKnnIndexReady_doesNotCacheAnInterruptedProbeOfAnInvalidatedAnswer() throws Exception {
+        final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
+        assertTrue(probe.isKnnIndexReady());
+        final Field checkedAt = SemanticChunkSearcher.class.getDeclaredField("knnReadyCheckedAt");
+        checkedAt.setAccessible(true);
+        checkedAt.setLong(probe, 0L); // what a failed ann search does
+        probe.probeFailure = new IllegalStateException("Future got interrupted", new InterruptedException());
+        try {
+            probe.isKnnIndexReady();
+        } finally {
+            Thread.interrupted();
+        }
+        probe.probeFailure = null;
+        probe.isKnnIndexReady();
+        assertEquals(3, probe.settingProbeCount, "an answer that a search has refuted must be probed again");
+    }
+
+    @Test
     public void test_isKnnIndexReady_keepsThePreviousAnswerWhenAProbeFails() throws Exception {
         final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
         assertTrue(probe.isKnnIndexReady());
