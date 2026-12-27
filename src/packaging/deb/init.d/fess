@@ -47,7 +47,7 @@ JDK_DIRS="/usr/lib/jvm/java-8-oracle/ /usr/lib/jvm/j2sdk1.8-oracle/ /usr/lib/jvm
 
 # Look for the right JVM to use
 for jdir in $JDK_DIRS; do
-    if [ -r "$jdir/bin/java" -a -z "${JAVA_HOME}" ]; then
+    if [ -r "$jdir/bin/java" -a -z "$JAVA_HOME" ]; then
         JAVA_HOME="$jdir"
     fi
 done
@@ -187,8 +187,9 @@ case "$1" in
 	if [ $return -eq 0 ]; then
 		i=0
 		timeout=10
-		# Wait for the process to be properly started before exiting
-		until { kill -0 `cat "$PID_FILE"`; } >/dev/null 2>&1
+		# Wait for the process to be properly started before exiting. Look it up in /proc: root without
+		# CAP_KILL, as in some containers, may not signal the process of another user, even with "kill -0".
+		until [ -s "$PID_FILE" ] && [ -d "/proc/$(cat "$PID_FILE")" ]
 		do
 			sleep 1
 			i=$(($i + 1))
