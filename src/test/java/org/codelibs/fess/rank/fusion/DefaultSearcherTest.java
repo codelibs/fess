@@ -389,12 +389,50 @@ public class DefaultSearcherTest extends UnitFessTestCase {
             searcher.failure = null;
             assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
                     .isPresent(), "the next search is fused again");
-            assertEquals(2, searcher.calls);
+            assertEquals(3, searcher.calls);
             assertTrue(log.eventsAt(Level.WARN).isEmpty(), log.renderedEvents().toString());
             assertTrue(log.errors().isEmpty(), log.renderedEvents().toString());
         } finally {
             log.detach();
         }
+    }
+
+    /**
+     * A page past the last fused hit must report the total of the pages before it. Fess-side fusion
+     * counts the keyword hits instead, so the engine is asked for the first page, and its total is
+     * answered with no hits.
+     */
+    @Test
+    public void test_searchWithSubQueries_pagePastTheLastHitKeepsTheFusedTotal() {
+        givenConfig(true, "rrf", "");
+        final List<String> pages = new ArrayList<>();
+        final ScriptedSearcher searcher = new ScriptedSearcher() {
+            @Override
+            protected SearchResult execute(final SearchRequestParams params, final SearchCondition<SearchRequestBuilder> condition) {
+                pages.add(params.getStartPosition() + "/" + params.getPageSize());
+                if (params.getStartPosition() > 0) {
+                    throw engineError("illegal_argument_exception",
+                            "Reached end of search result, increase pagination_depth value to see more results");
+                }
+                final SearchResult.SearchResultBuilder builder = SearchResult.create();
+                builder.allRecordCount(45);
+                builder.allRecordCountRelation("eq");
+                builder.addDocument(Map.of("doc_id", "1"));
+                return builder.build();
+            }
+        };
+
+        final SearchResult result =
+                searcher.searchWithSubQueries("q", params(250, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))).get();
+
+        assertTrue(result.getDocumentList().isEmpty(), result.toString());
+        assertEquals(45L, result.getAllRecordCount());
+        assertEquals("eq", result.getAllRecordCountRelation());
+        assertEquals(List.of("250/10", "0/10"), pages);
+
+        // a page the fused results reach was rejected for another reason, so Fess-side fusion answers it
+        assertTrue(searcher.searchWithSubQueries("q", params(40, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
+                .isEmpty());
     }
 
     @Test
@@ -415,7 +453,8 @@ public class DefaultSearcherTest extends UnitFessTestCase {
         searcher.failure = new SearchQueryException("The keyword condition did not produce a query to fuse.");
         assertThrows(SearchQueryException.class,
                 () -> searcher.searchWithSubQueries("q", params(10, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))));
-        assertEquals(4, searcher.calls);
+        // the first request of the later page is followed by one for its first page
+        assertEquals(5, searcher.calls);
     }
 
     // -------------------------------------------------------------------------------------

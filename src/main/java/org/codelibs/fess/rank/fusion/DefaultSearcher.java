@@ -16,6 +16,7 @@
 package org.codelibs.fess.rank.fusion;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -121,13 +122,7 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
         }
         final SearchRequestParams pageParams = toFusedPage(params);
         try {
-            // The fast vector highlighter, the default one, reads no terms out of a hybrid query,
-            // so the fused request names the terms to highlight itself.
-            final QueryBuilder highlightQuery =
-                    params.getHighlightInfo() != null ? ComponentUtil.getQueryHelper().buildHighlightQuery(query) : null;
-            final SearchCondition<SearchRequestBuilder> base = createSearchCondition(query, pageParams, userBean, highlightQuery);
-            final SearchResult searchResult =
-                    execute(params, fusionBlock ? fuseWithBlock(base, subQueries, settings) : fuse(base, subQueries, settings));
+            final SearchResult searchResult = executeFused(query, params, pageParams, userBean, subQueries, fusionBlock, settings);
             warnIfNotNormalized(searchResult);
             return Optional.of(searchResult);
         } catch (final RuntimeException e) {
@@ -143,13 +138,12 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
                 }
                 if (isRejectedLaterPage(params, e)) {
                     // The engine refuses a page that starts after the last fused hit instead of
-                    // returning it empty. Fess-side fusion answers such a page with no hits and the
-                    // total, and a query that is invalid on its own fails there the same way.
+                    // returning it empty.
                     if (logger.isDebugEnabled()) {
-                        logger.debug("The search engine rejected a later page of a fused request, so rank fusion is performed by Fess. "
-                                + "start={}, query={}", params.getStartPosition(), query, e);
+                        logger.debug("The search engine rejected a later page of a fused request. start={}, query={}",
+                                params.getStartPosition(), query, e);
                     }
-                    return Optional.empty();
+                    return searchPagePastLastHit(query, params, userBean, subQueries, fusionBlock, settings);
                 }
                 // An invalid query, a closed index or a failed shard says nothing about the next
                 // search. Leave it to the caller, which reports it exactly as it would without
@@ -171,6 +165,51 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
                                 + "Check that every node has the Neural Search plugin installed; rank.fusion.mode=fusion also "
                                 + "needs OpenSearch 3.10 or later with hybrid fusion turned on. reason={}, query={}",
                         unsupported, LogUtil.sanitize(LogUtil.queryText(query)));
+            }
+            return Optional.empty();
+        }
+    }
+
+    private SearchResult executeFused(final String query, final SearchRequestParams params, final SearchRequestParams pageParams,
+            final OptionalThing<FessUserBean> userBean, final List<QueryBuilder> subQueries, final boolean fusionBlock,
+            final Map<String, Object> settings) {
+        // The fast vector highlighter, the default one, reads no terms out of a hybrid query,
+        // so the fused request names the terms to highlight itself.
+        final QueryBuilder highlightQuery =
+                params.getHighlightInfo() != null ? ComponentUtil.getQueryHelper().buildHighlightQuery(query) : null;
+        final SearchCondition<SearchRequestBuilder> base = createSearchCondition(query, pageParams, userBean, highlightQuery);
+        return execute(params, fusionBlock ? fuseWithBlock(base, subQueries, settings) : fuse(base, subQueries, settings));
+    }
+
+    /**
+     * Answers a page that starts past the last fused hit with no hits and the total of the fused
+     * search, which the first page reports. Fess-side fusion cannot give that total: it counts the
+     * keyword hits, without what only another searcher found.
+     *
+     * @param query the search query string
+     * @param params the parameters of the rejected page
+     * @param userBean the user information
+     * @param subQueries the other searchers' queries
+     * @param fusionBlock whether the request carries a {@code fusion} block
+     * @param settings the {@code fusion} block or the search pipeline
+     * @return the empty page, or empty when the first page fails too or its total reaches the
+     *         rejected page, so that Fess-side fusion answers the search
+     */
+    protected Optional<SearchResult> searchPagePastLastHit(final String query, final SearchRequestParams params,
+            final OptionalThing<FessUserBean> userBean, final List<QueryBuilder> subQueries, final boolean fusionBlock,
+            final Map<String, Object> settings) {
+        final SearchRequestParams firstPage = new RankFusionProcessor.SearchRequestParamsWrapper(params, 0, params.getPageSize());
+        try {
+            final SearchResult first = executeFused(query, firstPage, toFusedPage(firstPage), userBean, subQueries, fusionBlock, settings);
+            if (first.getAllRecordCount() > params.getStartPosition()) {
+                return Optional.empty();
+            }
+            return Optional.of(new SearchResult(Collections.emptyList(), first.getAllRecordCount(), first.getAllRecordCountRelation(),
+                    first.getQueryTime(), first.isPartialResults(), first.isTimedOut(), first.isShardFailed(), first.getFacetResponse()));
+        } catch (final RuntimeException e) {
+            // the query is refused on its own: Fess-side fusion reports that as it would without engine-side fusion
+            if (logger.isDebugEnabled()) {
+                logger.debug("The first page of the fused request failed too. query={}", query, e);
             }
             return Optional.empty();
         }
@@ -257,10 +296,9 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
      *
      * <p>The engine answers a page that starts after the last fused hit, a stale link or a
      * hand-edited offset, with a bad request rather than an empty page. The error carries no
-     * type of its own, so any bad request for a later page is answered by Fess-side fusion:
-     * it returns the empty page with the total, and fails with the same error when the query
-     * itself is invalid. Other failures, and every failure of the first page, stay with the
-     * caller.</p>
+     * type of its own, so any bad request for a later page is checked against the first page
+     * (see {@link #searchPagePastLastHit}). Other failures, and every failure of the first page,
+     * stay with the caller.</p>
      *
      * @param params the search request parameters
      * @param e the exception the fused request failed with
