@@ -249,7 +249,7 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.getElementById("s2").getAttribute("rel").split(/\s+/).sort()).toEqual(["nofollow", "noopener", "noreferrer"]);
   });
 
-  it("gives nested frames an empty sandbox, whatever they ask for, and keeps their src and srcdoc", async () => {
+  it("gives nested frames an empty sandbox, whatever they ask for, and keeps their src but not their srcdoc", async () => {
     const { doc } = await cachedDoc(hbs(
       '<p id="p">text <img id="i" src="a.png"></p>' +
       '<iframe id="f1" src="frame.html"></iframe>' +
@@ -257,7 +257,8 @@ describe("attach: relative URLs of the cached copy", () => {
       '<iframe id="f3" src="frame.html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>'));
     for (const id of ["f1", "f2", "f3"]) expect(doc.getElementById(id).getAttribute("sandbox")).toBe("");
     expect(doc.getElementById("f1").getAttribute("src")).toBe("https://site.example/docs/guide/frame.html");
-    expect(doc.getElementById("f2").getAttribute("srcdoc")).toContain('href="https://site.example/docs/guide/x"');
+    // a srcdoc would have to be rewritten too, at whatever depth the page nests them
+    expect(doc.getElementById("f2").hasAttribute("srcdoc")).toBe(false);
     // the rest of the document is as it was
     expect(doc.getElementById("p").textContent).toBe("text ");
     expect(doc.getElementById("i").getAttribute("src")).toBe("https://site.example/docs/guide/a.png");
@@ -348,25 +349,16 @@ describe("attach: relative URLs of the cached copy", () => {
     }
   });
 
-  it("applies the same to the srcdoc of a nested frame", async () => {
-    const inner = '<meta name="referrer" content="unsafe-url"><img referrerpolicy="unsafe-url" src="a.png">';
-    const { doc } = await cachedDoc(hbs('<iframe id="f" srcdoc="' + inner.replace(/"/g, "&quot;") + '"></iframe>'));
-    const nested = new DOMParser().parseFromString(doc.getElementById("f").getAttribute("srcdoc"), "text/html");
-    expect(nested.querySelector("meta[name=referrer]").getAttribute("content")).toBe("no-referrer");
-    expect(nested.querySelectorAll("meta[name]").length).toBe(1);
-    expect(nested.querySelector("img").hasAttribute("referrerpolicy")).toBe(false);
-    expect(nested.querySelector("img").getAttribute("src")).toBe("https://site.example/docs/guide/a.png");
-  });
-
   // What stays relative in a srcdoc frame is requested from the viewer's own server.
   it("resolves @import and imagesrcset too", async () => {
     const { doc } = await cachedDoc(hbs(
-      '<style>@import "a.css"; @import \'/b.css\'; @import url(c.css);</style>' +
+      '<style>@import "a.css"; @import \'/b.css\'; @import url(c.css);@import"/d.css";</style>' +
       '<link id="l" rel="preload" as="image" imagesrcset="s/a.png 1x, /s/b.png 2x">'));
     const css = doc.querySelector("style").textContent;
     expect(css).toContain('@import "https://site.example/docs/guide/a.css"');
     expect(css).toContain('@import "https://site.example/b.css"');
     expect(css).toContain('@import url("https://site.example/docs/guide/c.css")');
+    expect(css).toContain('@import "https://site.example/d.css"');
     expect(doc.getElementById("l").getAttribute("imagesrcset"))
       .toBe("https://site.example/docs/guide/s/a.png 1x, https://site.example/s/b.png 2x");
   });
@@ -391,15 +383,22 @@ describe("attach: relative URLs of the cached copy", () => {
   });
 
   // A frame reads its srcdoc in no-quirks mode, where <table> ends an open <p>; a document
-  // without a doctype, as a nested srcdoc usually is, is otherwise read differently.
+  // without a doctype is otherwise read differently.
   it("reads a document without a doctype as the frame does", async () => {
-    const inner = '<math><mtext><p><table></table><mglyph><style>' +
-      '<img referrerpolicy="unsafe-url" src="https://x/i.png">';
-    const { doc } = await cachedDoc(hbs(
-      "<iframe id=\"f\" srcdoc='" + inner + "'></iframe>"));
-    const framed = new DOMParser().parseFromString(
-      "<!DOCTYPE html>" + doc.getElementById("f").getAttribute("srcdoc"), "text/html");
+    const { text } = await cachedDoc('<math><mtext><p><table></table><mglyph><style>' +
+      '<img referrerpolicy="unsafe-url" src="https://x/i.png">');
+    const framed = new DOMParser().parseFromString("<!DOCTYPE html>" + text, "text/html");
     expect([...framed.querySelectorAll("img")].filter((i) => i.hasAttribute("referrerpolicy"))).toEqual([]);
+  });
+
+  // Browsers split rel on ASCII white space only, so this is one unknown token to them.
+  it("does not take a no-break space to separate the tokens of rel", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<form><math><mtext></form><form><mglyph><style></math>' +
+      '<a id="m" target="w" rel="noopener&nbsp;noreferrer" href="https://x/">x</a>'));
+    const tokens = doc.getElementById("m").getAttribute("rel").split(/[\t\n\f\r ]+/);
+    expect(tokens).toContain("noopener");
+    expect(tokens).toContain("noreferrer");
   });
 
   it("shows nothing when the document cannot be made to keep them", async () => {

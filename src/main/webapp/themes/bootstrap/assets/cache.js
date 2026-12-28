@@ -37,7 +37,7 @@ function resolveUrl(value, base) {
 function resolveCssUrls(css, base) {
   return css
     .replace(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi, (m, q, u) => 'url("' + resolveUrl(u, base) + '")')
-    .replace(/@import\s+(["'])([^"']*)\1/gi, (m, q, u) => '@import "' + resolveUrl(u, base) + '"');
+    .replace(/@import\s*(["'])([^"']*)\1/gi, (m, q, u) => '@import "' + resolveUrl(u, base) + '"');
 }
 
 /**
@@ -136,15 +136,16 @@ function parseAsFrame(html) {
  *
  * Links that leave the page open in a new tab, since the frame cannot load them;
  * links within the page are pointed at the frame's own document (stayInPage).
- * All of this applies to <template> contents too (allElements), and the document, like
- * the srcdoc of a frame in it, sends no referrer (sendNoReferrer).
+ * All of this applies to <template> contents too (allElements), and the document sends
+ * no referrer (sendNoReferrer).
  * Links, image maps and forms are also given rel="noopener noreferrer": the frame lets
  * popups escape the sandbox, so a cached <a target="_blank" rel="opener"> would
  * otherwise open an unsandboxed window that keeps a reference to the viewer.
  * SVG anchors are included. A frame inside the cached page inherits the frame's sandbox,
  * popup escape included, and loads its own document, which cannot be rewritten here:
  * nested iframes are given an empty sandbox (no popups, no scripts), and object, embed
- * and frame elements are removed.
+ * and frame elements are removed. Nested iframes lose their srcdoc too: rewriting it
+ * means rewriting every depth of it, which a crafted page makes take forever.
  *
  * @param {string} html - cached document
  * @param {string|null} pageUrl - address of the original page
@@ -170,8 +171,7 @@ function rewriteDocument(html, pageUrl) {
   });
   elements.filter(el => el.localName === "iframe").forEach(el => {
     el.setAttribute("sandbox", "");
-    const nested = el.getAttribute("srcdoc");
-    if (nested !== null) el.setAttribute("srcdoc", resolveRelativeUrls(nested, pageUrl));
+    el.removeAttribute("srcdoc");
   });
   elements.filter(el => ["object", "embed", "frame"].includes(el.localName)).forEach(el => el.remove());
   elements.filter(el => ["a", "area", "form"].includes(el.localName)).forEach(el => {
@@ -200,13 +200,14 @@ function isSafe(html) {
       case "a":
       case "area":
       case "form": {
-        const rel = (el.getAttribute("rel") || "").toLowerCase().split(/\s+/);
+        // split as browsers split it: on ASCII white space, not on all that \s matches
+        const rel = (el.getAttribute("rel") || "").toLowerCase().split(/[\t\n\f\r ]+/);
         return rel.includes("noopener") && rel.includes("noreferrer") && !rel.includes("opener");
       }
       case "meta":
         return el.getAttribute("name")?.trim().toLowerCase() !== "referrer" || el.getAttribute("content") === "no-referrer";
       case "iframe":
-        return el.getAttribute("sandbox") === "" && (!el.hasAttribute("srcdoc") || isSafe(el.getAttribute("srcdoc")));
+        return el.getAttribute("sandbox") === "" && !el.hasAttribute("srcdoc");
       case "object":
       case "embed":
       case "frame":
