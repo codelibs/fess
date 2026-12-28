@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Executable tests for cache.js — the SPA cache viewer.
 //
-// cache.js carries module-level state (_currentBlobUrl, _routeListenerAttached),
-// so every test does vi.resetModules() + a fresh dynamic import to start clean.
+// Every test does vi.resetModules() + a fresh dynamic import to start clean.
 // api.js is mocked (get is a vi.fn resolved/rejected per test); i18n.t and
 // format.formatDate are the real modules. The real i18n.t() returns its key
 // unchanged (no init), so the rendered text is the exact i18n key.
-//
-// jsdom has no URL.createObjectURL/revokeObjectURL; both are stubbed. Without the
-// createObjectURL stub the happy path throws inside the .then and is swallowed by
-// the .catch — a false pass rendering the error view — so the stub is load-bearing.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { resetDom, setLocation } from "../../helpers/dom.js";
@@ -32,8 +27,6 @@ async function freshModules() {
 
 beforeEach(() => {
   document.body.innerHTML = '<section id="cache-view"></section>';
-  URL.createObjectURL = vi.fn(() => "blob:mock");
-  URL.revokeObjectURL = vi.fn();
 });
 
 afterEach(() => {
@@ -109,18 +102,20 @@ describe("attach: happy path", () => {
     expect(String(iframe.sandbox)).toBe("allow-popups allow-popups-to-escape-sandbox");
     expect(String(iframe.sandbox)).not.toContain("allow-scripts");
     expect(String(iframe.sandbox)).not.toContain("allow-same-origin");
-    expect(iframe.getAttribute("src")).toBe("blob:mock");
+    // the document is handed over as srcdoc: a sandboxed frame cannot follow a link within a blob: URL
+    expect(iframe.hasAttribute("src")).toBe(false);
+    expect(iframe.srcdoc).toContain("<body>x</body>");
   });
 });
 
-// The viewer shows the cached HTML in a blob: frame that inherits the page's CSP
+// The viewer shows the cached HTML in a srcdoc frame that inherits the page's CSP
 // (base-uri 'self'), so a <base href> in the cached copy has no effect there.
 // cache.js therefore resolves the relative URLs itself, against the address the
 // server reports for the document (the same one cache.hbs puts in <base href>).
 describe("attach: relative URLs of the cached copy", () => {
   const PAGE = "https://site.example/docs/guide/page.html?x=1";
 
-  /** Run attach() for a cached document and return the HTML handed to the iframe's blob, parsed. */
+  /** Run attach() for a cached document and return the HTML handed to the iframe, parsed. */
   async function cachedDoc(content, url = PAGE) {
     const { api, cache } = await freshModules();
     api.get.mockResolvedValue({ doc_id: "abc", mimetype: "text/html", content, url, created: "2024-01-01T00:00:00" });
@@ -128,7 +123,7 @@ describe("attach: relative URLs of the cached copy", () => {
     cache.attach();
     const host = document.getElementById("cache-view");
     await vi.waitFor(() => expect(host.querySelector("iframe.cache-frame")).not.toBeNull());
-    const text = await URL.createObjectURL.mock.calls[0][0].text();
+    const text = host.querySelector("iframe.cache-frame").srcdoc;
     return { text, doc: new DOMParser().parseFromString(text, "text/html") };
   }
 
@@ -183,17 +178,15 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.getElementById("x").getAttribute("style")).toBe('background-image:url("https://site.example/docs/guide/img/x.png");color:red');
   });
 
-  it("leaves absolute URLs, fragments, other schemes and empty values alone", async () => {
+  it("leaves absolute URLs and other schemes alone", async () => {
     const { doc } = await cachedDoc(hbs(
-      '<a id="abs" href="https://other.example/a">1</a><a id="frag" href="#top">2</a><a id="mail" href="mailto:a@b.example">3</a>' +
-      '<a id="js" href="javascript:void(0)">4</a><a id="empty" href="">5</a><a id="tel" href="tel:+81">6</a>' +
+      '<a id="abs" href="https://other.example/a">1</a><a id="mail" href="mailto:a@b.example">3</a>' +
+      '<a id="js" href="javascript:void(0)">4</a><a id="tel" href="tel:+81">6</a>' +
       '<img id="data" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'));
     const href = (id) => doc.getElementById(id).getAttribute("href");
     expect(href("abs")).toBe("https://other.example/a");
-    expect(href("frag")).toBe("#top");
     expect(href("mail")).toBe("mailto:a@b.example");
     expect(href("js")).toBe("javascript:void(0)");
-    expect(href("empty")).toBe("");
     expect(href("tel")).toBe("tel:+81");
     expect(doc.getElementById("data").getAttribute("src")).toBe("data:image/gif;base64,R0lGODlhAQABAAAAACw=");
   });
@@ -289,6 +282,50 @@ describe("attach: relative URLs of the cached copy", () => {
       '<a id="a1" href="https://x/" target="_blank" rel="opener nofollow">1</a><form id="f1" target="_blank"></form>', null);
     expect(doc.getElementById("a1").getAttribute("rel").split(/\s+/).sort()).toEqual(["nofollow", "noopener", "noreferrer"]);
     expect(doc.getElementById("f1").getAttribute("rel").split(/\s+/).sort()).toEqual(["noopener", "noreferrer"]);
+  });
+
+  // A link within the page has to name the frame's own document: "#main" alone resolves against
+  // the address of the page around the frame.
+  it("keeps links within the page in the frame", async () => {
+    for (const url of [PAGE, null]) {
+      const { doc } = await cachedDoc(
+        '<a id="frag" href="#main">1</a><a id="blank" href=" #main" target="_blank" rel="opener">2</a>' +
+        '<a id="empty" href="">3</a><map><area id="area" href="#x"></map>' +
+        '<svg><a id="svg" xlink:href="#y"><text>s</text></a><use id="use" href="#icon"></use></svg><p id="main">m</p>', url);
+      const href = (id) => doc.getElementById(id).getAttribute("href");
+      expect(href("frag")).toBe("about:srcdoc#main");
+      expect(href("blank")).toBe("about:srcdoc#main");
+      expect(doc.getElementById("blank").hasAttribute("target")).toBe(false);
+      expect(href("empty")).toBe("about:srcdoc#");
+      expect(href("area")).toBe("about:srcdoc#x");
+      expect(doc.getElementById("svg").getAttribute("xlink:href")).toBe("about:srcdoc#y");
+      // not a link: it names an element of the drawing
+      expect(href("use")).toBe("#icon");
+    }
+  });
+
+  it("points a relative SVG anchor at the original site", async () => {
+    const { doc } = await cachedDoc(hbs('<svg><a id="s" xlink:href="e.html"><text>s</text></a></svg>'));
+    expect(doc.getElementById("s").getAttribute("xlink:href")).toBe("https://site.example/docs/guide/e.html");
+  });
+
+  // DOMParser leaves a declarative shadow root as a <template>; the frame turns it into part of the page.
+  it("treats the content of declarative shadow roots like the rest, nested ones too", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<div><template shadowrootmode="open"><a id="s1" target="_blank" rel="opener" href="b.html">x</a>' +
+      '<iframe id="i1" src="f.html" sandbox="allow-popups"></iframe><object id="o1"></object><embed id="e1">' +
+      '<div><template shadowrootmode="closed"><a id="s2" href="https://x/" rel="opener">y</a></template></div>' +
+      '</template></div>'));
+    const outer = doc.querySelector("template").content;
+    const inner = outer.querySelector("template").content;
+    const tokens = (a) => a.getAttribute("rel").split(/\s+/).sort();
+    expect(outer.querySelector("#s1").getAttribute("href")).toBe("https://site.example/docs/guide/b.html");
+    expect(outer.querySelector("#s1").getAttribute("target")).toBe("_blank");
+    expect(tokens(outer.querySelector("#s1"))).toEqual(["noopener", "noreferrer"]);
+    expect(outer.querySelector("#i1").getAttribute("sandbox")).toBe("");
+    expect(outer.querySelectorAll("object, embed").length).toBe(0);
+    expect(tokens(inner.querySelector("#s2"))).toEqual(["noopener", "noreferrer"]);
+    expect(inner.querySelector("#s2").getAttribute("target")).toBe("_blank");
   });
 
   it("does not touch the viewer's own DOM while resolving", async () => {

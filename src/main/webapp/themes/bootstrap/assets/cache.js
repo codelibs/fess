@@ -8,32 +8,10 @@ import * as api from "./api.js";
 import { t } from "./i18n.js";
 import { formatDate } from "./format.js";
 
-/** Currently active blob URL — revoked on route change and after iframe load. */
-let _currentBlobUrl = null;
-
-/**
- * Revoke the current blob URL if one is pending.
- * Called on fess:route:change and after a 60-second grace period post-load.
- */
-function revokeCurrent() {
-  if (_currentBlobUrl) {
-    URL.revokeObjectURL(_currentBlobUrl);
-    _currentBlobUrl = null;
-  }
-}
-
-/** Listen once for route changes and revoke any lingering blob URL. */
-let _routeListenerAttached = false;
-function attachRouteListener() {
-  if (_routeListenerAttached) return;
-  _routeListenerAttached = true;
-  document.addEventListener("fess:route:change", () => revokeCurrent());
-}
-
 /**
  * Attributes whose value is a single URL. `data` is only a URL on <object>.
  */
-const URL_ATTRS = ["href", "src", "poster", "action", "formaction", "background"];
+const URL_ATTRS = ["href", "xlink:href", "src", "poster", "action", "formaction", "background"];
 
 /**
  * Resolve a URL reference against {@code base}. Returns the value unchanged when
@@ -88,16 +66,40 @@ function leavesPage(el) {
 }
 
 /**
+ * Point a link within the page at the frame's own document: "#x" alone resolves
+ * against the address of the page around the frame, which the frame cannot load.
+ */
+function stayInPage(el) {
+  const name = el.hasAttribute("href") ? "href" : "xlink:href";
+  const v = el.getAttribute(name)?.trim();
+  if (v === undefined || (v !== "" && !v.startsWith("#"))) return;
+  el.setAttribute(name, "about:srcdoc" + (v || "#"));
+  el.removeAttribute("target");
+}
+
+/**
+ * Every element of a parsed document, those in <template> contents included: DOMParser
+ * leaves a declarative shadow root as a template, and the frame attaches it to the page.
+ */
+function allElements(root, found = []) {
+  root.querySelectorAll("*").forEach(el => {
+    found.push(el);
+    if (el.localName === "template" && el.content) allElements(el.content, found);
+  });
+  return found;
+}
+
+/**
  * Rewrite the relative URLs of a cached HTML document so that they point at the
  * original site.
  *
  * The cached document starts with <base href="original address"> (cache.hbs),
- * but it is shown in a blob: frame that inherits the page's Content-Security-
+ * but it is shown in a srcdoc frame that inherits the page's Content-Security-
  * Policy, whose base-uri 'self' makes the browser ignore that element, so the
- * relative links, images and styles of the cached page resolve to nothing. They
- * are resolved here instead, against the address the server put in that element
- * (the first <base> wins in a browser, as it did when the cache was a page of
- * its own). <base> elements are dropped because they can no longer take effect
+ * relative links, images and styles of the cached page would resolve against
+ * the viewer. They are resolved here instead, against the address the server
+ * put in that element (the first <base> wins in a browser, as it did when the
+ * cache was a page of its own). <base> elements are dropped because they can no longer take effect
  * and the browser reports each of them as a policy violation. The policy is not
  * relaxed, and the frame stays sandboxed without scripts.
  *
@@ -105,7 +107,9 @@ function leavesPage(el) {
  * resources, and serialised again; nothing is inserted into the viewer's DOM.
  * A <base> must not reach that parser either: it is subject to the same policy.
  *
- * Links that leave the page open in a new tab, since the frame cannot load them.
+ * Links that leave the page open in a new tab, since the frame cannot load them;
+ * links within the page are pointed at the frame's own document (stayInPage).
+ * All of this applies to <template> contents too (allElements).
  * Links, image maps and forms are also given rel="noopener noreferrer": the frame lets
  * popups escape the sandbox, so a cached <a target="_blank" rel="opener"> would
  * otherwise open an unsandboxed window that keeps a reference to the viewer.
@@ -120,7 +124,8 @@ function leavesPage(el) {
  */
 function resolveRelativeUrls(html, pageUrl) {
   const doc = new DOMParser().parseFromString(html.replace(BASE_TAG, ""), "text/html");
-  doc.querySelectorAll("*").forEach(el => {
+  const elements = allElements(doc);
+  elements.forEach(el => {
     if (!pageUrl) return;
     const attrs = el.localName === "object" ? URL_ATTRS.concat("data") : URL_ATTRS;
     attrs.forEach(name => {
@@ -133,15 +138,17 @@ function resolveRelativeUrls(html, pageUrl) {
     if (style !== null && /url\(/i.test(style)) el.setAttribute("style", resolveCssUrls(style, pageUrl));
     if (el.localName === "style" && /url\(/i.test(el.textContent)) el.textContent = resolveCssUrls(el.textContent, pageUrl);
   });
-  doc.querySelectorAll("iframe").forEach(el => el.setAttribute("sandbox", ""));
-  doc.querySelectorAll("object, embed, frame").forEach(el => el.remove());
-  doc.querySelectorAll("a, area, form").forEach(el => {
+  elements.filter(el => el.localName === "iframe").forEach(el => el.setAttribute("sandbox", ""));
+  elements.filter(el => ["object", "embed", "frame"].includes(el.localName)).forEach(el => el.remove());
+  elements.filter(el => ["a", "area", "form"].includes(el.localName)).forEach(el => {
     const tokens = (el.getAttribute("rel") || "").split(/\s+/).filter(token => token && token.toLowerCase() !== "opener");
     ["noopener", "noreferrer"].forEach(token => {
       if (!tokens.some(existing => existing.toLowerCase() === token)) tokens.push(token);
     });
     el.setAttribute("rel", tokens.join(" "));
-    if (el.localName !== "form" && leavesPage(el)) el.setAttribute("target", "_blank");
+    if (el.localName === "form") return;
+    if (leavesPage(el)) el.setAttribute("target", "_blank");
+    else stayInPage(el);
   });
   return (doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">" : "") + doc.documentElement.outerHTML;
 }
@@ -198,13 +205,8 @@ function appendMeta(dl, labelKey, value) {
  * Called by app.js route handler each time the /cache/* path is dispatched.
  */
 export function attach() {
-  attachRouteListener();
-
   const host = document.getElementById("cache-view");
   if (!host) return;
-
-  // Revoke any blob URL left from a previous visit to this view.
-  revokeCurrent();
 
   const params = new URLSearchParams(location.search);
   const docId = params.get("docId");
@@ -307,7 +309,7 @@ export function attach() {
       }
 
       // --- Relative URLs ---
-      // The blob: frame below ignores <base href> (see resolveRelativeUrls), so the
+      // The srcdoc frame below ignores <base href> (see resolveRelativeUrls), so the
       // cached document's relative links, images and styles are resolved up front.
       const docHtml = resolveRelativeUrls(content, cacheUrl);
 
@@ -315,33 +317,19 @@ export function attach() {
       // SECURITY: cached HTML is untrusted, arbitrary content. We MUST use a
       // sandboxed iframe without allow-same-origin and without allow-scripts.
       // Never inject content into the SPA DOM directly.
-      const blob = new Blob([docHtml], { type: mimetype });
-      const blobUrl = URL.createObjectURL(blob);
-      _currentBlobUrl = blobUrl;
-
       const iframe = document.createElement("iframe");
-      iframe.src = blobUrl;
       // No allow-same-origin — prevents the iframe document from accessing the
       // parent origin. No allow-scripts — prevents any JS in cached HTML from
       // running. allow-popups lets links open in a new tab; allow-popups-to-
       // escape-sandbox ensures the opened tab is not sandboxed.
       iframe.sandbox = "allow-popups allow-popups-to-escape-sandbox";
+      // srcdoc, not a blob: URL: a sandboxed frame may not navigate to its own blob:
+      // URL, so no link within the page would work, and WebKit leaves such a frame
+      // blank while the page's policy has frame-ancestors 'none'.
+      iframe.srcdoc = docHtml;
       iframe.className = "cache-frame";
       iframe.title = t("labels.search_result_cache");
       iframe.setAttribute("aria-label", t("labels.cache_title"));
-
-      iframe.addEventListener("load", () => {
-        // Revoke after a 60-second grace period to allow the iframe to finish
-        // rendering. Early revocation can cause blank frames on slow machines.
-        setTimeout(() => {
-          if (_currentBlobUrl === blobUrl) {
-            revokeCurrent();
-          } else {
-            // A newer blob URL has been created; revoke this one immediately.
-            URL.revokeObjectURL(blobUrl);
-          }
-        }, 60000);
-      });
 
       host.appendChild(iframe);
     })
