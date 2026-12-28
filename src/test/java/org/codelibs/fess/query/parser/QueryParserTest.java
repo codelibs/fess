@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.query.parser;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
@@ -36,6 +38,41 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 
 public class QueryParserTest extends UnitFessTestCase {
+
+    /**
+     * A path or a port typed as the value of site: has slashes and colons, which the Lucene syntax
+     * reads as a regular expression or rejects, and site: has no regular expression search.
+     */
+    @Test
+    public void test_sitePath_isNotARegexpQuery() {
+        final QueryParser queryParser = new QueryParser();
+        queryParser.init();
+        assertSiteTerm("/data/files/Sales/", queryParser.parse("site:/data/files/Sales/"));
+        assertSiteTerm("/data", queryParser.parse("site:/data"));
+        assertSiteTerm("example.com/docs/", queryParser.parse("site:example.com/docs/"));
+        assertSiteTerm("localhost:8080/docs", queryParser.parse("site:localhost:8080/docs"));
+        assertSiteTerm("/data/a", queryParser.parse("site:\\/data\\/a"));
+        assertSiteTerm("/data/My Docs/", queryParser.parse("site:\"/data/My Docs/\""));
+        assertSiteTerm("/data/!Archive/", queryParser.parse("site:/data/!Archive/"));
+        for (final String query : new String[] { "fess -site:/data/a/", "fess NOT site:/data/a/", "(site:/data/a/ OR site:/data/b/)" }) {
+            final BooleanQuery parsed = (BooleanQuery) queryParser.parse(query);
+            assertFalse(parsed.toString().contains("fess:"), parsed.toString());
+            assertTrue(parsed.toString().contains("site:/data/a/"), parsed.toString());
+        }
+        final Query prefix = queryParser.parse("site:/data/files/*");
+        assertEquals("/data/files/", ((PrefixQuery) prefix).getPrefix().text());
+        // a quoted text that mentions site: is not changed
+        assertEquals(queryParser.parse("title:\"a b/c\"").toString().replace("b/c", "site:/c"),
+                queryParser.parse("title:\"a site:/c\"").toString());
+        // only the site field: a regular expression elsewhere is still one
+        assertEquals(RegexpQuery.class, queryParser.parse("website:/data/").getClass());
+    }
+
+    private void assertSiteTerm(final String text, final Query query) {
+        assertTrue(query instanceof TermQuery, query.getClass() + " => " + query);
+        assertEquals("site", ((TermQuery) query).getTerm().field());
+        assertEquals(text, ((TermQuery) query).getTerm().text());
+    }
 
     @Test
     public void test_regexThatCompiles_isARegexpQuery() {

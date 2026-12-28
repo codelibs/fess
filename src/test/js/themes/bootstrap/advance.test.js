@@ -95,6 +95,18 @@ describe("compose", () => {
     );
   });
 
+  it("site with a space, a backslash or a bracket → quoted, so that it stays one value", () => {
+    expect(compose({ site: " /data/My Docs/ " })).toBe('site:"/data/My Docs/"');
+    // Actual characters: \\server\share → site:"\\\\server\\share"
+    expect(compose({ site: "\\\\server\\share" })).toBe('site:"\\\\\\\\server\\\\share"');
+    expect(compose({ site: "/data/report(1)" })).toBe('site:"/data/report(1)"');
+  });
+
+  it("site with a path, a port or a wildcard → unquoted, so that the wildcard is kept", () => {
+    expect(compose({ site: "/data/files/" })).toBe("site:/data/files/");
+    expect(compose({ site: "*.example.com:8080" })).toBe("site:*.example.com:8080");
+  });
+
   it("empty parts → empty string", () => {
     expect(compose({})).toBe("");
   });
@@ -329,6 +341,20 @@ describe("attach: submit builds the /search URL", () => {
     attach();
     expect(document.getElementById("adv-owner").value).toBe("CORP alice");
     expect(document.getElementById("adv-last-modifier").value).toBe('Taro "T" Yamada');
+    expect(document.getElementById("adv-all").value).toBe("report");
+
+    document.getElementById("advance-form")
+      .dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    const target = navigate.mock.calls[0][0];
+    const p = new URLSearchParams(target.slice(target.indexOf("?") + 1));
+    expect(p.get("q")).toBe(q);
+  });
+
+  it("re-populates a quoted site from an existing q (round trip)", () => {
+    const q = 'report site:"\\\\\\\\server\\\\My Docs"';
+    setLocation("/advance?q=" + encodeURIComponent(q));
+    attach();
+    expect(document.getElementById("adv-site").value).toBe("\\\\server\\My Docs");
     expect(document.getElementById("adv-all").value).toBe("report");
 
     document.getElementById("advance-form")

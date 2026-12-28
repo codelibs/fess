@@ -283,6 +283,65 @@ public class QueryStringBuilderTest extends UnitFessTestCase {
         assertEquals("site:example.com site:test.org", getAsQuery(Collections.singletonMap(k, new String[] { "example.com", "test.org" })));
     }
 
+    /**
+     * The site of the advanced search is a value, not query syntax: a path, a port, a space or a
+     * backslash in it must reach the site clause as typed. Read from the parse tree.
+     */
+    @Test
+    public void test_conditions_sitesearch_isTakenAsItIs() {
+        final org.codelibs.fess.query.parser.QueryParser parser = new org.codelibs.fess.query.parser.QueryParser();
+        parser.init();
+        final String[] values = { "/data/files/Sales/", "/data/files/Sales", "example.com:8080/docs", "my-host.example.com/a-b",
+                "/data/My Docs/", "/data/\u55b6\u696d\u3000\u8cc7\u6599/", "\\\\server\\share\\dir", "C:\\data\\sales",
+                "/data/a (1)[2]{3}~4^5\"6/", "example.com OR label:x", "-host", "+host", "!host", "&&host", "||host", "/data/!Archive/",
+                "/data/New!", "example.com/#!/docs/" };
+        for (final String value : values) {
+            final String query = getAsQuery(Map.of("q", new String[] { "hello" }, "sitesearch", new String[] { value }));
+            final org.apache.lucene.search.BooleanQuery parsed = (org.apache.lucene.search.BooleanQuery) parser.parse(query);
+            assertEquals(query, 2, parsed.clauses().size());
+            final org.apache.lucene.search.BooleanClause clause = parsed.clauses().get(1);
+            assertTrue(clause.occur() == org.apache.lucene.search.BooleanClause.Occur.MUST, query);
+            final org.apache.lucene.index.Term term = ((org.apache.lucene.search.TermQuery) clause.query()).getTerm();
+            assertEquals(query, "site", term.field());
+            assertEquals(query, value, term.text());
+        }
+    }
+
+    /** The retry of an invalid advanced search escapes what was typed, not the conditions around it. */
+    @Test
+    public void test_conditions_escapeKeepsFilters() {
+        final Map<String, String[]> conditions = new HashMap<>();
+        conditions.put(SearchRequestParams.AS_Q, new String[] { "(draft" });
+        conditions.put(SearchRequestParams.AS_NQ, new String[] { "[old" });
+        conditions.put(SearchRequestParams.AS_FILETYPE, new String[] { "pdf" });
+        conditions.put(SearchRequestParams.AS_SITESEARCH, new String[] { "/data/x/" });
+
+        assertEquals("\\(draft NOT \\[old filetype:\"pdf\" site:\\/data\\/x\\/",
+                getQuery("", new String[0], Collections.emptyMap(), conditions, true));
+    }
+
+    @Test
+    public void test_conditions_sitesearch_operatorWord() {
+        final Map<String, String[]> conditions = new HashMap<>();
+        conditions.put(SearchRequestParams.AS_SITESEARCH, new String[] { "OR" });
+
+        assertEquals("site:\\OR", getAsQuery(conditions));
+    }
+
+    /** A wildcard in the site of the advanced search stays a wildcard. */
+    @Test
+    public void test_conditions_sitesearch_wildcard() {
+        final org.codelibs.fess.query.parser.QueryParser parser = new org.codelibs.fess.query.parser.QueryParser();
+        parser.init();
+        final String k = "sitesearch";
+        assertEquals("site:*.example.com", getAsQuery(Collections.singletonMap(k, new String[] { "*.example.com" })));
+        assertEquals("site:www?.example.com", getAsQuery(Collections.singletonMap(k, new String[] { "www?.example.com" })));
+        final org.apache.lucene.search.PrefixQuery prefix = (org.apache.lucene.search.PrefixQuery) parser
+                .parse(getAsQuery(Collections.singletonMap(k, new String[] { "/data/My Docs/*" })));
+        assertEquals("site", prefix.getPrefix().field());
+        assertEquals("/data/My Docs/", prefix.getPrefix().text());
+    }
+
     @Test
     public void test_conditions_timestamp() {
         final String k = "timestamp";

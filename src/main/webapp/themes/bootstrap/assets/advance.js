@@ -117,6 +117,18 @@ export function quoteFieldValue(s) {
 }
 
 /**
+ * The value of a site: clause. A value the query syntax would split or change
+ * is quoted; any other stays as typed, because * and ? are wildcards only
+ * outside quotes.
+ *
+ * @param {string} s
+ * @returns {string}
+ */
+export function quoteSiteValue(s) {
+  return s.includes(BACKSLASH) || /[\s"()[\]{}^~]/.test(s) ? quoteFieldValue(s) : s;
+}
+
+/**
  * Reverse of quoteFieldValue(): strip the surrounding quotes and unescape.
  * A value that is not quoted is returned unchanged.
  *
@@ -218,7 +230,7 @@ export function compose(parts) {
 
   if (parts.site) {
     const site = parts.site.trim();
-    if (site) out.push("site:" + site);
+    if (site) out.push("site:" + quoteSiteValue(site));
   }
 
   if (parts.filetype) {
@@ -584,7 +596,7 @@ export function attach() {
       // "NOT foo" into ["NOT","foo"]). parity-r3 review: do NOT consume "NOT" here,
       // or the pairing never fires and the none-words round-trip yields "NOT NOT".
       if (tok.startsWith("site:")) {
-        siteVal = tok.slice("site:".length);
+        siteVal = unquoteFieldValue(tok.slice("site:".length));
       } else if (tok.startsWith("filetype:")) {
         // Server emits filetype:"value" — strip surrounding quotes if present
         let ftv = tok.slice("filetype:".length);

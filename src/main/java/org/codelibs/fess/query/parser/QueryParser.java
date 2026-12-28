@@ -20,9 +20,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.core.WhitespaceAnalyzer;
+import org.apache.lucene.index.Term;
 import org.apache.lucene.queryparser.classic.ParseException;
 import org.apache.lucene.queryparser.classic.QueryParser.Operator;
 import org.apache.lucene.queryparser.ext.ExtendableQueryParser;
@@ -37,6 +40,7 @@ import org.apache.lucene.search.TermQuery;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.QueryParseException;
 import org.codelibs.fess.query.MarkedQuery;
+import org.codelibs.fess.query.QueryFieldConfig;
 import org.codelibs.fess.query.QueryMarker;
 import org.lastaflute.web.util.LaRequestUtil;
 
@@ -59,6 +63,12 @@ public class QueryParser {
     public QueryParser() {
         // Default constructor
     }
+
+    /** A {@code site:} clause with an unquoted value. */
+    private static final Pattern SITE_CLAUSE = Pattern.compile("(?<![^\\s\\u3000(+\\-!])site:((?:\\\\.|[^\\s\\u3000()\"\\\\])++)");
+
+    /** An escaped character, which is kept, or a slash, a colon or an exclamation mark that is not escaped. */
+    private static final Pattern SITE_SEPARATOR = Pattern.compile("(\\\\.)|([/:!])");
 
     /** Set while the current thread parses with the configured default operator only. */
     private static final ThreadLocal<Boolean> CONFIGURED_OPERATOR_ONLY = new ThreadLocal<>();
@@ -292,7 +302,7 @@ public class QueryParser {
         return query -> {
             final org.apache.lucene.queryparser.classic.QueryParser parser = createQueryParser();
             try {
-                return parser.parse(query);
+                return parser.parse(escapeSiteValues(query));
             } catch (final ParseException e) {
                 throw new QueryParseException(e);
             } catch (final IllegalArgumentException e) {
@@ -303,6 +313,22 @@ public class QueryParser {
                 throw new QueryParseException(cause);
             }
         };
+    }
+
+    /**
+     * Escapes the slashes and colons of unquoted {@code site:} values. They separate the parts of a
+     * path or a port there, while the syntax reads a slash as a regular expression, which
+     * {@code site:} does not search by, and a second colon as an error.
+     *
+     * @param query the query string
+     * @return the query string to parse
+     */
+    protected String escapeSiteValues(final String query) {
+        return SITE_CLAUSE.matcher(query).replaceAll(clause -> {
+            final String value = SITE_SEPARATOR.matcher(clause.group(1))
+                    .replaceAll(part -> Matcher.quoteReplacement(part.group(1) != null ? part.group(1) : "\\" + part.group(2)));
+            return Matcher.quoteReplacement("site:" + value);
+        });
     }
 
     /**
@@ -366,6 +392,10 @@ public class QueryParser {
          */
         @Override
         protected Query getFieldQuery(final String field, final String queryText, final boolean quoted) throws ParseException {
+            if (QueryFieldConfig.SITE_FIELD.equals(field)) {
+                // a keyword field: a space in a path is part of the value, not a place to split it
+                return new TermQuery(new Term(field, queryText));
+            }
             final org.apache.lucene.search.Query query = super.getFieldQuery(field, queryText, quoted);
             if (quoted && query instanceof final TermQuery termQuery) {
                 final Pair<String, String> splitField = splitField(defaultField, field);

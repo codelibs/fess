@@ -15,11 +15,21 @@
  */
 package org.codelibs.fess.app.web.thumbnail;
 
+import java.io.File;
+import java.util.Map;
+
+import org.codelibs.fess.helper.SearchHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
+import org.codelibs.fess.mylasta.action.FessUserBean;
+import org.codelibs.fess.query.QueryFieldConfig;
+import org.codelibs.fess.thumbnail.ThumbnailManager;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.dbflute.optional.OptionalEntity;
+import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.web.response.StreamResponse;
 import org.lastaflute.web.servlet.filter.RequestLoggingFilter.RequestClientErrorException;
 import org.lastaflute.web.servlet.request.ResponseManager;
 import org.lastaflute.web.validation.VaErrorHook;
@@ -56,6 +66,41 @@ public class ThumbnailActionTest extends UnitFessTestCase {
 
         boolean failValidation;
 
+        void serve(final File thumbnailFile) {
+            fessConfig = ComponentUtil.getFessConfig();
+            thumbnailSupport = true;
+            searchHelper = new SearchHelper() {
+                @Override
+                public OptionalEntity<Map<String, Object>> getDocumentByDocId(final String docId, final String[] fields,
+                        final OptionalThing<FessUserBean> userBean) {
+                    return OptionalEntity
+                            .of(Map.of("doc_id", docId, ComponentUtil.getFessConfig().getIndexFieldThumbnail(), "file:/a.png"));
+                }
+            };
+            queryFieldConfig = new QueryFieldConfig() {
+                @Override
+                public String[] getResponseFields() {
+                    return new String[0];
+                }
+            };
+            thumbnailManager = new ThumbnailManager() {
+                @Override
+                public File getThumbnailFile(final Map<String, Object> docMap) {
+                    return thumbnailFile;
+                }
+            };
+        }
+
+        @Override
+        protected boolean isLoginRequired() {
+            return false;
+        }
+
+        @Override
+        protected OptionalThing<FessUserBean> getUserBean() {
+            return OptionalThing.empty();
+        }
+
         @Override
         public ValidationSuccess validate(final Object form, final VaMore<FessMessages> moreValidationLambda,
                 final VaErrorHook validationErrorLambda) {
@@ -66,6 +111,23 @@ public class ThumbnailActionTest extends UnitFessTestCase {
             }
             return new ValidationSuccess(new FessMessages());
         }
+    }
+
+    /**
+     * A thumbnail is shown only to the users who may see its document, so a proxy or another shared
+     * cache must not keep it.
+     */
+    @Test
+    public void test_index_thumbnailIsCachedByTheBrowserOnly() {
+        action.serve(new File("thumbnail.png"));
+        final ThumbnailForm form = new ThumbnailForm();
+        form.docId = "doc1";
+        form.queryId = "query1";
+
+        final StreamResponse response = (StreamResponse) action.index(form);
+
+        assertEquals("image/png", response.getContentType());
+        assertEquals("private, max-age=3600", response.getHeaderMap().get("Cache-Control")[0]);
     }
 
     @Test
