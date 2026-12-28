@@ -364,6 +364,25 @@ describe("attach: submit builds the /search URL", () => {
     expect(p.get("q")).toBe(q);
   });
 
+  it.each([
+    'NOT site:"a b" foo',
+    "x NOT site:example.com",
+    'NOT filetype:"word" x',
+    'NOT owner:"alice" x',
+    'NOT last_modifier:"bob" x',
+    'NOT "old draft" report',
+  ])("keeps a negated condition with its NOT: %s", (q) => {
+    setLocation("/advance?q=" + encodeURIComponent(q));
+    attach();
+    expect(document.getElementById("adv-all").value).toBe(q);
+
+    document.getElementById("advance-form")
+      .dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    const target = navigate.mock.calls[0][0];
+    const p = new URLSearchParams(target.slice(target.indexOf("?") + 1));
+    expect(p.get("q")).toBe(q);
+  });
+
   it("parses an unquoted owner:value and keeps a second owner term in all-words", () => {
     setLocation("/advance?q=" + encodeURIComponent('owner:alice owner:"bob"'));
     attach();
