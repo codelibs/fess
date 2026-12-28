@@ -226,7 +226,7 @@ function isSafe(html) {
  * @returns {string} the document to hand to the frame
  * @throws {Error} when three passes do not make it safe, so that nothing is shown
  */
-function resolveRelativeUrls(html, pageUrl) {
+export function resolveRelativeUrls(html, pageUrl) {
   let out = html;
   for (let pass = 0; pass < 3; pass++) {
     out = rewriteDocument(out, pageUrl);
