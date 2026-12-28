@@ -1807,6 +1807,42 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_isKnnIndexReady_cachesThePreviousAnswerWhenALaterProbeIsInterrupted() throws Exception {
+        final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
+        assertTrue(probe.isKnnIndexReady());
+        final Field checkedAt = SemanticChunkSearcher.class.getDeclaredField("knnReadyCheckedAt");
+        checkedAt.setAccessible(true);
+        checkedAt.setLong(probe, 1L); // expired
+        probe.probeFailure = new IllegalStateException("Future got interrupted", new InterruptedException());
+        try {
+            assertTrue(probe.isKnnIndexReady());
+            assertTrue(Thread.currentThread().isInterrupted(), "the interrupt status must be kept");
+        } finally {
+            Thread.interrupted();
+        }
+        assertTrue(probe.isKnnIndexReady());
+        assertEquals(2, probe.settingProbeCount, "the next searches must not wait for the probe again");
+    }
+
+    @Test
+    public void test_isKnnIndexReady_doesNotCacheAnInterruptedProbeOfAnInvalidatedAnswer() throws Exception {
+        final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
+        assertTrue(probe.isKnnIndexReady());
+        final Field checkedAt = SemanticChunkSearcher.class.getDeclaredField("knnReadyCheckedAt");
+        checkedAt.setAccessible(true);
+        checkedAt.setLong(probe, 0L); // what a failed ann search does
+        probe.probeFailure = new IllegalStateException("Future got interrupted", new InterruptedException());
+        try {
+            probe.isKnnIndexReady();
+        } finally {
+            Thread.interrupted();
+        }
+        probe.probeFailure = null;
+        probe.isKnnIndexReady();
+        assertEquals(3, probe.settingProbeCount, "an answer that a search has refuted must be probed again");
+    }
+
+    @Test
     public void test_isKnnIndexReady_keepsThePreviousAnswerWhenAProbeFails() throws Exception {
         final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
         assertTrue(probe.isKnnIndexReady());
@@ -1828,6 +1864,24 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
         // an ann query that blew up (e.g. the index was reindexed without index.knn while the
         // cache was warm) must force a re-probe instead of failing for the next 60 seconds
         assertEquals(2, probe.settingProbeCount, "a failed ann search must invalidate the readiness cache");
+    }
+
+    @Test
+    public void test_search_keepsTheKnnReadyAnswerWhenTheSearchIsInterrupted() throws Exception {
+        final ProbeSearcher probe = new ProbeSearcher().settingReady(true).mappingReady(true);
+        probe.search("plain query", new StubSearchRequestParams(0, 10), OptionalThing.empty());
+        final Field checkedAt = SemanticChunkSearcher.class.getDeclaredField("knnReadyCheckedAt");
+        checkedAt.setAccessible(true);
+        checkedAt.setLong(probe, 1L); // expired
+        probe.probeFailure = new IllegalStateException("Future got interrupted", new InterruptedException());
+        try {
+            probe.search("plain query", new StubSearchRequestParams(0, 10), OptionalThing.empty());
+        } finally {
+            Thread.interrupted();
+        }
+        probe.probeFailure = null;
+        probe.search("plain query", new StubSearchRequestParams(0, 10), OptionalThing.empty());
+        assertEquals(2, probe.settingProbeCount, "a cancelled ann search refutes nothing about the index");
     }
 
     // -------------------------------------------------------------------------------------
@@ -1953,6 +2007,10 @@ public class SemanticChunkSearcherTest extends UnitFessTestCase {
                 final SearchCondition<SearchRequestBuilder> condition) {
             if (failSendRequest) {
                 throw new RuntimeException("engine boom");
+            }
+            if (Thread.currentThread().isInterrupted()) {
+                // as the client does when the request of an interrupted thread is awaited
+                throw new IllegalStateException("Future got interrupted", new InterruptedException());
             }
             return OptionalEntity.empty();
         }

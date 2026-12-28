@@ -194,7 +194,8 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
             // warm) escape as a search error -- RankFusionProcessor rethrows InvalidQueryException
             // and the escape-retry cannot change a plain query. Degrade to keyword-only results
             // and re-probe the index on the next request.
-            if (context.isAnnMode()) {
+            // a cancelled request (rank.fusion.timeout) says nothing about the index
+            if (context.isAnnMode() && !isInterrupted(e)) {
                 knnReadyCheckedAt = 0;
             }
             logger.warn("Semantic chunk search failed (mode={}); falling back to keyword-only results. query={}",
@@ -690,12 +691,20 @@ public class SemanticChunkSearcher extends AbstractDocumentSearcher {
                 ready = hasKnnIndexSetting() && hasAnnChunkVectorMapping();
             } catch (final Exception e) {
                 if (isInterrupted(e)) {
-                    // the caller gave up on this request (rank.fusion.timeout): nothing is learned
-                    // about the index, so the next request has to probe it again
+                    // the caller gave up on this request (rank.fusion.timeout): nothing is learned about the index
                     Thread.currentThread().interrupt();
-                    return ready;
+                    if (logger.isDebugEnabled()) {
+                        logger.debug("The ann readiness probe was interrupted.", e);
+                    }
+                    if (knnReadyCheckedAt == 0) {
+                        // no answer to keep (never probed, or refuted by a failed search): probe again next time
+                        return ready;
+                    }
+                    // cache the previous answer, so the next searches do not wait out the same timeout
+                } else {
+                    logger.warn("Failed to probe the live index for ann readiness; keeping the previous answer (ann={}) for now.", ready,
+                            e);
                 }
-                logger.warn("Failed to probe the live index for ann readiness; keeping the previous answer (ann={}) for now.", ready, e);
             }
             knnReady = ready;
             knnReadyCheckedAt = System.currentTimeMillis();
