@@ -17,6 +17,7 @@ package org.codelibs.fess.app.web.sso;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import org.codelibs.fess.app.web.base.login.ActionResponseCredential;
 import org.codelibs.fess.app.web.base.login.FessLoginAssist;
@@ -41,6 +42,7 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalThing;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.core.message.UserMessages;
+import org.lastaflute.web.UrlChain;
 import org.lastaflute.web.login.credential.LoginCredential;
 import org.lastaflute.web.login.exception.LoginFailureException;
 import org.lastaflute.web.login.option.LoginOpCall;
@@ -252,6 +254,87 @@ public class SsoActionTest extends UnitFessTestCase {
 
         assertEquals("/search/?q=saml", response.getRoutingPath());
         assertEquals(List.of(), action.redirectTargets);
+    }
+
+    // ===================================================================================
+    //                                                                        failed login
+    //                                                                        ============
+
+    @Test
+    public void test_index_failedPostLoginSavesTheErrorOnAGet() {
+        // A cross-site POST gets no session cookie, so a message saved on it is lost with its session.
+        final List<Consumer<TestableSsoAction>> failures =
+                List.of(action -> registerSsoManagerFailing(new SsoStateException("no such request"), true),
+                        action -> registerSsoManagerReturning(null, true), action -> {
+                            registerSsoManagerReturning(new TestCredential(), true);
+                            action.loginRedirectFails = true;
+                        }, action -> {
+                            registerSsoManagerReturning(new TestCredential(), true);
+                            action.loginRedirectLosesDirectory = true;
+                        });
+        for (int i = 0; i < failures.size(); i++) {
+            final TestableSsoAction action = new TestableSsoAction();
+            action.anonymous(new CopyOnWriteArrayList<>(), false);
+            action.audit(new CopyOnWriteArrayList<>());
+            action.post = true;
+            failures.get(i).accept(action);
+
+            action.index();
+
+            assertEquals("failure " + i, List.of(), action.savedErrors);
+            assertEquals("failure " + i, List.of(), action.redirectTargets);
+            assertEquals("failure " + i, List.of("SsoAction/failure"), action.redirectPaths);
+        }
+    }
+
+    @Test
+    public void test_index_failedGetLoginSavesTheErrorAtOnce() {
+        registerSsoManagerReturning(null, true);
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+        action.audit(new CopyOnWriteArrayList<>());
+
+        action.index();
+
+        assertEquals(1, action.savedErrors.size());
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+        assertEquals(List.of(), action.redirectPaths);
+    }
+
+    @Test
+    public void test_index_postWithoutSsoShowsNoError() {
+        registerSsoManagerReturning(null, false);
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+        action.post = true;
+
+        action.index();
+
+        assertEquals(List.of(), action.savedErrors);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+        assertEquals(List.of(), action.redirectPaths);
+    }
+
+    @Test
+    public void test_failure_savesTheErrorAndShowsTheLoginPage() {
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+
+        action.failure();
+
+        assertEquals(1, action.savedErrors.size());
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+    }
+
+    @Test
+    public void test_failure_savesNothingForASignedInUser() {
+        final TestableSsoAction action = new TestableSsoAction();
+        action.loggedIn();
+
+        action.failure();
+
+        assertEquals(List.of(), action.savedErrors);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
     }
 
     // ===================================================================================
@@ -623,6 +706,16 @@ public class SsoActionTest extends UnitFessTestCase {
         @Override
         protected HtmlResponse redirect(final Class<?> actionType) {
             redirectTargets.add(actionType);
+            return REDIRECT_TO_LOGIN;
+        }
+
+        final List<String> redirectPaths = new CopyOnWriteArrayList<>();
+
+        @Override
+        protected HtmlResponse redirectWith(final Class<?> actionType, final UrlChain moreUrl) {
+            for (final Object urlPart : moreUrl.getUrlParts()) {
+                redirectPaths.add(actionType.getSimpleName() + "/" + urlPart);
+            }
             return REDIRECT_TO_LOGIN;
         }
 

@@ -123,7 +123,7 @@ public class SsoAction extends FessLoginAction {
                 // No credential was resolved, so the record has no user. Nothing of the exception goes
                 // into it: its message can carry text the caller sent, and the endpoint is anonymous.
                 activityHelper.loginFailure(OptionalThing.empty());
-                saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
+                return redirectToLoginWithError();
             } else if (logger.isDebugEnabled()) {
                 logger.debug("Failed to process SSO login.", e);
             }
@@ -139,7 +139,7 @@ public class SsoAction extends FessLoginAction {
                 // ActionResponseCredential, so a null here is a failed login. Same record as for an
                 // SsoLoginException above: no user, and nothing the anonymous caller sent.
                 activityHelper.loginFailure(OptionalThing.empty());
-                saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
+                return redirectToLoginWithError();
             }
             if (logger.isDebugEnabled()) {
                 logger.debug("Redirecting to login page.");
@@ -162,25 +162,39 @@ public class SsoAction extends FessLoginAction {
                 return redirectAfterLogin();
             });
         } catch (final LoginFailureException lfe) {
+            activityHelper.loginFailure(OptionalThing.of(loginCredential));
             if (ssoManager.available()) {
                 if (logger.isDebugEnabled()) {
                     logger.debug("SSO is available but login failed.", lfe);
                 }
-                saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
+                return redirectToLoginWithError();
             }
             if (logger.isDebugEnabled()) {
                 logger.debug("Redirecting to login page after failure.", lfe);
             }
-            activityHelper.loginFailure(OptionalThing.of(loginCredential));
             return redirect(LoginAction.class);
         } catch (final LdapOperationException e) {
             // The directory could not tell who the user is or what they may see: the credential was not refused, and
             // the session the login may already have bound the user to must not be left half-made.
             logger.warn("Failed to resolve the permissions of the SSO user.", e);
             fessLoginAssist.logout();
-            saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
-            return redirect(LoginAction.class);
+            return redirectToLoginWithError();
         }
+    }
+
+    /**
+     * Shows the login page with the SSO login error. A login that failed on a POST ends here, see
+     * {@link #redirectToLoginWithError()}. The request carries nothing, so it can show no other message.
+     *
+     * @return the redirect to the login page
+     */
+    @Execute
+    public HtmlResponse failure() {
+        // a signed-in user is not asked to log in, and the message would only turn up on a later page
+        if (!fessLoginAssist.getSavedUserBean().isPresent()) {
+            saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
+        }
+        return redirect(LoginAction.class);
     }
 
     /**
@@ -246,6 +260,21 @@ public class SsoAction extends FessLoginAction {
             }
             return getHtmlResponse();
         });
+    }
+
+    /**
+     * Sends a failed login to the login page with the SSO login error.
+     *
+     * @return the response to answer the failed login with
+     */
+    protected HtmlResponse redirectToLoginWithError() {
+        if (isPostRequest()) {
+            // A login posted from another site, such as the SAML HTTP-POST binding, gets no session cookie
+            // (SessionCookieProcessor), so a message saved now would be lost with its session. Save it on a GET.
+            return redirectWith(SsoAction.class, moreUrl("failure"));
+        }
+        saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
+        return redirect(LoginAction.class);
     }
 
     /**
