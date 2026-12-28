@@ -53,6 +53,7 @@ public class QueryParserTest extends UnitFessTestCase {
         assertSiteTerm("localhost:8080/docs", queryParser.parse("site:localhost:8080/docs"));
         assertSiteTerm("/data/a", queryParser.parse("site:\\/data\\/a"));
         assertSiteTerm("/data/My Docs/", queryParser.parse("site:\"/data/My Docs/\""));
+        assertSiteTerm("/data/!Archive/", queryParser.parse("site:/data/!Archive/"));
         for (final String query : new String[] { "fess -site:/data/a/", "fess NOT site:/data/a/", "(site:/data/a/ OR site:/data/b/)" }) {
             final BooleanQuery parsed = (BooleanQuery) queryParser.parse(query);
             assertFalse(parsed.toString().contains("fess:"), parsed.toString());

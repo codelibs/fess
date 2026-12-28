@@ -293,7 +293,8 @@ public class QueryStringBuilderTest extends UnitFessTestCase {
         parser.init();
         final String[] values = { "/data/files/Sales/", "/data/files/Sales", "example.com:8080/docs", "my-host.example.com/a-b",
                 "/data/My Docs/", "/data/\u55b6\u696d\u3000\u8cc7\u6599/", "\\\\server\\share\\dir", "C:\\data\\sales",
-                "/data/a (1)[2]{3}~4^5\"6/", "example.com OR label:x", "-host", "+host", "!host", "&&host", "||host" };
+                "/data/a (1)[2]{3}~4^5\"6/", "example.com OR label:x", "-host", "+host", "!host", "&&host", "||host", "/data/!Archive/",
+                "/data/New!", "example.com/#!/docs/" };
         for (final String value : values) {
             final String query = getAsQuery(Map.of("q", new String[] { "hello" }, "sitesearch", new String[] { value }));
             final org.apache.lucene.search.BooleanQuery parsed = (org.apache.lucene.search.BooleanQuery) parser.parse(query);

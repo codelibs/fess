@@ -52,7 +52,7 @@ public class QueryStringBuilder {
      * wherever they are, and the ones that do so only at its start. {@code *} and {@code ?} are not
      * here, so that they stay wildcards. A value that is an operator word as a whole is taken too.
      */
-    private static final Pattern SITE_SYNTAX = Pattern.compile("(?U)[\\\\()\\[\\]{}:^\"~/\\s]|^[+\\-!&|<>=]|^(?=(?:AND|OR|NOT)$)");
+    private static final Pattern SITE_SYNTAX = Pattern.compile("(?U)[\\\\()\\[\\]{}:^\"~/!\\s]|^[+\\-&|<>=]|^(?=(?:AND|OR|NOT)$)");
 
     private SearchRequestParams params;
 

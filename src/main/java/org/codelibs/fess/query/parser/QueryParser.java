@@ -67,8 +67,8 @@ public class QueryParser {
     /** A {@code site:} clause with an unquoted value. */
     private static final Pattern SITE_CLAUSE = Pattern.compile("(?<![^\\s\\u3000(+\\-!])site:((?:\\\\.|[^\\s\\u3000()\"\\\\])++)");
 
-    /** An escaped character, which is kept, or a slash or a colon that is not escaped. */
-    private static final Pattern SITE_SEPARATOR = Pattern.compile("(\\\\.)|([/:])");
+    /** An escaped character, which is kept, or a slash, a colon or an exclamation mark that is not escaped. */
+    private static final Pattern SITE_SEPARATOR = Pattern.compile("(\\\\.)|([/:!])");
 
     /** Set while the current thread parses with the configured default operator only. */
     private static final ThreadLocal<Boolean> CONFIGURED_OPERATOR_ONLY = new ThreadLocal<>();
