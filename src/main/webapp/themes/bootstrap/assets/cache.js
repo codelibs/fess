@@ -63,7 +63,7 @@ function leavesPage(el) {
   const href = el.getAttribute("href") ?? el.getAttribute("xlink:href");
   if (href === null) return false;
   const v = href.trim();
-  return v !== "" && !v.startsWith("#") && !/^javascript:/i.test(v);
+  return v !== "" && !v.startsWith("#") && !v.startsWith("about:srcdoc#") && !/^javascript:/i.test(v);
 }
 
 /**
@@ -141,7 +141,7 @@ function sendNoReferrer(doc, elements) {
  * @param {string|null} pageUrl - address of the original page
  * @returns {string} html with absolute URLs (not resolved without a page address) and safe link relations
  */
-function resolveRelativeUrls(html, pageUrl) {
+function rewriteDocument(html, pageUrl) {
   const doc = new DOMParser().parseFromString(html.replace(BASE_TAG, ""), "text/html");
   const elements = allElements(doc);
   elements.forEach(el => {
@@ -177,6 +177,52 @@ function resolveRelativeUrls(html, pageUrl) {
   });
   sendNoReferrer(doc, elements);
   return (doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">" : "") + doc.documentElement.outerHTML;
+}
+
+/**
+ * Whether a rewritten document keeps its guarantees when it is parsed again. The frame
+ * parses the string, not the tree it was serialised from, and markup can come out of
+ * that round trip changed: a link that was text the first time is an element the second.
+ */
+function isSafe(html) {
+  return allElements(new DOMParser().parseFromString(html, "text/html")).every(el => {
+    if (el.hasAttribute("referrerpolicy") || el.hasAttribute("ping")) return false;
+    switch (el.localName) {
+      case "a":
+      case "area":
+      case "form": {
+        const rel = (el.getAttribute("rel") || "").toLowerCase().split(/\s+/);
+        return rel.includes("noopener") && rel.includes("noreferrer") && !rel.includes("opener");
+      }
+      case "meta":
+        return el.getAttribute("name")?.trim().toLowerCase() !== "referrer" || el.getAttribute("content") === "no-referrer";
+      case "iframe":
+        return el.getAttribute("sandbox") === "" && (!el.hasAttribute("srcdoc") || isSafe(el.getAttribute("srcdoc")));
+      case "object":
+      case "embed":
+      case "frame":
+        return false;
+      default:
+        return true;
+    }
+  });
+}
+
+/**
+ * Rewrite a cached document until the result is safe as the frame will parse it.
+ *
+ * @param {string} html - cached document
+ * @param {string|null} pageUrl - address of the original page
+ * @returns {string} the document to hand to the frame
+ * @throws {Error} when three passes do not make it safe, so that nothing is shown
+ */
+function resolveRelativeUrls(html, pageUrl) {
+  let out = html;
+  for (let pass = 0; pass < 3; pass++) {
+    out = rewriteDocument(out, pageUrl);
+    if (isSafe(out)) return out;
+  }
+  throw new Error("the cached document cannot be shown safely");
 }
 
 /**

@@ -371,6 +371,43 @@ describe("attach: relative URLs of the cached copy", () => {
       .toBe("https://site.example/docs/guide/s/a.png 1x, https://site.example/s/b.png 2x");
   });
 
+  // Serialised markup can parse differently from the tree it was written from: what follows
+  // this prefix is the text of a <style> the first time and elements the second.
+  it("keeps the guarantees in the document as the frame parses it", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<a id="frag" href="#main">f</a><form><math><mtext></form><form><mglyph><style></math>' +
+      '<a id="m" target="_blank" rel="opener" href="https://x/">x</a>' +
+      '<img id="i" referrerpolicy="unsafe-url" src="https://x/i.png">' +
+      '<meta name="referrer" content="unsafe-url"><object id="o"></object><iframe id="f" src="y"></iframe>'));
+    const link = doc.getElementById("m");
+    expect(link.getAttribute("rel").split(/\s+/).sort()).toEqual(["noopener", "noreferrer"]);
+    expect(doc.getElementById("i").hasAttribute("referrerpolicy")).toBe(false);
+    expect([...doc.querySelectorAll("meta[name=referrer]")].map((m) => m.getAttribute("content"))).toEqual(["no-referrer"]);
+    expect(doc.getElementById("o")).toBeNull();
+    expect(doc.getElementById("f").getAttribute("sandbox")).toBe("");
+    // and a second pass leaves a link within the page as it was
+    expect(doc.getElementById("frag").getAttribute("href")).toBe("about:srcdoc#main");
+    expect(doc.getElementById("frag").hasAttribute("target")).toBe(false);
+  });
+
+  it("shows nothing when the document cannot be made to keep them", async () => {
+    const { api, cache } = await freshModules();
+    api.get.mockResolvedValue({ doc_id: "abc", mimetype: "text/html", content: "<p>x</p>", url: PAGE });
+    const parse = DOMParser.prototype.parseFromString;
+    // every parse finds a link with an opener again
+    const spy = vi.spyOn(DOMParser.prototype, "parseFromString")
+      .mockImplementation(function () { return parse.call(this, '<a rel="opener" href="x">x</a>', "text/html"); });
+    try {
+      setLocation("/cache?docId=abc");
+      cache.attach();
+      const host = document.getElementById("cache-view");
+      await vi.waitFor(() => expect(host.querySelector(".alert.alert-warning")).not.toBeNull());
+      expect(host.querySelector("iframe")).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("does not touch the viewer's own DOM while resolving", async () => {
     const before = document.getElementById("cache-view");
     await cachedDoc(hbs('<img src="a.png">'));
