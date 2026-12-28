@@ -47,6 +47,13 @@ public class QueryStringBuilder {
 
     private static final Pattern WHITESPACE = Pattern.compile("(?U)\\s+");
 
+    /**
+     * What the query syntax would take out of a site value: the characters that end or change a term
+     * wherever they are, and the ones that do so only at its start. {@code *} and {@code ?} are not
+     * here, so that they stay wildcards.
+     */
+    private static final Pattern SITE_SYNTAX = Pattern.compile("(?U)[\\\\()\\[\\]{}:^\"~/\\s]|^[+\\-!&|<>=]");
+
     private SearchRequestParams params;
 
     private boolean escape = false;
@@ -277,10 +284,20 @@ public class QueryStringBuilder {
                         .forEach(q -> queryBuf.append(" filetype:\"").append(q.trim()).append('"')));
         stream(conditions.get(SearchRequestParams.AS_SITESEARCH))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
-                        .forEach(q -> queryBuf.append(" site:").append(q.trim())));
+                        .forEach(q -> queryBuf.append(" site:").append(escapeSite(q.trim()))));
         stream(conditions.get(SearchRequestParams.AS_TIMESTAMP))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
                         .forEach(q -> queryBuf.append(" timestamp:").append(q.trim())));
+    }
+
+    /**
+     * Escapes the value of a site condition, which is a path or a host name and not query syntax.
+     *
+     * @param value the site as it was entered
+     * @return the value to put after {@code site:}
+     */
+    protected String escapeSite(final String value) {
+        return SITE_SYNTAX.matcher(value).replaceAll("\\\\$0");
     }
 
     /**
