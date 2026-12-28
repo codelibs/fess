@@ -457,10 +457,21 @@ public class IndexExportJobTest extends UnitFessTestCase {
     public void test_buildHtml_chunkedContent() {
         final Map<String, Object> source = new LinkedHashMap<>();
         source.put("content", List.of("First sentence. ", "<Second> sent", "ence."));
+        source.put("content_chunk_status", "done");
 
         final String html = new HtmlIndexExportFormatter().format(source, Collections.emptySet());
 
         assertTrue(html.contains("<body>\nFirst sentence. &lt;Second&gt; sentence.\n</body>"), html);
+    }
+
+    @Test
+    public void test_buildHtml_multiValuedContent() {
+        final Map<String, Object> source = new LinkedHashMap<>();
+        source.put("content", List.of("Main body text", "Head Line"));
+
+        final String html = new HtmlIndexExportFormatter().format(source, Collections.emptySet());
+
+        assertTrue(html.contains("<body>\nMain body text\nHead Line\n</body>"), html);
     }
 
     @Test

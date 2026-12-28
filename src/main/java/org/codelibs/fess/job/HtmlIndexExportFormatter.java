@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.util.DocumentUtil;
 
 /**
@@ -96,9 +97,10 @@ public class HtmlIndexExportFormatter implements IndexExportFormatter {
 
     private String getStringValue(final Map<String, Object> source, final String key) {
         final Object value = source.get(key);
-        if (value instanceof final Collection<?> chunks) {
-            // Content chunking stores content as consecutive chunks of one text.
-            return chunks.stream().map(String::valueOf).collect(Collectors.joining());
+        if (value instanceof final Collection<?> values) {
+            // Chunks are consecutive pieces of one text, while values appended by a crawl rule are separate texts.
+            final String separator = source.get(Constants.CONTENT_CHUNK_STATUS_FIELD) != null ? "" : "\n";
+            return values.stream().map(String::valueOf).collect(Collectors.joining(separator));
         }
         return value != null ? value.toString() : "";
     }
