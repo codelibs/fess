@@ -178,6 +178,39 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.getElementById("x").getAttribute("style")).toBe('background-image:url("https://site.example/docs/guide/img/x.png");color:red');
   });
 
+  // A crawled page decides how much the patterns have to go through, and the tab waits for them.
+  it("resolves an unquoted url() with spaces, and does not stall on one that is never closed", async () => {
+    const started = performance.now();
+    const { doc } = await cachedDoc(hbs(
+      "<style>.s{background:url( img/s.png )}</style><style>.t{background:url(" + " ".repeat(2000) + "}</style>"));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(doc.querySelector("style").textContent).toContain('url("https://site.example/docs/guide/img/s.png")');
+  });
+
+  // Firefox and WebKit let an element named like a property of the document take its place.
+  it("declares no-referrer whatever the page names its elements", async () => {
+    const parse = DOMParser.prototype.parseFromString;
+    const spy = vi.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(function (html, type) {
+      const parsed = parse.call(this, html, type);
+      for (const name of ["head", "documentElement"]) {
+        const named = parsed.querySelector(`img[name="${name}"]`);
+        if (named) Object.defineProperty(parsed, name, { value: named, configurable: true });
+      }
+      return parsed;
+    });
+    let text;
+    try {
+      ({ text } = await cachedDoc(hbs('<img name="head" src="a.png"><img name="documentElement" src="b.png">')));
+    } finally {
+      spy.mockRestore();
+    }
+    const doc = new DOMParser().parseFromString(text, "text/html");
+    const meta = doc.querySelector("head > meta:first-child");
+    expect(meta?.getAttribute("name")).toBe("referrer");
+    expect(meta?.getAttribute("content")).toBe("no-referrer");
+    expect(doc.body.textContent).toContain("banner");
+  });
+
   it("leaves absolute URLs and other schemes alone", async () => {
     const { doc } = await cachedDoc(hbs(
       '<a id="abs" href="https://other.example/a">1</a><a id="mail" href="mailto:a@b.example">3</a>' +
