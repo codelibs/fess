@@ -257,7 +257,7 @@ describe("attach: relative URLs of the cached copy", () => {
       '<iframe id="f3" src="frame.html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>'));
     for (const id of ["f1", "f2", "f3"]) expect(doc.getElementById(id).getAttribute("sandbox")).toBe("");
     expect(doc.getElementById("f1").getAttribute("src")).toBe("https://site.example/docs/guide/frame.html");
-    expect(doc.getElementById("f2").getAttribute("srcdoc")).toContain("rel=opener");
+    expect(doc.getElementById("f2").getAttribute("srcdoc")).toContain('href="https://site.example/docs/guide/x"');
     // the rest of the document is as it was
     expect(doc.getElementById("p").textContent).toBe("text ");
     expect(doc.getElementById("i").getAttribute("src")).toBe("https://site.example/docs/guide/a.png");
@@ -326,6 +326,49 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(outer.querySelectorAll("object, embed").length).toBe(0);
     expect(tokens(inner.querySelector("#s2"))).toEqual(["noopener", "noreferrer"]);
     expect(inner.querySelector("#s2").getAttribute("target")).toBe("_blank");
+  });
+
+  // A srcdoc document takes the address of the page around it as its referrer.
+  it("declares no-referrer and drops whatever the page says about referrers", async () => {
+    for (const url of [PAGE, null]) {
+      const { doc } = await cachedDoc(
+        '<!DOCTYPE html><html><head><meta name="Referrer " content="unsafe-url"></head><body>' +
+        '<meta name="referrer" content="unsafe-url"><img id="i" referrerpolicy="unsafe-url" src="https://x/i.png">' +
+        '<a id="a" href="https://x/" ping="/p">a</a>' +
+        '<div><template shadowrootmode="open"><meta name="referrer" content="unsafe-url">' +
+        '<img id="s" referrerpolicy="unsafe-url" src="https://x/s.png"></template></div></body></html>', url);
+      const shadow = doc.querySelector("template").content;
+      const metas = [...doc.querySelectorAll("meta[name]"), ...shadow.querySelectorAll("meta[name]")];
+      expect(metas.map((m) => [m.getAttribute("name"), m.getAttribute("content")])).toEqual([["referrer", "no-referrer"]]);
+      // declared before anything that could load
+      expect(doc.head.firstElementChild).toBe(metas[0]);
+      expect(doc.getElementById("i").hasAttribute("referrerpolicy")).toBe(false);
+      expect(shadow.querySelector("#s").hasAttribute("referrerpolicy")).toBe(false);
+      expect(doc.getElementById("a").hasAttribute("ping")).toBe(false);
+    }
+  });
+
+  it("applies the same to the srcdoc of a nested frame", async () => {
+    const inner = '<meta name="referrer" content="unsafe-url"><img referrerpolicy="unsafe-url" src="a.png">';
+    const { doc } = await cachedDoc(hbs('<iframe id="f" srcdoc="' + inner.replace(/"/g, "&quot;") + '"></iframe>'));
+    const nested = new DOMParser().parseFromString(doc.getElementById("f").getAttribute("srcdoc"), "text/html");
+    expect(nested.querySelector("meta[name=referrer]").getAttribute("content")).toBe("no-referrer");
+    expect(nested.querySelectorAll("meta[name]").length).toBe(1);
+    expect(nested.querySelector("img").hasAttribute("referrerpolicy")).toBe(false);
+    expect(nested.querySelector("img").getAttribute("src")).toBe("https://site.example/docs/guide/a.png");
+  });
+
+  // What stays relative in a srcdoc frame is requested from the viewer's own server.
+  it("resolves @import and imagesrcset too", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<style>@import "a.css"; @import \'/b.css\'; @import url(c.css);</style>' +
+      '<link id="l" rel="preload" as="image" imagesrcset="s/a.png 1x, /s/b.png 2x">'));
+    const css = doc.querySelector("style").textContent;
+    expect(css).toContain('@import "https://site.example/docs/guide/a.css"');
+    expect(css).toContain('@import "https://site.example/b.css"');
+    expect(css).toContain('@import url("https://site.example/docs/guide/c.css")');
+    expect(doc.getElementById("l").getAttribute("imagesrcset"))
+      .toBe("https://site.example/docs/guide/s/a.png 1x, https://site.example/s/b.png 2x");
   });
 
   it("does not touch the viewer's own DOM while resolving", async () => {

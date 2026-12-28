@@ -33,10 +33,11 @@ function resolveUrl(value, base) {
   }
 }
 
-/** Resolve the url(...) references of a CSS text. */
+/** Resolve the url(...) and @import "..." references of a CSS text. */
 function resolveCssUrls(css, base) {
-  return css.replace(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi,
-    (m, q, u) => 'url("' + resolveUrl(u, base) + '")');
+  return css
+    .replace(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi, (m, q, u) => 'url("' + resolveUrl(u, base) + '")')
+    .replace(/@import\s+(["'])([^"']*)\1/gi, (m, q, u) => '@import "' + resolveUrl(u, base) + '"');
 }
 
 /**
@@ -90,6 +91,23 @@ function allElements(root, found = []) {
 }
 
 /**
+ * Keep the frame from telling anyone where it was opened from. A srcdoc document takes
+ * the viewer's address as its referrer, so the document has to carry the policy: its own
+ * declarations (and link pings) are dropped, and no-referrer is declared first.
+ */
+function sendNoReferrer(doc, elements) {
+  elements.forEach(el => {
+    el.removeAttribute("referrerpolicy");
+    el.removeAttribute("ping");
+    if (el.localName === "meta" && el.getAttribute("name")?.trim().toLowerCase() === "referrer") el.remove();
+  });
+  const meta = doc.createElement("meta");
+  meta.setAttribute("name", "referrer");
+  meta.setAttribute("content", "no-referrer");
+  doc.head.prepend(meta);
+}
+
+/**
  * Rewrite the relative URLs of a cached HTML document so that they point at the
  * original site.
  *
@@ -109,7 +127,8 @@ function allElements(root, found = []) {
  *
  * Links that leave the page open in a new tab, since the frame cannot load them;
  * links within the page are pointed at the frame's own document (stayInPage).
- * All of this applies to <template> contents too (allElements).
+ * All of this applies to <template> contents too (allElements), and the document, like
+ * the srcdoc of a frame in it, sends no referrer (sendNoReferrer).
  * Links, image maps and forms are also given rel="noopener noreferrer": the frame lets
  * popups escape the sandbox, so a cached <a target="_blank" rel="opener"> would
  * otherwise open an unsandboxed window that keeps a reference to the viewer.
@@ -132,13 +151,19 @@ function resolveRelativeUrls(html, pageUrl) {
       const value = el.getAttribute(name);
       if (value !== null) el.setAttribute(name, resolveUrl(value, pageUrl));
     });
-    const srcset = el.getAttribute("srcset");
-    if (srcset !== null) el.setAttribute("srcset", resolveSrcset(srcset, pageUrl));
+    ["srcset", "imagesrcset"].forEach(name => {
+      const srcset = el.getAttribute(name);
+      if (srcset !== null) el.setAttribute(name, resolveSrcset(srcset, pageUrl));
+    });
     const style = el.getAttribute("style");
     if (style !== null && /url\(/i.test(style)) el.setAttribute("style", resolveCssUrls(style, pageUrl));
-    if (el.localName === "style" && /url\(/i.test(el.textContent)) el.textContent = resolveCssUrls(el.textContent, pageUrl);
+    if (el.localName === "style" && /url\(|@import/i.test(el.textContent)) el.textContent = resolveCssUrls(el.textContent, pageUrl);
   });
-  elements.filter(el => el.localName === "iframe").forEach(el => el.setAttribute("sandbox", ""));
+  elements.filter(el => el.localName === "iframe").forEach(el => {
+    el.setAttribute("sandbox", "");
+    const nested = el.getAttribute("srcdoc");
+    if (nested !== null) el.setAttribute("srcdoc", resolveRelativeUrls(nested, pageUrl));
+  });
   elements.filter(el => ["object", "embed", "frame"].includes(el.localName)).forEach(el => el.remove());
   elements.filter(el => ["a", "area", "form"].includes(el.localName)).forEach(el => {
     const tokens = (el.getAttribute("rel") || "").split(/\s+/).filter(token => token && token.toLowerCase() !== "opener");
@@ -150,6 +175,7 @@ function resolveRelativeUrls(html, pageUrl) {
     if (leavesPage(el)) el.setAttribute("target", "_blank");
     else stayInPage(el);
   });
+  sendNoReferrer(doc, elements);
   return (doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">" : "") + doc.documentElement.outerHTML;
 }
 
