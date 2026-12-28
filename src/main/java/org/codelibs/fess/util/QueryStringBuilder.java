@@ -47,6 +47,8 @@ public class QueryStringBuilder {
 
     private static final Pattern WHITESPACE = Pattern.compile("(?U)\\s+");
 
+    private static final Pattern OPERATOR_WORD = Pattern.compile("AND|OR|NOT");
+
     /**
      * What the query syntax would take out of a site value: the characters that end or change a term
      * wherever they are, and the ones that do so only at its start. {@code *} and {@code ?} are not
@@ -270,14 +272,14 @@ public class QueryStringBuilder {
         stream(conditions.get(SearchRequestParams.AS_OQ))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
                         .forEach(oq -> split(oq, " ").get(s -> s.filter(StringUtil::isNotBlank)
-                                .map(this::escapeQuery)
+                                .map(this::escapeWord)
                                 .reduce((q1, q2) -> escapeParentheses(q1) + OR + escapeParentheses(q2))).ifPresent(q -> {
                                     appendQuery(queryBuf, q);
                                 })));
         stream(conditions.get(SearchRequestParams.AS_NQ))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength).forEach(eq -> {
                     final String nq = split(eq, " ")
-                            .get(s -> s.filter(StringUtil::isNotBlank).map(q -> "NOT " + escapeQuery(q)).collect(Collectors.joining(" ")));
+                            .get(s -> s.filter(StringUtil::isNotBlank).map(q -> "NOT " + escapeWord(q)).collect(Collectors.joining(" ")));
                     queryBuf.append(' ').append(nq);
                 }));
         stream(conditions.get(SearchRequestParams.AS_FILETYPE))
@@ -289,6 +291,11 @@ public class QueryStringBuilder {
         stream(conditions.get(SearchRequestParams.AS_TIMESTAMP))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
                         .forEach(q -> queryBuf.append(" timestamp:").append(q.trim())));
+    }
+
+    private String escapeWord(final String word) {
+        // the retry takes AND, OR and NOT as words too, or they would fail it again
+        return escape && OPERATOR_WORD.matcher(word).matches() ? "\\" + word : escapeQuery(word);
     }
 
     private String escapeQuoted(final String value) {
