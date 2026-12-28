@@ -592,9 +592,9 @@ export function attach() {
 
     for (let i = 0; i < tokens.length; i++) {
       const tok = tokens[i];
-      // A negated condition stays with its NOT in all-words: moved to its own
-      // field it would lose the negation.
-      if (tok === "NOT" && /^(site:|filetype:|owner:|last_modifier:|")/.test(tokens[i + 1] || "")) {
+      // A negated condition or phrase stays with its NOT in all-words: its own field
+      // would lose the negation, and the none field splits a quoted value at spaces.
+      if (tok === "NOT" && /^(site:|filetype:|owner:|last_modifier:)|"/.test(tokens[i + 1] || "")) {
         bareTokens.push(tok + " " + tokens[++i]);
         continue;
       }

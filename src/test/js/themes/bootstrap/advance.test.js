@@ -371,6 +371,8 @@ describe("attach: submit builds the /search URL", () => {
     'NOT owner:"alice" x',
     'NOT last_modifier:"bob" x',
     'NOT "old draft" report',
+    'NOT title:"old draft" report',
+    'NOT label:"x y" report',
   ])("keeps a negated condition with its NOT: %s", (q) => {
     setLocation("/advance?q=" + encodeURIComponent(q));
     attach();
