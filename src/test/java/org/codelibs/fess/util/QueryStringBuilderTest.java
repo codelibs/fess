@@ -306,7 +306,6 @@ public class QueryStringBuilderTest extends UnitFessTestCase {
         }
     }
 
-    /** A wildcard in the site of the advanced search stays a wildcard. */
     /** The retry of an invalid advanced search escapes what was typed, not the conditions around it. */
     @Test
     public void test_conditions_escapeKeepsFilters() {
@@ -328,6 +327,7 @@ public class QueryStringBuilderTest extends UnitFessTestCase {
         assertEquals("site:\\OR", getAsQuery(conditions));
     }
 
+    /** A wildcard in the site of the advanced search stays a wildcard. */
     @Test
     public void test_conditions_sitesearch_wildcard() {
         final org.codelibs.fess.query.parser.QueryParser parser = new org.codelibs.fess.query.parser.QueryParser();
