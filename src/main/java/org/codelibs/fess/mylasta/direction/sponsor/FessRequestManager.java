@@ -32,11 +32,22 @@ import jakarta.servlet.http.HttpServletRequest;
  * request on the next call anyway. A request that already has a session, and every screen, keeps the locale in the
  * session as before.
  * </p>
+ * <p>
+ * {@code /go/} and {@code /thumbnail/} are handled the same way for a client that sends no session cookie: they
+ * answer a redirect or an image, and such a client would get a new session on every request. A browser that sends
+ * the ID of an expired session still gets a new one, as the click log records only requests of a session.
+ * </p>
  */
 public class FessRequestManager extends SimpleRequestManager {
 
     /** The path prefix of the REST APIs that are served by actions and authenticated per request. */
     protected static final String API_PATH_PREFIX = "/api/";
+
+    /** The path prefix of the redirect to a document. */
+    protected static final String GO_PATH_PREFIX = "/go/";
+
+    /** The path prefix of the thumbnail images. */
+    protected static final String THUMBNAIL_PATH_PREFIX = "/thumbnail/";
 
     /**
      * Default constructor.
@@ -47,7 +58,7 @@ public class FessRequestManager extends SimpleRequestManager {
 
     @Override
     public void saveUserLocaleToSession(final Locale locale) {
-        if (isApiRequest() && !hasSession()) {
+        if (!hasSession() && isSessionlessRequest()) {
             setAttribute(getReqeustUserLocaleKey(), locale);
             return;
         }
@@ -62,6 +73,23 @@ public class FessRequestManager extends SimpleRequestManager {
     protected boolean isApiRequest() {
         final String path = getRequestPath();
         return path != null && path.startsWith(API_PATH_PREFIX);
+    }
+
+    /**
+     * Tells whether the current request is one that a session is not created for.
+     *
+     * @return true for a call of the REST API, and for a redirect or a thumbnail requested without a session cookie
+     */
+    protected boolean isSessionlessRequest() {
+        if (isApiRequest()) {
+            return true;
+        }
+        final String path = getRequestPath();
+        if (path == null || !path.startsWith(GO_PATH_PREFIX) && !path.startsWith(THUMBNAIL_PATH_PREFIX)) {
+            return false;
+        }
+        final HttpServletRequest request = getRequest();
+        return request != null && request.getRequestedSessionId() == null;
     }
 
     /**

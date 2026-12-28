@@ -21,6 +21,7 @@ import java.util.Map;
 
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.dbflute.utflute.mocklet.MockletHttpServletRequest;
+import org.dbflute.utflute.mocklet.MockletHttpServletRequestImpl;
 import org.junit.jupiter.api.Test;
 import org.lastaflute.web.LastaWebKey;
 
@@ -64,6 +65,42 @@ public class FessRequestManagerTest extends UnitFessTestCase {
         manager.saveUserLocaleToSession(Locale.JAPANESE);
         assertEquals(Locale.JAPANESE, manager.attributes.get(LastaWebKey.USER_LOCALE_KEY));
         assertNull(request.getSession(false));
+    }
+
+    /**
+     * /go/ and /thumbnail/ answer a redirect or an image, so a client that keeps no cookie would get a
+     * session for every request.
+     */
+    @Test
+    public void test_documentRequestWithoutSessionCookie_keepsLocaleOnRequest() {
+        for (final String path : new String[] { "/go/", "/thumbnail/" }) {
+            final MockletHttpServletRequest request = getMockRequest();
+            final TestRequestManager manager = new TestRequestManager(path, request);
+            manager.saveUserLocaleToSession(Locale.JAPANESE);
+            assertEquals(path, Locale.JAPANESE, manager.attributes.get(LastaWebKey.USER_LOCALE_KEY));
+            assertNull(request.getSession(false));
+        }
+    }
+
+    /** A browser whose session expired keeps getting a new one, which the click log relies on. */
+    @Test
+    public void test_isSessionlessRequest() {
+        assertTrue(new TestRequestManager("/go/", getMockRequest()).isSessionlessRequest());
+        assertTrue(new TestRequestManager("/thumbnail/", getMockRequest()).isSessionlessRequest());
+        assertTrue(new TestRequestManager("/api/v1/x", getMockRequest()).isSessionlessRequest());
+        assertFalse(new TestRequestManager("/gopher/", getMockRequest()).isSessionlessRequest());
+        assertFalse(new TestRequestManager("/login/", getMockRequest()).isSessionlessRequest());
+        assertFalse(new TestRequestManager(null, getMockRequest()).isSessionlessRequest());
+
+        final MockletHttpServletRequest withCookie = new MockletHttpServletRequestImpl(getMockRequest().getServletContext(), "/go/") {
+            @Override
+            public String getRequestedSessionId() {
+                return "expired";
+            }
+        };
+        assertFalse(new TestRequestManager("/go/", withCookie).isSessionlessRequest());
+        assertFalse(new TestRequestManager("/thumbnail/", withCookie).isSessionlessRequest());
+        assertTrue(new TestRequestManager("/api/v1/x", withCookie).isSessionlessRequest());
     }
 
     @Test
