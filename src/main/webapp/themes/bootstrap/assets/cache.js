@@ -8,32 +8,10 @@ import * as api from "./api.js";
 import { t } from "./i18n.js";
 import { formatDate } from "./format.js";
 
-/** Currently active blob URL — revoked on route change and after iframe load. */
-let _currentBlobUrl = null;
-
-/**
- * Revoke the current blob URL if one is pending.
- * Called on fess:route:change and after a 60-second grace period post-load.
- */
-function revokeCurrent() {
-  if (_currentBlobUrl) {
-    URL.revokeObjectURL(_currentBlobUrl);
-    _currentBlobUrl = null;
-  }
-}
-
-/** Listen once for route changes and revoke any lingering blob URL. */
-let _routeListenerAttached = false;
-function attachRouteListener() {
-  if (_routeListenerAttached) return;
-  _routeListenerAttached = true;
-  document.addEventListener("fess:route:change", () => revokeCurrent());
-}
-
 /**
  * Attributes whose value is a single URL. `data` is only a URL on <object>.
  */
-const URL_ATTRS = ["href", "src", "poster", "action", "formaction", "background"];
+const URL_ATTRS = ["href", "xlink:href", "src", "poster", "action", "formaction", "background"];
 
 /**
  * Resolve a URL reference against {@code base}. Returns the value unchanged when
@@ -55,10 +33,11 @@ function resolveUrl(value, base) {
   }
 }
 
-/** Resolve the url(...) references of a CSS text. */
+/** Resolve the url(...) and @import "..." references of a CSS text. */
 function resolveCssUrls(css, base) {
-  return css.replace(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi,
-    (m, q, u) => 'url("' + resolveUrl(u, base) + '")');
+  return css
+    .replace(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi, (m, q, u) => 'url("' + resolveUrl(u, base) + '")')
+    .replace(/@import\s*(["'])([^"']*)\1/gi, (m, q, u) => '@import "' + resolveUrl(u, base) + '"');
 }
 
 /**
@@ -84,7 +63,57 @@ function leavesPage(el) {
   const href = el.getAttribute("href") ?? el.getAttribute("xlink:href");
   if (href === null) return false;
   const v = href.trim();
-  return v !== "" && !v.startsWith("#") && !/^javascript:/i.test(v);
+  return v !== "" && !v.startsWith("#") && !v.startsWith("about:srcdoc#") && !/^javascript:/i.test(v);
+}
+
+/**
+ * Point a link within the page at the frame's own document: "#x" alone resolves
+ * against the address of the page around the frame, which the frame cannot load.
+ */
+function stayInPage(el) {
+  const name = el.hasAttribute("href") ? "href" : "xlink:href";
+  const v = el.getAttribute(name)?.trim();
+  if (v === undefined || (v !== "" && !v.startsWith("#"))) return;
+  el.setAttribute(name, "about:srcdoc" + (v || "#"));
+  el.removeAttribute("target");
+}
+
+/**
+ * Every element of a parsed document, those in <template> contents included: DOMParser
+ * leaves a declarative shadow root as a template, and the frame attaches it to the page.
+ */
+function allElements(root, found = []) {
+  root.querySelectorAll("*").forEach(el => {
+    found.push(el);
+    if (el.localName === "template" && el.content) allElements(el.content, found);
+  });
+  return found;
+}
+
+/**
+ * Keep the frame from telling anyone where it was opened from. A srcdoc document takes
+ * the viewer's address as its referrer, so the document has to carry the policy: its own
+ * declarations (and link pings) are dropped, and no-referrer is declared first.
+ */
+function sendNoReferrer(doc, elements) {
+  elements.forEach(el => {
+    el.removeAttribute("referrerpolicy");
+    el.removeAttribute("ping");
+    if (el.localName === "meta" && el.getAttribute("name")?.trim().toLowerCase() === "referrer") el.remove();
+  });
+  const meta = doc.createElement("meta");
+  meta.setAttribute("name", "referrer");
+  meta.setAttribute("content", "no-referrer");
+  doc.head.prepend(meta);
+}
+
+/**
+ * Parse a document the way an iframe parses its srcdoc: always in no-quirks mode. The
+ * doctype put in front decides the mode, and one that the document has of its own is
+ * then ignored.
+ */
+function parseAsFrame(html) {
+  return new DOMParser().parseFromString("<!DOCTYPE html>" + html, "text/html");
 }
 
 /**
@@ -92,12 +121,12 @@ function leavesPage(el) {
  * original site.
  *
  * The cached document starts with <base href="original address"> (cache.hbs),
- * but it is shown in a blob: frame that inherits the page's Content-Security-
+ * but it is shown in a srcdoc frame that inherits the page's Content-Security-
  * Policy, whose base-uri 'self' makes the browser ignore that element, so the
- * relative links, images and styles of the cached page resolve to nothing. They
- * are resolved here instead, against the address the server put in that element
- * (the first <base> wins in a browser, as it did when the cache was a page of
- * its own). <base> elements are dropped because they can no longer take effect
+ * relative links, images and styles of the cached page would resolve against
+ * the viewer. They are resolved here instead, against the address the server
+ * put in that element (the first <base> wins in a browser, as it did when the
+ * cache was a page of its own). <base> elements are dropped because they can no longer take effect
  * and the browser reports each of them as a policy violation. The policy is not
  * relaxed, and the frame stays sandboxed without scripts.
  *
@@ -105,45 +134,105 @@ function leavesPage(el) {
  * resources, and serialised again; nothing is inserted into the viewer's DOM.
  * A <base> must not reach that parser either: it is subject to the same policy.
  *
- * Links that leave the page open in a new tab, since the frame cannot load them.
+ * Links that leave the page open in a new tab, since the frame cannot load them;
+ * links within the page are pointed at the frame's own document (stayInPage).
+ * All of this applies to <template> contents too (allElements), and the document sends
+ * no referrer (sendNoReferrer).
  * Links, image maps and forms are also given rel="noopener noreferrer": the frame lets
  * popups escape the sandbox, so a cached <a target="_blank" rel="opener"> would
  * otherwise open an unsandboxed window that keeps a reference to the viewer.
  * SVG anchors are included. A frame inside the cached page inherits the frame's sandbox,
  * popup escape included, and loads its own document, which cannot be rewritten here:
  * nested iframes are given an empty sandbox (no popups, no scripts), and object, embed
- * and frame elements are removed.
+ * and frame elements are removed. Nested iframes lose their srcdoc too: rewriting it
+ * means rewriting every depth of it, which a crafted page makes take forever.
  *
  * @param {string} html - cached document
  * @param {string|null} pageUrl - address of the original page
  * @returns {string} html with absolute URLs (not resolved without a page address) and safe link relations
  */
-function resolveRelativeUrls(html, pageUrl) {
-  const doc = new DOMParser().parseFromString(html.replace(BASE_TAG, ""), "text/html");
-  doc.querySelectorAll("*").forEach(el => {
+function rewriteDocument(html, pageUrl) {
+  const doc = parseAsFrame(html.replace(BASE_TAG, ""));
+  const elements = allElements(doc);
+  elements.forEach(el => {
     if (!pageUrl) return;
     const attrs = el.localName === "object" ? URL_ATTRS.concat("data") : URL_ATTRS;
     attrs.forEach(name => {
       const value = el.getAttribute(name);
       if (value !== null) el.setAttribute(name, resolveUrl(value, pageUrl));
     });
-    const srcset = el.getAttribute("srcset");
-    if (srcset !== null) el.setAttribute("srcset", resolveSrcset(srcset, pageUrl));
+    ["srcset", "imagesrcset"].forEach(name => {
+      const srcset = el.getAttribute(name);
+      if (srcset !== null) el.setAttribute(name, resolveSrcset(srcset, pageUrl));
+    });
     const style = el.getAttribute("style");
     if (style !== null && /url\(/i.test(style)) el.setAttribute("style", resolveCssUrls(style, pageUrl));
-    if (el.localName === "style" && /url\(/i.test(el.textContent)) el.textContent = resolveCssUrls(el.textContent, pageUrl);
+    if (el.localName === "style" && /url\(|@import/i.test(el.textContent)) el.textContent = resolveCssUrls(el.textContent, pageUrl);
   });
-  doc.querySelectorAll("iframe").forEach(el => el.setAttribute("sandbox", ""));
-  doc.querySelectorAll("object, embed, frame").forEach(el => el.remove());
-  doc.querySelectorAll("a, area, form").forEach(el => {
+  elements.filter(el => el.localName === "iframe").forEach(el => {
+    el.setAttribute("sandbox", "");
+    el.removeAttribute("srcdoc");
+  });
+  elements.filter(el => ["object", "embed", "frame"].includes(el.localName)).forEach(el => el.remove());
+  elements.filter(el => ["a", "area", "form"].includes(el.localName)).forEach(el => {
     const tokens = (el.getAttribute("rel") || "").split(/\s+/).filter(token => token && token.toLowerCase() !== "opener");
     ["noopener", "noreferrer"].forEach(token => {
       if (!tokens.some(existing => existing.toLowerCase() === token)) tokens.push(token);
     });
     el.setAttribute("rel", tokens.join(" "));
-    if (el.localName !== "form" && leavesPage(el)) el.setAttribute("target", "_blank");
+    if (el.localName === "form") return;
+    if (leavesPage(el)) el.setAttribute("target", "_blank");
+    else stayInPage(el);
   });
-  return (doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">" : "") + doc.documentElement.outerHTML;
+  sendNoReferrer(doc, elements);
+  return "<!DOCTYPE html>" + doc.documentElement.outerHTML;
+}
+
+/**
+ * Whether a rewritten document keeps its guarantees when it is parsed again. The frame
+ * parses the string, not the tree it was serialised from, and markup can come out of
+ * that round trip changed: a link that was text the first time is an element the second.
+ */
+function isSafe(html) {
+  return allElements(parseAsFrame(html)).every(el => {
+    if (el.hasAttribute("referrerpolicy") || el.hasAttribute("ping")) return false;
+    switch (el.localName) {
+      case "a":
+      case "area":
+      case "form": {
+        // split as browsers split it: on ASCII white space, not on all that \s matches
+        const rel = (el.getAttribute("rel") || "").toLowerCase().split(/[\t\n\f\r ]+/);
+        return rel.includes("noopener") && rel.includes("noreferrer") && !rel.includes("opener");
+      }
+      case "meta":
+        return el.getAttribute("name")?.trim().toLowerCase() !== "referrer" || el.getAttribute("content") === "no-referrer";
+      case "iframe":
+        return el.getAttribute("sandbox") === "" && !el.hasAttribute("srcdoc");
+      case "object":
+      case "embed":
+      case "frame":
+        return false;
+      default:
+        return true;
+    }
+  });
+}
+
+/**
+ * Rewrite a cached document until the result is safe as the frame will parse it.
+ *
+ * @param {string} html - cached document
+ * @param {string|null} pageUrl - address of the original page
+ * @returns {string} the document to hand to the frame
+ * @throws {Error} when three passes do not make it safe, so that nothing is shown
+ */
+function resolveRelativeUrls(html, pageUrl) {
+  let out = html;
+  for (let pass = 0; pass < 3; pass++) {
+    out = rewriteDocument(out, pageUrl);
+    if (isSafe(out)) return out;
+  }
+  throw new Error("the cached document cannot be shown safely");
 }
 
 /**
@@ -198,13 +287,8 @@ function appendMeta(dl, labelKey, value) {
  * Called by app.js route handler each time the /cache/* path is dispatched.
  */
 export function attach() {
-  attachRouteListener();
-
   const host = document.getElementById("cache-view");
   if (!host) return;
-
-  // Revoke any blob URL left from a previous visit to this view.
-  revokeCurrent();
 
   const params = new URLSearchParams(location.search);
   const docId = params.get("docId");
@@ -307,7 +391,7 @@ export function attach() {
       }
 
       // --- Relative URLs ---
-      // The blob: frame below ignores <base href> (see resolveRelativeUrls), so the
+      // The srcdoc frame below ignores <base href> (see resolveRelativeUrls), so the
       // cached document's relative links, images and styles are resolved up front.
       const docHtml = resolveRelativeUrls(content, cacheUrl);
 
@@ -315,33 +399,19 @@ export function attach() {
       // SECURITY: cached HTML is untrusted, arbitrary content. We MUST use a
       // sandboxed iframe without allow-same-origin and without allow-scripts.
       // Never inject content into the SPA DOM directly.
-      const blob = new Blob([docHtml], { type: mimetype });
-      const blobUrl = URL.createObjectURL(blob);
-      _currentBlobUrl = blobUrl;
-
       const iframe = document.createElement("iframe");
-      iframe.src = blobUrl;
       // No allow-same-origin — prevents the iframe document from accessing the
       // parent origin. No allow-scripts — prevents any JS in cached HTML from
       // running. allow-popups lets links open in a new tab; allow-popups-to-
       // escape-sandbox ensures the opened tab is not sandboxed.
       iframe.sandbox = "allow-popups allow-popups-to-escape-sandbox";
+      // srcdoc, not a blob: URL: a sandboxed frame may not navigate to its own blob:
+      // URL, so no link within the page would work, and WebKit leaves such a frame
+      // blank while the page's policy has frame-ancestors 'none'.
+      iframe.srcdoc = docHtml;
       iframe.className = "cache-frame";
       iframe.title = t("labels.search_result_cache");
       iframe.setAttribute("aria-label", t("labels.cache_title"));
-
-      iframe.addEventListener("load", () => {
-        // Revoke after a 60-second grace period to allow the iframe to finish
-        // rendering. Early revocation can cause blank frames on slow machines.
-        setTimeout(() => {
-          if (_currentBlobUrl === blobUrl) {
-            revokeCurrent();
-          } else {
-            // A newer blob URL has been created; revoke this one immediately.
-            URL.revokeObjectURL(blobUrl);
-          }
-        }, 60000);
-      });
 
       host.appendChild(iframe);
     })

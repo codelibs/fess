@@ -11979,8 +11979,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * The value is, e.g. 'none' <br>
      * comment: Value of the frame-ancestors directive in the Content-Security-Policy of the theme's HTML<br>
      * pages: the origins that may embed them in a frame. The default 'none' lets no page embed them.<br>
-     * WebKit (Safari) applies frame-ancestors to the blob: frames that the file preview and the cache<br>
-     * view of a theme use, so it shows them blank while the value is 'none'. Leave the value empty to<br>
+     * WebKit (Safari) applies frame-ancestors to the blob: frames that the file preview of a theme<br>
+     * uses, so it shows them blank while the value is 'none'. Leave the value empty to<br>
      * drop the directive; X-Frame-Options: DENY is sent either way and then keeps the pages out of<br>
      * frames in every browser (a browser that honors frame-ancestors ignores that header).
      * @return The value of found property. (NotNull: if not found, exception but basically no way)

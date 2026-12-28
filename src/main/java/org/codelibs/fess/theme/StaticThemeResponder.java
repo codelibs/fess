@@ -70,14 +70,14 @@ public class StaticThemeResponder {
      * Restricts all resource origins to 'self', allows inline styles (required by most SPA themes), allows
      * images from http(s) and data: URIs (administrators put external images in related content and
      * notifications, which rendered on the JSP pages),
-     * and permits blob: frames and child frames so the preview and cache viewers can display documents
-     * in a blob: iframe.
+     * and permits blob: frames and child frames so the preview viewer can display documents in a blob:
+     * iframe.
      *
      * <p>{@code frame-ancestors} is not part of this constant: {@link #indexCsp()} appends it from
      * {@code theme.index.frame.ancestors} ({@code 'none'} by default), because a blob: document inherits
      * the policy of the page that created it and WebKit enforces {@code frame-ancestors} on that document.
-     * With {@code 'none'} WebKit refuses to show a blob: frame inside the page itself, so previews and
-     * cached copies stay blank there. An empty value drops the directive; the page is then kept out of
+     * With {@code 'none'} WebKit refuses to show a blob: frame inside the page itself, so previews stay
+     * blank there. An empty value drops the directive; the page is then kept out of
      * frames by {@code X-Frame-Options: DENY} (see {@code writeIndexBytes}).</p>
      */
     static final String INDEX_CSP_BASE = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';"
