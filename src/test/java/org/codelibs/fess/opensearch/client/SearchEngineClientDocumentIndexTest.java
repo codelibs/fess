@@ -174,7 +174,28 @@ public class SearchEngineClientDocumentIndexTest extends UnitFessTestCase {
         client.createResult = false;
 
         assertEquals("fess.20260101000000000", client.setUpDocumentIndex(fessConfig, "fess"));
+        assertEquals(1, client.createCalls.size());
         assertEquals(0, client.resolveCalls);
+    }
+
+    @Test
+    public void test_setUpDocumentIndex_retriesWhenNameIsTakenByIndexOfOtherAliases() {
+        final TestSearchEngineClient client = new TestSearchEngineClient();
+        // instances with their own alias names created an index of the same name first
+        client.onCreate = () -> client.existingIndices.add("fess.20260101000000000");
+
+        assertEquals("fess.20260101000000001", client.setUpDocumentIndex(fessConfig, "fess"));
+        assertEquals(List.of("fess.20260101000000000", "fess.20260101000000001"), client.createCalls);
+        assertEquals(0, client.resolveCalls);
+    }
+
+    @Test
+    public void test_setUpDocumentIndex_stopsRetryingWhenEveryNameIsTaken() {
+        final TestSearchEngineClient client = new TestSearchEngineClient();
+        client.onCreate = () -> client.existingIndices.add(client.createCalls.get(client.createCalls.size() - 1));
+
+        assertEquals("fess.20260101000000002", client.setUpDocumentIndex(fessConfig, "fess"));
+        assertEquals(3, client.createCalls.size());
     }
 
     private static class TestSearchEngineClient extends SearchEngineClient {
@@ -184,6 +205,7 @@ public class SearchEngineClientDocumentIndexTest extends UnitFessTestCase {
         boolean createResult = true;
         Runnable onCreate = () -> {};
         int resolveCalls = 0;
+        int nameCalls = 0;
 
         @Override
         public boolean existsIndex(final String indexName) {
@@ -192,7 +214,7 @@ public class SearchEngineClientDocumentIndexTest extends UnitFessTestCase {
 
         @Override
         protected String generateNewIndexName(final String configIndex) {
-            return configIndex + ".20260101000000000";
+            return configIndex + ".2026010100000000" + nameCalls++;
         }
 
         @Override
@@ -201,7 +223,8 @@ public class SearchEngineClientDocumentIndexTest extends UnitFessTestCase {
             createCalls.add(indexName);
             createAliases = aliases;
             onCreate.run();
-            return createResult;
+            // a name that already exists is refused
+            return createResult && !existingIndices.contains(indexName);
         }
 
         @Override

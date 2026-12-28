@@ -749,6 +749,11 @@ public class SearchEngineClient implements Client {
      * index creations one at a time and refuses a second write index for the same alias, so only
      * the first request succeeds. Every other instance adopts the index that request created.</p>
      *
+     * <p>Instances that use their own alias names can share the cluster too, and they generate
+     * index names the same way. When two of them pick the same name at the same moment, the refused
+     * one finds that name taken but its own update alias still missing, so it retries with a new
+     * name.</p>
+     *
      * @param fessConfig  the Fess configuration
      * @param configIndex the document index configuration name
      * @return the concrete document index name
@@ -758,17 +763,24 @@ public class SearchEngineClient implements Client {
         if (existsIndex(updateAlias)) {
             return getDocumentIndexName(fessConfig, configIndex);
         }
-        final String newIndexName = generateNewIndexName(configIndex);
-        if (createIndex(configIndex, newIndexName, fessConfig.getIndexNumberOfShards(), fessConfig.getIndexAutoExpandReplicas(), true,
-                getDocumentIndexAliases(configIndex))) {
-            return newIndexName;
+        final int maxAttempts = 3;
+        String newIndexName = generateNewIndexName(configIndex);
+        for (int attempt = 1;; attempt++) {
+            if (createIndex(configIndex, newIndexName, fessConfig.getIndexNumberOfShards(), fessConfig.getIndexAutoExpandReplicas(), true,
+                    getDocumentIndexAliases(configIndex))) {
+                return newIndexName;
+            }
+            if (existsIndex(updateAlias)) {
+                final String indexName = getDocumentIndexName(fessConfig, configIndex);
+                logger.info("Using the document index created by another process: alias={}, index={}", updateAlias, indexName);
+                return indexName;
+            }
+            if (attempt >= maxAttempts || !existsIndex(newIndexName)) {
+                return newIndexName;
+            }
+            logger.info("Retrying with a new name because the index name is taken: indexName={}", newIndexName);
+            newIndexName = generateNewIndexName(configIndex);
         }
-        if (existsIndex(updateAlias)) {
-            final String indexName = getDocumentIndexName(fessConfig, configIndex);
-            logger.info("Using the document index created by another process: alias={}, index={}", updateAlias, indexName);
-            return indexName;
-        }
-        return newIndexName;
     }
 
     /**
