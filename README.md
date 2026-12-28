@@ -4,11 +4,11 @@
 ![GitHub Release](https://img.shields.io/github/v/release/codelibs/fess)
 [![GitHub Stars](https://img.shields.io/github/stars/codelibs/fess?style=social)](https://github.com/codelibs/fess/stargazers)
 
-English | [日本語](docs/ja/README.md) | [简体中文](docs/zh-CN/README.md) | [Español](docs/es/README.md) | [Português](docs/pt-BR/README.md) | [Français](docs/fr/README.md) | [Deutsch](docs/de/README.md) | [한국어](docs/ko/README.md)
+English | [日本語](https://github.com/codelibs/fess/blob/main/docs/ja/README.md) | [简体中文](https://github.com/codelibs/fess/blob/main/docs/zh-CN/README.md) | [Español](https://github.com/codelibs/fess/blob/main/docs/es/README.md) | [Português](https://github.com/codelibs/fess/blob/main/docs/pt-BR/README.md) | [Français](https://github.com/codelibs/fess/blob/main/docs/fr/README.md) | [Deutsch](https://github.com/codelibs/fess/blob/main/docs/de/README.md) | [한국어](https://github.com/codelibs/fess/blob/main/docs/ko/README.md)
 
 Fess is an open-source search server you run yourself. It crawls web sites, file servers, databases and SaaS applications, and searches them through a web UI and a REST API.
 
-![Searching in Fess](docs/images/fess-search.gif)
+![Searching in Fess](https://raw.githubusercontent.com/codelibs/fess/main/docs/images/fess-search.gif)
 
 [Demo](https://search.n2sm.co.jp/) | [Documentation](https://fess.codelibs.org/) | [Forum](https://discuss.codelibs.org/c/FessEN/)
 
