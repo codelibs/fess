@@ -307,6 +307,27 @@ public class QueryStringBuilderTest extends UnitFessTestCase {
     }
 
     /** A wildcard in the site of the advanced search stays a wildcard. */
+    /** The retry of an invalid advanced search escapes what was typed, not the conditions around it. */
+    @Test
+    public void test_conditions_escapeKeepsFilters() {
+        final Map<String, String[]> conditions = new HashMap<>();
+        conditions.put(SearchRequestParams.AS_Q, new String[] { "(draft" });
+        conditions.put(SearchRequestParams.AS_NQ, new String[] { "[old" });
+        conditions.put(SearchRequestParams.AS_FILETYPE, new String[] { "pdf" });
+        conditions.put(SearchRequestParams.AS_SITESEARCH, new String[] { "/data/x/" });
+
+        assertEquals("\\(draft NOT \\[old filetype:\"pdf\" site:\\/data\\/x\\/",
+                getQuery("", new String[0], Collections.emptyMap(), conditions, true));
+    }
+
+    @Test
+    public void test_conditions_sitesearch_operatorWord() {
+        final Map<String, String[]> conditions = new HashMap<>();
+        conditions.put(SearchRequestParams.AS_SITESEARCH, new String[] { "OR" });
+
+        assertEquals("site:\\OR", getAsQuery(conditions));
+    }
+
     @Test
     public void test_conditions_sitesearch_wildcard() {
         final org.codelibs.fess.query.parser.QueryParser parser = new org.codelibs.fess.query.parser.QueryParser();

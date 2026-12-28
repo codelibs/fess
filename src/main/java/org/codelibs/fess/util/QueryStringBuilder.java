@@ -50,9 +50,9 @@ public class QueryStringBuilder {
     /**
      * What the query syntax would take out of a site value: the characters that end or change a term
      * wherever they are, and the ones that do so only at its start. {@code *} and {@code ?} are not
-     * here, so that they stay wildcards.
+     * here, so that they stay wildcards. A value that is an operator word as a whole is taken too.
      */
-    private static final Pattern SITE_SYNTAX = Pattern.compile("(?U)[\\\\()\\[\\]{}:^\"~/\\s]|^[+\\-!&|<>=]");
+    private static final Pattern SITE_SYNTAX = Pattern.compile("(?U)[\\\\()\\[\\]{}:^\"~/\\s]|^[+\\-!&|<>=]|^(?=(?:AND|OR|NOT)$)");
 
     private SearchRequestParams params;
 
@@ -126,7 +126,8 @@ public class QueryStringBuilder {
 
         final String query = buildBaseQuery();
         if (StringUtil.isNotBlank(query)) {
-            queryBuf.append(escapeQuery(query));
+            // conditions are escaped value by value, so that their filters are still filters
+            queryBuf.append(params.hasConditionQuery() ? query : escapeQuery(query));
         }
 
         stream(params.getExtraQueries())
@@ -262,32 +263,41 @@ public class QueryStringBuilder {
 
         stream(conditions.get(SearchRequestParams.AS_Q))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
-                        .forEach(q -> queryBuf.append(' ').append(q)));
+                        .forEach(q -> queryBuf.append(' ').append(escapeQuery(q))));
         stream(conditions.get(SearchRequestParams.AS_EPQ))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
-                        .forEach(q -> queryBuf.append(" \"").append(escape(q, "\"")).append('"')));
-        stream(conditions.get(SearchRequestParams.AS_OQ)).of(stream -> stream
-                .filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
-                .forEach(oq -> split(oq, " ")
-                        .get(s -> s.filter(StringUtil::isNotBlank).reduce((q1, q2) -> escape(q1, "(", ")") + OR + escape(q2, "(", ")")))
-                        .ifPresent(q -> {
-                            appendQuery(queryBuf, q);
-                        })));
+                        .forEach(q -> queryBuf.append(" \"").append(escapeQuoted(q)).append('"')));
+        stream(conditions.get(SearchRequestParams.AS_OQ))
+                .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
+                        .forEach(oq -> split(oq, " ").get(s -> s.filter(StringUtil::isNotBlank)
+                                .map(this::escapeQuery)
+                                .reduce((q1, q2) -> escapeParentheses(q1) + OR + escapeParentheses(q2))).ifPresent(q -> {
+                                    appendQuery(queryBuf, q);
+                                })));
         stream(conditions.get(SearchRequestParams.AS_NQ))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength).forEach(eq -> {
-                    final String nq =
-                            split(eq, " ").get(s -> s.filter(StringUtil::isNotBlank).map(q -> "NOT " + q).collect(Collectors.joining(" ")));
+                    final String nq = split(eq, " ")
+                            .get(s -> s.filter(StringUtil::isNotBlank).map(q -> "NOT " + escapeQuery(q)).collect(Collectors.joining(" ")));
                     queryBuf.append(' ').append(nq);
                 }));
         stream(conditions.get(SearchRequestParams.AS_FILETYPE))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
-                        .forEach(q -> queryBuf.append(" filetype:\"").append(q.trim()).append('"')));
+                        .forEach(q -> queryBuf.append(" filetype:\"").append(escape ? escapeQuoted(q.trim()) : q.trim()).append('"')));
         stream(conditions.get(SearchRequestParams.AS_SITESEARCH))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
                         .forEach(q -> queryBuf.append(" site:").append(escapeSite(q.trim()))));
         stream(conditions.get(SearchRequestParams.AS_TIMESTAMP))
                 .of(stream -> stream.filter(q -> StringUtil.isNotBlank(q) && q.length() <= maxQueryLength)
                         .forEach(q -> queryBuf.append(" timestamp:").append(q.trim())));
+    }
+
+    private String escapeQuoted(final String value) {
+        return escape ? escape(value, "\\", "\"") : escape(value, "\"");
+    }
+
+    private String escapeParentheses(final String value) {
+        // the retry has escaped them already
+        return escape ? value : escape(value, "(", ")");
     }
 
     /**
