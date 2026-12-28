@@ -390,6 +390,18 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.getElementById("frag").hasAttribute("target")).toBe(false);
   });
 
+  // A frame reads its srcdoc in no-quirks mode, where <table> ends an open <p>; a document
+  // without a doctype, as a nested srcdoc usually is, is otherwise read differently.
+  it("reads a document without a doctype as the frame does", async () => {
+    const inner = '<math><mtext><p><table></table><mglyph><style>' +
+      '<img referrerpolicy="unsafe-url" src="https://x/i.png">';
+    const { doc } = await cachedDoc(hbs(
+      "<iframe id=\"f\" srcdoc='" + inner + "'></iframe>"));
+    const framed = new DOMParser().parseFromString(
+      "<!DOCTYPE html>" + doc.getElementById("f").getAttribute("srcdoc"), "text/html");
+    expect([...framed.querySelectorAll("img")].filter((i) => i.hasAttribute("referrerpolicy"))).toEqual([]);
+  });
+
   it("shows nothing when the document cannot be made to keep them", async () => {
     const { api, cache } = await freshModules();
     api.get.mockResolvedValue({ doc_id: "abc", mimetype: "text/html", content: "<p>x</p>", url: PAGE });

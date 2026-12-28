@@ -108,6 +108,15 @@ function sendNoReferrer(doc, elements) {
 }
 
 /**
+ * Parse a document the way an iframe parses its srcdoc: always in no-quirks mode. The
+ * doctype put in front decides the mode, and one that the document has of its own is
+ * then ignored.
+ */
+function parseAsFrame(html) {
+  return new DOMParser().parseFromString("<!DOCTYPE html>" + html, "text/html");
+}
+
+/**
  * Rewrite the relative URLs of a cached HTML document so that they point at the
  * original site.
  *
@@ -142,7 +151,7 @@ function sendNoReferrer(doc, elements) {
  * @returns {string} html with absolute URLs (not resolved without a page address) and safe link relations
  */
 function rewriteDocument(html, pageUrl) {
-  const doc = new DOMParser().parseFromString(html.replace(BASE_TAG, ""), "text/html");
+  const doc = parseAsFrame(html.replace(BASE_TAG, ""));
   const elements = allElements(doc);
   elements.forEach(el => {
     if (!pageUrl) return;
@@ -176,7 +185,7 @@ function rewriteDocument(html, pageUrl) {
     else stayInPage(el);
   });
   sendNoReferrer(doc, elements);
-  return (doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">" : "") + doc.documentElement.outerHTML;
+  return "<!DOCTYPE html>" + doc.documentElement.outerHTML;
 }
 
 /**
@@ -185,7 +194,7 @@ function rewriteDocument(html, pageUrl) {
  * that round trip changed: a link that was text the first time is an element the second.
  */
 function isSafe(html) {
-  return allElements(new DOMParser().parseFromString(html, "text/html")).every(el => {
+  return allElements(parseAsFrame(html)).every(el => {
     if (el.hasAttribute("referrerpolicy") || el.hasAttribute("ping")) return false;
     switch (el.localName) {
       case "a":
