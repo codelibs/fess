@@ -1582,6 +1582,17 @@
 			<artifactId>jackson-dataformat-yaml</artifactId>
 			<version>${jackson.version}</version>
 		</dependency>
+		<!-- Declared so that every Jackson 3 module follows jackson.version, not the version fesen-httpclient was built with -->
+		<dependency>
+			<groupId>tools.jackson.dataformat</groupId>
+			<artifactId>jackson-dataformat-cbor</artifactId>
+			<version>${jackson.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>tools.jackson.dataformat</groupId>
+			<artifactId>jackson-dataformat-smile</artifactId>
+			<version>${jackson.version}</version>
+		</dependency>
 		<!-- Annotations are shared by both lines and keep the com.fasterxml groupId -->
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
