@@ -405,6 +405,9 @@ describe("attach: submit builds the /search URL", () => {
     'c OR "a b"~3',
     '"a b"~3 report',
     '"a b"^2 report',
+    "BELIEVE IT OR NOT",
+    "foo OR NOT",
+    "foo AND !",
   ])("leaves a query the form cannot take apart as it is: %s", (q) => {
     setLocation("/advance?q=" + encodeURIComponent(q));
     attach();

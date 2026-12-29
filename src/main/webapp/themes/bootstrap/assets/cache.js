@@ -183,7 +183,7 @@ function rewriteDocument(html, pageUrl) {
     el.setAttribute("sandbox", "");
     el.removeAttribute("srcdoc");
   });
-  elements.filter(el => ["object", "embed", "frame", "base"].includes(el.localName)).forEach(el => el.remove());
+  elements.filter(el => ["object", "embed", "frame"].includes(el.localName) || el.tagName === "BASE").forEach(el => el.remove());
   elements.filter(el => ["a", "area", "form"].includes(el.localName)).forEach(el => {
     const tokens = (el.getAttribute("rel") || "").split(/\s+/).filter(token => token && token.toLowerCase() !== "opener");
     ["noopener", "noreferrer"].forEach(token => {

@@ -629,7 +629,7 @@ export function attach() {
       // A negated condition, phrase or group stays with its NOT (or !) in all-words: its own
       // field would lose the negation, and the none field splits a value at spaces.
       // So does a negated word next to an operator.
-      if ((tok === "NOT" || tok === "!")
+      if ((tok === "NOT" || tok === "!") && i + 1 < tokens.length
         && (/^(site:|filetype:|owner:|last_modifier:)|["(]/.test(tokens[i + 1] || "")
           || OPERATORS.includes(tokens[i - 1]) || OPERATORS.includes(tokens[i + 2]))) {
         bareTokens.push(tok + " " + tokens[++i]);
