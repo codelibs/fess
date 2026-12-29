@@ -169,6 +169,10 @@ export function tokenize(s) {
       while (j < str.length && str[j] !== '"') j++;
       // Include the closing quote if present
       if (j < str.length) j++;
+      // a proximity or boost suffix belongs to the phrase
+      if (str[j] === "~" || str[j] === "^") {
+        while (j < str.length && !/[\s)]/.test(str[j])) j++;
+      }
       tokens.push(str.slice(i, j));
       i = j;
     } else {
@@ -191,6 +195,9 @@ export function tokenize(s) {
   }
   return tokens;
 }
+
+/** The operators which tie a condition to its neighbour. */
+const OPERATORS = ["AND", "OR", "&&", "||"];
 
 /**
  * Join the tokens of each parenthesised group into one, so that nothing is taken out of a group.
@@ -621,14 +628,17 @@ export function attach() {
       const tok = tokens[i];
       // A negated condition, phrase or group stays with its NOT (or !) in all-words: its own
       // field would lose the negation, and the none field splits a value at spaces.
-      if ((tok === "NOT" || tok === "!") && /^(site:|filetype:|owner:|last_modifier:)|["(]/.test(tokens[i + 1] || "")) {
+      // So does a negated word next to an operator.
+      if ((tok === "NOT" || tok === "!")
+        && (/^(site:|filetype:|owner:|last_modifier:)|["(]/.test(tokens[i + 1] || "")
+          || OPERATORS.includes(tokens[i - 1]) || OPERATORS.includes(tokens[i + 2]))) {
         bareTokens.push(tok + " " + tokens[++i]);
         continue;
       }
-      // A group, and a condition or phrase joined by OR, stay where they are: in a field of
+      // A group, and a condition or phrase joined by an operator, stay where they are: in a field of
       // their own they would change what the query means.
       if (/^(?:[a-z_]+:)?\(/i.test(tok)
-        || (/^(site:|filetype:|owner:|last_modifier:|")/.test(tok) && (tokens[i - 1] === "OR" || tokens[i + 1] === "OR"))) {
+        || (/^(site:|filetype:|owner:|last_modifier:|")/.test(tok) && (OPERATORS.includes(tokens[i - 1]) || OPERATORS.includes(tokens[i + 1])))) {
         bareTokens.push(tok);
         continue;
       }

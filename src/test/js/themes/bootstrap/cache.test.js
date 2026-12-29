@@ -244,6 +244,13 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.querySelector("script").textContent).toBe('var s = "<base href=\'";');
   });
 
+  it("drops a <base> which follows a <base with an unclosed quote in a script", async () => {
+    const { doc } = await cachedDoc(hbs(
+      '<html><head><script>var s = "<base href=\'";</script><base href="/other/" target="_top"></head><body>text</body></html>'));
+    expect(doc.querySelectorAll("base").length).toBe(0);
+    expect(doc.body.textContent).toContain("text");
+  });
+
   it("keeps the rest of the document: banner, text, scripts stay as they were", async () => {
     const { doc } = await cachedDoc(hbs(
       '<html><head><title>T</title><script>window.__x=1</script></head><body><p id="p">Hello &amp; <em>world</em></p></body></html>'));

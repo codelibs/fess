@@ -396,6 +396,15 @@ describe("attach: submit builds the /search URL", () => {
     'foo OR filetype:"word"',
     "owner:alice OR report",
     'filetype:"zip" report',
+    "site:a AND foo",
+    "foo && owner:alice",
+    "foo || site:a",
+    "NOT foo OR baz",
+    "baz OR NOT foo",
+    "NOT foo AND baz",
+    'c OR "a b"~3',
+    '"a b"~3 report',
+    '"a b"^2 report',
   ])("leaves a query the form cannot take apart as it is: %s", (q) => {
     setLocation("/advance?q=" + encodeURIComponent(q));
     attach();
