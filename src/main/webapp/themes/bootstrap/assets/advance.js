@@ -169,6 +169,10 @@ export function tokenize(s) {
       while (j < str.length && str[j] !== '"') j++;
       // Include the closing quote if present
       if (j < str.length) j++;
+      // a proximity or boost suffix belongs to the phrase
+      if (str[j] === "~" || str[j] === "^") {
+        while (j < str.length && !/[\s)]/.test(str[j])) j++;
+      }
       tokens.push(str.slice(i, j));
       i = j;
     } else {
@@ -190,6 +194,36 @@ export function tokenize(s) {
     }
   }
   return tokens;
+}
+
+/** The operators which tie a condition to its neighbour. */
+const OPERATORS = ["AND", "OR", "&&", "||"];
+
+/**
+ * Join the tokens of each parenthesised group into one, so that nothing is taken out of a group.
+ * Parentheses in quotes or behind a backslash do not count.
+ *
+ * @param {string[]} tokens
+ * @returns {string[]}
+ */
+function joinGroups(tokens) {
+  const joined = [];
+  let depth = 0;
+  for (const tok of tokens) {
+    if (depth > 0) {
+      joined[joined.length - 1] += " " + tok;
+    } else {
+      joined.push(tok);
+    }
+    let quoted = false;
+    for (let i = 0; i < tok.length; i++) {
+      if (tok[i] === BACKSLASH) i++;
+      else if (tok[i] === '"') quoted = !quoted;
+      else if (!quoted && tok[i] === "(") depth++;
+      else if (!quoted && tok[i] === ")" && depth > 0) depth--;
+    }
+  }
+  return joined;
 }
 
 /**
@@ -579,8 +613,8 @@ export function attach() {
       if (opt) fOcct.input.value = occtVal;
     }
 
-    // Tokenize the remainder (whitespace-separated, respecting quoted strings)
-    const tokens = tokenize(q);
+    // Tokenize the remainder (whitespace-separated, respecting quoted strings and groups)
+    const tokens = joinGroups(tokenize(q));
 
     const notTokens = [];
     let exactPhrase = "";
@@ -592,23 +626,35 @@ export function attach() {
 
     for (let i = 0; i < tokens.length; i++) {
       const tok = tokens[i];
-      // A negated condition or phrase stays with its NOT in all-words: its own field
-      // would lose the negation, and the none field splits a quoted value at spaces.
-      if (tok === "NOT" && /^(site:|filetype:|owner:|last_modifier:)|"/.test(tokens[i + 1] || "")) {
+      // A negated condition, phrase or group stays with its NOT (or !) in all-words: its own
+      // field would lose the negation, and the none field splits a value at spaces.
+      // So does a negated word next to an operator.
+      if ((tok === "NOT" || tok === "!") && i + 1 < tokens.length
+        && (/^(site:|filetype:|owner:|last_modifier:)|["(]/.test(tokens[i + 1] || "")
+          || OPERATORS.includes(tokens[i - 1]) || OPERATORS.includes(tokens[i + 2]))) {
         bareTokens.push(tok + " " + tokens[++i]);
+        continue;
+      }
+      // A group, and a condition or phrase joined by an operator, stay where they are: in a field of
+      // their own they would change what the query means.
+      if (/^(?:[a-z_]+:)?\(/i.test(tok)
+        || (/^(site:|filetype:|owner:|last_modifier:|")/.test(tok) && (OPERATORS.includes(tokens[i - 1]) || OPERATORS.includes(tokens[i + 1])))) {
+        bareTokens.push(tok);
         continue;
       }
       // Standalone "NOT" sentinels fall through to bareTokens and are paired with
       // the following word in the second pass below (the whitespace tokenizer splits
       // "NOT foo" into ["NOT","foo"]). parity-r3 review: do NOT consume "NOT" here,
       // or the pairing never fires and the none-words round-trip yields "NOT NOT".
-      if (tok.startsWith("site:")) {
+      if (tok.startsWith("site:") && !siteVal) {
         siteVal = unquoteFieldValue(tok.slice("site:".length));
-      } else if (tok.startsWith("filetype:")) {
+      } else if (tok.startsWith("filetype:") && !filetypeVal) {
         // Server emits filetype:"value" — strip surrounding quotes if present
         let ftv = tok.slice("filetype:".length);
         if (ftv.startsWith('"') && ftv.endsWith('"')) ftv = ftv.slice(1, -1);
-        filetypeVal = ftv;
+        // a type the select does not offer would be dropped
+        if (Array.from(fFiletype.input.options).some(o => o.value === ftv)) filetypeVal = ftv;
+        else bareTokens.push(tok);
       } else if (tok.startsWith("owner:") && !ownerVal) {
         ownerVal = unquoteFieldValue(tok.slice("owner:".length));
       } else if (tok.startsWith("last_modifier:") && !lastModifierVal) {

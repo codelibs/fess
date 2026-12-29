@@ -48,14 +48,20 @@ function resolveCssUrls(css, base) {
  */
 function resolveSrcset(srcset, base) {
   return srcset.replace(/([^\s,]\S*)([^,]*)/g, (m, u, descriptor) => {
-    const commas = u.match(/,*$/)[0];
-    const url = resolveUrl(u.slice(0, u.length - commas.length), base);
+    // not /,*$/, which takes quadratic time on a long run of commas
+    let end = u.length;
+    while (end > 0 && u[end - 1] === ",") end--;
+    const commas = u.slice(end);
+    const url = resolveUrl(u.slice(0, end), base);
     return url + commas + (commas ? resolveSrcset(descriptor, base) : descriptor);
   });
 }
 
-/** A <base> start tag, attribute values included. */
-const BASE_TAG = /<base\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
+/**
+ * A <base> start tag, attribute values included. One which is never closed is matched up to the end,
+ * without the group, so that a page full of them is not searched again from each one.
+ */
+const BASE_TAG = /<base\b(?:"[^"]*"|'[^']*'|[^>"'])*(>)|<base\b(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^>"'])*$/gi;
 
 /**
  * Whether following a link would load another document. The frame cannot: the page's
@@ -156,7 +162,7 @@ function parseAsFrame(html) {
  * @returns {string} html with absolute URLs (not resolved without a page address) and safe link relations
  */
 function rewriteDocument(html, pageUrl) {
-  const doc = parseAsFrame(html.replace(BASE_TAG, ""));
+  const doc = parseAsFrame(html.replace(BASE_TAG, (tag, close) => (close ? "" : tag)));
   const elements = allElements(doc);
   elements.forEach(el => {
     if (!pageUrl) return;
@@ -177,7 +183,7 @@ function rewriteDocument(html, pageUrl) {
     el.setAttribute("sandbox", "");
     el.removeAttribute("srcdoc");
   });
-  elements.filter(el => ["object", "embed", "frame"].includes(el.localName)).forEach(el => el.remove());
+  elements.filter(el => ["object", "embed", "frame"].includes(el.localName) || el.tagName === "BASE").forEach(el => el.remove());
   elements.filter(el => ["a", "area", "form"].includes(el.localName)).forEach(el => {
     const tokens = (el.getAttribute("rel") || "").split(/\s+/).filter(token => token && token.toLowerCase() !== "opener");
     ["noopener", "noreferrer"].forEach(token => {
