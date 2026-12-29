@@ -18,7 +18,9 @@ package org.codelibs.fess.job;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+import org.codelibs.fess.Constants;
 import org.codelibs.fess.util.DocumentUtil;
 
 /**
@@ -47,7 +49,7 @@ public class HtmlIndexExportFormatter implements IndexExportFormatter {
     public String format(final Map<String, Object> source, final Set<String> excludeFields) {
         final String title = excludeFields.contains("title") ? "" : escapeHtml(DocumentUtil.getValue(source, "title", String.class));
         final String content = getExportedText(source, "content", excludeFields);
-        final String lang = getExportedText(source, "lang", excludeFields);
+        final String lang = excludeFields.contains("lang") ? "" : escapeHtml(DocumentUtil.getValue(source, "lang", String.class));
 
         final StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html>\n");
@@ -95,6 +97,11 @@ public class HtmlIndexExportFormatter implements IndexExportFormatter {
 
     private String getStringValue(final Map<String, Object> source, final String key) {
         final Object value = source.get(key);
+        if (value instanceof final Collection<?> values) {
+            // Chunks are consecutive pieces of one text, while values appended by a crawl rule are separate texts.
+            final String separator = source.get(Constants.CONTENT_CHUNK_STATUS_FIELD) != null ? "" : "\n";
+            return values.stream().map(String::valueOf).collect(Collectors.joining(separator));
+        }
         return value != null ? value.toString() : "";
     }
 
