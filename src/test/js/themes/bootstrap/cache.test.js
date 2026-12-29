@@ -237,6 +237,13 @@ describe("attach: relative URLs of the cached copy", () => {
     expect(doc.body.textContent).not.toContain("y'>");
   });
 
+  it("leaves a <base that is never closed, and what follows it, as it is", async () => {
+    const { doc } = await cachedDoc('<base href="x/"><p>before</p><script>var s = "<base href=\'";</script><p>after</p>');
+    expect(doc.body.textContent).toContain("before");
+    expect(doc.body.textContent).toContain("after");
+    expect(doc.querySelector("script").textContent).toBe('var s = "<base href=\'";');
+  });
+
   it("keeps the rest of the document: banner, text, scripts stay as they were", async () => {
     const { doc } = await cachedDoc(hbs(
       '<html><head><title>T</title><script>window.__x=1</script></head><body><p id="p">Hello &amp; <em>world</em></p></body></html>'));

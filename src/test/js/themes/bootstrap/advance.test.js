@@ -385,6 +385,38 @@ describe("attach: submit builds the /search URL", () => {
     expect(p.get("q")).toBe(q);
   });
 
+  it.each([
+    "NOT (site:a OR site:b) foo",
+    "x NOT (a OR b)",
+    "! site:a foo",
+    "! (site:a OR site:b) foo",
+    "site:(/a OR /b) foo",
+    'x (owner:"a (b" OR title:c) y',
+    "site:a OR site:b",
+    'foo OR filetype:"word"',
+    "owner:alice OR report",
+    'filetype:"zip" report',
+  ])("leaves a query the form cannot take apart as it is: %s", (q) => {
+    setLocation("/advance?q=" + encodeURIComponent(q));
+    attach();
+    expect(document.getElementById("adv-all").value).toBe(q);
+    expect(document.getElementById("adv-site").value).toBe("");
+    expect(document.getElementById("adv-none").value).toBe("");
+
+    document.getElementById("advance-form")
+      .dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    const target = navigate.mock.calls[0][0];
+    const p = new URLSearchParams(target.slice(target.indexOf("?") + 1));
+    expect(p.get("q")).toBe(q);
+  });
+
+  it("keeps a second site in all-words instead of dropping the first", () => {
+    setLocation("/advance?q=" + encodeURIComponent("site:a site:b"));
+    attach();
+    expect(document.getElementById("adv-site").value).toBe("a");
+    expect(document.getElementById("adv-all").value).toBe("site:b");
+  });
+
   it("parses an unquoted owner:value and keeps a second owner term in all-words", () => {
     setLocation("/advance?q=" + encodeURIComponent('owner:alice owner:"bob"'));
     attach();
