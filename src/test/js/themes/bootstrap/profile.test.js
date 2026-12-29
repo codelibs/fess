@@ -189,12 +189,12 @@ describe("attach (submit)", () => {
   });
 
   // The same user logged in again in another tab, so the token of this page is stale.
-  const staleToken = (signedInUserId) => {
+  const staleToken = (signedInUserId, me = {}) => {
     auth.getCurrentUser.mockReturnValue({ name: "Al", user_id: "al", editable: true });
     api.post.mockRejectedValueOnce({ code: "forbidden", httpStatus: 403 }).mockResolvedValue({});
     api.get.mockImplementation(async (path) => path === "/ui/config"
       ? { csrf_token: "new-token" }
-      : { authenticated: true, user: { user_id: signedInUserId } });
+      : { authenticated: true, ...me, user: { user_id: signedInUserId } });
     mountProfile();
     setPasswords("current", "newpass1", "newpass1");
     submitForm();
@@ -230,6 +230,16 @@ describe("attach (submit)", () => {
     await vi.waitFor(() => expect(err.textContent).toBe("error.server"));
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.setCsrfToken).not.toHaveBeenCalled();
+  });
+
+  it("does not send the password again while the user has to change it", async () => {
+    staleToken("al", { password_change_required: true });
+
+    const err = document.getElementById("profile-error");
+    await vi.waitFor(() => expect(err.textContent).toBe("error.server"));
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.setCsrfToken).not.toHaveBeenCalled();
+    expect(auth.endSession).not.toHaveBeenCalled();
   });
 
   it("keeps the session when only the current password is wrong", async () => {

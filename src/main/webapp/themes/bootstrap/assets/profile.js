@@ -14,7 +14,7 @@ import * as router from "./router.js";
 /**
  * Run a write of this page. One refused because the CSRF token went stale under the open page (the
  * same user logged in again in another tab) is tried once more with a new token, but not when
- * another user is signed in now.
+ * another user is signed in now, or while the password has to be changed first.
  *
  * @param {() => Promise<object>} write
  */
@@ -26,6 +26,8 @@ async function writeWithFreshToken(write) {
     const env = await api.get("/auth/me").catch(() => null);
     const userId = env && env.authenticated && env.user && env.user.user_id;
     if (!userId || userId !== getCurrentUser()?.user_id) throw e;
+    // Sent again it would be refused until the password is changed, and that would end the session.
+    if (env.password_change_required) throw e;
     await rotateCsrf();
     return write();
   }
