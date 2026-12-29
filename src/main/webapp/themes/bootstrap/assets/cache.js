@@ -35,8 +35,10 @@ function resolveUrl(value, base) {
 
 /** Resolve the url(...) and @import "..." references of a CSS text. */
 function resolveCssUrls(css, base) {
+  // No two parts of the url() pattern may match the same white space: a url( that is never
+  // closed would then take the cube of its length to give up on.
   return css
-    .replace(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi, (m, q, u) => 'url("' + resolveUrl(u, base) + '")')
+    .replace(/url\((?:\s*(["'])([^"')]*)\1\s*|([^"'()]*))\)/gi, (m, q, quoted, bare) => 'url("' + resolveUrl(quoted ?? bare, base).trim() + '")')
     .replace(/@import\s*(["'])([^"']*)\1/gi, (m, q, u) => '@import "' + resolveUrl(u, base) + '"');
 }
 
@@ -104,7 +106,9 @@ function sendNoReferrer(doc, elements) {
   const meta = doc.createElement("meta");
   meta.setAttribute("name", "referrer");
   meta.setAttribute("content", "no-referrer");
-  doc.head.prepend(meta);
+  // Not doc.head, nor doc.documentElement below: in Firefox and WebKit an element of the page
+  // named so takes its place. <head> is the second element of a parsed document.
+  elements[1].prepend(meta);
 }
 
 /**
@@ -185,7 +189,7 @@ function rewriteDocument(html, pageUrl) {
     else stayInPage(el);
   });
   sendNoReferrer(doc, elements);
-  return "<!DOCTYPE html>" + doc.documentElement.outerHTML;
+  return "<!DOCTYPE html>" + elements[0].outerHTML;
 }
 
 /**
@@ -226,7 +230,7 @@ function isSafe(html) {
  * @returns {string} the document to hand to the frame
  * @throws {Error} when three passes do not make it safe, so that nothing is shown
  */
-function resolveRelativeUrls(html, pageUrl) {
+export function resolveRelativeUrls(html, pageUrl) {
   let out = html;
   for (let pass = 0; pass < 3; pass++) {
     out = rewriteDocument(out, pageUrl);

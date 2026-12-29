@@ -590,7 +590,14 @@ export function attach() {
     let lastModifierVal = "";
     const bareTokens = [];
 
-    for (const tok of tokens) {
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      // A negated condition or phrase stays with its NOT in all-words: its own field
+      // would lose the negation, and the none field splits a quoted value at spaces.
+      if (tok === "NOT" && /^(site:|filetype:|owner:|last_modifier:)|"/.test(tokens[i + 1] || "")) {
+        bareTokens.push(tok + " " + tokens[++i]);
+        continue;
+      }
       // Standalone "NOT" sentinels fall through to bareTokens and are paired with
       // the following word in the second pass below (the whitespace tokenizer splits
       // "NOT foo" into ["NOT","foo"]). parity-r3 review: do NOT consume "NOT" here,

@@ -320,6 +320,21 @@ public class QueryStringBuilderTest extends UnitFessTestCase {
                 getQuery("", new String[0], Collections.emptyMap(), conditions, true));
     }
 
+    /** The retry takes an operator word among the any-words or the none-words as a word. */
+    @Test
+    public void test_conditions_escapeTakesOperatorWords() {
+        final org.codelibs.fess.query.parser.QueryParser parser = new org.codelibs.fess.query.parser.QueryParser();
+        parser.init();
+        for (final String key : new String[] { SearchRequestParams.AS_OQ, SearchRequestParams.AS_NQ }) {
+            for (final String value : new String[] { "foo AND", "AND foo", "foo OR", "foo NOT", "AND" }) {
+                final Map<String, String[]> conditions = new HashMap<>();
+                conditions.put(key, new String[] { value });
+                final String query = getQuery("", new String[0], Collections.emptyMap(), conditions, true);
+                assertNotNull(parser.parse(query), query);
+            }
+        }
+    }
+
     @Test
     public void test_conditions_sitesearch_operatorWord() {
         final Map<String, String[]> conditions = new HashMap<>();
