@@ -14,11 +14,13 @@ import * as router from "./router.js";
 /**
  * Run a write of this page. One refused because the CSRF token went stale under the open page (the
  * same user logged in again in another tab) is tried once more with a new token, but not when
- * another user is signed in now, or while the password has to be changed first.
+ * another user is signed in now. While the password has to be changed first, only the password
+ * change itself is sent again.
  *
  * @param {() => Promise<object>} write
+ * @param {boolean} [servedWhilePending] true for a write the server takes before that change
  */
-async function writeWithFreshToken(write) {
+async function writeWithFreshToken(write, servedWhilePending = false) {
   try {
     return await write();
   } catch (e) {
@@ -27,7 +29,7 @@ async function writeWithFreshToken(write) {
     const userId = env && env.authenticated && env.user && env.user.user_id;
     if (!userId || userId !== getCurrentUser()?.user_id) throw e;
     // Sent again it would be refused until the password is changed, and that would end the session.
-    if (env.password_change_required) throw e;
+    if (env.password_change_required && !servedWhilePending) throw e;
     await rotateCsrf();
     return write();
   }
@@ -427,7 +429,7 @@ export function attach() {
         current_password: oldPw,
         new_password: newPw,
         confirm_password: confirmPw
-      }));
+      }), true);
 
       successDiv.textContent = t("profile.success");
       successDiv.classList.remove("d-none");
