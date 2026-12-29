@@ -274,7 +274,7 @@
 					<dependency>
 						<groupId>org.apache.ant</groupId>
 						<artifactId>ant</artifactId>
-						<version>1.10.11</version>
+						<version>1.10.18</version>
 					</dependency>
 				</dependencies>
 				<executions>
@@ -1193,7 +1193,7 @@
 		<dependency>
 			<groupId>org.yaml</groupId>
 			<artifactId>snakeyaml</artifactId>
-			<version>2.6</version>
+			<version>2.7</version>
 		</dependency>
 		<dependency>
 			<groupId>org.ow2.asm</groupId>
@@ -1378,12 +1378,12 @@
 			     are declared separately, for fess-sso-oidc and for this one's own use. -->
 			<groupId>com.google.api-client</groupId>
 			<artifactId>google-api-client</artifactId>
-			<version>2.7.2</version>
+			<version>2.9.4</version>
 		</dependency>
 		<dependency>
 			<groupId>com.google.auth</groupId>
 			<artifactId>google-auth-library-oauth2-http</artifactId>
-			<version>1.50.0</version>
+			<version>1.61.0</version>
 			<exclusions>
 				<exclusion>
 					<!-- api-common pulls the javax flavour of the annotation API. Fess runs on
@@ -1402,7 +1402,7 @@
 			     have, so the version is stated here rather than left to declaration order. -->
 			<groupId>com.google.auth</groupId>
 			<artifactId>google-auth-library-credentials</artifactId>
-			<version>1.50.0</version>
+			<version>1.61.0</version>
 		</dependency>
 		<dependency>
 			<!-- The fifth member of the google-http-client family, and the only one that arrives
@@ -1563,7 +1563,7 @@
 		<dependency>
 			<groupId>args4j</groupId>
 			<artifactId>args4j</artifactId>
-			<version>2.33</version>
+			<version>2.37</version>
 		</dependency>
 
 		<!-- json: Jackson 3 (tools.jackson.*) is what Fess code compiles against -->
@@ -1675,7 +1675,7 @@
 		<dependency>
 			<groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
 			<artifactId>owasp-java-html-sanitizer</artifactId>
-			<version>20260101.1</version>
+			<version>20261228.1</version>
 		</dependency>
 
 		<!-- test -->
@@ -1700,7 +1700,7 @@
 		<dependency>
 			<groupId>io.rest-assured</groupId>
 			<artifactId>rest-assured</artifactId>
-			<version>5.5.0</version>
+			<version>5.5.7</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
