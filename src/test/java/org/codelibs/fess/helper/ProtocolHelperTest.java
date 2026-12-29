@@ -112,6 +112,16 @@ public class ProtocolHelperTest extends UnitFessTestCase {
         assertEquals(1, protocolHelper.getFileProtocols().length);
     }
 
+    /** A handler which cannot be linked must not keep the other ones, or Fess itself, from loading. */
+    @Test
+    public void test_loadProtocols_handlerWhichCannotBeLinked() {
+        final ProtocolHelper protocolHelper = new ProtocolHelper();
+        protocolHelper.loadProtocols("org.codelibs.fess.test.net.linkage");
+
+        assertEquals(1, protocolHelper.getWebProtocols().length);
+        assertEquals("working:", protocolHelper.getWebProtocols()[0]);
+    }
+
     @Test
     public void test_init_emptyProtocols() {
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
