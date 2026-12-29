@@ -189,12 +189,12 @@ describe("attach (submit)", () => {
   });
 
   // The same user logged in again in another tab, so the token of this page is stale.
-  const staleToken = (signedInUserId) => {
+  const staleToken = (signedInUserId, me = {}) => {
     auth.getCurrentUser.mockReturnValue({ name: "Al", user_id: "al", editable: true });
     api.post.mockRejectedValueOnce({ code: "forbidden", httpStatus: 403 }).mockResolvedValue({});
     api.get.mockImplementation(async (path) => path === "/ui/config"
       ? { csrf_token: "new-token" }
-      : { authenticated: true, user: { user_id: signedInUserId } });
+      : { authenticated: true, ...me, user: { user_id: signedInUserId } });
     mountProfile();
     setPasswords("current", "newpass1", "newpass1");
     submitForm();
@@ -230,6 +230,14 @@ describe("attach (submit)", () => {
     await vi.waitFor(() => expect(err.textContent).toBe("error.server"));
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.setCsrfToken).not.toHaveBeenCalled();
+  });
+
+  it("sends the password again also while the user has to change it", async () => {
+    staleToken("al", { password_change_required: true });
+
+    const ok = document.getElementById("profile-success");
+    await vi.waitFor(() => expect(ok.textContent).toBe("profile.success"));
+    expect(api.post).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the session when only the current password is wrong", async () => {
@@ -582,6 +590,25 @@ describe("passkey section", () => {
     await vi.waitFor(() => expect(ok.textContent).toBe("profile.passkey_deleted"));
     expect(api.del).toHaveBeenCalledTimes(2);
     expect(api.setCsrfToken).toHaveBeenCalledWith("new-token");
+  });
+
+  it("does not delete again while the user has to change the password", async () => {
+    auth.getCurrentUser.mockReturnValue({ name: "Al", user_id: "al", editable: true });
+    api.get.mockImplementation(async (path) => {
+      if (path === "/ui/config") return { csrf_token: "new-token" };
+      return path === "/auth/me" ? { authenticated: true, password_change_required: true, user: { user_id: "al" } } : LIST;
+    });
+    api.del.mockRejectedValue({ code: "forbidden", httpStatus: 403 });
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    await mountAndLoad();
+
+    document.querySelector("#passkey-list li button").click();
+
+    const err = document.getElementById("passkey-error");
+    await vi.waitFor(() => expect(err.classList.contains("d-none")).toBe(false));
+    expect(api.del).toHaveBeenCalledTimes(1);
+    expect(api.setCsrfToken).not.toHaveBeenCalled();
+    expect(auth.endSession).not.toHaveBeenCalled();
   });
 
   it("names each Delete button after its passkey, so a screen reader can tell them apart", async () => {
