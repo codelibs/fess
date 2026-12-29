@@ -159,7 +159,8 @@ public class ProtocolHelper {
                 logger.debug("{}.{}.Handler does not exist.", basePackage, protocol, e);
             } catch (final NoSuchFieldRuntimeException e) {
                 logger.debug("{}.{}.Handler does not contain PROTOCOL_TYPE.", basePackage, protocol);
-            } catch (final Exception e) {
+            } catch (final Exception | LinkageError e) {
+                // a handler with a missing or failing dependency must not keep Fess from starting
                 logger.warn("Cannot load Handler from {}.{}", basePackage, protocol, e);
             }
         });
