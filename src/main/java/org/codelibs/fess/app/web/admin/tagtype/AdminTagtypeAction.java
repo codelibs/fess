@@ -46,6 +46,7 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.RenderDataUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.dbflute.optional.OptionalThing;
+import org.lastaflute.core.message.UserMessage;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.response.render.RenderData;
@@ -384,8 +385,9 @@ public class AdminTagtypeAction extends FessAdminAction {
         if (form.name != null && ComponentUtil.getTagTypeHelper().normalizeName(form.name).isEmpty()) {
             messages.addErrorsTagtypeInvalidName("name", String.valueOf(fessConfig.getUserTagNameMaxLengthAsInteger()));
         }
-        if (form.owner != null && StringUtil.isBlank(form.owner)) {
-            messages.addConstraintsRequiredMessage("owner");
+        // @Required reports an owner which trim() empties. A full-width space, for example, gets past it.
+        if (form.owner != null && StringUtil.isBlank(form.owner) && !form.owner.trim().isEmpty()) {
+            messages.add("owner", new UserMessage(FessMessages.CONSTRAINTS_Required_MESSAGE, "labels.tagtype_owner"));
         }
         final int maxPaths = fessConfig.getUserTagMaxPathsAsInteger();
         if (splitPaths(form.paths).length > maxPaths) {

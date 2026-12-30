@@ -20,9 +20,11 @@ import java.util.List;
 import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.admin.tagtype.TagTypeAdminTestSupport.Env;
 import org.codelibs.fess.entity.TagChange;
+import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.opensearch.config.exentity.TagType;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
+import org.lastaflute.core.message.UserMessage;
 
 /**
  * Covers the tag admin screen: the tag types it writes and the changes of the tag field of the
@@ -73,6 +75,28 @@ public class AdminTagtypeActionTest extends UnitFessTestCase {
         form.paths = paths;
         form.sortOrder = 0;
         return form;
+    }
+
+    // ===================================================================================
+    //                                                                            validate
+    //                                                                            ========
+
+    @Test
+    public void test_validateTagType_blankOwner() throws Exception {
+        createAction();
+
+        // a full-width space, which @Required accepts
+        final FessMessages messages = new FessMessages();
+        AdminTagtypeAction.validateTagType(createForm("foo", "\u3000", ""), messages);
+        final UserMessage message = messages.silentAccessByIteratorOf("owner").next();
+        assertEquals("constraints.Required.message", message.getMessageKey().replaceAll("[{}]", ""));
+        // the item name in the message, which is left as {0} without it
+        assertEquals("labels.tagtype_owner", message.getValues()[0]);
+
+        // @Required reports this one, so it is not reported twice
+        final FessMessages asciiMessages = new FessMessages();
+        AdminTagtypeAction.validateTagType(createForm("foo", "  ", ""), asciiMessages);
+        assertFalse(asciiMessages.silentAccessByIteratorOf("owner").hasNext());
     }
 
     // ===================================================================================
