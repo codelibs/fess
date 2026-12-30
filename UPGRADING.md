@@ -440,8 +440,8 @@ it (`.dpkg-old`, `.dpkg-dist`, `.rpmsave` and the like): it sets mode `0640`, ow
 another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`, that user becomes the owner instead. An account that
 read the file as one of those other users now needs the `fess` group or `sudo`.
 
-**If a systemd drop-in changes `User=` of the service**, add that user to the `fess` group, or set `FESS_USER` to it,
-before the upgrade. Otherwise the service cannot read the file afterwards.
+**If a systemd drop-in changes both `User=` and `Group=` of the service**, add that user to the `fess` group before the
+upgrade. Otherwise the service cannot read the file afterwards.
 
 A file that others cannot access keeps its owner and mode. This includes a file that the upgrade replaced with the copy
 of the package, which is owned by `fess:fess`: if you set another `FESS_USER`, give that user read access to it. The
