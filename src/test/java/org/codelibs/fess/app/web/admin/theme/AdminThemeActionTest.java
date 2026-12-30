@@ -587,6 +587,30 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         assertInstallStepTwoAbsent(htmlData);
     }
 
+    @Test
+    public void test_index_showsTheFormerThemeNameAsItsReplacement() throws Exception {
+        final org.codelibs.fess.theme.Theme standard =
+                new org.codelibs.fess.theme.Theme("standard", java.nio.file.Path.of("/tmp/standard"), null);
+        final AdminThemeAction action = createInjectedAction(new ThemeRegistry() {
+            @Override
+            public java.util.Optional<org.codelibs.fess.theme.Theme> getTheme(final String name) {
+                return "bootstrap".equals(name) ? java.util.Optional.of(standard) : java.util.Optional.empty();
+            }
+        });
+        final String before = ComponentUtil.getFessConfig().getDefaultTheme();
+        try {
+            ComponentUtil.getFessConfig().setDefaultTheme("bootstrap");
+
+            final org.dbflute.utflute.lastaflute.mock.TestingHtmlData htmlData = validateHtmlData(action.index(new ThemeListForm()));
+
+            assertEquals("standard", htmlData.getDataMap().get("currentDefault"));
+            // The stored value is left alone, so that 15.10 still reads it after a rollback.
+            assertEquals("bootstrap", ComponentUtil.getFessConfig().getDefaultTheme());
+        } finally {
+            ComponentUtil.getFessConfig().setDefaultTheme(before == null ? "" : before);
+        }
+    }
+
     /** The catalogue every install-card test below reads, as two repositories might publish it. */
     private static org.codelibs.fess.helper.ThemeArtifactHelper catalogueHelper() {
         return new org.codelibs.fess.helper.ThemeArtifactHelper() {

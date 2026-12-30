@@ -113,11 +113,37 @@ public class ThemeRegistry {
     public synchronized void reload() {
         final Map<String, Theme> next = new HashMap<>();
         scanStatic(next);
+        dropFormerBuiltIn(next);
         final Map<String, Theme> immutable = Collections.unmodifiableMap(next);
         snapshot = immutable;
         if (logger.isInfoEnabled()) {
             logger.info("ThemeRegistry reloaded; {} themes registered", immutable.size());
         }
+    }
+
+    /**
+     * Leaves out the directory of the former bundled theme, which an upgrade can leave behind, so that
+     * {@link #LEGACY_BUILT_IN_THEME_NAME} selects the current one. It stays loaded while there is no
+     * {@link #BUILT_IN_THEME_NAME} theme, for instance in a themes directory kept from an earlier release.
+     */
+    private void dropFormerBuiltIn(final Map<String, Theme> next) {
+        if (!next.containsKey(BUILT_IN_THEME_NAME)) {
+            return;
+        }
+        final Theme former = next.remove(LEGACY_BUILT_IN_THEME_NAME);
+        if (former != null) {
+            logger.warn("Not loading the former bundled theme, which is now '{}': path={}. Delete the directory; to keep "
+                    + "changes made in it, rename it and the name in its theme.yml.", BUILT_IN_THEME_NAME, former.getBasePath());
+        }
+    }
+
+    /** Looks a name up, answering the former name of the bundled theme with the theme that replaced it. */
+    private static Theme find(final Map<String, Theme> themes, final String name) {
+        final Theme theme = themes.get(name);
+        if (theme == null && LEGACY_BUILT_IN_THEME_NAME.equals(name)) {
+            return themes.get(BUILT_IN_THEME_NAME);
+        }
+        return theme;
     }
 
     private void scanStatic(final Map<String, Theme> next) {
@@ -181,7 +207,8 @@ public class ThemeRegistry {
     }
 
     /**
-     * Looks up a theme by name.
+     * Looks up a theme by name. {@link #LEGACY_BUILT_IN_THEME_NAME} yields the bundled theme when no
+     * theme of that name is registered, so the returned theme can have another name than the one asked for.
      *
      * @param name theme name (blank values yield empty)
      * @return the matching theme, or empty when no theme with that name is registered
@@ -190,7 +217,7 @@ public class ThemeRegistry {
         if (StringUtil.isBlank(name)) {
             return Optional.empty();
         }
-        return Optional.ofNullable(snapshot.get(name));
+        return Optional.ofNullable(find(snapshot, name));
     }
 
     /**
@@ -229,7 +256,7 @@ public class ThemeRegistry {
             // the lowercase here is for resilience against case-preserving virtual-host
             // configurations that may supply mixed-case keys.
             final String key = virtualHostKey.toLowerCase(Locale.ROOT);
-            final Theme t = snap.get(key);
+            final Theme t = find(snap, key);
             if (t != null) {
                 return Optional.of(t);
             }
@@ -239,7 +266,7 @@ public class ThemeRegistry {
         }
         final String def = lookupDefaultThemeName();
         if (StringUtil.isNotBlank(def)) {
-            final Theme configured = snap.get(def);
+            final Theme configured = find(snap, def);
             if (configured != null) {
                 return Optional.of(configured);
             }
@@ -254,7 +281,8 @@ public class ThemeRegistry {
         // The bundled theme ships inside the WAR and is refused by the delete path, so this is
         // the last resort: without it there is no static UI and the request falls through to
         // whatever Fess routes are left.
-        return Optional.ofNullable(snap.get(BUILT_IN_THEME_NAME));
+        final Theme builtIn = snap.get(BUILT_IN_THEME_NAME);
+        return Optional.ofNullable(builtIn != null ? builtIn : snap.get(LEGACY_BUILT_IN_THEME_NAME));
     }
 
     private String lookupDefaultThemeName() {

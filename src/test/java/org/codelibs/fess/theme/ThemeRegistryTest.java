@@ -406,6 +406,85 @@ public class ThemeRegistryTest extends UnitFessTestCase {
         return reg;
     }
 
+    @Test
+    public void test_legacyName_selectsTheStandardTheme() throws Exception {
+        final Path tempThemesDir = Files.createTempDirectory("themes-test-");
+        final FessConfig cfg = ComponentUtil.getFessConfig();
+        final String before = cfg.getDefaultTheme();
+        try {
+            writeTheme(tempThemesDir, "standard");
+            writeTheme(tempThemesDir, "docsearch");
+            final ThemeRegistry reg = newRegistryWithFessConfig(tempThemesDir, cfg);
+            reg.reload();
+
+            cfg.setDefaultTheme("bootstrap");
+            assertEquals("standard", reg.getTheme("bootstrap").get().getName());
+            assertEquals("standard", reg.resolveActiveTheme(null).get().getName());
+            assertEquals(0, reg.getUnknownDefaultWarnCountForTest());
+
+            cfg.setDefaultTheme("docsearch");
+            assertEquals("standard", reg.resolveActiveTheme("bootstrap").get().getName());
+            assertEquals("standard", reg.resolveActiveTheme("Bootstrap").get().getName());
+        } finally {
+            cfg.setDefaultTheme(before == null ? "" : before);
+            deleteRecursively(tempThemesDir);
+        }
+    }
+
+    @Test
+    public void test_leftoverLegacyDirectory_isNotLoadedNextToStandard() throws Exception {
+        final Path tempThemesDir = Files.createTempDirectory("themes-test-");
+        try {
+            writeTheme(tempThemesDir, "standard");
+            writeTheme(tempThemesDir, "bootstrap");
+            final ThemeRegistry reg = new ThemeRegistry();
+            reg.setThemesDirOverride(tempThemesDir);
+            reg.reload();
+
+            assertEquals(java.util.Set.of("standard"), reg.getAllThemes().keySet());
+        } finally {
+            deleteRecursively(tempThemesDir);
+        }
+    }
+
+    @Test
+    public void test_legacyThemeAlone_staysTheBuiltIn() throws Exception {
+        // A volume mounted over the themes directory still holds only the former bundled theme.
+        final Path tempThemesDir = Files.createTempDirectory("themes-test-");
+        final FessConfig cfg = ComponentUtil.getFessConfig();
+        final String before = cfg.getDefaultTheme();
+        try {
+            writeTheme(tempThemesDir, "bootstrap");
+            writeTheme(tempThemesDir, "docsearch");
+            final ThemeRegistry reg = newRegistryWithFessConfig(tempThemesDir, cfg);
+            reg.reload();
+
+            cfg.setDefaultTheme("");
+            assertEquals("bootstrap", reg.resolveActiveTheme(null).get().getName());
+            cfg.setDefaultTheme("bootstrap");
+            assertEquals("bootstrap", reg.resolveActiveTheme(null).get().getName());
+        } finally {
+            cfg.setDefaultTheme(before == null ? "" : before);
+            deleteRecursively(tempThemesDir);
+        }
+    }
+
+    @Test
+    public void test_unreadableStandard_keepsTheLegacyTheme() throws Exception {
+        final Path tempThemesDir = Files.createTempDirectory("themes-test-");
+        try {
+            writeTheme(tempThemesDir, "bootstrap");
+            Files.writeString(Files.createDirectories(tempThemesDir.resolve("standard")).resolve("theme.yml"), "not valid yaml: : :");
+            final ThemeRegistry reg = new ThemeRegistry();
+            reg.setThemesDirOverride(tempThemesDir);
+            reg.reload();
+
+            assertEquals("bootstrap", reg.resolveActiveTheme(null).get().getName());
+        } finally {
+            deleteRecursively(tempThemesDir);
+        }
+    }
+
     /**
      * Materialises a minimal, valid theme fixture named {@code name} under {@code themesDir}.
      */
