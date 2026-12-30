@@ -33,10 +33,12 @@ import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.crawler.util.CharUtil;
 import org.codelibs.fess.helper.ProcessHelper;
 import org.codelibs.fess.helper.ProtocolHelper;
+import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.lastaflute.core.message.UserMessage;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.ruts.process.ActionRuntime;
@@ -143,7 +145,7 @@ public class AdminWizardAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse crawlingConfig(final CrawlingConfigForm form) {
-        validate(form, messages -> {}, () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
+        validate(form, messages -> validateCrawlingPath(form, messages), () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
         verifyWritable(this::asIndexHtml);
         verifyTokenKeep(this::asIndexHtml);
         final String name = crawlingConfigInternal(form);
@@ -160,11 +162,25 @@ public class AdminWizardAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse crawlingConfigNext(final CrawlingConfigForm form) {
-        validate(form, messages -> {}, () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
+        validate(form, messages -> validateCrawlingPath(form, messages), () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
         verifyToken(this::asIndexHtml);
         final String name = crawlingConfigInternal(form);
         saveInfo(messages -> messages.addSuccessCreateCrawlingConfigAtWizard(GLOBAL, name));
         return redirectWith(getClass(), moreUrl("startCrawlingForm"));
+    }
+
+    /**
+     * Rejects a crawling path which cannot be crawled. It is checked with the form, before the token is used: a form
+     * shown again after that has no token, so the corrected path would be refused as a double submit.
+     *
+     * @param form the form containing crawling configuration data
+     * @param messages the messages to add the error to
+     */
+    protected void validateCrawlingPath(final CrawlingConfigForm form, final FessMessages messages) {
+        // null when the required check has failed
+        if (form.crawlingConfigPath != null && hasUnsupportedScheme(form.crawlingConfigPath.trim())) {
+            messages.add("crawlingConfigPath", new UserMessage(FessMessages.CONSTRAINTS_UriType_MESSAGE, "labels.crawlingConfigPath"));
+        }
     }
 
     /**
@@ -204,12 +220,7 @@ public class AdminWizardAction extends FessAdminAction {
                 }
             }
         }
-        final String encodedPath = buf.toString();
-        if (hasUnsupportedScheme(encodedPath)) {
-            throwValidationError(messages -> messages.addConstraintsUriTypeMessage("crawlingConfigPath"),
-                    () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
-        }
-        configPath = convertCrawlingPath(encodedPath);
+        configPath = convertCrawlingPath(buf.toString());
 
         final String username = systemHelper.getUsername();
         final long now = systemHelper.getCurrentTimeAsLong();
@@ -369,7 +380,8 @@ public class AdminWizardAction extends FessAdminAction {
      */
     protected boolean hasUnsupportedScheme(final String path) {
         final ProtocolHelper protocolHelper = ComponentUtil.getProtocolHelper();
-        return SCHEME_PATTERN.matcher(path).find() && !path.startsWith("file:") && !protocolHelper.hasKnownProtocol(path);
+        return SCHEME_PATTERN.matcher(path.replace('\\', '/')).find() && !path.startsWith("file:")
+                && !protocolHelper.hasKnownProtocol(path);
     }
 
     /**

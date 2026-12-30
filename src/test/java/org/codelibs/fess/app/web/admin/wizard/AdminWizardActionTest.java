@@ -28,7 +28,10 @@ import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.lastaflute.core.message.UserMessage;
+import org.lastaflute.web.validation.exception.ValidationErrorException;
 import org.junit.jupiter.api.TestInfo;
 
 /**
@@ -87,7 +90,23 @@ public class AdminWizardActionTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_crawlingConfigInternal_rejectsUnsupportedScheme() throws Exception {
+    public void test_crawlingConfig_rejectsUnsupportedScheme() throws Exception {
+        final AdminWizardAction action = createInjectedAction();
+        final CrawlingConfigForm form = createCrawlingConfigForm("ftps://example.com/");
+
+        // no token is prepared, so these errors are raised before the token is used
+        assertUnsupportedPathError(Assertions.assertThrows(ValidationErrorException.class, () -> action.crawlingConfig(form)));
+        assertUnsupportedPathError(Assertions.assertThrows(ValidationErrorException.class, () -> action.crawlingConfigNext(form)));
+    }
+
+    private void assertUnsupportedPathError(final ValidationErrorException e) {
+        final UserMessage message = e.getMessages().silentAccessByIteratorOf("crawlingConfigPath").next();
+        assertEquals("constraints.UriType.message", message.getMessageKey().replaceAll("[{}]", ""));
+        // the item name in the message, which is left as {0} without it
+        assertEquals("labels.crawlingConfigPath", message.getValues()[0]);
+    }
+
+    private AdminWizardAction createInjectedAction() throws Exception {
         suppressBindingOf(FessLoginAssist.class);
         // their behaviors are not in the unit test container, and the path is rejected before they are used
         suppressBindingOf(WebConfigService.class);
@@ -98,19 +117,16 @@ public class AdminWizardActionTest extends UnitFessTestCase {
                 // fess.xml, which defines systemHelper, is not loaded by the unit test container
                 systemHelper = new SystemHelper();
             }
-
-            @Override
-            protected String convertCrawlingPath(final String encodedPath) {
-                throw new IllegalStateException(encodedPath);
-            }
         };
         inject(action);
+        return action;
+    }
+
+    private CrawlingConfigForm createCrawlingConfigForm(final String path) {
         final CrawlingConfigForm form = new CrawlingConfigForm();
         form.crawlingConfigName = "test";
-        form.crawlingConfigPath = "ftps://example.com/";
-
-        assertValidationError(() -> action.crawlingConfigInternal(form))
-                .handle(data -> data.requiredMessageOf("crawlingConfigPath", "constraints.UriType.message"));
+        form.crawlingConfigPath = path;
+        return form;
     }
 
     // Returns the encoded path crawlingConfigInternal passes to convertCrawlingPath, and stops before anything is stored
@@ -197,6 +213,7 @@ public class AdminWizardActionTest extends UnitFessTestCase {
         assertTrue(wizardAction.hasUnsupportedScheme("ftps://example.com/"));
         assertTrue(wizardAction.hasUnsupportedScheme("storage://bucket/"));
         assertTrue(wizardAction.hasUnsupportedScheme("htp://example.com/"));
+        assertTrue(wizardAction.hasUnsupportedScheme("ftps:\\\\example.com\\"));
 
         assertFalse(wizardAction.hasUnsupportedScheme("http://example.com/"));
         assertFalse(wizardAction.hasUnsupportedScheme("ftp://example.com/"));
