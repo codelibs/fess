@@ -1519,12 +1519,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 3600 */
     String COOKIE_DEFAULT_EXPIRE = "cookie.default.expire";
 
-    /** The key of the configuration. e.g. cookie */
-    String SESSION_TRACKING_MODES = "session.tracking.modes";
-
-    /** The key of the configuration. e.g.  */
-    String SESSION_COOKIE_SECURE = "session.cookie.secure";
-
     /** The key of the configuration. e.g. q,num,sort */
     String COOKIE_SEARCH_PARAMETER_KEYS = "cookie.search.parameter.keys";
 
@@ -8105,43 +8099,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getCookieDefaultExpireAsInteger();
-
-    /**
-     * Get the value for the key 'session.tracking.modes'. <br>
-     * The value is, e.g. cookie <br>
-     * comment: Session tracking modes of the servlet container, comma-separated (cookie, url, ssl).
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     */
-    String getSessionTrackingModes();
-
-    /**
-     * Get the value for the key 'session.cookie.secure'. <br>
-     * The value is, e.g.  <br>
-     * comment: <br>
-     * Whether to add the Secure attribute to the session cookie (JSESSIONID) at startup.<br>
-     * When blank (default), Tomcat's automatic behavior is used (Secure is added only for HTTPS requests).<br>
-     * Set to true for production HTTPS deployments, especially when TLS is terminated at a reverse proxy.<br>
-     * When true, the cookie is not sent over HTTP, so sessions will not be established for plain HTTP;<br>
-     * keep it blank for localhost development. The Secure attribute is also required when SameSite=none is used.<br>
-     * Changing this value requires a restart.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     */
-    String getSessionCookieSecure();
-
-    /**
-     * Get the value for the key 'session.cookie.secure' as {@link Integer}. <br>
-     * The value is, e.g.  <br>
-     * comment: <br>
-     * Whether to add the Secure attribute to the session cookie (JSESSIONID) at startup.<br>
-     * When blank (default), Tomcat's automatic behavior is used (Secure is added only for HTTPS requests).<br>
-     * Set to true for production HTTPS deployments, especially when TLS is terminated at a reverse proxy.<br>
-     * When true, the cookie is not sent over HTTP, so sessions will not be established for plain HTTP;<br>
-     * keep it blank for localhost development. The Secure attribute is also required when SameSite=none is used.<br>
-     * Changing this value requires a restart.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     * @throws NumberFormatException When the property is not integer.
-     */
-    Integer getSessionCookieSecureAsInteger();
 
     /**
      * Get the value for the key 'cookie.search.parameter.keys'. <br>
@@ -14812,18 +14769,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.COOKIE_DEFAULT_EXPIRE);
         }
 
-        public String getSessionTrackingModes() {
-            return get(FessConfig.SESSION_TRACKING_MODES);
-        }
-
-        public String getSessionCookieSecure() {
-            return get(FessConfig.SESSION_COOKIE_SECURE);
-        }
-
-        public Integer getSessionCookieSecureAsInteger() {
-            return getAsInteger(FessConfig.SESSION_COOKIE_SECURE);
-        }
-
         public String getCookieSearchParameterKeys() {
             return get(FessConfig.COOKIE_SEARCH_PARAMETER_KEYS);
         }
@@ -17189,8 +17134,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.ROLE_SEARCH_DENIED_PREFIX, "D");
             defaultMap.put(FessConfig.COOKIE_DEFAULT_PATH, "/");
             defaultMap.put(FessConfig.COOKIE_DEFAULT_EXPIRE, "3600");
-            defaultMap.put(FessConfig.SESSION_TRACKING_MODES, "cookie");
-            defaultMap.put(FessConfig.SESSION_COOKIE_SECURE, "");
             defaultMap.put(FessConfig.COOKIE_SEARCH_PARAMETER_KEYS, "q,num,sort");
             defaultMap.put(FessConfig.COOKIE_SEARCH_PARAMETER_required_keys, "q");
             defaultMap.put(FessConfig.COOKIE_SEARCH_PARAMETER_MAX_LENGTH, "1000");

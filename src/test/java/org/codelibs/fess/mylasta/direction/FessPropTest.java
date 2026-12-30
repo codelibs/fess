@@ -1632,8 +1632,8 @@ public class FessPropTest extends UnitFessTestCase {
     private FessConfig createSessionCookieSecureConfig(final String value) {
         return new FessConfig.SimpleImpl() {
             @Override
-            public String getSessionCookieSecure() {
-                return value;
+            public String getOrDefault(final String propertyKey, final String defaultValue) {
+                return "session.cookie.secure".equals(propertyKey) ? value : defaultValue;
             }
         };
     }

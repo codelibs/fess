@@ -16,20 +16,26 @@
 package org.codelibs.fess;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Comparator;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.apache.catalina.Context;
+import org.apache.catalina.LifecycleState;
 import org.apache.catalina.startup.Tomcat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import jakarta.servlet.SessionTrackingMode;
 
 public class FessBootSessionConfigTest {
 
@@ -57,6 +63,8 @@ public class FessBootSessionConfigTest {
         tomcat.destroy();
         System.clearProperty(FessBoot.SESSION_TIMEOUT_KEY);
         System.clearProperty(FessBoot.SESSION_COOKIE_NAME_KEY);
+        System.clearProperty("tomcat.sessionCookieSecure");
+        System.clearProperty("tomcat.sessionTrackingModes");
         try (Stream<java.nio.file.Path> paths = Files.walk(baseDir.toPath())) {
             paths.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
         }
@@ -140,6 +148,59 @@ public class FessBootSessionConfigTest {
             final Context context = tomcat.addContext("/" + Integer.toHexString(name.hashCode()), baseDir.getAbsolutePath());
             FessBoot.setupSessionConfig(context, props);
             assertNull(context.getServletContext().getSessionCookieConfig().getName(), name);
+        }
+    }
+
+    private static Properties property(final String key, final String value) {
+        final Properties props = new Properties();
+        props.setProperty(key, value);
+        return props;
+    }
+
+    @Test
+    public void test_cookieSecure() throws Exception {
+        final Context context = start(property("tomcat.sessionCookieSecure", " TRUE "));
+        assertTrue(context.getServletContext().getSessionCookieConfig().isSecure());
+    }
+
+    @Test
+    public void test_cookieSecureFromSystemProperty() throws Exception {
+        System.setProperty("tomcat.sessionCookieSecure", "true");
+        assertTrue(start(null).getServletContext().getSessionCookieConfig().isSecure());
+    }
+
+    @Test
+    public void test_cookieNotSecureByDefault() throws Exception {
+        for (final String value : new String[] { "", "false", "yes" }) {
+            final Context context = tomcat.addContext("/s" + value, baseDir.getAbsolutePath());
+            FessBoot.setupSessionConfig(context, property("tomcat.sessionCookieSecure", value));
+            assertFalse(context.getServletContext().getSessionCookieConfig().isSecure(), value);
+        }
+    }
+
+    @Test
+    public void test_trackingModes() throws Exception {
+        // applied after web.xml, which says COOKIE
+        final Context context = start(property("tomcat.sessionTrackingModes", "cookie, url"));
+        assertEquals(Set.of(SessionTrackingMode.COOKIE, SessionTrackingMode.URL),
+                context.getServletContext().getEffectiveSessionTrackingModes());
+    }
+
+    @Test
+    public void test_invalidTrackingModesKeepTheDefault() throws Exception {
+        // a typo, and SSL tracking without an SSL connector
+        for (final String value : new String[] { "cookies", "ssl", "ssl,cookie", "," }) {
+            System.setProperty("tomcat.sessionTrackingModes", value);
+            final Context context =
+                    tomcat.addWebapp("/t" + Integer.toHexString(value.hashCode()), new File(baseDir, "app").getAbsolutePath());
+            FessBoot.addSessionConfig(context, () -> null);
+        }
+        tomcat.start();
+        for (final org.apache.catalina.Container child : tomcat.getHost().findChildren()) {
+            final Context context = (Context) child;
+            assertEquals(Set.of(SessionTrackingMode.COOKIE), context.getServletContext().getEffectiveSessionTrackingModes(),
+                    context.getPath());
+            assertEquals(LifecycleState.STARTED, context.getState(), context.getPath());
         }
     }
 }
