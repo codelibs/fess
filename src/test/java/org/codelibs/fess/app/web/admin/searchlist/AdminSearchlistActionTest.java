@@ -1771,6 +1771,67 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
     }
 
     // ===================================================================================
+    //                                                        Fields with several values
+    //                                                                           =========
+
+    @Test
+    public void test_edit_showsSeveralValuesAsOneText() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = multiValueDocument();
+        final AdminSearchlistAction action = prepareAction(client);
+
+        final EditForm form = new EditForm();
+        form.crudMode = CrudMode.EDIT;
+        form.doc = new HashMap<>();
+        form.doc.put("doc_id", "d1");
+        action.edit(form);
+
+        assertEquals("Title A, Title B", form.doc.get("title"));
+        assertEquals("x, y", form.doc.get("custom_s"));
+        assertEquals("guest\nadmin", form.doc.get("label"));
+        assertEquals(List.of("chunk-a", "chunk-b"), form.doc.get("content"));
+    }
+
+    @Test
+    public void test_update_keepsSeveralValuesOfUnchangedText() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = multiValueDocument();
+        final AdminSearchlistAction action = prepareAction(client);
+
+        final EditForm form = editForm("https://example.com/a");
+        form.doc.put("title", "Title A, Title B");
+        form.doc.put("custom_s", "x, y");
+        action.update(form);
+
+        assertEquals(List.of("Title A", "Title B"), client.lastStoredDoc.get("title"));
+        assertEquals(List.of("x", "y"), client.lastStoredDoc.get("custom_s"));
+    }
+
+    @Test
+    public void test_update_storesChangedTextAsOneValue() throws Exception {
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = multiValueDocument();
+        final AdminSearchlistAction action = prepareAction(client);
+
+        final EditForm form = editForm("https://example.com/a");
+        form.doc.put("title", "New title");
+        form.doc.put("custom_s", "x, y");
+        action.update(form);
+
+        assertEquals("New title", client.lastStoredDoc.get("title"));
+        assertEquals(List.of("x", "y"), client.lastStoredDoc.get("custom_s"));
+    }
+
+    private static Map<String, Object> multiValueDocument() {
+        final Map<String, Object> doc = storedDocument("https://example.com/a");
+        doc.put("title", List.of("Title A", "Title B"));
+        doc.put("custom_s", List.of("x", "y"));
+        doc.put("label", List.of("guest", "admin"));
+        doc.put("content", List.of("chunk-a", "chunk-b"));
+        return doc;
+    }
+
+    // ===================================================================================
     //                                                        Fields that decide a fetch
     //                                                                           =========
 
