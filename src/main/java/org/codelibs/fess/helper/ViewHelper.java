@@ -80,9 +80,6 @@ import com.github.jknack.handlebars.Template;
 import com.github.jknack.handlebars.io.FileTemplateLoader;
 
 import jakarta.annotation.PostConstruct;
-import jakarta.servlet.ServletContext;
-import jakarta.servlet.SessionCookieConfig;
-import jakarta.servlet.SessionTrackingMode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
@@ -208,12 +205,6 @@ public class ViewHelper {
         for (final int v : fessConfig.getQueryHighlightTerminalCharsAsArray()) {
             highlightTerminalCharSet.add(v);
         }
-        try {
-            final ServletContext servletContext = ComponentUtil.getComponent(ServletContext.class);
-            configureSessionCookie(servletContext, fessConfig);
-        } catch (final Throwable t) {
-            logger.warn("Failed to configure the session cookie.", t);
-        }
 
         split(fessConfig.getQueryFacetQueries(), "\n").of(stream -> stream.map(String::trim).filter(StringUtil::isNotEmpty).forEach(s -> {
             final String[] values = StringUtils.split(s, ":", 2);
@@ -241,25 +232,6 @@ public class ViewHelper {
 
         split(fessConfig.getResponseInlineMimetypes(), ",")
                 .of(stream -> stream.map(String::trim).filter(StringUtil::isNotEmpty).forEach(inlineMimeTypeSet::add));
-    }
-
-    /**
-     * Configures the session cookie ({@code JSESSIONID}) on the given servlet context.
-     * Applies the configured session tracking modes and, when {@code session.cookie.secure}
-     * is enabled, adds the {@code Secure} attribute (recommended for HTTPS deployments).
-     * Must be called while the servlet context is still starting (i.e. before it becomes
-     * available), which is the only state in which {@link SessionCookieConfig} may be mutated.
-     *
-     * @param servletContext the servlet context to configure
-     * @param fessConfig the configuration holding the session cookie settings
-     */
-    protected void configureSessionCookie(final ServletContext servletContext, final FessConfig fessConfig) {
-        // first, so that a tracking mode that cannot be read does not leave the cookie without it
-        if (fessConfig.isSessionCookieSecureEnabled()) {
-            servletContext.getSessionCookieConfig().setSecure(true);
-        }
-        servletContext.setSessionTrackingModes(
-                fessConfig.getSessionTrackingModesAsSet().stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
     }
 
     /**

@@ -26,18 +26,23 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.fess.helper.PluginHelper.ArtifactType;
+import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.ConfigEnvUtil;
 import org.codelibs.fess.mylasta.direction.sponsor.FessMessageResources;
 import org.lastaflute.web.ruts.message.MessageResources;
 import org.lastaflute.web.servlet.filter.LastaPrepareFilter;
 
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.SessionCookieConfig;
+import jakarta.servlet.SessionTrackingMode;
 
 /**
  * The filter that prepares the LastaFlute container, with the message resources of Fess.
@@ -75,6 +80,31 @@ public class FessPrepareFilter extends LastaPrepareFilter {
         // the web application starts once; the crawler and the other processes it starts get the same options
         ConfigEnvUtil.secretsOnCommandLine().forEach(logger::warn);
         super.initializeContainer(servletContext);
+        // the session cookie can be changed only while the servlet context is still starting
+        try {
+            configureSessionCookie(servletContext, ComponentUtil.getFessConfig());
+        } catch (final RuntimeException e) {
+            logger.warn("Failed to configure the session cookie.", e);
+        }
+    }
+
+    /**
+     * Configures the session cookie ({@code JSESSIONID}) on the given servlet context.
+     * Applies the configured session tracking modes and, when {@code session.cookie.secure}
+     * is enabled, adds the {@code Secure} attribute (recommended for HTTPS deployments).
+     * Must be called while the servlet context is still starting (i.e. before it becomes
+     * available), which is the only state in which {@link SessionCookieConfig} may be mutated.
+     *
+     * @param servletContext the servlet context to configure
+     * @param fessConfig the configuration holding the session cookie settings
+     */
+    protected void configureSessionCookie(final ServletContext servletContext, final FessConfig fessConfig) {
+        // first, so that a tracking mode that cannot be read does not leave the cookie without it
+        if (fessConfig.isSessionCookieSecureEnabled()) {
+            servletContext.getSessionCookieConfig().setSecure(true);
+        }
+        servletContext.setSessionTrackingModes(
+                fessConfig.getSessionTrackingModesAsSet().stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
     }
 
     /**

@@ -16,16 +16,27 @@
 package org.codelibs.fess.filter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
+import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.SessionCookieConfig;
+
 public class FessPrepareFilterTest {
+
+    private final FessPrepareFilter filter = new FessPrepareFilter();
 
     @TempDir
     Path tempDir;
@@ -101,5 +112,110 @@ public class FessPrepareFilterTest {
     @Test
     public void test_unreadablePlugins_isEmptyWhenTheDirectoryIsAbsent() {
         assertEquals(List.of(), FessPrepareFilter.unreadablePlugins(tempDir.resolve("none")));
+    }
+
+    @Test
+    public void test_sessionCookieSecure_enabled() {
+        // When the flag is enabled, the session cookie must be marked Secure.
+        assertEquals(Boolean.TRUE, applySessionCookieSecure("true"));
+    }
+
+    @Test
+    public void test_sessionCookieSecure_enabled_uppercase() {
+        assertEquals(Boolean.TRUE, applySessionCookieSecure("TRUE"));
+    }
+
+    @Test
+    public void test_sessionCookieSecure_blank() {
+        // Blank (default) leaves the cookie untouched (Tomcat's automatic behavior).
+        assertNull(applySessionCookieSecure(""));
+    }
+
+    @Test
+    public void test_sessionCookieSecure_false() {
+        // Any non-true value (e.g. false) also leaves the cookie untouched.
+        assertNull(applySessionCookieSecure("false"));
+    }
+
+    @Test
+    public void test_sessionCookieSecure_appliedWhenTheTrackingModesAreInvalid() {
+        final AtomicReference<Boolean> secureRef = new AtomicReference<>();
+        final ServletContext servletContext = sessionCookieContext(secureRef);
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getSessionCookieSecure() {
+                return "true";
+            }
+
+            @Override
+            public String getSessionTrackingModes() {
+                return "cookies";
+            }
+        };
+
+        // the value is still refused, which the filter reports
+        assertThrows(IllegalArgumentException.class, () -> filter.configureSessionCookie(servletContext, fessConfig));
+        assertEquals(Boolean.TRUE, secureRef.get());
+    }
+
+    /**
+     * Drives the real {@link FessPrepareFilter#configureSessionCookie(ServletContext, FessConfig)} with the
+     * given {@code session.cookie.secure} value and captures whether {@code Secure} was applied to the
+     * session cookie. Returns the boolean passed to {@link SessionCookieConfig#setSecure(boolean)}, or
+     * {@code null} when it was not called. Because it invokes the production method (not a copy of its
+     * logic), a regression that removes or alters the cookie-secure block is caught here.
+     */
+    private Boolean applySessionCookieSecure(final String secureValue) {
+        final AtomicReference<Boolean> secureRef = new AtomicReference<>();
+        filter.configureSessionCookie(sessionCookieContext(secureRef), createSessionCookieSecureConfig(secureValue));
+        return secureRef.get();
+    }
+
+    private ServletContext sessionCookieContext(final AtomicReference<Boolean> secureRef) {
+        final SessionCookieConfig sessionCookieConfig = (SessionCookieConfig) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] { SessionCookieConfig.class }, (proxy, method, args) -> {
+                    if ("setSecure".equals(method.getName())) {
+                        secureRef.set((Boolean) args[0]);
+                        return null;
+                    }
+                    return defaultReturn(method);
+                });
+        final ServletContext servletContext = (ServletContext) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] { ServletContext.class }, (proxy, method, args) -> {
+                    if ("getSessionCookieConfig".equals(method.getName())) {
+                        return sessionCookieConfig;
+                    }
+                    return defaultReturn(method);
+                });
+        return servletContext;
+    }
+
+    private FessConfig createSessionCookieSecureConfig(final String secureValue) {
+        return new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getSessionCookieSecure() {
+                return secureValue;
+            }
+
+            @Override
+            public String getSessionTrackingModes() {
+                return "cookie";
+            }
+        };
+    }
+
+    private Object defaultReturn(final Method method) {
+        final Class<?> returnType = method.getReturnType();
+        if (boolean.class.equals(returnType)) {
+            return Boolean.FALSE;
+        }
+        if (returnType.isPrimitive() && !void.class.equals(returnType)) {
+            return Integer.valueOf(0);
+        }
+        return null;
     }
 }
