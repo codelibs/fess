@@ -130,6 +130,9 @@ public class ViewHelper {
     /** A character reference of HTML, such as {@code &amp;} or {@code &#39;}. */
     private static final Pattern CHARACTER_REFERENCE_PATTERN = Pattern.compile("&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);");
 
+    /** The characters a cookie name can have (a token of RFC 6265). */
+    private static final Pattern COOKIE_NAME_PATTERN = Pattern.compile("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+");
+
     /** Pattern for matching local file paths */
     protected static final Pattern LOCAL_PATH_PATTERN = Pattern.compile("^file:/+[a-zA-Z]:");
 
@@ -214,6 +217,11 @@ public class ViewHelper {
         } catch (final Throwable t) {
             logger.warn("Failed to configure the session cookie.", t);
         }
+        try {
+            configureSessionTimeout(ComponentUtil.getComponent(ServletContext.class), fessConfig);
+        } catch (final Throwable t) {
+            logger.warn("Failed to configure the session timeout.", t);
+        }
 
         split(fessConfig.getQueryFacetQueries(), "\n").of(stream -> stream.map(String::trim).filter(StringUtil::isNotEmpty).forEach(s -> {
             final String[] values = StringUtils.split(s, ":", 2);
@@ -247,6 +255,7 @@ public class ViewHelper {
      * Configures the session cookie ({@code JSESSIONID}) on the given servlet context.
      * Applies the configured session tracking modes and, when {@code session.cookie.secure}
      * is enabled, adds the {@code Secure} attribute (recommended for HTTPS deployments).
+     * A {@code session.cookie.name} that is set replaces the name of the cookie.
      * Must be called while the servlet context is still starting (i.e. before it becomes
      * available), which is the only state in which {@link SessionCookieConfig} may be mutated.
      *
@@ -258,8 +267,41 @@ public class ViewHelper {
         if (fessConfig.isSessionCookieSecureEnabled()) {
             servletContext.getSessionCookieConfig().setSecure(true);
         }
+        final String cookieName = fessConfig.getSessionCookieName();
+        if (StringUtil.isNotBlank(cookieName)) {
+            if (COOKIE_NAME_PATTERN.matcher(cookieName.trim()).matches()) {
+                servletContext.getSessionCookieConfig().setName(cookieName.trim());
+            } else {
+                logger.warn("session.cookie.name is not a cookie name, so it is ignored. value={}", cookieName);
+            }
+        }
         servletContext.setSessionTrackingModes(
                 fessConfig.getSessionTrackingModesAsSet().stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
+    }
+
+    /**
+     * Sets how long an HTTP session lasts without a request, from {@code session.timeout} in minutes.
+     * A blank value leaves the servlet container's value. Like the session cookie, it must be set while
+     * the servlet context is still starting.
+     *
+     * @param servletContext the servlet context to configure
+     * @param fessConfig the configuration holding the session timeout
+     */
+    protected void configureSessionTimeout(final ServletContext servletContext, final FessConfig fessConfig) {
+        final String value = fessConfig.getSessionTimeout();
+        if (StringUtil.isBlank(value)) {
+            return;
+        }
+        try {
+            final int minutes = Integer.parseInt(value.trim());
+            if (minutes > 0) {
+                servletContext.setSessionTimeout(minutes);
+                return;
+            }
+        } catch (final NumberFormatException e) {
+            logger.debug("Failed to parse session.timeout. value={}", value, e);
+        }
+        logger.warn("session.timeout must be a positive number of minutes, so it is ignored. value={}", value);
     }
 
     /**

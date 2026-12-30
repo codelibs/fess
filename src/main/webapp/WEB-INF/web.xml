@@ -253,7 +253,8 @@
   <!--                                                                    Session Config -->
   <!--                                                                    ============== -->
   <!--
-    Session cookie configuration.
+    Session configuration. The timeout and the cookie name are not set here: set session.timeout and
+    session.cookie.name in fess_config.properties.
 
     HttpOnly blocks JavaScript access to JSESSIONID, mitigating XSS-based session theft.
     It is safe to enable on both HTTP and HTTPS deployments.

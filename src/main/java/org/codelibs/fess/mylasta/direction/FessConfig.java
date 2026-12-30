@@ -1525,6 +1525,12 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g.  */
     String SESSION_COOKIE_SECURE = "session.cookie.secure";
 
+    /** The key of the configuration. e.g.  */
+    String SESSION_COOKIE_NAME = "session.cookie.name";
+
+    /** The key of the configuration. e.g.  */
+    String SESSION_TIMEOUT = "session.timeout";
+
     /** The key of the configuration. e.g. q,num,sort */
     String COOKIE_SEARCH_PARAMETER_KEYS = "cookie.search.parameter.keys";
 
@@ -8142,6 +8148,52 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getSessionCookieSecureAsInteger();
+
+    /**
+     * Get the value for the key 'session.cookie.name'. <br>
+     * The value is, e.g.  <br>
+     * comment: <br>
+     * Name of the session cookie. When blank (default), it is JSESSIONID. A browser shares cookies between<br>
+     * the ports of a host, so give each one its own name when several Fess run on one host name.<br>
+     * Changing this value requires a restart.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getSessionCookieName();
+
+    /**
+     * Get the value for the key 'session.cookie.name' as {@link Integer}. <br>
+     * The value is, e.g.  <br>
+     * comment: <br>
+     * Name of the session cookie. When blank (default), it is JSESSIONID. A browser shares cookies between<br>
+     * the ports of a host, so give each one its own name when several Fess run on one host name.<br>
+     * Changing this value requires a restart.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getSessionCookieNameAsInteger();
+
+    /**
+     * Get the value for the key 'session.timeout'. <br>
+     * The value is, e.g.  <br>
+     * comment: <br>
+     * Minutes without a request after which an HTTP session, including the login, expires.<br>
+     * When blank (default), it is 30 minutes.<br>
+     * Changing this value requires a restart.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     */
+    String getSessionTimeout();
+
+    /**
+     * Get the value for the key 'session.timeout' as {@link Integer}. <br>
+     * The value is, e.g.  <br>
+     * comment: <br>
+     * Minutes without a request after which an HTTP session, including the login, expires.<br>
+     * When blank (default), it is 30 minutes.<br>
+     * Changing this value requires a restart.
+     * @return The value of found property. (NotNull: if not found, exception but basically no way)
+     * @throws NumberFormatException When the property is not integer.
+     */
+    Integer getSessionTimeoutAsInteger();
 
     /**
      * Get the value for the key 'cookie.search.parameter.keys'. <br>
@@ -14824,6 +14876,22 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.SESSION_COOKIE_SECURE);
         }
 
+        public String getSessionCookieName() {
+            return get(FessConfig.SESSION_COOKIE_NAME);
+        }
+
+        public Integer getSessionCookieNameAsInteger() {
+            return getAsInteger(FessConfig.SESSION_COOKIE_NAME);
+        }
+
+        public String getSessionTimeout() {
+            return get(FessConfig.SESSION_TIMEOUT);
+        }
+
+        public Integer getSessionTimeoutAsInteger() {
+            return getAsInteger(FessConfig.SESSION_TIMEOUT);
+        }
+
         public String getCookieSearchParameterKeys() {
             return get(FessConfig.COOKIE_SEARCH_PARAMETER_KEYS);
         }
@@ -17191,6 +17259,8 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.COOKIE_DEFAULT_EXPIRE, "3600");
             defaultMap.put(FessConfig.SESSION_TRACKING_MODES, "cookie");
             defaultMap.put(FessConfig.SESSION_COOKIE_SECURE, "");
+            defaultMap.put(FessConfig.SESSION_COOKIE_NAME, "");
+            defaultMap.put(FessConfig.SESSION_TIMEOUT, "");
             defaultMap.put(FessConfig.COOKIE_SEARCH_PARAMETER_KEYS, "q,num,sort");
             defaultMap.put(FessConfig.COOKIE_SEARCH_PARAMETER_required_keys, "q");
             defaultMap.put(FessConfig.COOKIE_SEARCH_PARAMETER_MAX_LENGTH, "1000");
