@@ -156,6 +156,7 @@ public class ApiAdminBackupAction extends FessApiAdminAction {
                 });
             }
             final String name = id.substring(0, id.length() - NDJSON_EXTENTION.length());
+            assertBackupIndexReadable(fessConfig.getIndexLogIndex() + "." + name);
             switch (name) {
             case "search_log":
                 return writeNdjsonResponse(id, getSearchLogNdjsonWriteCall());

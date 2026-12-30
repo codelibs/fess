@@ -33,6 +33,13 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
+import java.util.stream.Collectors;
+import java.nio.charset.StandardCharsets;
+import org.codelibs.fess.helper.CurlHelper;
+import org.codelibs.curl.io.ContentCache;
+import org.codelibs.curl.CurlResponse;
+import org.codelibs.curl.CurlRequest;
+import org.codelibs.curl.Curl;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.Filter;
@@ -86,6 +93,14 @@ public class AdminBackupActionTest extends UnitFessTestCase {
         final SearchEngineClientException e =
                 Assertions.assertThrows(SearchEngineClientException.class, () -> newAction().download("fess_config.bulk"));
         assertTrue(e.getMessage().contains("fess_config"), "the failure must name the index: " + e.getMessage());
+    }
+
+    /** The log exports are streamed too, so an unreadable index has to fail before that as well. */
+    @Test
+    public void test_download_failsBeforeALogExportIsCommitted() throws Exception {
+        registerFailingClient("[fess_log.search_log] Failed to open a point in time.");
+
+        Assertions.assertThrows(SearchEngineClientException.class, () -> newAction().download("search_log.ndjson"));
     }
 
     /**
@@ -192,6 +207,87 @@ public class AdminBackupActionTest extends UnitFessTestCase {
         } finally {
             deleteRecursively(dir);
         }
+    }
+
+    // ===================================================================================
+    //                                                                              Import
+    //                                                                              ======
+
+    /** The engine answers 200 to a _bulk request even if documents failed, so the items are read. */
+    @Test
+    public void test_importBulk_reportsFailedDocuments() throws Exception {
+        final String warnings = importBulk(200,
+                "{\"errors\":true,\"items\":[{\"index\":{\"_id\":\"a\",\"status\":201}},"
+                        + "{\"index\":{\"_index\":\"fess_user.user\",\"_id\":\"b\",\"status\":400,\"error\":"
+                        + "{\"type\":\"mapper_parsing_exception\",\"reason\":\"Preview of field's value: 'secret-hash'\"}}}]}",
+                "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"a\"}}\n{\"name\":\"a\"}\n", true);
+
+        assertTrue(warnings.contains("failed=1, _index=fess_user.user, _id=b, type=mapper_parsing_exception"), warnings);
+        assertFalse(warnings.contains("secret-hash"), warnings);
+    }
+
+    /** A file that is not a bulk file has no document to count, and is still posted and reported. */
+    @Test
+    public void test_importBulk_reportsARejectedFile() throws Exception {
+        final String warnings =
+                importBulk(400, "{\"error\":{\"type\":\"illegal_argument_exception\",\"reason\":\"[secret-hash]\"},\"status\":400}",
+                        "this is not a bulk file\n", false);
+
+        assertTrue(warnings.contains("status=400"), warnings);
+        assertTrue(warnings.contains("type=illegal_argument_exception"), warnings);
+        assertFalse(warnings.contains("secret-hash"), warnings);
+    }
+
+    @Test
+    public void test_importBulk_withoutFailuresHasNoWarning() throws Exception {
+        assertEquals("", importBulk(200, "{\"errors\":false,\"items\":[]}",
+                "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"a\"}}\n{\"name\":\"a\"}\n", true));
+    }
+
+    private String importBulk(final int status, final String answer, final String content, final boolean reloaded) throws Exception {
+        final AtomicBoolean reload = new AtomicBoolean(false);
+        ComponentUtil.register(new CurlHelper() {
+            @Override
+            public CurlRequest post(final String path) {
+                return new CurlRequest(Curl.Method.POST, "http://localhost:9200") {
+                    @Override
+                    public CurlResponse execute() {
+                        final CurlResponse response = new CurlResponse();
+                        response.setHttpStatusCode(status);
+                        response.setEncoding("UTF-8");
+                        response.setContentCache(new ContentCache(answer.getBytes(StandardCharsets.UTF_8)));
+                        return response;
+                    }
+                };
+            }
+        }, "curlHelper");
+        final AdminBackupAction action = newAction();
+        final SystemHelper systemHelper = new SystemHelper() {
+            @Override
+            public void reloadConfiguration(final boolean resetJobs) {
+                reload.set(true);
+            }
+        };
+        ComponentUtil.register(systemHelper, "systemHelper");
+        setField(action, "systemHelper", systemHelper);
+        final File uploaded = File.createTempFile("fess_restore_", ".tmp");
+        Files.writeString(uploaded.toPath(), content);
+        final Method method = AdminBackupAction.class.getDeclaredMethod("importBulk", String.class, File.class);
+        method.setAccessible(true);
+        final CapturingAppender appender = new CapturingAppender();
+        final org.apache.logging.log4j.core.Logger logger =
+                (org.apache.logging.log4j.core.Logger) LogManager.getLogger(AdminBackupAction.class);
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            method.invoke(action, "fess_config.bulk", uploaded);
+        } finally {
+            logger.removeAppender(appender);
+            appender.stop();
+            uploaded.delete();
+        }
+        assertEquals(reloaded, reload.get());
+        return appender.warnings().stream().map(event -> event.getMessage().getFormattedMessage()).collect(Collectors.joining("\n"));
     }
 
     // ===================================================================================

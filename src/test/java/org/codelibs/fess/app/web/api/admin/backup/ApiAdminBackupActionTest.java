@@ -224,6 +224,23 @@ public class ApiAdminBackupActionTest extends UnitFessTestCase {
         assertTrue(e.getMessage().contains("fess_config"), "the failure must name the index: " + e.getMessage());
     }
 
+    /** The log exports are probed in the same way. */
+    @Test
+    public void test_get$file_failsBeforeALogExportIsCommitted() {
+        final List<String> walked = new ArrayList<>();
+        ComponentUtil.register(new SearchEngineClient() {
+            @Override
+            public <T> long scrollSearch(final String index, final SearchCondition<SearchRequestBuilder> condition,
+                    final EntityCreator<T, SearchResponse, SearchHit> creator, final BooleanFunction<T> cursor) {
+                walked.add(index);
+                throw new SearchEngineClientException("[" + index + "] Failed to open a point in time.");
+            }
+        }, "searchEngineClient");
+
+        Assertions.assertThrows(SearchEngineClientException.class, () -> new ApiAdminBackupAction().get$file("click_log.ndjson"));
+        assertEquals(List.of("fess_log.click_log"), walked);
+    }
+
     // ===================================================================================
     //                                                                            Helpers
     //                                                                            =======
