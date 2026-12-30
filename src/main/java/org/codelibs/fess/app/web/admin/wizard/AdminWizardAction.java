@@ -17,6 +17,7 @@ package org.codelibs.fess.app.web.admin.wizard;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -31,6 +32,7 @@ import org.codelibs.fess.app.service.WebConfigService;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.crawler.util.CharUtil;
 import org.codelibs.fess.helper.ProcessHelper;
+import org.codelibs.fess.helper.ProtocolHelper;
 import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
@@ -60,6 +62,9 @@ public class AdminWizardAction extends FessAdminAction {
     //                                                                            Constant
     //
     private static final Logger logger = LogManager.getLogger(AdminWizardAction.class);
+
+    /** A scheme followed by {@code //}. A single letter before the colon is a Windows drive, not a scheme. */
+    private static final Pattern SCHEME_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9+.\\-]+://");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -199,7 +204,12 @@ public class AdminWizardAction extends FessAdminAction {
                 }
             }
         }
-        configPath = convertCrawlingPath(buf.toString());
+        final String encodedPath = buf.toString();
+        if (hasUnsupportedScheme(encodedPath)) {
+            throwValidationError(messages -> messages.addConstraintsUriTypeMessage("crawlingConfigPath"),
+                    () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
+        }
+        configPath = convertCrawlingPath(encodedPath);
 
         final String username = systemHelper.getUsername();
         final long now = systemHelper.getCurrentTimeAsLong();
@@ -348,6 +358,18 @@ public class AdminWizardAction extends FessAdminAction {
         }
 
         return false;
+    }
+
+    /**
+     * Checks if the path names a scheme which no crawler handles, such as {@code ftps://}.
+     * {@link #convertCrawlingPath(String)} takes such a path for a local file and prefixes it with {@code file:/}.
+     *
+     * @param path the path to check
+     * @return true if the path has a scheme which cannot be crawled
+     */
+    protected boolean hasUnsupportedScheme(final String path) {
+        final ProtocolHelper protocolHelper = ComponentUtil.getProtocolHelper();
+        return SCHEME_PATTERN.matcher(path).find() && !path.startsWith("file:") && !protocolHelper.hasKnownProtocol(path);
     }
 
     /**

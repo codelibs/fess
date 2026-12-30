@@ -18,6 +18,10 @@ package org.codelibs.fess.app.web.admin.wizard;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.codelibs.fess.app.service.FileConfigService;
+import org.codelibs.fess.app.service.WebConfigService;
+import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.app.service.ScheduledJobService;
 import org.codelibs.fess.helper.ProtocolHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -69,12 +73,44 @@ public class AdminWizardActionTest extends UnitFessTestCase {
         public String convertCrawlingPath(final String path) {
             return super.convertCrawlingPath(path);
         }
+
+        @Override
+        public boolean hasUnsupportedScheme(final String path) {
+            return super.hasUnsupportedScheme(path);
+        }
     }
 
     @Test
     public void test_crawlingConfigInternal_encodesPath() {
         assertEquals("https://example.com/%E3%81%82%20b", encodeCrawlingPath("https://example.com/あ b"));
         assertEquals("https://example.com/a%F0%9F%98%80b", encodeCrawlingPath("https://example.com/a\uD83D\uDE00b"));
+    }
+
+    @Test
+    public void test_crawlingConfigInternal_rejectsUnsupportedScheme() throws Exception {
+        suppressBindingOf(FessLoginAssist.class);
+        // their behaviors are not in the unit test container, and the path is rejected before they are used
+        suppressBindingOf(WebConfigService.class);
+        suppressBindingOf(FileConfigService.class);
+        suppressBindingOf(ScheduledJobService.class);
+        final AdminWizardAction action = new AdminWizardAction() {
+            {
+                // fess.xml, which defines systemHelper, is not loaded by the unit test container
+                systemHelper = new SystemHelper();
+            }
+
+            @Override
+            protected String convertCrawlingPath(final String encodedPath) {
+                throw new IllegalStateException(encodedPath);
+            }
+        };
+        inject(action);
+        final CrawlingConfigForm form = new CrawlingConfigForm();
+        form.crawlingConfigName = "test";
+        form.crawlingConfigPath = "ftps://example.com/";
+
+        assertValidationError(() -> action.crawlingConfigInternal(form))
+                .handle(data -> data.requiredMessageOf("crawlingConfigPath", "constraints.UriType.message"));
     }
 
     // Returns the encoded path crawlingConfigInternal passes to convertCrawlingPath, and stops before anything is stored
@@ -155,6 +191,22 @@ public class AdminWizardActionTest extends UnitFessTestCase {
     // ==================================================================================
     //                                                            convertCrawlingPath Tests
     //                                                            =========================
+
+    @Test
+    public void test_hasUnsupportedScheme() {
+        assertTrue(wizardAction.hasUnsupportedScheme("ftps://example.com/"));
+        assertTrue(wizardAction.hasUnsupportedScheme("storage://bucket/"));
+        assertTrue(wizardAction.hasUnsupportedScheme("htp://example.com/"));
+
+        assertFalse(wizardAction.hasUnsupportedScheme("http://example.com/"));
+        assertFalse(wizardAction.hasUnsupportedScheme("ftp://example.com/"));
+        assertFalse(wizardAction.hasUnsupportedScheme("s3://bucket/"));
+        assertFalse(wizardAction.hasUnsupportedScheme("file:///home/user"));
+        assertFalse(wizardAction.hasUnsupportedScheme("www.example.com"));
+        assertFalse(wizardAction.hasUnsupportedScheme("/home/user"));
+        assertFalse(wizardAction.hasUnsupportedScheme("//server/share"));
+        assertFalse(wizardAction.hasUnsupportedScheme("C:/Users/test"));
+    }
 
     @Test
     public void test_convertCrawlingPath_http_protocol() {
