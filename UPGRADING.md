@@ -434,15 +434,20 @@ change holds values under the old key; run the command again after restoring one
   file, so enter the LDAP admin password again afterwards.
 
 **The RPM and DEB packages install `fess_config.properties` with mode `0640`.** The file holds `app.cipher.key` and
-the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade does not change the mode of a
-file that you or `fess-setup init` edited, and a DEB upgrade does not change it at all, so run this after the upgrade:
+the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade also restricts an existing
+`/etc/fess/fess_config.properties` that other users can access: it sets mode `0640`, owner `fess` and group `fess`. If
+you set another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`, that user becomes the owner instead. An
+account that read the file as one of those other users now needs the `fess` group or `sudo`.
 
-```bash
-sudo chmod 640 /etc/fess/fess_config.properties
-```
+A file that others cannot access keeps its owner and mode. This includes a file that the upgrade replaced with the copy
+of the package, which is owned by `fess:fess`: if you set another `FESS_USER`, give that user read access to it. The
+upgrade also leaves these as they are:
 
-The file stays owned by `fess:fess`. If you set another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`,
-give that user read access to it.
+* A symbolic link. Run `sudo chmod 640 /etc/fess/fess_config.properties`, which changes the file it points to.
+* Copies such as `fess_config.properties.dpkg-old`, `fess_config.properties.rpmsave` or your own backups. Delete them or
+  run `chmod 640` on them.
+* `fess_config.properties.dpkg-dist`, the new default that a DEB upgrade writes beside a file you edited, with the mode of
+  that file. Run `chmod 640` again if you move it over `fess_config.properties`.
 
 **The init script of the RPM and DEB packages no longer creates the PID file as root.** `bin/fess` writes it as the
 Fess user, so a `PID_DIR` that you set in `/etc/sysconfig/fess` or `/etc/default/fess` must be a directory that this
