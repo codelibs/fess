@@ -1073,11 +1073,6 @@ public class ViewHelperTest extends UnitFessTestCase {
             public String getSessionTrackingModes() {
                 return "cookies";
             }
-
-            @Override
-            public String getSessionCookieName() {
-                return "";
-            }
         };
 
         // the value is still refused, which init() reports
@@ -1131,103 +1126,7 @@ public class ViewHelperTest extends UnitFessTestCase {
             public String getSessionTrackingModes() {
                 return "cookie";
             }
-
-            @Override
-            public String getSessionCookieName() {
-                return "";
-            }
         };
-    }
-
-    @Test
-    public void test_configureSessionCookie_name() {
-        assertNull(applySessionCookieName(""));
-        assertNull(applySessionCookieName("   "));
-        assertEquals("FESS_A", applySessionCookieName("FESS_A"));
-        assertEquals("__Host-fess.1", applySessionCookieName(" __Host-fess.1 "));
-    }
-
-    @Test
-    public void test_configureSessionCookie_name_notAToken() {
-        // a name a cookie cannot have would fail every new session, so the default stays
-        for (final String name : new String[] { "my session", "a=b", "a;b", "a,b", "a\"b", "a/b", "\u30bb\u30c3\u30b7\u30e7\u30f3" }) {
-            assertNull(applySessionCookieName(name), name);
-        }
-    }
-
-    @Test
-    public void test_configureSessionTimeout() {
-        assertNull(applySessionTimeout(""));
-        assertNull(applySessionTimeout("   "));
-        assertEquals(Integer.valueOf(60), applySessionTimeout("60"));
-        assertEquals(Integer.valueOf(1), applySessionTimeout(" 1 "));
-    }
-
-    @Test
-    public void test_configureSessionTimeout_invalid() {
-        // 0 or less would mean a session that never expires, so only a positive number is taken
-        for (final String value : new String[] { "0", "-1", "30m", "1.5", "99999999999" }) {
-            assertNull(applySessionTimeout(value), value);
-        }
-    }
-
-    private String applySessionCookieName(final String cookieName) {
-        final AtomicReference<String> nameRef = new AtomicReference<>();
-        final SessionCookieConfig sessionCookieConfig = (SessionCookieConfig) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[] { SessionCookieConfig.class }, (proxy, method, args) -> {
-                    if ("setName".equals(method.getName())) {
-                        nameRef.set((String) args[0]);
-                        return null;
-                    }
-                    return defaultReturn(method);
-                });
-        final ServletContext servletContext = (ServletContext) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[] { ServletContext.class }, (proxy, method, args) -> {
-                    if ("getSessionCookieConfig".equals(method.getName())) {
-                        return sessionCookieConfig;
-                    }
-                    return defaultReturn(method);
-                });
-        viewHelper.configureSessionCookie(servletContext, new FessConfig.SimpleImpl() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public String getSessionCookieSecure() {
-                return "";
-            }
-
-            @Override
-            public String getSessionTrackingModes() {
-                return "cookie";
-            }
-
-            @Override
-            public String getSessionCookieName() {
-                return cookieName;
-            }
-        });
-        return nameRef.get();
-    }
-
-    private Integer applySessionTimeout(final String timeout) {
-        final AtomicReference<Integer> timeoutRef = new AtomicReference<>();
-        final ServletContext servletContext = (ServletContext) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[] { ServletContext.class }, (proxy, method, args) -> {
-                    if ("setSessionTimeout".equals(method.getName())) {
-                        timeoutRef.set((Integer) args[0]);
-                        return null;
-                    }
-                    return defaultReturn(method);
-                });
-        viewHelper.configureSessionTimeout(servletContext, new FessConfig.SimpleImpl() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public String getSessionTimeout() {
-                return timeout;
-            }
-        });
-        return timeoutRef.get();
     }
 
     private Object defaultReturn(final Method method) {

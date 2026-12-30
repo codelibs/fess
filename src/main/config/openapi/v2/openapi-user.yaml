@@ -1915,7 +1915,8 @@ components:
         so a client must keep the cookie of the login response. It is
         `HttpOnly`; the `Secure` attribute is added when
         `session.cookie.secure` is enabled, and `SameSite` defaults to `Lax`
-        (`tomcat.sameSiteCookies`). The name does not change when sessions are
+        (`tomcat.sameSiteCookies`). The name is `JSESSIONID` unless
+        `tomcat.sessionCookieName` sets another one. It does not change when sessions are
         kept in the search engine (`FESS_SESSION_STORE`). `POST /auth/logout`
         ends the session. State-changing requests additionally need the
         `X-Fess-CSRF-Token` header (see the `CsrfHeader` parameter).
