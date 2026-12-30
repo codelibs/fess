@@ -21,6 +21,8 @@ import java.util.Map;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.SecretKeyUtil;
+import org.codelibs.fess.util.SystemUtil;
 import org.junit.jupiter.api.Test;
 
 public class AdminSysteminfoActionTest extends UnitFessTestCase {
@@ -644,5 +646,13 @@ public class AdminSysteminfoActionTest extends UnitFessTestCase {
         // a setting of Fess keeps its own rule
         assertEquals("-Dfess.config.ldap.admin.sync.password=true",
                 AdminSysteminfoAction.maskJvmOptions("-Dfess.config.ldap.admin.sync.password=true"));
+    }
+
+    @Test
+    public void test_keystorePasswordThatOverridesTomcatConfigIsMasked() {
+        assertTrue(SecretKeyUtil.isSecretEnvName("FESS_TOMCAT_CERTIFICATEKEYSTOREPASSWORD"));
+        assertEquals("********", SystemUtil.maskSensitiveValue("FESS_TOMCAT_CERTIFICATEKEYSTOREPASSWORD", "changeit"));
+        assertEquals("-Dfess.tomcat.certificateKeystorePassword=********",
+                SystemUtil.maskSensitiveJvmArgument("-Dfess.tomcat.certificateKeystorePassword=changeit"));
     }
 }
