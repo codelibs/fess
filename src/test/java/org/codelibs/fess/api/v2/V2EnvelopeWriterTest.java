@@ -482,6 +482,22 @@ public class V2EnvelopeWriterTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_writeInternalError_answersAConnectTimeoutToTheSearchEngineWith503() throws Exception {
+        // search_engine.http.connection_timeout ends a connection attempt to an engine whose address no
+        // longer answers with a SocketTimeoutException, which is not a SocketException.
+        final org.apache.logging.log4j.Logger noopLogger = org.apache.logging.log4j.LogManager.getLogger("test-noop");
+        for (final String message : new String[] { "Connect timed out", "connect timed out" }) {
+            final Throwable cause = new org.codelibs.curl.CurlException("Failed to process a request.", new org.codelibs.curl.CurlException(
+                    "Failed to access to http://10.0.0.1:9200/fess.search/_search", new java.net.SocketTimeoutException(message)));
+            final CapturingResponse res = new CapturingResponse();
+            new V2EnvelopeWriter().writeInternalError(res, cause, noopLogger, "/api/v2/cache");
+            assertEquals(res.body(), 503, res.status);
+            assertEquals("5", res.headers.get("Retry-After"));
+            assertTrue(res.body().contains("\"code\":\"service_unavailable\""), res.body());
+        }
+    }
+
+    @Test
     public void test_writeInternalError_keepsOtherFailuresAs500() throws Exception {
         final org.apache.logging.log4j.Logger noopLogger = org.apache.logging.log4j.LogManager.getLogger("test-noop");
         final Throwable[] causes = {
@@ -491,7 +507,8 @@ public class V2EnvelopeWriterTest extends UnitFessTestCase {
                 new RuntimeException("llm", new java.net.SocketException("Connection reset")),
                 // a read timeout is not a reset connection: a slow engine stays a 500
                 new org.codelibs.curl.CurlException("Failed to access", new java.net.SocketTimeoutException("Read timed out")),
-                new org.codelibs.curl.CurlException("Failed to access", new java.net.SocketTimeoutException("Connect timed out")),
+                // a connect timeout of another client says nothing about the search engine
+                new RuntimeException("llm", new java.net.SocketTimeoutException("Connect timed out")),
                 // a TLS handshake that the peer ends without a socket failure
                 new org.codelibs.curl.CurlException("Failed to access",
                         new javax.net.ssl.SSLHandshakeException("Remote host terminated the handshake",

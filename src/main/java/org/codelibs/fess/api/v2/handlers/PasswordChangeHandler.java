@@ -242,13 +242,12 @@ public class PasswordChangeHandler {
             if (currentPw.length() > maxPwLen) {
                 throw new InvalidRequestParameterException("current_password exceeds the maximum length of " + maxPwLen);
             }
-            if (confirm != null && confirm.length() > maxPwLen) {
-                throw new InvalidRequestParameterException("confirm_password exceeds the maximum length of " + maxPwLen);
-            }
         } catch (final InvalidRequestParameterException e) {
             ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.INVALID_REQUEST, e.getMessage());
             return;
         }
+        // No length check on new_password or confirm_password here: validatePassword below refuses a too long
+        // password with a reason the client can show.
         if (newPw == null || newPw.isBlank()) {
             ComponentUtil.getV2EnvelopeWriter()
                     .writeErrorWithDetails(res, V2ErrorCode.INVALID_REQUEST, "new_password is required",

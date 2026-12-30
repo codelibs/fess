@@ -257,9 +257,9 @@ public class WildcardQueryCommandTest extends QueryTestBase {
         WildcardQueryBuilder wqb1 = (WildcardQueryBuilder) queryBuilder1;
         assertEquals("test*", wqb1.value());
 
-        // Test with lowercase disabled
+        // Test with lowercase disabled, on a field whose indexed terms keep their case
         QueryContext queryContext2 = new QueryContext("TEST*", false);
-        WildcardQuery wildcardQuery2 = new WildcardQuery(new Term("title", "TEST*"));
+        WildcardQuery wildcardQuery2 = new WildcardQuery(new Term("url", "TEST*"));
 
         queryCommand.setLowercaseWildcard(false);
         QueryBuilder queryBuilder2 = queryCommand.convertWildcardQuery(queryContext2, wildcardQuery2, 1.0f);
@@ -268,5 +268,28 @@ public class WildcardQueryCommandTest extends QueryTestBase {
         // The term should remain uppercase
         String queryString2 = queryBuilder2.toString();
         assertTrue(queryString2.contains("TEST*") || queryString2.contains("TEST"));
+    }
+
+    @Test
+    public void test_convertWildcardQuery_lowercasesTheTermOnlyForLowercasedTextFields() throws Exception {
+        // the indexed terms of title and content are lower-cased, and a wildcard term is not analyzed
+        queryCommand.setLowercaseWildcard(false);
+        for (final String field : new String[] { "title", "content" }) {
+            final QueryBuilder builder = queryCommand.convertWildcardQuery(new QueryContext(field + ":ABC*ÄÖ", false),
+                    new WildcardQuery(new Term(field, "ABC*ÄÖ")), 1.0f);
+            assertEquals("abc*äö", ((WildcardQueryBuilder) builder).value());
+        }
+        // url is a keyword field: its case is the case of the document
+        final QueryBuilder url = queryCommand.convertWildcardQuery(new QueryContext("url:*Path*", false),
+                new WildcardQuery(new Term("url", "*Path*")), 1.0f);
+        assertEquals("*Path*", ((WildcardQueryBuilder) url).value());
+
+        final String query =
+                queryCommand
+                        .convertWildcardQuery(new QueryContext("ABC*XYZ", false),
+                                new WildcardQuery(new Term(Constants.DEFAULT_FIELD, "ABC*XYZ")), 1.0f)
+                        .toString();
+        assertTrue(query.contains("abc*xyz"), query);
+        assertFalse(query.contains("ABC*XYZ"), query);
     }
 }

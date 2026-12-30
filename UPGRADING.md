@@ -611,6 +611,12 @@ rest of the crawl. Windows that a page opens and WebSocket connections do not ge
 bypassed while headers are configured. Every URL that the crawler itself fetches still gets them, whatever its host.
 Firefox and WebKit still send them with every request, and now log a warning.
 
+**Wildcard and fuzzy words with uppercase letters now match the title and the content.** A query such as `Serv?r`
+or `Servr~` found nothing, because such a word is not analyzed while the title and the content are indexed in lower
+case. It is now lower-cased for `title`, `content`, `important_content` and their query-language fields, whatever
+`lowercaseWildcard` in `fess_query.xml` says; that property still applies to the other fields. If you changed the
+mapping so that the title or the content keeps the case, an uppercase wildcard or fuzzy word no longer matches there.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

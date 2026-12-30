@@ -256,4 +256,23 @@ public class FuzzyQueryCommandTest extends QueryTestBase {
         }
     }
 
+    @Test
+    public void test_convertFuzzyQuery_lowercasesTheTermOnlyForLowercasedTextFields() {
+        // the indexed terms of title and content are lower-cased, and a fuzzy term is not analyzed
+        for (final String field : new String[] { "title", "content" }) {
+            final QueryBuilder builder = fuzzyQueryCommand.convertFuzzyQuery(new QueryContext(field + ":ABCDE~1", false),
+                    new FuzzyQuery(new Term(field, "ABCDE"), 1), 1.0f);
+            assertEquals("abcde", ((FuzzyQueryBuilder) builder).value());
+        }
+        // url is a keyword field: its case is the case of the document
+        final QueryBuilder url = fuzzyQueryCommand.convertFuzzyQuery(new QueryContext("url:ABCDE~1", false),
+                new FuzzyQuery(new Term("url", "ABCDE"), 1), 1.0f);
+        assertEquals("ABCDE", ((FuzzyQueryBuilder) url).value());
+
+        final String query = fuzzyQueryCommand
+                .convertFuzzyQuery(new QueryContext("ABCDE~1", false), new FuzzyQuery(new Term(Constants.DEFAULT_FIELD, "ABCDE"), 1), 1.0f)
+                .toString();
+        assertTrue(query.contains("abcde"), query);
+        assertFalse(query.contains("ABCDE"), query);
+    }
 }
