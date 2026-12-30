@@ -418,8 +418,10 @@ public class AdminThemeAction extends FessAdminAction {
         RenderDataUtil.register(data, "defaultVersion", ThemeArtifactHelper.pickDefaultVersion(versions));
     }
 
+    /** The configured default, under the name of the theme it selects: a former name is shown as the current one. */
     private String currentDefault() {
-        return ComponentUtil.getFessConfig().getDefaultTheme();
+        final String configured = ComponentUtil.getFessConfig().getDefaultTheme();
+        return themeRegistry.getTheme(configured).map(Theme::getName).orElse(configured);
     }
 
     /**

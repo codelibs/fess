@@ -1,4 +1,4 @@
-# Runs the executable unit tests for the bundled bootstrap theme JavaScript.
+# Runs the executable unit tests for the bundled standard theme JavaScript.
 # These live under src/test/js and are not part of the Maven build (they need
 # Node + jsdom, which the Java CI does not provide), so they get their own job.
 

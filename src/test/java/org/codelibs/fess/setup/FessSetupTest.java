@@ -421,6 +421,12 @@ public class FessSetupTest {
     }
 
     @Test
+    public void test_installTheme_refusesTheFormerBundledThemeName() {
+        assertEquals(2, run("install", "theme", "bootstrap", "--dest", tempDir.toString()));
+        assertTrue(err().contains("now named standard"), err());
+    }
+
+    @Test
     public void test_removeTheme_withoutAName_saysSo() {
         assertEquals(2, run("remove", "theme"));
         assertTrue(err().contains("theme name"), err());

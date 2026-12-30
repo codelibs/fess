@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
-// The bundled bootstrap theme JS is authored as native ES modules that call
+// The bundled standard theme JS is authored as native ES modules that call
 // browser APIs (document, window, URL, ...). jsdom supplies a spec-compliant
 // DOM so the real, unmodified asset files can be imported and executed here.
 //
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 // real shipped files (v8 only instruments files under the root) while the tests
 // keep importing them by relative path.
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-const assets = "src/main/webapp/themes/bootstrap/assets";
+const assets = "src/main/webapp/themes/standard/assets";
 
 export default defineConfig({
   root: repoRoot,

@@ -219,12 +219,23 @@ public class StaticThemeFilter implements Filter {
             }
             final String requestedThemeName = rest.substring(0, slash);
             final String assetPath = rest.substring(slash + 1);
-            if (!theme.getName().equals(requestedThemeName) || assetPath.isEmpty()) {
-                // The asset path references a different theme (or none) — pass through.
+            if (assetPath.isEmpty()) {
                 chain.doFilter(request, response);
                 return;
             }
-            responder.serveAsset(req, res, theme, assetPath);
+            if (theme.getName().equals(requestedThemeName)) {
+                responder.serveAsset(req, res, theme, assetPath);
+                return;
+            }
+            // A former theme name is answered in place from the theme that replaced it, whichever theme is
+            // active. No redirect: during a rolling upgrade it could lead to a node without the new name.
+            final Theme replacement = reg.getTheme(requestedThemeName).filter(t -> !t.getName().equals(requestedThemeName)).orElse(null);
+            if (replacement != null) {
+                responder.serveAsset(req, res, replacement, assetPath);
+                return;
+            }
+            // The asset path references a different theme (or none) — pass through.
+            chain.doFilter(request, response);
             return;
         }
 

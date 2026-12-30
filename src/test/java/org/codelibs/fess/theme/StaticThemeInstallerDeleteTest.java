@@ -95,6 +95,17 @@ public class StaticThemeInstallerDeleteTest {
     }
 
     @Test
+    public void test_deleteRefusesTheFormerBuiltInName() throws Exception {
+        // It is the fallback of a themes directory that has no standard theme.
+        seedStaticTheme("bootstrap");
+        registry.reload();
+        installer.setActiveDefaultProbe(() -> null);
+        final InstallException ex = assertThrows(InstallException.class, () -> installer.delete("bootstrap"));
+        assertEquals(InstallException.Code.BUILT_IN, ex.code());
+        assertTrue(Files.isDirectory(tempDir.resolve("bootstrap")));
+    }
+
+    @Test
     public void test_deleteRejectsWhenThemeIsActiveDefault() throws Exception {
         seedStaticTheme("mytheme");
         registry.reload();

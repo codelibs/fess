@@ -61,7 +61,10 @@ public final class ThemeInstaller {
     private static final String ATTIC_PREFIX = ".attic-";
 
     /** The theme Fess ships and falls back to: it can be replaced, but not removed. */
-    private static final String BUNDLED_THEME = "bootstrap";
+    static final String BUNDLED_THEME = "standard";
+
+    /** The name the bundled theme had until 15.10. It stays reserved, as {@code ThemeRegistry} reads it as the bundled theme. */
+    static final String FORMER_BUNDLED_THEME = "bootstrap";
 
     /** The file naming every published theme, one per line, beside the themes themselves. */
     static final String INDEX_NAME = "theme-index.txt";
@@ -313,7 +316,7 @@ public final class ThemeInstaller {
      * @throws SetupException if the theme is a symbolic link or the move fails
      */
     public static Path remove(final Path themesDir, final String name) throws SetupException {
-        if (BUNDLED_THEME.equals(name)) {
+        if (BUNDLED_THEME.equals(name) || FORMER_BUNDLED_THEME.equals(name)) {
             throw new SetupException("The bundled theme cannot be removed: " + name);
         }
         final Path target = themesDir.resolve(name);

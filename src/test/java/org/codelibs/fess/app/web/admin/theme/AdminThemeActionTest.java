@@ -587,6 +587,30 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         assertInstallStepTwoAbsent(htmlData);
     }
 
+    @Test
+    public void test_index_showsTheFormerThemeNameAsItsReplacement() throws Exception {
+        final org.codelibs.fess.theme.Theme standard =
+                new org.codelibs.fess.theme.Theme("standard", java.nio.file.Path.of("/tmp/standard"), null);
+        final AdminThemeAction action = createInjectedAction(new ThemeRegistry() {
+            @Override
+            public java.util.Optional<org.codelibs.fess.theme.Theme> getTheme(final String name) {
+                return "bootstrap".equals(name) ? java.util.Optional.of(standard) : java.util.Optional.empty();
+            }
+        });
+        final String before = ComponentUtil.getFessConfig().getDefaultTheme();
+        try {
+            ComponentUtil.getFessConfig().setDefaultTheme("bootstrap");
+
+            final org.dbflute.utflute.lastaflute.mock.TestingHtmlData htmlData = validateHtmlData(action.index(new ThemeListForm()));
+
+            assertEquals("standard", htmlData.getDataMap().get("currentDefault"));
+            // The stored value is left alone, so that 15.10 still reads it after a rollback.
+            assertEquals("bootstrap", ComponentUtil.getFessConfig().getDefaultTheme());
+        } finally {
+            ComponentUtil.getFessConfig().setDefaultTheme(before == null ? "" : before);
+        }
+    }
+
     /** The catalogue every install-card test below reads, as two repositories might publish it. */
     private static org.codelibs.fess.helper.ThemeArtifactHelper catalogueHelper() {
         return new org.codelibs.fess.helper.ThemeArtifactHelper() {
@@ -783,7 +807,7 @@ public class AdminThemeActionTest extends UnitFessTestCase {
 
     @Test
     public void test_adminThemeJsp_deleteGuardMatchesBuiltInThemeName() throws Exception {
-        // admin_theme.jsp hides the delete control with a literal 'bootstrap' string; pin that
+        // admin_theme.jsp hides the delete control with a literal 'standard' string; pin that
         // literal to ThemeRegistry.BUILT_IN_THEME_NAME so the two cannot silently drift apart
         // (mirrors ErrorPageServletTest#test_webXmlPointsEveryErrorPageAtThisServlet).
         final String jsp = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/webapp/WEB-INF/view/admin/theme/admin_theme.jsp"),
@@ -791,6 +815,8 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         assertTrue(jsp.contains("t.name != '" + ThemeRegistry.BUILT_IN_THEME_NAME + "'"),
                 "admin_theme.jsp's delete-control guard must compare against ThemeRegistry.BUILT_IN_THEME_NAME ('"
                         + ThemeRegistry.BUILT_IN_THEME_NAME + "'), not an unpinned literal");
+        assertTrue(jsp.contains("t.name != '" + ThemeRegistry.LEGACY_BUILT_IN_THEME_NAME + "'"),
+                "a leftover directory under the former name must not offer a delete button either");
     }
 
     /**
