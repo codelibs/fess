@@ -22,11 +22,14 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.catalina.Container;
 import org.apache.catalina.Context;
+import org.apache.catalina.Lifecycle;
 import org.apache.catalina.Service;
 import org.apache.catalina.Host;
 import org.apache.catalina.connector.Connector;
@@ -112,6 +115,18 @@ public class FessBoot extends TomcatBoot {
      * response can reveal the token; add them with {@code tomcat.compression.mime} when that does not matter.
      */
     protected static final String COMPRESSIBLE_MIME_TYPES = "text/css,text/javascript,application/javascript,image/svg+xml";
+
+    /** Key of the tomcat configuration file that sets the minutes without a request after which an HTTP session expires */
+    protected static final String SESSION_TIMEOUT_KEY = "tomcat.sessionTimeout";
+
+    /** Key of the tomcat configuration file that sets the name of the session cookie */
+    protected static final String SESSION_COOKIE_NAME_KEY = "tomcat.sessionCookieName";
+
+    /** The longest session timeout in minutes: Tomcat keeps it in seconds in an int, where a longer one overflows */
+    protected static final int MAX_SESSION_TIMEOUT = Integer.MAX_VALUE / 60;
+
+    /** The characters a cookie name can have (a token of RFC 6265) */
+    private static final Pattern COOKIE_NAME_PATTERN = Pattern.compile("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+");
 
     /** The name of the filter that saves the sessions before a response is committed */
     protected static final String SESSION_FILTER_NAME = "fessSessionFilter";
@@ -416,8 +431,67 @@ public class FessBoot extends TomcatBoot {
         if (context != null) {
             context.setResources(new FessWebResourceRoot(context));
             context.setCookieProcessor(new SessionCookieProcessor());
+            addSessionConfig(context, () -> configProps);
             setupSessionStore(context, System.getenv(FESS_SESSION_STORE));
         }
+    }
+
+    /**
+     * Applies the session settings of the tomcat configuration to a web application when Tomcat reads its
+     * {@code web.xml}. They cannot be set on the context before that: Tomcat's default settings, applied just before,
+     * set the timeout to 30 minutes, and the {@code web.xml} of Fess leaves the cookie name unset.
+     *
+     * @param context the web application context, not started yet
+     * @param props the tomcat configuration when the context starts, which supplies {@code null} when there is none
+     */
+    protected static void addSessionConfig(final Context context, final Supplier<Properties> props) {
+        context.addLifecycleListener(event -> {
+            if (Lifecycle.CONFIGURE_START_EVENT.equals(event.getType())) {
+                setupSessionConfig(context, props.get());
+            }
+        });
+    }
+
+    /**
+     * Sets the session timeout ({@code tomcat.sessionTimeout}, in minutes) and the name of the session cookie
+     * ({@code tomcat.sessionCookieName}). Each is read from the system property of that name, or else from the
+     * tomcat configuration file. A value that cannot be used is reported and the default stays.
+     *
+     * @param context the web application context
+     * @param props the tomcat configuration, or {@code null} when there is none
+     */
+    protected static void setupSessionConfig(final Context context, final Properties props) {
+        final String timeout = getSessionSetting(props, SESSION_TIMEOUT_KEY);
+        if (timeout != null) {
+            int minutes = 0;
+            try {
+                minutes = Integer.parseInt(timeout);
+            } catch (final NumberFormatException e) {
+                // reported below
+            }
+            if (minutes > 0 && minutes <= MAX_SESSION_TIMEOUT) {
+                context.setSessionTimeout(minutes);
+            } else {
+                Logger.getLogger(FessBoot.class.getName())
+                        .warning(SESSION_TIMEOUT_KEY + " must be a number of minutes from 1 to " + MAX_SESSION_TIMEOUT + ", but it is '"
+                                + timeout + "': using " + context.getSessionTimeout());
+            }
+        }
+        final String cookieName = getSessionSetting(props, SESSION_COOKIE_NAME_KEY);
+        if (cookieName != null) {
+            if (COOKIE_NAME_PATTERN.matcher(cookieName).matches()) {
+                // the servlet API's setting, which SessionCookieProcessor reads; the context's own name is not seen by it
+                context.getServletContext().getSessionCookieConfig().setName(cookieName);
+            } else {
+                Logger.getLogger(FessBoot.class.getName())
+                        .warning(SESSION_COOKIE_NAME_KEY + " is not a cookie name, so it is ignored: '" + cookieName + "'");
+            }
+        }
+    }
+
+    private static String getSessionSetting(final Properties props, final String key) {
+        final String value = System.getProperty(key, props == null ? null : props.getProperty(key));
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     /**
