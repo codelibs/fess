@@ -82,6 +82,24 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_install_formerBuiltInName_isRefused() throws Exception {
+        // It would not be loaded next to the bundled theme, so reporting success would be wrong.
+        final Path themesDir = Files.createTempDirectory("themes-installer-");
+        try {
+            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+                    () -> installer.installZip(new ByteArrayInputStream(buildValidZip("bootstrap"))));
+            assertEquals(StaticThemeInstaller.InstallException.Code.BUILT_IN, ex.code());
+            assertTrue(ex.getMessage().contains("'standard'"));
+            try (Stream<Path> entries = Files.list(themesDir)) {
+                assertEquals(0L, entries.count());
+            }
+        } finally {
+            deleteRecursively(themesDir);
+        }
+    }
+
+    @Test
     public void test_install_replacesThemeThatCannotBeRenamed() throws Exception {
         // overlayfs refuses to rename a directory of a container image layer, which is where the
         // bundled theme is in the Docker image. Files.move() then fails for a directory with content.

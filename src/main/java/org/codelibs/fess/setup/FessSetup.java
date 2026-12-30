@@ -771,6 +771,10 @@ public final class FessSetup {
                 return EXIT_USAGE;
             }
         }
+        if (specs.stream().anyMatch(spec -> ThemeInstaller.FORMER_BUNDLED_THEME.equals(spec.artifactId()))) {
+            err.println("error: the " + ThemeInstaller.FORMER_BUNDLED_THEME + " theme is now named " + ThemeInstaller.BUNDLED_THEME + ".");
+            return EXIT_USAGE;
+        }
         final ComponentDefinition definition = definitions.get(THEME_COMPONENT);
         final PluginSources sources = pluginSources(definition, options);
         final Path directory = themeDirectory(definition, options);

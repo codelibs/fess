@@ -322,6 +322,11 @@ public class StaticThemeInstaller {
                     throw new InstallException(InstallException.Code.MANIFEST_INVALID, "Invalid theme.yml: " + tme.getMessage(), tme);
                 }
             }
+            if (ThemeRegistry.LEGACY_BUILT_IN_THEME_NAME.equals(m.getName())) {
+                // ThemeRegistry would not load it next to the bundled theme.
+                throw new InstallException(InstallException.Code.BUILT_IN, "The theme name '" + m.getName()
+                        + "' is reserved: the built-in theme is now '" + ThemeRegistry.BUILT_IN_THEME_NAME + "'");
+            }
             final String productVersion = resolveProductVersion();
             if (!isFessVersionCompatible(m.getMinFessVersion(), productVersion)) {
                 throw new InstallException(InstallException.Code.INCOMPATIBLE_FESS_VERSION, "Theme " + m.getName() + " requires Fess "
@@ -390,7 +395,7 @@ public class StaticThemeInstaller {
      *
      * <p>Refuses when (a) the name fails the spec §4.2 regex
      * ({@code ^[a-z0-9][a-z0-9_-]{0,63}$}), (b) the theme is
-     * {@link ThemeRegistry#BUILT_IN_THEME_NAME}, i.e. the bundled theme that
+     * {@link ThemeRegistry#BUILT_IN_THEME_NAME} or its former name, i.e. the bundled theme that
      * {@link ThemeRegistry#resolveActiveTheme(String)} falls back to when nothing else
      * resolves, (c) the theme is the currently active default (per the configured probe or
      * {@link ThemeRegistry#resolveActiveTheme(String)}), or (d) the directory does not exist
@@ -408,7 +413,7 @@ public class StaticThemeInstaller {
         if (name == null || !NAME_RE.matcher(name).matches()) {
             throw new InstallException(InstallException.Code.INVALID_NAME, "Invalid theme name: " + name);
         }
-        if (ThemeRegistry.BUILT_IN_THEME_NAME.equals(name)) {
+        if (ThemeRegistry.BUILT_IN_THEME_NAME.equals(name) || ThemeRegistry.LEGACY_BUILT_IN_THEME_NAME.equals(name)) {
             // The bundled theme is what ThemeRegistry falls back to when no other theme
             // resolves; deleting it would leave the instance with no static UI at all.
             throw new InstallException(InstallException.Code.BUILT_IN, "Cannot delete the built-in theme: " + name);

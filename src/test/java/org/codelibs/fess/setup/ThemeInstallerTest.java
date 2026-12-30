@@ -334,6 +334,15 @@ public class ThemeInstallerTest {
     }
 
     @Test
+    public void test_remove_theFormerBundledThemeName_isRefused() throws Exception {
+        Files.createDirectories(tempDir.resolve("bootstrap"));
+
+        assertThrows(SetupException.class, () -> ThemeInstaller.remove(tempDir, "bootstrap"));
+
+        assertTrue(Files.isDirectory(tempDir.resolve("bootstrap")));
+    }
+
+    @Test
     public void test_installed_countsOnlyDirectoriesWithAManifest() throws Exception {
         Files.createDirectories(tempDir.resolve("docuforge"));
         Files.writeString(tempDir.resolve("docuforge/theme.yml"), MANIFEST);
