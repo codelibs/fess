@@ -114,15 +114,57 @@ public class LauncherScriptTest {
         assertTrue(result.output.trim().endsWith("1.2.3"), result.output);
     }
 
+    @Test
+    public void test_pathsWithSpaces() throws Exception {
+        final Path installDir = Files.createDirectories(home.resolve("My Apps"));
+        Files.createDirectories(installDir.resolve("bin"));
+        Files.copy(Path.of("src/main/assemblies/files/fess"), installDir.resolve("bin/fess"));
+        Files.copy(Path.of("src/main/assemblies/files/fess.in.sh"), installDir.resolve("bin/fess.in.sh"));
+        final Map<String, String> env = Map.of("FESS_INCLUDE", installDir.resolve("bin/fess.in.sh").toString(), //
+                "FESS_LOG_PATH", "/a b/log", "FESS_TEMP_PATH", "/a b/temp", "FESS_CONF_PATH", "/a b/conf", //
+                "FESS_VAR_PATH", "/a b/var", "FESS_DICTIONARY_PATH", "/a b/dictionary/", "FESS_USE_GC_LOGGING", "true", //
+                "FESS_JAVA_OPTS", "-Done=1 -Dtwo=2");
+
+        final Result result = run(installDir.resolve("bin/fess"), env);
+
+        assertEquals(0, result.status, result.output);
+        assertEquals("", result.output);
+        final List<String> args = Files.readAllLines(javaLog);
+        for (final String expected : Arrays.asList("-Done=1", "-Dtwo=2", "-Dfess.log.path=/a b/log", "-Dfess.temp.path=/a b/temp",
+                "-Dfess.conf.path=/a b/conf", "-Dfess.var.path=/a b/var", "-Dfess.dictionary.path=/a b/dictionary/",
+                "-Xlog:gc*,gc+age=trace,safepoint:file=/a b/log/gc-fess.log:utctime,pid,tags:filecount=5,filesize=64m",
+                "org.codelibs.fess.FessBoot")) {
+            assertTrue(args.contains(expected), expected + " is not in " + args);
+        }
+        for (final String prefix : Arrays.asList("-Dfess.home=", "-Dfess.webapp.path=")) {
+            assertTrue(args.stream().anyMatch(s -> s.startsWith(prefix) && s.contains("/My Apps")), prefix + " " + args);
+        }
+    }
+
+    @Test
+    public void test_batFilePathsAreQuoted() throws IOException {
+        for (final String line : Files.readAllLines(Path.of("src/main/assemblies/files/fess.in.bat"))) {
+            final int pos = line.indexOf("%FESS_HOME%");
+            if (pos >= 0 && line.contains("set FESS_JAVA_OPTS=") && !line.startsWith("REM")) {
+                assertTrue(line.substring(0, pos).chars().filter(c -> c == '"').count() % 2 == 1, line);
+            }
+        }
+    }
+
     private Result launch(final String... args) throws IOException, InterruptedException {
-        final List<String> command = new ArrayList<>(List.of("/bin/sh", home.resolve("bin/fess").toString()));
+        return run(home.resolve("bin/fess"), Map.of("FESS_INCLUDE", home.resolve("include.sh").toString()), args);
+    }
+
+    private Result run(final Path launcher, final Map<String, String> variables, final String... args)
+            throws IOException, InterruptedException {
+        final List<String> command = new ArrayList<>(List.of("/bin/sh", launcher.toString()));
         command.addAll(Arrays.asList(args));
         final File output = home.resolve("output.log").toFile();
         final ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output);
         final Map<String, String> env = builder.environment();
         env.clear();
         env.put("PATH", tools.toString());
-        env.put("FESS_INCLUDE", home.resolve("include.sh").toString());
+        env.putAll(variables);
         // no JDK there, so that java is looked up on PATH. Unset, the launcher would take /bin/java
         env.put("JAVA_HOME", home.resolve("no-jdk").toString());
         final Process process = builder.start();

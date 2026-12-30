@@ -1,11 +1,11 @@
-# Bundled bootstrap theme — JavaScript unit tests
+# Bundled standard theme — JavaScript unit tests
 
-Executable unit tests for the JavaScript that ships with the bundled `bootstrap`
-theme (`src/main/webapp/themes/bootstrap/assets/*.js`).
+Executable unit tests for the JavaScript that ships with the bundled `standard`
+theme (`src/main/webapp/themes/standard/assets/*.js`).
 
 ## Why this exists
 
-`BundledBootstrapThemeTest.java` verifies theme JS by reading each file as text and
+`BundledStandardThemeTest.java` verifies theme JS by reading each file as text and
 asserting on substrings (`js.contains("...")`). That cannot observe what the code
 actually *does*: a heading regex can be present in source yet produce output that a
 later sanitizer strips. These tests instead **import and run the real, unmodified
@@ -19,7 +19,7 @@ these tests run on Node with [vitest](https://vitest.dev) and a
 
 ## Why here (`src/test/js/`) and not in the theme directory
 
-`src/main/webapp/themes/bootstrap/` is packaged into the WAR (and the `.deb`/`.rpm`
+`src/main/webapp/themes/standard/` is packaged into the WAR (and the `.deb`/`.rpm`
 distributions) and served to anonymous users by the servlet container. Placing
 `package.json` / `node_modules/` there would ship them and expose them over HTTP.
 `src/test/` is never packaged, so the tooling stays out of every artifact. This
@@ -48,7 +48,7 @@ Actions workflow (`.github/workflows/theme-js.yml`). `mvn test` is unaffected.
 src/test/js/
 ├── package.json / package-lock.json / vitest.config.js
 ├── helpers/                # dom.js (jsdom fixtures), net.js (fetch/stream stubs)
-└── themes/bootstrap/       # one *.test.js per shipped asset module
+└── themes/standard/       # one *.test.js per shipped asset module
     ├── format.test.js  markdown.test.js  pipeline.test.js
     ├── api.test.js     router.test.js    i18n.test.js
     ├── error.test.js   auth.test.js      chat.test.js

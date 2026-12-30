@@ -895,6 +895,50 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     // ===== Stubs =====
 
+    @Test
+    public void test_doFilter_servesTheFormerThemeNameFromItsReplacementWhateverIsActive() throws Exception {
+        final Theme active = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+        final Theme standard = new Theme("standard", Paths.get("/tmp/standard"), null);
+        final StaticThemeFilter f = new StaticThemeFilter();
+        f.setThemeRegistry(registryResolving("bootstrap", standard, active));
+        final StubResponder stub = new StubResponder();
+        f.setStaticThemeResponder(stub);
+        final StubChain chain = new StubChain();
+        f.doFilter(new StubRequest("GET", "/themes/bootstrap/assets/app.js"), new StubResponse(), chain);
+        assertTrue(stub.servedAsset);
+        assertSame(standard, stub.lastTheme);
+        assertEquals("assets/app.js", stub.lastAssetPath);
+        assertFalse(chain.called);
+
+        final StubResponse res = new StubResponse();
+        f.doFilter(new StubRequest("GET", "/themes/bootstrap/theme.yml"), res, new StubChain());
+        assertEquals(HttpServletResponse.SC_NOT_FOUND, res.errorStatus);
+    }
+
+    @Test
+    public void test_doFilter_passesThroughAnInactiveThemeThatKeepsItsOwnName() throws Exception {
+        final Theme active = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+        final Theme bootstrap = new Theme("bootstrap", Paths.get("/tmp/bootstrap"), null);
+        final StaticThemeFilter f = new StaticThemeFilter();
+        f.setThemeRegistry(registryResolving("bootstrap", bootstrap, active));
+        final StubResponder stub = new StubResponder();
+        f.setStaticThemeResponder(stub);
+        final StubChain chain = new StubChain();
+        f.doFilter(new StubRequest("GET", "/themes/bootstrap/assets/app.js"), new StubResponse(), chain);
+        assertFalse(stub.servedAsset);
+        assertTrue(chain.called);
+    }
+
+    /** A registry whose active theme is {@code active} and which looks {@code name} up as {@code found}. */
+    private static ThemeRegistry registryResolving(final String name, final Theme found, final Theme active) {
+        return new StubRegistry(active) {
+            @Override
+            public Optional<Theme> getTheme(final String requested) {
+                return name.equals(requested) ? Optional.of(found) : Optional.empty();
+            }
+        };
+    }
+
     /**
      * A {@link StaticThemeResponder} stub that records calls instead of writing to the response.
      */

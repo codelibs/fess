@@ -2698,17 +2698,18 @@ public interface FessProp {
 
     }
 
-    String getSessionTrackingModes();
+    // session.tracking.modes and session.cookie.secure are no longer in fess_config.properties, which configures
+    // Fess and not Tomcat. These read them for an installation that set them before tomcat_config.properties had them.
 
     default Set<String> getSessionTrackingModesAsSet() {
-        return split(getSessionTrackingModes(), ",")
-                .get(stream -> stream.map(s -> s.trim().toUpperCase(Locale.ENGLISH)).collect(Collectors.toSet()));
+        return split(getOrDefault("session.tracking.modes", StringUtil.EMPTY), ",").get(stream -> stream.map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(s -> s.toUpperCase(Locale.ENGLISH))
+                .collect(Collectors.toSet()));
     }
 
-    String getSessionCookieSecure();
-
     default boolean isSessionCookieSecureEnabled() {
-        return Constants.TRUE.equalsIgnoreCase(getSessionCookieSecure());
+        return Constants.TRUE.equalsIgnoreCase(getOrDefault("session.cookie.secure", StringUtil.EMPTY));
     }
 
     String getQueryTrackTotalHits();

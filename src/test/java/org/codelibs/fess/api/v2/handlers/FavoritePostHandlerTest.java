@@ -670,7 +670,7 @@ public class FavoritePostHandlerTest extends UnitFessTestCase {
     /**
      * B.4: contract-lock — the success envelope for a fresh favorite POST must contain
      * the {@code favorite} (boolean) and {@code count} (number) keys that the SPA reads
-     * (themes/bootstrap/assets/search.js:1156). Verified via the existing fresh-add
+     * (themes/standard/assets/search.js:1156). Verified via the existing fresh-add
      * full-stub path which exercises the success envelope builder end-to-end.
      *
      * <p>This test complements {@link #favoritePost_freshAdd_returnsFavoriteAndCount} by

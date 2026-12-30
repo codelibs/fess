@@ -273,7 +273,7 @@
 
   // ---- logout -------------------------------------------------------------------------------
   // The bundled theme does not show a history entry written before the last logout, whose address holds
-  // what that user searched for (markLogout() in themes/bootstrap/assets/router.js). A logout from the
+  // what that user searched for (markLogout() in themes/standard/assets/router.js). A logout from the
   // header is counted under the same key; "." of its "<context path>/logout" is the theme's basePath().
   function countLogout(link) {
     try {

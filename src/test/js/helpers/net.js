@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Network stubs for the bootstrap theme JS tests: minimal Response-like objects
+// Network stubs for the standard theme JS tests: minimal Response-like objects
 // and a fetch installer. Node 22 provides global fetch; these let a test drive
 // it deterministically without real I/O.
 

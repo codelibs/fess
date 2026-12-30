@@ -16,6 +16,7 @@
 package org.codelibs.fess.job;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 
 import org.codelibs.fess.exception.InvalidExportException;
@@ -256,6 +258,35 @@ public class IndexExportJobTest extends UnitFessTestCase {
         // nothing was written, so nothing is counted
         assertTrue(result, result.startsWith("Exported 0 documents."));
         assertFalse(Files.exists(tempDir.resolve("_invalid")));
+    }
+
+    @Test
+    public void test_execute_defaultExcludeFieldsLeaveOutChunkVectors() throws IOException {
+        final Properties properties = new Properties();
+        try (InputStream in = getClass().getResourceAsStream("/fess_config.properties")) {
+            properties.load(in);
+        }
+        final String shipped = properties.getProperty(FessConfig.INDEX_EXPORT_EXCLUDE_FIELDS);
+        assertEquals(shipped, new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            String generatedDefault() {
+                return prepareGeneratedDefaultMap().get(FessConfig.INDEX_EXPORT_EXCLUDE_FIELDS);
+            }
+        }.generatedDefault());
+
+        final Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("url", "https://example.com/page.html");
+        doc.put("content", "Body");
+        doc.put("content_chunk_vector", List.of(Map.of("vector", List.of(0.125f, 0.25f))));
+        setupMockComponents(List.of(doc));
+        ComponentUtil.setFessConfig(new TestFessConfig(tempDir.toString(), shipped, "100"));
+
+        indexExportJob.execute();
+
+        final String html = Files.readString(tempDir.resolve("example.com/page.html"), StandardCharsets.UTF_8);
+        assertTrue(html.contains("Body"));
+        assertFalse(html.contains("content_chunk_vector"));
     }
 
     @Test

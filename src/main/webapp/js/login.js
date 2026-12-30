@@ -26,7 +26,7 @@
 
 // Passkey (WebAuthn) login of the admin login page: POST options, navigator.credentials.get, POST verify,
 // then on to where the password login would go. The page does not load the theme bundle, so this mirrors its
-// toPasskeyRequestOptions / passkeyCredentialToJson (themes/bootstrap/assets/auth.js).
+// toPasskeyRequestOptions / passkeyCredentialToJson (themes/standard/assets/auth.js).
 window.FessPasskeyLogin = (function() {
   var DEFAULT_PATH = "/admin/";
 

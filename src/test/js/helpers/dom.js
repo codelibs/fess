@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Shared jsdom test helpers for the bootstrap theme JS tests.
+// Shared jsdom test helpers for the standard theme JS tests.
 //
 // Not a *.test.js file, so Vitest does not collect it as a suite; test files
 // import from it.

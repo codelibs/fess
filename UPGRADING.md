@@ -5,6 +5,17 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.11
 
+**Session cookie settings moved to `tomcat_config.properties`.** They configure Tomcat, so set them there, or with a
+`-D` option of the same name (with Docker, in `FESS_JAVA_OPTS`):
+
+| 15.10 `fess_config.properties` | 15.11 `tomcat_config.properties` |
+|---|---|
+| `session.cookie.secure` | `tomcat.sessionCookieSecure` |
+| `session.tracking.modes` | `tomcat.sessionTrackingModes` |
+
+The old keys are no longer in `fess_config.properties`. An installation that still sets them keeps its behavior and
+logs a WARN at start. An old key overrides the new one, so move the value to the new key and remove the old one.
+
 **Set `rank.fusion.mode` if you use vector search.** `content_chunker.search.enabled` (system property) and
 `rank.fusion.engine.enabled` were removed and are ignored. One setting in `fess_config.properties`,
 `rank.fusion.mode`, replaces them. Its default is `keyword`, so **an installation that had enabled semantic search
@@ -40,14 +51,20 @@ unreachable data source removed every document of its configuration. They are no
 completes. A data store plugin that logs its own errors and returns normally still counts as completed. Documents that
 have an expiration date are not affected: they are removed when it passes, as before.
 
-**A URL with a rare kanji or an emoji gets a new document ID.** This applies to characters outside the Basic
-Multilingual Plane, such as `𠮷`, `𩸽` or emoji, in the `url` field, for example in a file name. Until 15.10, each of
-these characters counted as `?` in the ID, so URLs that differed only in them shared one ID and overwrote each other's
-document. The next web or file crawl fetches such a URL again, even if it did not change, and a data store crawl
-replaces the document when it indexes the record again. The document is then stored under the new ID, and the old one
-of the same URL and crawl configuration is removed. A document that no crawl indexes again stays under the old ID
-until it expires or you delete it. A document added with `/api/admin/documents` has no crawl configuration, so adding it
-again leaves the old one, which you have to delete. Other document IDs do not change.
+**A document with a rare kanji or an emoji in its URL, permissions or virtual hosts gets a new ID.** This applies to
+characters outside the Basic Multilingual Plane, such as `𠮷`, `𩸽` or emoji. They can be in the URL, for example in a
+file name, in the name of a user, group or role that may see the document, for example the group `𠮷田`, or in a virtual
+host. The ID is made from all three, and until 15.10 each of these characters counted as `?` in it, so documents that
+differed only in them shared one ID and overwrote each other. The next web or file crawl fetches such a document again,
+even if it did not change, and a data store crawl replaces it when it indexes the record again. The document is then
+stored under the new ID, and the old one of the same URL and crawl configuration is removed. A document that no crawl
+indexes again stays under the old ID until it expires or you delete it. A document added with `/api/admin/documents` has
+no crawl configuration, so adding it again leaves the old one, which you have to delete. The IDs of other documents do
+not change.
+
+**The index export job no longer writes chunk vectors.** The default of `index.export.exclude.fields` is now
+`cache,tag,content_chunk_vector`; until 15.10, the exported files held the embedding vectors of every chunk. If you keep
+your own `fess_config.properties`, add `content_chunk_vector` to this setting.
 
 **Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess
 does not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`),
@@ -67,8 +84,30 @@ reports each JAR that was built for another release.
 install the browsers of Playwright 1.66 beforehand. Without them, a Playwright crawl job reports success while the log
 says `Failed to install browsers`.
 
+**The bundled search theme is now named `standard` (it was `bootstrap`).** It is in `app/themes/standard/`, and
+`GET /api/v2/ui/config` reports `standard` as `theme.name`, and `Fess Standard` as `theme.display_name` and `site_name`.
+`theme.default=bootstrap`, a virtual host key `bootstrap` and URLs under `/themes/bootstrap/` keep working: they select
+the `standard` theme. The name `bootstrap` is reserved, so a theme of that name can be neither uploaded nor installed.
+A `themes/bootstrap/` directory left in the installation is not loaded while there is a `standard` theme, and you can
+delete it (`fess.log` warns about it if it still has its `theme.yml`). Check the following before the upgrade:
+
+- If you changed files of the bundled theme in place, or mounted a directory or file of your own over
+  `themes/bootstrap/` in a container, the change is no longer used. Copy the theme under a name of your own, or apply
+  the change to `themes/standard/`. An RPM or DEB upgrade removes the files that came with the package, changed or not,
+  so copy them before you upgrade.
+- If you have a theme of your own named `standard`, back it up and rename it first: the bundled theme takes that
+  directory, and an RPM or DEB upgrade overwrites the files of the same name.
+- If you use `standard` as a virtual host key, that host shows the bundled theme even when `theme.default` names another
+  theme. The key also selects what the host searches and shows, so if you rename it, change it in the crawl
+  configurations, labels, tag types, key matches, related contents and related queries that set it, and crawl again.
+- If `app/themes` is a volume that keeps the files of the earlier release, it has no `standard` theme and the 15.10
+  `bootstrap` theme stays in use. Copy `themes/standard/` of the 15.11 distribution into the volume.
+- While 15.10 and 15.11 nodes run behind one load balancer, a page from a 15.11 node stays blank when its files are
+  requested from a 15.10 node, which has no `/themes/standard/`. Keep each client on one node (sticky sessions), or
+  upgrade all nodes together.
+
 **Install the themes again.** Upgrading Fess does not update a theme that you installed, such as one of
-[fess-themes](https://github.com/codelibs/fess-themes); only the bundled `bootstrap` theme comes with the
+[fess-themes](https://github.com/codelibs/fess-themes); only the bundled `standard` theme comes with the
 distribution. Install the 15.11 build of each such theme
 (`bin/fess-setup install theme <name>`, or "System" > "Theme" > "Install" with the newest version in the list).
 With a 15.10 theme left in place:
@@ -86,14 +125,14 @@ instead of `favicon.ico`.
 **If you replaced `app/images/logo-top.png`, replace `app/images/logo-head.png` as well.** In the dark colour scheme, the
 login and new password screens now show `logo-head.png`, the logo of the admin sidebar, instead of `logo-top.png`.
 
-**The bundled `bootstrap` theme has a new look.** The header is white (dark navy in the dark colour scheme) instead of
-black, and the buttons and links take the navy of the new logo. A theme that you made from a copy of `bootstrap` keeps
+**The bundled theme has a new look.** The header is white (dark navy in the dark colour scheme) instead of
+black, and the buttons and links take the navy of the new logo. A theme that you made from a copy of it keeps
 its own look. If you replace the logo of the bundled theme itself, `assets/logo-head.png` now lies on a white header, and
 the dark colour scheme shows `assets/logo-head-dark.png` instead.
 
 **`theme.yml` takes one value per field.** A theme whose `theme.yml` gives a list or a mapping to a field such as
 `author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
-`Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
+`Skipping malformed theme`, and the bundled theme is used if it was the default theme.
 
 **Check the mapping and stemmer override dictionaries if you have saved an entry in them.** Until 15.10, saving
 rewrote every rule and dropped everything from a `#`: the bundled `＃=>#` of the mapping dictionaries became `＃=>`,

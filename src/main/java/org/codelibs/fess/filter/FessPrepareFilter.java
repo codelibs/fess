@@ -23,21 +23,27 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.fess.helper.PluginHelper.ArtifactType;
+import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.ConfigEnvUtil;
 import org.codelibs.fess.mylasta.direction.sponsor.FessMessageResources;
 import org.lastaflute.web.ruts.message.MessageResources;
 import org.lastaflute.web.servlet.filter.LastaPrepareFilter;
 
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.SessionCookieConfig;
+import jakarta.servlet.SessionTrackingMode;
 
 /**
  * The filter that prepares the LastaFlute container, with the message resources of Fess.
@@ -75,6 +81,38 @@ public class FessPrepareFilter extends LastaPrepareFilter {
         // the web application starts once; the crawler and the other processes it starts get the same options
         ConfigEnvUtil.secretsOnCommandLine().forEach(logger::warn);
         super.initializeContainer(servletContext);
+        // the session cookie can be changed only while the servlet context is still starting
+        try {
+            configureSessionCookie(servletContext, ComponentUtil.getFessConfig());
+        } catch (final RuntimeException e) {
+            logger.warn("Failed to configure the session cookie.", e);
+        }
+    }
+
+    /**
+     * Applies {@code session.cookie.secure} and {@code session.tracking.modes} of {@code fess_config.properties}, where
+     * they were set before {@code tomcat_config.properties} took them over as {@code tomcat.sessionCookieSecure} and
+     * {@code tomcat.sessionTrackingModes}, which {@code FessBoot} applies. An installation that still sets them keeps its
+     * behavior. Must be called while the servlet context is still starting (i.e. before it becomes available), which is
+     * the only state in which {@link SessionCookieConfig} may be mutated.
+     *
+     * @param servletContext the servlet context to configure
+     * @param fessConfig the configuration that may still hold the old settings
+     */
+    protected void configureSessionCookie(final ServletContext servletContext, final FessConfig fessConfig) {
+        // first, so that a tracking mode that cannot be read does not leave the cookie without it
+        if (fessConfig.isSessionCookieSecureEnabled()) {
+            logger.warn("session.cookie.secure is deprecated and overrides tomcat_config.properties. Set tomcat.sessionCookieSecure=true "
+                    + "there, and remove session.cookie.secure.");
+            servletContext.getSessionCookieConfig().setSecure(true);
+        }
+        final Set<String> trackingModes = fessConfig.getSessionTrackingModesAsSet();
+        // "cookie" is what fess_config.properties shipped and what web.xml says, so it must not override the new setting
+        if (!trackingModes.isEmpty() && !trackingModes.equals(Set.of("COOKIE"))) {
+            logger.warn("session.tracking.modes is deprecated and overrides tomcat_config.properties. Set tomcat.sessionTrackingModes "
+                    + "there, and remove session.tracking.modes.");
+            servletContext.setSessionTrackingModes(trackingModes.stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
+        }
     }
 
     /**

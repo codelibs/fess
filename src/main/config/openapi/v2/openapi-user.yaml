@@ -1253,6 +1253,11 @@ paths:
         limit of the LLM is not 429, which is the caller's own limit. Any
         other code (such as `context_length_exceeded` or `unknown`) is
         answered `internal_error` (500).
+
+        When the search engine refuses the search, or the search finds no
+        document and is incomplete (the `partial` of `/search`), the request
+        is answered `service_unavailable` (503, `Retry-After`) rather than
+        with an answer saying that nothing was found.
       operationId: chatV2
       parameters:
         - { $ref: '#/components/parameters/CsrfHeader' }
@@ -1282,7 +1287,7 @@ paths:
           description: |-
             The LLM could not answer (`service_unavailable`, with
             `error.details.error_code`), or the search engine could not take
-            the `doc_id` lookup (`Retry-After`).
+            the search or the `doc_id` lookup (`Retry-After`).
           content:
             application/json:
               schema:
@@ -1400,7 +1405,8 @@ paths:
           (`{ phase?, message, error_code }`). The `message` field carries the
           same string as `error_code`; clients should localize on `error_code`.
           It is an LLM error code, as in `error.details.error_code` of `/chat`;
-          an LLM that is not available is `service_unavailable`.
+          an LLM that is not available is `service_unavailable`. So is a
+          search that `/chat` answers 503 for, with `phase` `search`.
 
         Pre-stream validation failures still produce a JSON envelope
         (same error codes as `/chat`, including the `rag.chat.permissions`
@@ -1532,6 +1538,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
 
   /search-history:
     get:
@@ -1604,6 +1611,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/SearchEngineUnavailable' }
     post:
       tags: [favorite]
       summary: Mark a document as a favorite
@@ -1912,8 +1920,9 @@ components:
         `POST /auth/passkey/login/verify`, which also rotate the session id,
         so a client must keep the cookie of the login response. It is
         `HttpOnly`; the `Secure` attribute is added when
-        `session.cookie.secure` is enabled, and `SameSite` defaults to `Lax`
-        (`tomcat.sameSiteCookies`). The name does not change when sessions are
+        `tomcat.sessionCookieSecure` is enabled, and `SameSite` defaults to `Lax`
+        (`tomcat.sameSiteCookies`). The name is `JSESSIONID` unless
+        `tomcat.sessionCookieName` sets another one. It does not change when sessions are
         kept in the search engine (`FESS_SESSION_STORE`). `POST /auth/logout`
         ends the session. State-changing requests additionally need the
         `X-Fess-CSRF-Token` header (see the `CsrfHeader` parameter).

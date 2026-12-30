@@ -15,7 +15,6 @@
  */
 package org.codelibs.fess.app.web.admin.maintenance;
 
-import org.codelibs.fess.Constants;
 import org.codelibs.fess.util.ComponentUtil;
 
 import jakarta.validation.constraints.Size;
@@ -65,7 +64,7 @@ public class ActionForm {
      * The flag to rebuild fess_config indices.
      */
     @Size(max = 10)
-    public String rebuildConfigIndex = Constants.ON;
+    public String rebuildConfigIndex;
 
     /**
      * The flag to rebuild fess_user indices.

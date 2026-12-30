@@ -15,14 +15,24 @@
  */
 package org.codelibs.fess.app.web.admin.user;
 
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.codelibs.core.beans.util.BeanUtil;
 
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.service.GroupService;
+import org.codelibs.fess.app.service.PasskeyService;
 import org.codelibs.fess.app.service.RoleService;
 import org.codelibs.fess.app.service.UserService;
 import org.codelibs.fess.app.web.CrudMode;
+import org.codelibs.fess.app.web.base.FessBaseAction;
 import org.codelibs.fess.helper.PasswordHashHelper;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
@@ -47,6 +57,59 @@ public class AdminUserActionTest extends UnitFessTestCase {
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
         adminUserAction = new AdminUserAction();
+    }
+
+    /**
+     * A value that only LDAP holds is set on the user, not in its attributes. The edit form has to show it, or the
+     * blank it posts back removes the value from the LDAP entry. Every attribute of the edit page is checked.
+     */
+    @Test
+    public void test_edit_showsValuesOnlyLdapHolds() throws Exception {
+        final String jsp = Files.readString(Paths.get("src/main/webapp/WEB-INF/view/admin/user/admin_user_edit.jsp"));
+        final Matcher matcher = Pattern.compile("(?:property|name)=\"attributes\\.(\\w+)\"").matcher(jsp);
+        final Map<String, String> ldapValues = new HashMap<>();
+        while (matcher.find()) {
+            ldapValues.put(matcher.group(1), "1000");
+        }
+        assertTrue(ldapValues.size() > 30);
+
+        final User user = new User();
+        user.setId("dGFybw==");
+        user.setVersionNo(1L);
+        user.setName("taro");
+        user.setRoles(new String[0]);
+        user.setGroups(new String[0]);
+        user.setAttributes(new HashMap<>(Map.of("surname", "index")));
+        // what LdapManager#apply sets on a user
+        BeanUtil.copyMapToBean(ldapValues, user);
+
+        suppressBindingOf(UserService.class);
+        suppressBindingOf(RoleService.class);
+        suppressBindingOf(GroupService.class);
+        suppressBindingOf(PasskeyService.class);
+        inject(adminUserAction);
+        final SystemHelper systemHelper = new SystemHelper();
+        ComponentUtil.register(systemHelper, "systemHelper");
+        final Field systemHelperField = FessBaseAction.class.getDeclaredField("systemHelper");
+        systemHelperField.setAccessible(true);
+        systemHelperField.set(adminUserAction, systemHelper);
+        final Field field = AdminUserAction.class.getDeclaredField("userService");
+        field.setAccessible(true);
+        field.set(adminUserAction, new UserService() {
+            @Override
+            public OptionalEntity<User> getUser(final String id) {
+                return OptionalEntity.of(user);
+            }
+        });
+
+        final EditForm form = new EditForm();
+        form.crudMode = CrudMode.DETAILS;
+        form.id = user.getId();
+        form.name = user.getName();
+        form.versionNo = 1;
+        adminUserAction.edit(form);
+
+        assertEquals(ldapValues, form.attributes);
     }
 
     @Test

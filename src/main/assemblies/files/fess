@@ -40,7 +40,7 @@ if [ "x$FESS_INCLUDE" = "x" ]; then
                    /usr/local/share/fess/fess.in.sh \
                    /opt/fess/bin/fess.in.sh \
                    ~/.fess.in.sh \
-                   $FESS_HOME/bin/fess.in.sh \
+                   "$FESS_HOME"/bin/fess.in.sh \
                    "`dirname "$0"`"/fess.in.sh; do
         if [ -r "$include" ]; then
             . "$include"
@@ -117,12 +117,20 @@ launch_service()
 
     cd "$FESS_HOME"
 
+    # The options of fess.in.sh that contain a space: split at line breaks only, without file name expansion
+    set -f
+    IFS='
+'
+    set -- $FESS_SPACED_OPTS
+    unset IFS
+    set +f
+
     if [ "x$daemonized" = "x" ]; then
         fess_parms="$fess_parms -Dfess.foreground=yes"
-        exec "$JAVA" $FESS_JAVA_OPTS $fess_parms -cp "$FESS_CLASSPATH" $props \
+        exec "$JAVA" $FESS_JAVA_OPTS "$@" $fess_parms -cp "$FESS_CLASSPATH" $props \
                 org.codelibs.fess.FessBoot $FESS_OPTS > /dev/null
     else
-        exec "$JAVA" $FESS_JAVA_OPTS $fess_parms -cp "$FESS_CLASSPATH" $props \
+        exec "$JAVA" $FESS_JAVA_OPTS "$@" $fess_parms -cp "$FESS_CLASSPATH" $props \
                 org.codelibs.fess.FessBoot $FESS_OPTS <&- > /dev/null &
         if [ x"$pidfile" != "x" ] ; then
             echo $! > $pidfile

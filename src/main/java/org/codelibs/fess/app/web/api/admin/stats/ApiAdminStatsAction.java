@@ -81,16 +81,19 @@ public class ApiAdminStatsAction extends FessApiAdminAction {
     }
 
     private FsObj[] getFsObj() {
-        return Arrays.stream(File.listRoots()).map(f -> {
-            final FsObj fsObj = new FsObj();
-            fsObj.path = f.getAbsolutePath();
-            fsObj.free = f.getFreeSpace();
-            fsObj.total = f.getTotalSpace();
-            fsObj.usable = f.getUsableSpace();
-            fsObj.used = fsObj.total - fsObj.usable;
-            fsObj.percent = (short) (100 * fsObj.used / fsObj.total);
-            return fsObj;
-        }).toArray(n -> new FsObj[n]);
+        return Arrays.stream(File.listRoots()).map(ApiAdminStatsAction::toFsObj).toArray(n -> new FsObj[n]);
+    }
+
+    static FsObj toFsObj(final File root) {
+        final FsObj fsObj = new FsObj();
+        fsObj.path = root.getAbsolutePath();
+        fsObj.free = root.getFreeSpace();
+        fsObj.total = root.getTotalSpace();
+        fsObj.usable = root.getUsableSpace();
+        fsObj.used = fsObj.total - fsObj.usable;
+        // a drive without a medium has no space at all
+        fsObj.percent = fsObj.total > 0 ? (short) (100 * fsObj.used / fsObj.total) : 0;
+        return fsObj;
     }
 
     private JvmObj getJvmObj() {

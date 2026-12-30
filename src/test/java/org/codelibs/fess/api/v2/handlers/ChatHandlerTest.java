@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.chat.ChatClient;
 import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.entity.ChatMessage;
@@ -583,6 +584,20 @@ public class ChatHandlerTest extends UnitFessTestCase {
         assertEquals(500, res.status);
         assertFalse(res.body().contains("error_code"), res.body());
         assertFalse(res.body().contains("boom"), res.body());
+    }
+
+    @Test
+    public void test_searchUnavailable_is503LikeSearch() throws Exception {
+        enableRagChat();
+        ComponentUtil.register(new LoginRateLimiter(), "loginRateLimiter");
+        ComponentUtil.register(new LoginRateLimiter(), LoginRateLimiter.class.getCanonicalName());
+
+        final CapturingResponse res = chatFailingWith(new SearchEngineUnavailableException("closed", null));
+
+        assertEquals(503, res.status);
+        assertTrue(res.body().contains("\"code\":\"service_unavailable\""), res.body());
+        assertNotNull(res.getHeader("Retry-After"));
+        assertFalse(res.body().contains("LLM"), res.body());
     }
 
     private CapturingResponse chatFailingWith(final RuntimeException failure) throws Exception {

@@ -29,6 +29,7 @@ import org.codelibs.fess.api.v2.V2ErrorCode;
 import org.codelibs.fess.chat.ChatClient;
 import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.helper.ChatApiHelper;
 import org.codelibs.fess.llm.LlmException;
 import org.codelibs.fess.llm.LlmUsageCollector;
@@ -259,12 +260,17 @@ public class ChatHandler {
      * code as the {@code error} event of {@code /api/v2/chat/stream}. An LLM that is rate limited, unreachable,
      * unauthorized, slow or without the model is answered 503, anything else 500. A rate limit of the LLM is not 429,
      * which stands for the caller's own limit in this API.
+     * A search that the search engine cannot complete is answered 503 as {@code /api/v2/search} answers a refused one.
      *
      * @param res the response
      * @param e the failure
      * @throws IOException if writing to the response fails
      */
     private void writeChatError(final HttpServletResponse res, final Exception e) throws IOException {
+        if (e instanceof SearchEngineUnavailableException) {
+            ComponentUtil.getV2EnvelopeWriter().writeSearchEngineUnavailable(res);
+            return;
+        }
         if (!(e instanceof final LlmException llmException)) {
             ComponentUtil.getV2EnvelopeWriter().writeError(res, V2ErrorCode.INTERNAL_ERROR, "chat failed");
             return;

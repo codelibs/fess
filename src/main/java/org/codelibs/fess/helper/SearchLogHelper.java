@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
@@ -99,6 +100,15 @@ public class SearchLogHelper {
 
     /** Maximum size of the user information cache. */
     protected int userInfoCacheSize = 10000;
+
+    /** Minimum interval in milliseconds between the warnings written while search logs are skipped. */
+    protected long skippedSearchLogWarnInterval = 60 * 1000L; // 1 min
+
+    /** The number of skipped search logs that no warning has counted yet. */
+    protected final AtomicLong skippedSearchLogCount = new AtomicLong();
+
+    /** The time of the last warning written by addSearchLog for skipped search logs. */
+    protected final AtomicLong skippedSearchLogWarnTime = new AtomicLong();
 
     /** Queue for storing search logs. */
     protected Queue<SearchLog> searchLogQueue = new ConcurrentLinkedQueue<>();
@@ -178,13 +188,31 @@ public class SearchLogHelper {
             final int pageStart, final int pageSize, final QueryResponseList queryResponseList) {
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
         if (searchLogQueue.size() > fessConfig.getLoggingSearchMaxQueueSizeAsInteger()) {
-            logger.warn("[{}] The search log queue size is too large. Skipped the search log: {}", queryId,
-                    LogUtil.sanitize(LogUtil.queryText(query)));
+            warnSkippedSearchLog(queryId, query);
             return;
         }
 
         final SearchLogContext context = createSearchLogContext(params, fessConfig);
         createSearchLog(params, requestedTime, queryId, query, pageStart, pageSize, queryResponseList, context);
+    }
+
+    /**
+     * Counts a search log that is skipped because the queue is full. This is hit on every search while the queue
+     * is not drained, so a warning is written at most once per interval, with the number skipped since the last one.
+     *
+     * @param queryId The ID of the search query.
+     * @param query The search query.
+     */
+    protected void warnSkippedSearchLog(final String queryId, final String query) {
+        skippedSearchLogCount.incrementAndGet();
+        final long now = System.currentTimeMillis();
+        final long last = skippedSearchLogWarnTime.get();
+        if (now - last >= skippedSearchLogWarnInterval && skippedSearchLogWarnTime.compareAndSet(last, now)) {
+            logger.warn("[{}] The search log queue size is too large. Skipped search logs: count={}, lastQuery={}", queryId,
+                    skippedSearchLogCount.getAndSet(0), LogUtil.sanitize(LogUtil.queryText(query)));
+        } else if (logger.isDebugEnabled()) {
+            logger.debug("[{}] Skipped the search log: {}", queryId, LogUtil.sanitize(LogUtil.queryText(query)));
+        }
     }
 
     /**
@@ -489,6 +517,10 @@ public class SearchLogHelper {
      * Stores search logs from the queue.
      */
     public void storeSearchLog() {
+        final long skippedCount = skippedSearchLogCount.getAndSet(0);
+        if (skippedCount > 0) {
+            logger.warn("The search log queue size was too large. Skipped search logs: count={}", skippedCount);
+        }
         storeSearchLogFromQueue();
         storeClickLogFromQueue();
         storeChatLogFromQueue();

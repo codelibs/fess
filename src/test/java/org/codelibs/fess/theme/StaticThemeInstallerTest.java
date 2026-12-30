@@ -60,7 +60,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
 
     @Test
     public void test_install_replacesBuiltInTheme() throws Exception {
-        // The bundled theme can be updated without a Fess release: an archive named "bootstrap"
+        // The bundled theme can be updated without a Fess release: an archive named "standard"
         // replaces it, and the replaced files are kept as an attic backup like any other theme.
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
@@ -73,9 +73,26 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
             assertFalse("bundled".equals(Files.readString(bundled.resolve("index.html"))));
             assertFalse(Files.exists(bundled.resolve("bundled-only.js")));
             try (Stream<Path> entries = Files.list(themesDir)) {
-                final Path attic =
-                        entries.filter(p -> p.getFileName().toString().startsWith(".attic-bootstrap-")).findFirst().orElseThrow();
+                final Path attic = entries.filter(p -> p.getFileName().toString().startsWith(".attic-standard-")).findFirst().orElseThrow();
                 assertEquals("bundled", Files.readString(attic.resolve("index.html")));
+            }
+        } finally {
+            deleteRecursively(themesDir);
+        }
+    }
+
+    @Test
+    public void test_install_formerBuiltInName_isRefused() throws Exception {
+        // It would not be loaded next to the bundled theme, so reporting success would be wrong.
+        final Path themesDir = Files.createTempDirectory("themes-installer-");
+        try {
+            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+                    () -> installer.installZip(new ByteArrayInputStream(buildValidZip("bootstrap"))));
+            assertEquals(StaticThemeInstaller.InstallException.Code.BUILT_IN, ex.code());
+            assertTrue(ex.getMessage().contains("'standard'"));
+            try (Stream<Path> entries = Files.list(themesDir)) {
+                assertEquals(0L, entries.count());
             }
         } finally {
             deleteRecursively(themesDir);
@@ -112,8 +129,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
             assertTrue(Files.exists(bundled.resolve("theme.yml")));
             assertFalse(Files.exists(bundled.resolve("assets")));
             try (Stream<Path> entries = Files.list(themesDir)) {
-                final Path attic =
-                        entries.filter(p -> p.getFileName().toString().startsWith(".attic-bootstrap-")).findFirst().orElseThrow();
+                final Path attic = entries.filter(p -> p.getFileName().toString().startsWith(".attic-standard-")).findFirst().orElseThrow();
                 assertEquals("bundled", Files.readString(attic.resolve("assets/app.js")));
             }
         } finally {
