@@ -336,6 +336,27 @@ describe("the previous user's data once the signed-in user has changed", () => {
     expect(leftovers()).toEqual([]);
   });
 
+  // /chat is built again for the guest as soon as the session ends, before the guest's config is here.
+  it.each([["is fetched", false], ["cannot be fetched", true]])(
+    "does not offer the previous user's labels on /chat when the guest's config %s", async (_, fails) => {
+      await open("chat");
+      expect(byId("chat-view").textContent).toContain("zzalice-label");
+
+      session = null;
+      if (fails) api.init.mockImplementationOnce(async () => { throw new Error("offline"); });
+      const ended = auth.endSession();
+      // Right away, while the config is still on its way.
+      expect(byId("chat-view").innerHTML).not.toContain("zzalice");
+      await ended;
+      await flush();
+
+      expect(byId("chat-view").innerHTML).not.toContain("zzalice");
+      // Nor is anything drawn from them on the next visit.
+      await go("help");
+      await go("chat");
+      expect(leftovers()).toEqual([]);
+    });
+
   it("is gone when somebody else signs in over a session that ended under the page", async () => {
     await useThePage();
     // The session has ended without the page noticing, and the next user signs in in its dialog.
