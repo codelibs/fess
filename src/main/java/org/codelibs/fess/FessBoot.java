@@ -682,7 +682,11 @@ public class FessBoot extends TomcatBoot {
                     final SSLHostConfigCertificate certificate =
                             new SSLHostConfigCertificate(sslHostConfig, SSLHostConfigCertificate.Type.UNDEFINED);
                     doSetupServerConfig(logger, props, "certificateKeystoreFile", v -> certificate.setCertificateKeystoreFile(v));
-                    doSetupServerConfig(logger, props, "certificateKeystorePassword", v -> certificate.setCertificateKeystorePassword(v));
+                    // not through doSetupServerConfig, which writes the value to the server log
+                    final String keystorePassword = props.getProperty("tomcat.certificateKeystorePassword");
+                    if (keystorePassword != null && !keystorePassword.isEmpty()) {
+                        certificate.setCertificateKeystorePassword(keystorePassword);
+                    }
                     doSetupServerConfig(logger, props, "certificateKeyAlias", v -> certificate.setCertificateKeyAlias(v));
                     doSetupServerConfig(logger, props, "sslProtocol", v -> sslHostConfig.setSslProtocol(v));
                     doSetupServerConfig(logger, props, "enabledProtocols", v -> sslHostConfig.setEnabledProtocols(v.trim().split(",")));

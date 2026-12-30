@@ -17,6 +17,7 @@ package org.codelibs.fess;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
@@ -26,6 +27,7 @@ import org.apache.catalina.Context;
 import org.apache.catalina.connector.Connector;
 import org.apache.catalina.startup.Tomcat;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.dbflute.tomcat.logging.BootLogger;
 import org.dbflute.tomcat.logging.ServerLoggingLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -238,5 +240,25 @@ public class FessBootTest extends UnitFessTestCase {
             final String constants = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
             assertFalse(constants.contains("org/codelibs/core/"));
         }
+    }
+
+    @Test
+    public void test_keystorePasswordIsNotLogged() throws Exception {
+        // server_0.log holds what the boot logger is given, and the password may come from a variable to keep it off the disk
+        final List<String> messages = new ArrayList<>();
+        final BootLogger logger = new BootLogger(null, null, null) {
+            @Override
+            public void info(final String msg) {
+                messages.add(msg);
+            }
+        };
+        final Properties props = new Properties();
+        props.setProperty("tomcat.SSLEnabled", "true");
+        props.setProperty("tomcat.certificateKeystorePassword", "keystore-pass");
+        final Connector connector = new Connector();
+        new FessBoot.FessBootPropsTranslator().setupServerConfigIfNeeds(logger, new Tomcat(), connector, props, new ArrayList<>());
+        assertEquals("keystore-pass",
+                connector.findSslHostConfigs()[0].getCertificates().iterator().next().getCertificateKeystorePassword());
+        assertFalse(messages.toString().contains("keystore-pass"), messages.toString());
     }
 }
