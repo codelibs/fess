@@ -67,7 +67,10 @@ public class ThemeRegistry {
 
     /** Name of the theme bundled with the WAR, used as the final fallback when neither the
      *  virtual-host key nor {@code theme.default} resolves to an installed theme. */
-    public static final String BUILT_IN_THEME_NAME = "bootstrap";
+    public static final String BUILT_IN_THEME_NAME = "standard";
+
+    /** The name the bundled theme had until 15.10. Settings and URLs that use it select {@link #BUILT_IN_THEME_NAME}. */
+    public static final String LEGACY_BUILT_IN_THEME_NAME = "bootstrap";
 
     /** Injected Fess configuration used to resolve the themes directory and default theme. */
     @Resource

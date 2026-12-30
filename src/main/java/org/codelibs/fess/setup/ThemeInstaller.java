@@ -61,7 +61,7 @@ public final class ThemeInstaller {
     private static final String ATTIC_PREFIX = ".attic-";
 
     /** The theme Fess ships and falls back to: it can be replaced, but not removed. */
-    private static final String BUNDLED_THEME = "bootstrap";
+    private static final String BUNDLED_THEME = "standard";
 
     /** The file naming every published theme, one per line, beside the themes themselves. */
     static final String INDEX_NAME = "theme-index.txt";

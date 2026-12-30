@@ -312,9 +312,9 @@ public class ThemeInstallerTest {
     public void test_moveDirectory_copiesADirectoryThatCannotBeRenamed() throws Exception {
         // overlayfs refuses to rename a directory of a container image layer, which is where the
         // bundled theme is in the Docker image. Files.move() then fails for a directory with content.
-        final Path source = tempDir.resolve("bootstrap");
+        final Path source = tempDir.resolve("standard");
         Files.writeString(Files.createDirectories(source.resolve("assets")).resolve("app.js"), "bundled");
-        final Path target = tempDir.resolve(".attic-bootstrap");
+        final Path target = tempDir.resolve(".attic-standard");
 
         ThemeInstaller.moveDirectory(source, target, (from, to) -> {
             throw new DirectoryNotEmptyException(from.toString());
@@ -326,11 +326,11 @@ public class ThemeInstallerTest {
 
     @Test
     public void test_remove_theBundledTheme_isRefused() throws Exception {
-        Files.createDirectories(tempDir.resolve("bootstrap"));
+        Files.createDirectories(tempDir.resolve("standard"));
 
-        assertThrows(SetupException.class, () -> ThemeInstaller.remove(tempDir, "bootstrap"));
+        assertThrows(SetupException.class, () -> ThemeInstaller.remove(tempDir, "standard"));
 
-        assertTrue(Files.isDirectory(tempDir.resolve("bootstrap")));
+        assertTrue(Files.isDirectory(tempDir.resolve("standard")));
     }
 
     @Test

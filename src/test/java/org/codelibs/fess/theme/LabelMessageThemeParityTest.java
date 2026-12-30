@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Verifies cross-locale key parity for the bundled bootstrap theme i18n bundles.
+ * Verifies cross-locale key parity for the bundled standard theme i18n bundles.
  *
  * <p>Every key present in {@code messages.en.json} must also be present in all
  * 16 supported locale bundles (de, en, es, fr, hi, id, it, ja, ko, nl, pl,
@@ -44,7 +44,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class LabelMessageThemeParityTest {
 
-    private static final Path I18N_DIR = Paths.get("src/main/webapp/themes/bootstrap/i18n");
+    private static final Path I18N_DIR = Paths.get("src/main/webapp/themes/standard/i18n");
 
     /** All non-English locale bundles that must mirror en's key set. */
     private static final List<String> OTHER_LOCALES =

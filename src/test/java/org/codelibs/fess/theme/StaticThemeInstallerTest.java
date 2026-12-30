@@ -60,7 +60,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
 
     @Test
     public void test_install_replacesBuiltInTheme() throws Exception {
-        // The bundled theme can be updated without a Fess release: an archive named "bootstrap"
+        // The bundled theme can be updated without a Fess release: an archive named "standard"
         // replaces it, and the replaced files are kept as an attic backup like any other theme.
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
@@ -73,8 +73,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
             assertFalse("bundled".equals(Files.readString(bundled.resolve("index.html"))));
             assertFalse(Files.exists(bundled.resolve("bundled-only.js")));
             try (Stream<Path> entries = Files.list(themesDir)) {
-                final Path attic =
-                        entries.filter(p -> p.getFileName().toString().startsWith(".attic-bootstrap-")).findFirst().orElseThrow();
+                final Path attic = entries.filter(p -> p.getFileName().toString().startsWith(".attic-standard-")).findFirst().orElseThrow();
                 assertEquals("bundled", Files.readString(attic.resolve("index.html")));
             }
         } finally {
@@ -112,8 +111,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
             assertTrue(Files.exists(bundled.resolve("theme.yml")));
             assertFalse(Files.exists(bundled.resolve("assets")));
             try (Stream<Path> entries = Files.list(themesDir)) {
-                final Path attic =
-                        entries.filter(p -> p.getFileName().toString().startsWith(".attic-bootstrap-")).findFirst().orElseThrow();
+                final Path attic = entries.filter(p -> p.getFileName().toString().startsWith(".attic-standard-")).findFirst().orElseThrow();
                 assertEquals("bundled", Files.readString(attic.resolve("assets/app.js")));
             }
         } finally {

@@ -1,13 +1,13 @@
 # Fess design system
 
 What the Fess logo, colours and parts are, and when to use which. It is the
-reference for everything that carries the Fess name: the bundled `bootstrap`
+reference for everything that carries the Fess name: the bundled `standard`
 theme, the other themes, and fess.codelibs.org. A new theme, page or tool should
 start from the same values.
 
 This file says what a colour is for. Each product defines the values in its own
 stylesheet, so change them there and here together. In this repository that is
-the palette at the top of `src/main/webapp/themes/bootstrap/assets/styles.css`.
+the palette at the top of `src/main/webapp/themes/standard/assets/styles.css`.
 
 ## Principles
 
@@ -39,9 +39,9 @@ The name is written "Fess", not "FESS" or "fess".
 
 | File in `src/main/webapp/` | Logo |
 |---|---|
-| `favicon.ico`, `images/favicon.svg`, `themes/bootstrap/assets/favicon.svg` | the mark |
-| `themes/bootstrap/assets/logo.png` | wide, for a light ground; in dark mode the theme turns all of it white, band included |
-| `themes/bootstrap/assets/logo-head.png`, `logo-head-dark.png` | narrow, for a light and a dark ground |
+| `favicon.ico`, `images/favicon.svg`, `themes/standard/assets/favicon.svg` | the mark |
+| `themes/standard/assets/logo.png` | wide, for a light ground; in dark mode the theme turns all of it white, band included |
+| `themes/standard/assets/logo-head.png`, `logo-head-dark.png` | narrow, for a light and a dark ground |
 | `images/logo-top.png`, `images/logo-head.png` | wide: `logo-top.png` for the login page, `logo-head.png` for the admin sidebar and the login page on the dark theme |
 
 ## Colour scales
@@ -86,7 +86,7 @@ Warnings are ochre so that they are not mistaken for the orange of the brand.
 
 Some products depart from the table:
 
-- **The `bootstrap` theme** sets headings and running text in one colour,
+- **The `standard` theme** sets headings and running text in one colour,
   `#14232b` (`#dbe5ea` in dark), and uses "Body text" for secondary text such as
   the snippet of a result. Code sits on a tint of the page, not on the dark
   block. Success, warning, danger, information and inline code keep the colours

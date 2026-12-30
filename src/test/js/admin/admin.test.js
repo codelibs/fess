@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import adminSource from "../../../main/webapp/js/admin/admin.js?raw";
-import { historyState, markLogout } from "../../../main/webapp/themes/bootstrap/assets/router.js";
+import { historyState, markLogout } from "../../../main/webapp/themes/standard/assets/router.js";
 
 // The shipped file is a plain script that uses the globals of the page; run it as the page does.
 const run = (source) => (0, window.eval)(source);

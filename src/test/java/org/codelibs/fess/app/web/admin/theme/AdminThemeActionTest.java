@@ -783,7 +783,7 @@ public class AdminThemeActionTest extends UnitFessTestCase {
 
     @Test
     public void test_adminThemeJsp_deleteGuardMatchesBuiltInThemeName() throws Exception {
-        // admin_theme.jsp hides the delete control with a literal 'bootstrap' string; pin that
+        // admin_theme.jsp hides the delete control with a literal 'standard' string; pin that
         // literal to ThemeRegistry.BUILT_IN_THEME_NAME so the two cannot silently drift apart
         // (mirrors ErrorPageServletTest#test_webXmlPointsEveryErrorPageAtThisServlet).
         final String jsp = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/webapp/WEB-INF/view/admin/theme/admin_theme.jsp"),
@@ -791,6 +791,8 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         assertTrue(jsp.contains("t.name != '" + ThemeRegistry.BUILT_IN_THEME_NAME + "'"),
                 "admin_theme.jsp's delete-control guard must compare against ThemeRegistry.BUILT_IN_THEME_NAME ('"
                         + ThemeRegistry.BUILT_IN_THEME_NAME + "'), not an unpinned literal");
+        assertTrue(jsp.contains("t.name != '" + ThemeRegistry.LEGACY_BUILT_IN_THEME_NAME + "'"),
+                "a leftover directory under the former name must not offer a delete button either");
     }
 
     /**
