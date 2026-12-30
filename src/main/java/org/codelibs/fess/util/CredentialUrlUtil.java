@@ -16,6 +16,9 @@
 package org.codelibs.fess.util;
 
 import java.net.URISyntaxException;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -66,6 +69,9 @@ public final class CredentialUrlUtil {
      * colons. What is matched is the same either way: from {@code ://} to the first {@code @}.</p>
      */
     private static final Pattern CREDENTIAL_USER_INFO_PATTERN = Pattern.compile("(://)[^/@\\s:]*+:[^/@\\s]*+@");
+
+    /** The schemes of the file servers, whose crawling paths are used without their userinfo. */
+    private static final Set<String> FILE_SERVER_SCHEMES = Set.of("smb", "smb1", "ftp");
 
     /** Separator between the scheme and the authority of an absolute URL. */
     private static final String SCHEME_SEPARATOR = "://";
@@ -231,6 +237,24 @@ public final class CredentialUrlUtil {
      *         {@code null} for {@code null}
      */
     public static String removeUserInfoInText(final String text) {
+        return removeUserInfoInText(text, scheme -> true);
+    }
+
+    /**
+     * Removes the userinfo from the {@code smb:}, {@code smb1:} and {@code ftp:} URLs in a text, such as the
+     * paths or path patterns of a file crawl configuration, and leaves every other URL as it is. The scheme is
+     * matched ignoring case; otherwise the rules are those of {@link #removeUserInfoInText(String)}. Only a URL
+     * that the text writes out is found: not one of a pattern such as {@code (smb|smb1)://}.
+     *
+     * @param text the text (may be {@code null})
+     * @return the text without the userinfo of those URLs, the text itself when it has none, or {@code null} for
+     *         {@code null}
+     */
+    public static String removeFileServerUserInfo(final String text) {
+        return removeUserInfoInText(text, scheme -> FILE_SERVER_SCHEMES.contains(scheme.toLowerCase(Locale.ROOT)));
+    }
+
+    private static String removeUserInfoInText(final String text, final Predicate<String> schemeFilter) {
         if (text == null) {
             return null;
         }
@@ -272,7 +296,7 @@ public final class CredentialUrlUtil {
                 authorityEnd++;
             }
             // the same rule as removeUserInfo: a scheme before "://" and an at sign in the authority
-            if (at >= 0 && schemeStart < separator) {
+            if (at >= 0 && schemeStart < separator && schemeFilter.test(text.substring(schemeStart, separator))) {
                 if (sb == null) {
                     sb = new StringBuilder(length);
                 }

@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.LogManager;
@@ -35,8 +36,11 @@ import org.codelibs.fess.crawler.client.smb.SmbAuthentication;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.config.bsentity.BsFileConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.codelibs.fess.util.CredentialUrlUtil;
 import org.codelibs.fess.util.SystemUtil;
 import org.codelibs.fess.util.ParameterUtil;
+import org.codelibs.fess.util.UrlCaseUtil;
+import org.codelibs.jcifs.smb1.NtlmPasswordAuthentication;
 
 /**
  * @author FreeGen
@@ -46,6 +50,9 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
     private static final Logger logger = LogManager.getLogger(FileConfig.class);
 
     private static final long serialVersionUID = 1L;
+
+    /** The userinfo, and the host and port, of an SMB1 path. The userinfo ends at the last "@" of the authority. */
+    private static final Pattern SMB1_USER_INFO_PATTERN = Pattern.compile("smb1://([^/?#]*)@([^/?#]*)");
 
     protected volatile Pattern[] includedDocPathPatterns;
 
@@ -96,7 +103,8 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
         if (includedDocPathPatterns == null) {
             if (StringUtil.isNotBlank(getIncludedDocPaths())) {
                 final List<Pattern> pathPatterList = new ArrayList<>();
-                final String[] paths = getIncludedDocPaths().split("[\r\n]");
+                // the URLs that are matched do not have a userinfo
+                final String[] paths = CredentialUrlUtil.removeFileServerUserInfo(getIncludedDocPaths()).split("[\r\n]");
                 for (final String u : paths) {
                     final String v = systemHelper.normalizeConfigPath(u);
                     if (StringUtil.isNotBlank(v)) {
@@ -112,7 +120,7 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
         if (excludedDocPathPatterns == null) {
             if (StringUtil.isNotBlank(getExcludedDocPaths())) {
                 final List<Pattern> pathPatterList = new ArrayList<>();
-                final String[] paths = getExcludedDocPaths().split("[\r\n]");
+                final String[] paths = CredentialUrlUtil.removeFileServerUserInfo(getExcludedDocPaths()).split("[\r\n]");
                 for (final String u : paths) {
                     final String v = systemHelper.normalizeConfigPath(u);
                     if (StringUtil.isNotBlank(v)) {
@@ -212,6 +220,7 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
                 ftpAuthList.add(ftpAuth);
             }
         }
+        addSmb1AuthenticationsOfPaths(smb1AuthList);
         paramMap.put(Param.Client.SMB_AUTHENTICATIONS, smbAuthList.toArray(new SmbAuthentication[smbAuthList.size()]));
         if (logger.isDebugEnabled()) {
             smbAuthList.forEach(smbAuth -> logger
@@ -231,6 +240,73 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
 
         crawlerClientFactory = factory;
         return factory;
+    }
+
+    /**
+     * Adds the SMB1 credentials that the paths of this configuration have as their userinfo
+     * ({@code smb1://domain;user:password@server/share/}). The crawled URLs do not have it, so the client gets the
+     * credentials from here. A File Authentication that covers the server is preferred, and of different userinfos
+     * for one server the first is used.
+     *
+     * @param authList the SMB1 authentications of File Authentication, to which the others are added
+     */
+    protected void addSmb1AuthenticationsOfPaths(final List<org.codelibs.fess.crawler.client.smb1.SmbAuthentication> authList) {
+        if (StringUtil.isBlank(getPaths())) {
+            return;
+        }
+        final List<String> fileAuthPrefixes =
+                authList.stream().map(org.codelibs.fess.crawler.client.smb1.SmbAuthentication::getPathPrefix).toList();
+        final Map<String, String> userInfoMap = new HashMap<>();
+        final boolean urlIgnoreCase = isUrlIgnoreCase();
+        for (final String line : getPaths().split("[\r\n]")) {
+            final String path = line.trim();
+            final Matcher matcher = SMB1_USER_INFO_PATTERN.matcher(urlIgnoreCase ? UrlCaseUtil.toLowerCase(path) : path);
+            if (!matcher.lookingAt()) {
+                continue;
+            }
+            final String userInfo = matcher.group(1);
+            // the host and port as written, which is how the crawled URLs start
+            final String hostPort = matcher.group(2);
+            // the client picks any of the authentications whose prefix matches, so none is added beside one of File Authentication
+            if (fileAuthPrefixes.stream().anyMatch(("smb1://" + hostPort + "/")::startsWith)) {
+                continue;
+            }
+            final String firstUserInfo = userInfoMap.get(hostPort);
+            if (firstUserInfo != null) {
+                if (!firstUserInfo.equals(userInfo)) {
+                    logger.warn(
+                            "[{}] The crawling paths have different user names or passwords for smb1://{}/. Only the first is used. Register them in File Authentication instead.",
+                            getName(), hostPort);
+                }
+                continue;
+            }
+            try {
+                authList.add(createSmb1Authentication(hostPort, userInfo));
+                userInfoMap.put(hostPort, userInfo);
+            } catch (final RuntimeException e) {
+                // the message of the exception can quote a part of the password
+                logger.warn(
+                        "[{}] The user name or password in a crawling path of smb1://{}/ cannot be read, so it is not used. Write a \"%\" in it as \"%25\", or register it in File Authentication. error={}",
+                        getName(), hostPort, e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private static org.codelibs.fess.crawler.client.smb1.SmbAuthentication createSmb1Authentication(final String hostPort,
+            final String userInfo) {
+        // jcifs reads it as it reads the userinfo of a URL: "domain;user:password" with %xx escapes
+        final NtlmPasswordAuthentication authentication = new NtlmPasswordAuthentication(userInfo);
+        final org.codelibs.fess.crawler.client.smb1.SmbAuthentication auth = new org.codelibs.fess.crawler.client.smb1.SmbAuthentication() {
+            @Override
+            public NtlmPasswordAuthentication getAuthentication() {
+                return authentication;
+            }
+        };
+        auth.setServer(hostPort);
+        auth.setPort(-1);
+        // for the debug log of the authentications
+        auth.setUsername(authentication.getUsername());
+        return auth;
     }
 
     @Override

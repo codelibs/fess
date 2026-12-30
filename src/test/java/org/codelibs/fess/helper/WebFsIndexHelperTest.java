@@ -246,6 +246,60 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
     }
 
     /** A secret that cannot be decrypted is explained by its message; anything else is logged with its stack trace. */
+    /**
+     * The userinfo of an smb, smb1 or ftp path is kept out of the URL the crawler holds, which is the URL the documents
+     * are stored with, and out of the patterns that URL is matched against.
+     */
+    @Test
+    public void test_doCrawl_userInfoOfFileServerPaths_isNotCrawled() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        registerFileProtocols();
+        final FileConfig fileConfig = newFileConfig("f3", "userinfo");
+        fileConfig.setPaths("smb://user:s3cret@server/share/\nsmb1://domain;user:s3%40cret@server:445/share/\n"
+                + "ftp://user:s3cret@server:21/dir/\nsmb1://user:s3cret@host\nfile://user:s3cret@server/dir/\n"
+                + "smb1://server/share/a@b/\nfile:/data/a@b/");
+        fileConfig.setIncludedPaths("smb://user:s3cret@server/share/.*\nsmb1://domain;user:s3%40cret@server:445/share/.*\n"
+                + "(?i)ftp://user:s3cret@server:21/dir/.*\nsmb1://server/share/a@b/.*");
+        fileConfig.setExcludedPaths("smb://user:s3cret@server/share/private/.*\n.*@eaDir.*");
+        final WebConfig webConfig = newWebConfig("w9", "web-userinfo", null);
+        webConfig.setUrls("http://user:s3cret@example.com/");
+        webConfig.setIncludedUrls("http://user:s3cret@example.com/.*");
+
+        helper.doCrawl("sessionId", List.of(webConfig), List.of(fileConfig));
+
+        final SetupCrawler crawler = setupCrawlers.get("userinfo");
+        assertEquals(List.of("smb://server/share/", "smb1://server:445/share/", "ftp://server:21/dir/", "smb1://host/",
+                "file://user:s3cret@server/dir/", "smb1://server/share/a@b/", "file:/data/a@b/"), crawler.addedUrls);
+        assertEquals(
+                List.of("smb://server/share/.*", "smb1://server:445/share/.*", "(?i)ftp://server:21/dir/.*", "smb1://server/share/a@b/.*"),
+                crawler.includeFilters);
+        assertEquals(List.of("smb://server/share/private/.*", ".*@eaDir.*"), crawler.excludeFilters);
+        assertEquals(List.of("http://user:s3cret@example.com/"), setupCrawlers.get("web-userinfo").addedUrls);
+        assertEquals(List.of("http://user:s3cret@example.com/.*"), setupCrawlers.get("web-userinfo").includeFilters);
+    }
+
+    @Test
+    public void test_doCrawl_userInfoOfFileServerPaths_urlIgnoreCase() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        registerFileProtocols();
+        final FileConfig fileConfig = newFileConfig("f3", "userinfo");
+        fileConfig.setConfigParameter("config.url.ignore.case=true");
+        fileConfig.setPaths("smb1://User:S3cret@SERVER:445/Share/");
+
+        helper.doCrawl("sessionId", Collections.emptyList(), List.of(fileConfig));
+
+        assertEquals(List.of("smb1://server:445/share/"), setupCrawlers.get("userinfo").addedUrls);
+    }
+
+    private static void registerFileProtocols() {
+        ComponentUtil.register(new ProtocolHelper() {
+            {
+                webProtocols = new String[] { "http:", "https:" };
+                fileProtocols = new String[] { "file:", "smb:", "smb1:", "ftp:" };
+            }
+        }, "protocolHelper");
+    }
+
     @Test
     public void test_skipCrawlConfig_logsTheStackTraceOfAnUnexpectedFailureOnly() {
         final IllegalStateException unexpected = new IllegalStateException("unexpected");
@@ -376,6 +430,12 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
 
         private boolean closed;
 
+        private final List<String> addedUrls = new ArrayList<>();
+
+        private final List<String> includeFilters = new ArrayList<>();
+
+        private final List<String> excludeFilters = new ArrayList<>();
+
         SetupCrawler() {
             intervalController = new FessIntervalController();
             clientFactory = new CrawlerClientFactory();
@@ -388,7 +448,17 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
 
         @Override
         public void addUrl(final String url) {
-            // no URL queue
+            addedUrls.add(url);
+        }
+
+        @Override
+        public void addIncludeFilter(final String regexp) {
+            includeFilters.add(regexp);
+        }
+
+        @Override
+        public void addExcludeFilter(final String regexp) {
+            excludeFilters.add(regexp);
         }
 
         @Override

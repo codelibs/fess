@@ -368,7 +368,7 @@ public class WebFsIndexHelper {
                                 } else {
                                     path = urlValue;
                                 }
-                                final String u = toStartUrl(fileConfig, path);
+                                final String u = toStartUrl(fileConfig, toCrawlPath(path));
                                 if (crawler.getClientFactory().getClient(u) == null) {
                                     // The other half of the report above: there, the protocol is not configured
                                     // at all; here it is, but nothing is registered to fetch it. An installation
@@ -383,12 +383,12 @@ public class WebFsIndexHelper {
                                 if (logger.isInfoEnabled()) {
                                     logger.info("Target Path: {}", CredentialUrlUtil.removeUserInfo(u));
                                 }
-                                warnUserInfoInPath(u);
+                                warnUserInfoInPath(path);
                             }
                         }));
 
                 // set included paths
-                for (final String urlValue : toFilterPatterns(includedPathsStr, systemHelper)) {
+                for (final String urlValue : toFilterPatterns(CredentialUrlUtil.removeFileServerUserInfo(includedPathsStr), systemHelper)) {
                     crawler.addIncludeFilter(urlValue);
                     if (logger.isInfoEnabled()) {
                         logger.info("Included Path: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
@@ -397,7 +397,7 @@ public class WebFsIndexHelper {
 
                 // set excluded paths
                 final List<String> excludePatterns = new ArrayList<>();
-                for (final String urlValue : toFilterPatterns(excludedPathsStr, systemHelper)) {
+                for (final String urlValue : toFilterPatterns(CredentialUrlUtil.removeFileServerUserInfo(excludedPathsStr), systemHelper)) {
                     crawler.addExcludeFilter(urlValue);
                     excludePatterns.add(urlValue);
                     if (logger.isInfoEnabled()) {
@@ -847,20 +847,50 @@ public class WebFsIndexHelper {
     }
 
     /**
-     * Warns that a crawling path carries a user name or password in front of the host. The path is stored as it
-     * is in the url field of the documents, so the userinfo can be shown in search results. The credentials of
-     * a file server belong in the File Authentication of the crawl configuration.
+     * Takes the user name and password out of an smb, smb1 or ftp crawling path, so that the URL the crawler holds,
+     * which is the URL the documents are stored with, does not have them. {@code FileConfig} makes the SMB1
+     * credentials from the paths of the configuration; the smb and ftp clients do not read them from a URL. Other
+     * paths are returned as they are.
      *
      * @param path the crawling path
+     * @return the path to crawl
+     */
+    protected String toCrawlPath(final String path) {
+        final String crawlPath = CredentialUrlUtil.removeFileServerUserInfo(path);
+        // SMB1 credentials are looked up by "smb1://host/", which the URL of a server without a share does not start with
+        if (!crawlPath.equals(path) && crawlPath.startsWith("smb1://") && crawlPath.indexOf('/', "smb1://".length()) < 0) {
+            return crawlPath + "/";
+        }
+        return crawlPath;
+    }
+
+    /**
+     * Warns that a crawling path carries a user name or password in front of the host, and tells what becomes of
+     * it: {@link #toCrawlPath(String)} takes it out of an smb, smb1 or ftp path, and only SMB1 uses it as a
+     * credential. The other paths are stored as they are in the url field of the documents, so the userinfo can be
+     * shown in search results. The credentials of a file server belong in the File Authentication of the crawl
+     * configuration.
+     *
+     * @param path the crawling path as it is configured
      */
     protected void warnUserInfoInPath(final String path) {
         final String safePath = CredentialUrlUtil.removeUserInfo(path);
         // only a userinfo that can be removed is reported, so that the warning never repeats it
-        if (!safePath.equals(path)) {
-            logger.warn(
-                    "The crawling path {} has a user name or password, which can be kept in the index and shown in search results. Register them in File Authentication of the crawl configuration instead.",
-                    safePath);
+        if (safePath.equals(path)) {
+            return;
         }
+        final String consequence;
+        if (path.startsWith("smb1:")) {
+            consequence = "They are not part of the crawled URL, and are used as the SMB1 credential of the server"
+                    + " unless File Authentication covers it";
+        } else if (path.startsWith("smb:") || path.startsWith("ftp:")) {
+            consequence = "They are not part of the crawled URL, and are not used as a credential";
+        } else {
+            consequence = "They can be kept in the index and shown in search results";
+        }
+        logger.warn(
+                "The crawling path {} has a user name or password. {}. Register them in File Authentication of the crawl configuration instead.",
+                safePath, consequence);
     }
 
     /**
