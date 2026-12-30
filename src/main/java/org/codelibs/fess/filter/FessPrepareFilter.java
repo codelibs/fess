@@ -102,13 +102,15 @@ public class FessPrepareFilter extends LastaPrepareFilter {
     protected void configureSessionCookie(final ServletContext servletContext, final FessConfig fessConfig) {
         // first, so that a tracking mode that cannot be read does not leave the cookie without it
         if (fessConfig.isSessionCookieSecureEnabled()) {
-            logger.warn("session.cookie.secure is deprecated. Set tomcat.sessionCookieSecure=true in tomcat_config.properties instead.");
+            logger.warn("session.cookie.secure is deprecated and overrides tomcat_config.properties. Set tomcat.sessionCookieSecure=true "
+                    + "there, and remove session.cookie.secure.");
             servletContext.getSessionCookieConfig().setSecure(true);
         }
         final Set<String> trackingModes = fessConfig.getSessionTrackingModesAsSet();
         // "cookie" is what fess_config.properties shipped and what web.xml says, so it must not override the new setting
         if (!trackingModes.isEmpty() && !trackingModes.equals(Set.of("COOKIE"))) {
-            logger.warn("session.tracking.modes is deprecated. Set tomcat.sessionTrackingModes in tomcat_config.properties instead.");
+            logger.warn("session.tracking.modes is deprecated and overrides tomcat_config.properties. Set tomcat.sessionTrackingModes "
+                    + "there, and remove session.tracking.modes.");
             servletContext.setSessionTrackingModes(trackingModes.stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
         }
     }
