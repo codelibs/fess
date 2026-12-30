@@ -520,6 +520,10 @@ public class AdminSearchlistAction extends FessAdminAction {
         }).orElse(() -> {
             throwValidationError(messages -> messages.addErrorsCrudCouldNotFindCrudTable(GLOBAL, form.id), this::asEditHtml);
         });
+        if (StringUtil.isBlank(form.q)) {
+            // the edit screen was opened without a query, so the list shows all documents
+            return redirectWith(getClass(), moreUrl("search"));
+        }
         return redirectWith(getClass(), moreUrl("search").params("q", URLEncoder.encode(form.q, Constants.CHARSET_UTF_8)));
     }
 
