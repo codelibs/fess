@@ -167,6 +167,10 @@ session opened before the upgrade with such a password is not held. While nodes 
 node does not hold such a session either, and a session it has stored is no longer held. Change the password of
 such an account after the upgrade.
 
+**A local user changes the password with the Fess password as the current one.** For the session of a local user,
+`POST /api/v2/auth/password` checks `current_password` only against the password stored in Fess. Until 15.10, with LDAP
+configured, the password of the directory account of the same name was accepted too; it is now answered `401`.
+
 **Fess warns at start while the `admin` user still has a password that `password.invalid.admin.passwords` lists**
 (the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it
 from another admin account on the Users page; nothing else changes.
