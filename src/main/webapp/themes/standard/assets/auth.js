@@ -565,6 +565,12 @@ async function finishLogin(env, typed) {
   // Server rotates the token on login. Echo whichever it returned.
   if (env.csrf_token) api.setCsrfToken(env.csrf_token);
   else await rotateCsrf();
+  // Another user signs in over a session that ended under the page: as in checkUser(), a logout
+  // comes first, so that everything a logout drops goes.
+  if (currentUser && currentUser.user_id !== env.user?.user_id) {
+    setLoggedOut();
+    document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail: { loginFollows: true } }));
+  }
   setLoggedIn(env.user || { username: typed ? typed.username : "" });
   setLoginLocked(false);
   // JSP parity (LoginAction): a password listed in password.invalid.admin.passwords has

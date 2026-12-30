@@ -22,6 +22,7 @@ vi.mock("../../../../main/webapp/themes/standard/assets/api.js", () => ({
 vi.mock("../../../../main/webapp/themes/standard/assets/i18n.js", () => ({
   init: vi.fn(async () => {}),
   t: (k) => k,
+  setPageTitle: vi.fn(),
   applyDom: () => {},
   languageLabel: (v) => v,
   getLocale: () => "en",
@@ -35,6 +36,7 @@ vi.mock("../../../../main/webapp/themes/standard/assets/search.js", () => ({
   renderPopularWords: vi.fn(),
   initSearchOptions: vi.fn(),
   forgetNum: vi.fn(),
+  dropUserData: vi.fn(),
   cancelSearch: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/standard/assets/suggest.js", () => ({ createSuggestProvider: vi.fn(() => ({ accepts: () => false })) }));

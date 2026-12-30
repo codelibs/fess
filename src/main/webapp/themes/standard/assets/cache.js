@@ -338,8 +338,15 @@ export function attach() {
   const hqValues = params.getAll("hq").filter(v => v !== "");
   const cacheApiParams = hqValues.length > 0 ? { hq: hqValues } : undefined;
 
+  // True when the view was built again, or emptied because the user changed, while the copy was on
+  // its way: the answer is for a page that is gone.
+  let answered = false;
+  const isDropped = () => !answered && loading.parentNode !== host;
+
   api.get("/cache/" + encodeURIComponent(docId), cacheApiParams)
     .then(env => {
+      if (isDropped()) return;
+      answered = true;
       // CacheHandler returns { doc_id, mimetype, content, url, created, charset }
       // inside the v2 envelope (url/created/charset added in Phase A).
       const docIdVal = env.doc_id || docId;
@@ -426,6 +433,7 @@ export function attach() {
       host.appendChild(iframe);
     })
     .catch(err => {
+      if (isDropped()) return;
       const isNotFound = err && (err.code === "not_found" || err.code === "NOT_FOUND" || err.httpStatus === 404);
       const msg = isNotFound
         ? t("labels.cache_not_found")

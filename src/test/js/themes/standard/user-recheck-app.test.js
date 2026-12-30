@@ -42,6 +42,7 @@ vi.mock("../../../../main/webapp/themes/standard/assets/search.js", () => ({
   renderPopularWords: vi.fn(),
   initSearchOptions: vi.fn(),
   forgetNum: vi.fn(),
+  dropUserData: vi.fn(),
   cancelSearch: vi.fn(),
 }));
 vi.mock("../../../../main/webapp/themes/standard/assets/suggest.js", () => ({ attachSuggest: vi.fn(), createSuggestProvider: vi.fn(() => ({ accepts: () => false })) }));
