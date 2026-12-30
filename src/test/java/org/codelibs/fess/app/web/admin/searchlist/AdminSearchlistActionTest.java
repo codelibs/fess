@@ -27,6 +27,7 @@ import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.helper.LanguageHelper;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.mylasta.direction.FessProp;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -1820,6 +1821,33 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
 
         assertEquals("New title", client.lastStoredDoc.get("title"));
         assertEquals(List.of("x", "y"), client.lastStoredDoc.get("custom_s"));
+    }
+
+    @Test
+    public void test_update_keepsSeveralValuesWhoseTextIsTrimmedByTheForm() throws Exception {
+        final Map<String, Object> stored = storedDocument("https://example.com/a");
+        stored.put("title", List.of(" Title A", "Title B "));
+        stored.put("custom_s", List.of("x", ""));
+        final FakeSearchEngineClient client = new FakeSearchEngineClient();
+        client.documentToReturn = stored;
+        final AdminSearchlistAction action = prepareAction(client);
+
+        final EditForm shown = new EditForm();
+        shown.crudMode = CrudMode.EDIT;
+        shown.doc = new HashMap<>();
+        shown.doc.put("doc_id", "d1");
+        action.edit(shown);
+
+        // the form mapping normalizes the posted text before the action gets it
+        final EditForm form = editForm("https://example.com/a");
+        form.doc.put("title", FessProp.normalizeFormText((String) shown.doc.get("title")));
+        form.doc.put("custom_s", FessProp.normalizeFormText((String) shown.doc.get("custom_s")));
+        // edit() saved a token of its own
+        mockTokenRequested(action.getClass());
+        action.update(form);
+
+        assertEquals(List.of(" Title A", "Title B "), client.lastStoredDoc.get("title"));
+        assertEquals(List.of("x", ""), client.lastStoredDoc.get("custom_s"));
     }
 
     private static Map<String, Object> multiValueDocument() {

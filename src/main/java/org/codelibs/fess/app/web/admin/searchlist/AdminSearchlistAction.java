@@ -553,8 +553,13 @@ public class AdminSearchlistAction extends FessAdminAction {
     }
 
     private static String toText(final List<?> values) {
-        // a text input drops line breaks, so they are left out to recognize an unchanged text
-        return values.stream().filter(Objects::nonNull).map(Object::toString).collect(Collectors.joining(", ")).replaceAll("[\r\n]", "");
+        // a text input drops line breaks and the posted text is trimmed, so both are done here to recognize an unchanged text
+        return values.stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.joining(", "))
+                .replaceAll("[\r\n]", "")
+                .trim();
     }
 
     // ===================================================================================
