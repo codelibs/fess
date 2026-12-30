@@ -895,9 +895,6 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     // ===== Stubs =====
 
-    /**
-     * A {@link StaticThemeResponder} stub that records calls instead of writing to the response.
-     */
     @Test
     public void test_doFilter_servesTheFormerThemeNameFromItsReplacementWhateverIsActive() throws Exception {
         final Theme active = new Theme("alpha", Paths.get("/tmp/alpha"), null);
@@ -942,6 +939,9 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         };
     }
 
+    /**
+     * A {@link StaticThemeResponder} stub that records calls instead of writing to the response.
+     */
     static class StubResponder extends StaticThemeResponder {
         boolean servedIndex = false;
         boolean servedAsset = false;

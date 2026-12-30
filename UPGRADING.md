@@ -62,17 +62,18 @@ says `Failed to install browsers`.
 `GET /api/v2/ui/config` reports `standard` as `theme.name`, and `Fess Standard` as `theme.display_name` and `site_name`.
 `theme.default=bootstrap`, a virtual host key `bootstrap` and URLs under `/themes/bootstrap/` keep working: they select
 the `standard` theme. The name `bootstrap` is reserved, so a theme of that name can be neither uploaded nor installed.
-A `themes/bootstrap/` directory left in the installation is not loaded while there is a `standard` theme (`fess.log`
-warns about it), and you can delete it. Check the following before the upgrade:
+A `themes/bootstrap/` directory left in the installation is not loaded while there is a `standard` theme, and you can
+delete it (`fess.log` warns about it if it still has its `theme.yml`). Check the following before the upgrade:
 
 - If you changed files of the bundled theme in place, or mounted a directory or file of your own over
   `themes/bootstrap/` in a container, the change is no longer used. Copy the theme under a name of your own, or apply
-  the change to `themes/standard/`.
+  the change to `themes/standard/`. An RPM or DEB upgrade removes the files that came with the package, changed or not,
+  so copy them before you upgrade.
 - If you have a theme of your own named `standard`, back it up and rename it first: the bundled theme takes that
   directory, and an RPM or DEB upgrade overwrites the files of the same name.
 - If you use `standard` as a virtual host key, that host shows the bundled theme even when `theme.default` names another
-  theme. The key also selects the documents the host searches, so if you rename it, change the crawl configurations
-  that set it and crawl again.
+  theme. The key also selects what the host searches and shows, so if you rename it, change it in the crawl
+  configurations, labels, tag types, key matches, related contents and related queries that set it, and crawl again.
 - If `app/themes` is a volume that keeps the files of the earlier release, it has no `standard` theme and the 15.10
   `bootstrap` theme stays in use. Copy `themes/standard/` of the 15.11 distribution into the volume.
 - While 15.10 and 15.11 nodes run behind one load balancer, a page from a 15.11 node stays blank when its files are
