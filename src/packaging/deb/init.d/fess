@@ -212,6 +212,10 @@ case "$1" in
 			--retry forever/TERM/20 > /dev/null
 		# Keep the status: a second test of $? would see the result of the first test
 		STOP_STATUS=$?
+		# 1 also means that the signal could not be sent, as for root without CAP_KILL in some containers
+		if [ $STOP_STATUS -eq 1 ] && start-stop-daemon --status --pidfile "$PID_FILE" --user "$FESS_USER"; then
+			STOP_STATUS=3
+		fi
 		if [ $STOP_STATUS -eq 1 ]; then
 			log_progress_msg "$DESC is not running but pid file exists, cleaning up"
 		elif [ $STOP_STATUS -eq 3 ]; then
@@ -230,7 +234,7 @@ case "$1" in
     ;;
   restart|force-reload)
 	if [ -f "$PID_FILE" ]; then
-		$0 stop
+		$0 stop || exit $?
 		sleep 1
 	fi
 	$0 start

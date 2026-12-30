@@ -107,6 +107,14 @@ start() {
 
 stop() {
     echo -n $"Stopping $prog: "
+    # Root without CAP_KILL, as in some containers, may not signal the process of the Fess user. killproc
+    # removes the PID file even when the process survives, so fail here and keep the file.
+    pid=$(cat "$pidfile" 2>/dev/null)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null && [ "$(stat -c %U "/proc/$pid" 2>/dev/null)" = "$FESS_USER" ]; then
+        failure $"$prog shutdown"
+        echo
+        return 1
+    fi
     # stop it here, often "killproc $prog"
     killproc -p $pidfile -d 20 $prog
     retval=$?
@@ -116,7 +124,7 @@ stop() {
 }
 
 restart() {
-    stop
+    stop || return $?
     start
 }
 
