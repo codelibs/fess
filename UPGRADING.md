@@ -51,6 +51,10 @@ unreachable data source removed every document of its configuration. They are no
 completes. A data store plugin that logs its own errors and returns normally still counts as completed. Documents that
 have an expiration date are not affected: they are removed when it passes, as before.
 
+**The index export job no longer writes chunk vectors.** The default of `index.export.exclude.fields` is now
+`cache,tag,content_chunk_vector`; until 15.10, the exported files held the embedding vectors of every chunk. If you keep
+your own `fess_config.properties`, add `content_chunk_vector` to this setting.
+
 **Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess
 does not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`),
 `fess-webapp-classic-api` (`/json`) or `fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their
