@@ -288,11 +288,13 @@ public class FileConfigAuthenticationTest extends UnitFessTestCase {
         ComponentUtil.register(new SystemHelper(), "systemHelper");
 
         final FileConfig included = new FileConfig();
+        included.setPaths("smb1://user:pw@server/share/");
         included.setIncludedDocPaths("smb1://user:pw@server/share/docs/.*");
         assertEquals(Constants.TRUE, included.getIndexingTarget("smb1://server/share/docs/a.txt"));
         assertEquals(Constants.FALSE, included.getIndexingTarget("smb1://server/share/other/a.txt"));
 
         final FileConfig excluded = new FileConfig();
+        excluded.setPaths("smb1://user:pw@server/share/\nsmb://user@server/share/\nftp://user:pw@server/");
         excluded.setExcludedDocPaths("smb1://user:pw@server/share/private/.*\nsmb://user@server/share/private/.*\n"
                 + "contains:ftp://user:pw@server/private/\nsmb://server/share/a@b/.*");
         assertEquals(Constants.FALSE, excluded.getIndexingTarget("smb1://server/share/private/a.txt"));
@@ -300,5 +302,30 @@ public class FileConfigAuthenticationTest extends UnitFessTestCase {
         assertEquals(Constants.FALSE, excluded.getIndexingTarget("ftp://server/private/a.txt"));
         assertEquals(Constants.FALSE, excluded.getIndexingTarget("smb://server/share/a@b/a.txt"));
         assertEquals(Constants.TRUE, excluded.getIndexingTarget("smb://server/share/public/a.txt"));
+    }
+
+    // An "@" in a pattern of a config whose paths have no userinfo is not one of a userinfo.
+    @Test
+    public void test_getIndexingTarget_patternsOfPathsWithoutUserInfo_areKept() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+
+        final FileConfig config = new FileConfig();
+        config.setPaths("smb://server/share/");
+        config.setExcludedDocPaths("smb://.*@eaDir.*\nsmb://[^@]*/private/.*");
+        assertEquals(Constants.FALSE, config.getIndexingTarget("smb://server/share/@eaDir/a.txt"));
+        assertEquals(Constants.FALSE, config.getIndexingTarget("smb://server/private/a.txt"));
+        assertEquals(Constants.TRUE, config.getIndexingTarget("smb://server/share/a.txt"));
+    }
+
+    @Test
+    public void test_getIndexingTarget_patternsLoseTheUserInfoOfThePaths() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+
+        final FileConfig config = new FileConfig();
+        config.setPaths("smb1://user:pw@server/share/");
+        config.setExcludedDocPaths("smb1://user:pw@server.*@eaDir.*\n\\Qsmb1://user:pw@server/share/a.b/\\E.*");
+        assertEquals(Constants.FALSE, config.getIndexingTarget("smb1://server/share/@eaDir/a.txt"));
+        assertEquals(Constants.FALSE, config.getIndexingTarget("smb1://server/share/a.b/c.txt"));
+        assertEquals(Constants.TRUE, config.getIndexingTarget("smb1://server/share/a.txt"));
     }
 }

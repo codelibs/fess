@@ -388,7 +388,8 @@ public class WebFsIndexHelper {
                         }));
 
                 // set included paths
-                for (final String urlValue : toFilterPatterns(CredentialUrlUtil.removeFileServerUserInfo(includedPathsStr), systemHelper)) {
+                for (final String urlValue : toFilterPatterns(CredentialUrlUtil.removeFileServerUserInfo(includedPathsStr, pathsStr),
+                        systemHelper)) {
                     crawler.addIncludeFilter(urlValue);
                     if (logger.isInfoEnabled()) {
                         logger.info("Included Path: {}", CredentialUrlUtil.removeUserInfoInText(urlValue));
@@ -397,7 +398,8 @@ public class WebFsIndexHelper {
 
                 // set excluded paths
                 final List<String> excludePatterns = new ArrayList<>();
-                for (final String urlValue : toFilterPatterns(CredentialUrlUtil.removeFileServerUserInfo(excludedPathsStr), systemHelper)) {
+                for (final String urlValue : toFilterPatterns(CredentialUrlUtil.removeFileServerUserInfo(excludedPathsStr, pathsStr),
+                        systemHelper)) {
                     crawler.addExcludeFilter(urlValue);
                     excludePatterns.add(urlValue);
                     if (logger.isInfoEnabled()) {

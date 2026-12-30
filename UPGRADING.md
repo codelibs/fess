@@ -245,9 +245,11 @@ documents. The `url` field changes only for the file crawl paths described next.
 **A user name and password in an `smb:`, `smb1:` or `ftp:` crawling path are no longer stored.** They are now taken out
 of the paths of a file crawl configuration before the crawl, and out of its included and excluded path patterns, so the
 `url` and `thumbnail` fields, which search results return, and the failure URLs no longer have them. **The URL and the
-ID of these documents change.** SMB1, which authenticated with them, still does; if a File Authentication covers the
-server, that one is used instead, and if the paths of one server have different ones, only the first is used. The `smb:`
-and `ftp:` crawlers never authenticated with them. Register the credentials in File Authentication.
+ID of these documents change.** The `smb:` and `ftp:` crawlers never authenticated with them. SMB1, which did, still
+does, unless a File Authentication covers the server; that one is used instead. SMB1 uses one account for a server in a
+configuration: the first one written in its paths, also for its paths of that server that have none. Put paths that need
+another account into a separate file crawl configuration; File Authentication, too, holds one account for a server.
+Register the credentials in File Authentication.
 
 If a crawl configuration has such a path:
 
@@ -255,11 +257,10 @@ If a crawl configuration has such a path:
 - The next crawl indexes the documents again under the new URL. The documents indexed before stay, password included,
   until they expire ("Delete old documents" of the General screen, `day.for.cleanup`), and for good if that is `-1`.
   Delete them (System Info > Search) and the failure URLs (System Info > Failure URL).
-- Only a user name and password written literally after `smb://`, `smb1://` or `ftp://` are taken out of a pattern.
-  Check the patterns that match them otherwise, such as `(smb|smb1)://user:password@...`, and the patterns of settings
-  outside the crawl configuration, such as path mappings and labels: they are matched against URLs without them.
-- In a path pattern, what comes between `://` and an `@` that precedes the next `/` is read as a user name and
-  password. Write the `@` of a file name after a `/`, as in `smb://.*/@eaDir/.*`.
+- A pattern loses only a user name and password that it writes after `://` as a crawling path of the configuration does.
+  Change a pattern that writes them as a regular expression, such as `smb1://.*@server/...`, yourself, and check the
+  patterns of settings outside the crawl configuration, such as path mappings and labels: they are matched against URLs
+  without them.
 
 **Some `/api/v2` parameters are now limited.** `collapse_group` of the search and the text parameters of the
 suggest-words, popular-words, related-content and related-queries APIs are limited to `api.param.max.length` (default

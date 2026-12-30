@@ -103,8 +103,8 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
         if (includedDocPathPatterns == null) {
             if (StringUtil.isNotBlank(getIncludedDocPaths())) {
                 final List<Pattern> pathPatterList = new ArrayList<>();
-                // the URLs that are matched do not have a userinfo
-                final String[] paths = CredentialUrlUtil.removeFileServerUserInfo(getIncludedDocPaths()).split("[\r\n]");
+                // the URLs that are matched do not have the userinfo of the paths
+                final String[] paths = CredentialUrlUtil.removeFileServerUserInfo(getIncludedDocPaths(), getPaths()).split("[\r\n]");
                 for (final String u : paths) {
                     final String v = systemHelper.normalizeConfigPath(u);
                     if (StringUtil.isNotBlank(v)) {
@@ -120,7 +120,7 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
         if (excludedDocPathPatterns == null) {
             if (StringUtil.isNotBlank(getExcludedDocPaths())) {
                 final List<Pattern> pathPatterList = new ArrayList<>();
-                final String[] paths = CredentialUrlUtil.removeFileServerUserInfo(getExcludedDocPaths()).split("[\r\n]");
+                final String[] paths = CredentialUrlUtil.removeFileServerUserInfo(getExcludedDocPaths(), getPaths()).split("[\r\n]");
                 for (final String u : paths) {
                     final String v = systemHelper.normalizeConfigPath(u);
                     if (StringUtil.isNotBlank(v)) {
@@ -275,7 +275,7 @@ public class FileConfig extends BsFileConfig implements CrawlingConfig {
             if (firstUserInfo != null) {
                 if (!firstUserInfo.equals(userInfo)) {
                     logger.warn(
-                            "[{}] The crawling paths have different user names or passwords for smb1://{}/. Only the first is used. Register them in File Authentication instead.",
+                            "[{}] The crawling paths have different user names or passwords for smb1://{}/. Only the first is used. Put the paths that need the others into separate file crawl configurations.",
                             getName(), hostPort);
                 }
                 continue;
