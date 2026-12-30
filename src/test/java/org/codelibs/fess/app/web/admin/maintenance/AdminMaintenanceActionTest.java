@@ -32,6 +32,7 @@ import org.lastaflute.core.message.UserMessage;
 import org.lastaflute.core.message.UserMessages;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.token.TokenErrorHook;
+import org.lastaflute.web.response.pushed.PushedFormOption;
 import org.lastaflute.web.validation.VaErrorHook;
 import org.lastaflute.web.validation.VaMessenger;
 import org.lastaflute.web.validation.VaMore;
@@ -159,7 +160,9 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
         action.reindexOnly(new ActionForm());
         action.reloadDocIndex(new ActionForm());
         action.clearCrawlerIndex(new ActionForm());
-        action.reindexConfigIndices(new ActionForm());
+        final ActionForm rebuild = new ActionForm();
+        rebuild.rebuildConfigIndex = "on";
+        action.reindexConfigIndices(rebuild);
 
         assertEquals(4, errors.size());
         for (final FessMessages messages : errors) {
@@ -220,8 +223,8 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
         assertNotNull(form.numberOfShardsForDoc);
         assertNotNull(form.autoExpandReplicasForDoc);
         assertNull(form.loadBulkData);
-        // rebuildConfigIndex defaults to Constants.ON
-        assertEquals("on", form.rebuildConfigIndex);
+        // an unchecked box is not sent, so a submitted form must start unchecked
+        assertNull(form.rebuildConfigIndex);
         assertNull(form.rebuildUserIndex);
         assertNull(form.rebuildLogIndex);
     }
@@ -246,6 +249,22 @@ public class AdminMaintenanceActionTest extends UnitFessTestCase {
         assertEquals("on", form.rebuildConfigIndex);
         assertEquals("on", form.rebuildUserIndex);
         assertEquals("on", form.rebuildLogIndex);
+    }
+
+    /** The screen starts with fess_config checked, and it stays unchecked once the box is cleared. */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void test_index_checksConfigIndexAtFirst() {
+        suppressBindingOf(FessLoginAssist.class);
+        final AdminMaintenanceAction action = new AdminMaintenanceAction();
+        inject(action);
+        final PushedFormOption<ActionForm> option =
+                (PushedFormOption<ActionForm>) action.asIndexHtml().getPushedFormInfo().get().getFormOption().get();
+        final ActionForm form = new ActionForm();
+        option.getFormSetupper().accept(form);
+
+        assertEquals("on", form.rebuildConfigIndex);
+        assertEquals("on", form.replaceAliases);
     }
 
     // ===================================================================================
