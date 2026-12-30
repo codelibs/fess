@@ -94,10 +94,12 @@ public class AdminMaintenanceAction extends FessAdminAction {
         verifyTokenWhileReadOnly(validationErrorLambda);
     }
 
-    private HtmlResponse asIndexHtml() {
+    // the boxes checked at first are set here: an unchecked box sends nothing, so a default on the form would stay
+    protected HtmlResponse asIndexHtml() {
         return asHtml(path_AdminMaintenance_AdminMaintenanceJsp).useForm(ActionForm.class, op -> op.setup(f -> {
             f.replaceAliases = Constants.ON;
             f.resetDictionaries = null;
+            f.rebuildConfigIndex = Constants.ON;
         }));
     }
 
