@@ -67,19 +67,15 @@ case "$1" in
 esac
 
 # fess_config.properties holds the cipher key and the initial admin password. Until 15.10 it was
-# installed world-readable, and an upgrade keeps that mode (dpkg for any configuration file, rpm for
-# an edited one), so restrict a file that others can access. The owner is then FESS_USER, which the
-# init script runs as, and the group is that of the systemd service, so that both can read it. A file
-# that others cannot access and a symbolic link are left as they are.
-FESS_CONFIG_FILE="${packaging.fess.conf.dir}/fess_config.properties"
-case "$(ls -ld "$FESS_CONFIG_FILE" 2>/dev/null)" in
-    -??????---*) ;;
-    -*)
-        # -h: /etc/fess is writable by the Fess user, so never give a link target away
-        chown -h "$FESS_USER:${packaging.fess.group}" "$FESS_CONFIG_FILE"
-        chmod 640 "$FESS_CONFIG_FILE"
-    ;;
-esac
+# installed world-readable, and an upgrade keeps that mode, also in the copies that dpkg and rpm
+# leave beside it, so restrict those that others can access. The owner is FESS_USER, which the init
+# script runs as, and the group is that of the systemd service. The Fess user can write to this
+# directory and could swap a file for a symbolic link, which chmod follows: run chmod as that user,
+# so that it cannot change what the user does not own.
+find "${packaging.fess.conf.dir}/" -maxdepth 1 -type f -links 1 -perm /007 \
+    \( -name fess_config.properties -o -name 'fess_config.properties.dpkg-*' -o -name 'fess_config.properties.rpm*' \) \
+    -exec chown -h "$FESS_USER:${packaging.fess.group}" {} \; \
+    -exec runuser -u "$FESS_USER" -- chmod 640 {} \; || true
 
 if [ "x$IS_UPGRADE" != "xtrue" ]; then
     # fess-setup init is for a new installation only: a value saved under one cipher key cannot be

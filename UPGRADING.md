@@ -435,19 +435,31 @@ change holds values under the old key; run the command again after restoring one
 
 **The RPM and DEB packages install `fess_config.properties` with mode `0640`.** The file holds `app.cipher.key` and
 the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade also restricts an existing
-`/etc/fess/fess_config.properties` that other users can access: it sets mode `0640`, owner `fess` and group `fess`. If
-you set another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`, that user becomes the owner instead. An
-account that read the file as one of those other users now needs the `fess` group or `sudo`.
+`/etc/fess/fess_config.properties` that other users can access, and such copies of it that `dpkg` and `rpm` leave beside
+it (`.dpkg-old`, `.dpkg-dist`, `.rpmsave` and the like): it sets mode `0640`, owner `fess` and group `fess`. If you set
+another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`, that user becomes the owner instead. An account that
+read the file as one of those other users now needs the `fess` group or `sudo`.
+
+**If a systemd drop-in changes `User=` of the service**, add that user to the `fess` group, or set `FESS_USER` to it,
+before the upgrade. Otherwise the service cannot read the file afterwards.
 
 A file that others cannot access keeps its owner and mode. This includes a file that the upgrade replaced with the copy
 of the package, which is owned by `fess:fess`: if you set another `FESS_USER`, give that user read access to it. The
 upgrade also leaves these as they are:
 
-* A symbolic link. Run `sudo chmod 640 /etc/fess/fess_config.properties`, which changes the file it points to.
-* Copies such as `fess_config.properties.dpkg-old`, `fess_config.properties.rpmsave` or your own backups. Delete them or
-  run `chmod 640` on them.
-* `fess_config.properties.dpkg-dist`, the new default that a DEB upgrade writes beside a file you edited, with the mode of
-  that file. Run `chmod 640` again if you move it over `fess_config.properties`.
+* A symbolic link. To restrict the file that `fess_config.properties` links to, run these, which follow the link:
+
+  ```bash
+  sudo chgrp fess /etc/fess/fess_config.properties
+  sudo chmod 640 /etc/fess/fess_config.properties
+  ```
+
+* A file with more than one hard link.
+* Copies that you made, such as `fess_config.properties.bak`. Delete them or restrict them yourself.
+
+The upgrade cannot restrict the file if the `fess` group does not exist (a `FESS_GROUP` set before the first
+installation), or on a minimal container image without `find` or `runuser` (packages `findutils` and `util-linux`).
+Check the mode after the upgrade there.
 
 **The init script of the RPM and DEB packages no longer creates the PID file as root.** `bin/fess` writes it as the
 Fess user, so a `PID_DIR` that you set in `/etc/sysconfig/fess` or `/etc/default/fess` must be a directory that this
