@@ -429,7 +429,14 @@ public class CrawlingInfoHelper {
                 encodedBuf.append(c);
             } else {
                 try {
-                    final String target = String.valueOf(c);
+                    // both halves of a surrogate pair are encoded together: each one alone becomes "?"
+                    final String target;
+                    if (Character.isHighSurrogate(c) && i + 1 < urlId.length() && Character.isLowSurrogate(urlId.charAt(i + 1))) {
+                        target = urlId.substring(i, i + 2);
+                        i++;
+                    } else {
+                        target = String.valueOf(c);
+                    }
                     final String converted = URLEncoder.encode(target, Constants.UTF_8);
                     if (target.equals(converted)) {
                         encodedBuf.append(Base64.getUrlEncoder().encodeToString(target.getBytes(Constants.CHARSET_UTF_8)));

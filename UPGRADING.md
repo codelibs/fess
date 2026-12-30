@@ -40,6 +40,15 @@ unreachable data source removed every document of its configuration. They are no
 completes. A data store plugin that logs its own errors and returns normally still counts as completed. Documents that
 have an expiration date are not affected: they are removed when it passes, as before.
 
+**A URL with a rare kanji or an emoji gets a new document ID.** This applies to characters outside the Basic
+Multilingual Plane, such as `𠮷`, `𩸽` or emoji, in the `url` field, for example in a file name. Until 15.10, each of
+these characters counted as `?` in the ID, so URLs that differed only in them shared one ID and overwrote each other's
+document. The next web or file crawl fetches such a URL again, even if it did not change, and a data store crawl
+replaces the document when it indexes the record again. The document is then stored under the new ID, and the old one
+of the same URL and crawl configuration is removed. A document that no crawl indexes again stays under the old ID
+until it expires or you delete it. A document added with `/api/admin/documents` has no crawl configuration, so adding it
+again leaves the old one, which you have to delete. Other document IDs do not change.
+
 **Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess
 does not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`),
 `fess-webapp-classic-api` (`/json`) or `fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their
