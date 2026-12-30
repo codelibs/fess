@@ -26,9 +26,9 @@ import org.codelibs.core.misc.Tuple3;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.api.v2.V2EnvelopeWriter;
 import org.codelibs.fess.mylasta.direction.FessConfig;
-import org.codelibs.fess.theme.StaticThemeResponder;
 import org.codelibs.fess.theme.Theme;
 import org.codelibs.fess.theme.ThemeRegistry;
+import org.codelibs.fess.theme.ThemeResponder;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.WebApiUtil;
 
@@ -69,7 +69,7 @@ public class ErrorPageServlet extends HttpServlet {
     private ThemeRegistry themeRegistry;
 
     /** Overridable responder reference; production code falls back to the container lookup. */
-    private StaticThemeResponder staticThemeResponder;
+    private ThemeResponder themeResponder;
 
     /**
      * Default constructor.
@@ -185,7 +185,7 @@ public class ErrorPageServlet extends HttpServlet {
      * @return 400, 403, 404, 429, 500 or 503
      */
     static int displayCode(final int status) {
-        return StaticThemeResponder.displayCode(status);
+        return ThemeResponder.displayCode(status);
     }
 
     /**
@@ -221,7 +221,7 @@ public class ErrorPageServlet extends HttpServlet {
      * @return the key, or null when absent, not in the allowed shape, and neither a 401 nor a failure of the search engine
      */
     static String resolveDetailKey(final HttpServletRequest request, final int status) {
-        if (request.getAttribute(Constants.ERROR_DETAIL_KEY) instanceof final String key && StaticThemeResponder.isSafeMessageKey(key)) {
+        if (request.getAttribute(Constants.ERROR_DETAIL_KEY) instanceof final String key && ThemeResponder.isSafeMessageKey(key)) {
             return key;
         }
         if (isSearchEngineUnavailable(request)) {
@@ -302,8 +302,8 @@ public class ErrorPageServlet extends HttpServlet {
      *
      * @return the responder
      */
-    StaticThemeResponder resolveResponder() {
-        return staticThemeResponder != null ? staticThemeResponder : ComponentUtil.getStaticThemeResponder();
+    ThemeResponder resolveResponder() {
+        return themeResponder != null ? themeResponder : ComponentUtil.getThemeResponder();
     }
 
     /**
@@ -385,7 +385,7 @@ public class ErrorPageServlet extends HttpServlet {
      *
      * @param responder the responder to use, or null to fall back to the container
      */
-    void setStaticThemeResponder(final StaticThemeResponder responder) {
-        this.staticThemeResponder = responder;
+    void setThemeResponder(final ThemeResponder responder) {
+        this.themeResponder = responder;
     }
 }

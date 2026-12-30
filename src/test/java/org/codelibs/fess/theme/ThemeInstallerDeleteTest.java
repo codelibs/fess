@@ -24,21 +24,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
-import org.codelibs.fess.theme.StaticThemeInstaller.InstallException;
+import org.codelibs.fess.theme.ThemeInstaller.InstallException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-public class StaticThemeInstallerDeleteTest {
+public class ThemeInstallerDeleteTest {
 
     private Path tempDir;
-    private StaticThemeInstaller installer;
+    private ThemeInstaller installer;
     private ThemeRegistry registry;
 
     @BeforeEach
     public void setUp() throws Exception {
         tempDir = Files.createTempDirectory("admin-theme-delete-test-");
-        installer = new StaticThemeInstaller();
+        installer = new ThemeInstaller();
         installer.setThemesDirOverride(tempDir);
         registry = new ThemeRegistry();
         registry.setThemesDirOverride(tempDir);
@@ -62,8 +62,8 @@ public class StaticThemeInstallerDeleteTest {
     }
 
     @Test
-    public void test_deleteRemovesTheStaticThemeDirectoryAndAtticizesIt() throws Exception {
-        seedStaticTheme("mytheme");
+    public void test_deleteRemovesTheThemeDirectoryAndAtticizesIt() throws Exception {
+        seedTheme("mytheme");
         registry.reload();
         installer.setActiveDefaultProbe(() -> null);
         installer.delete("mytheme");
@@ -84,7 +84,7 @@ public class StaticThemeInstallerDeleteTest {
 
     @Test
     public void test_deleteRefusesTheBuiltInTheme() throws Exception {
-        seedStaticTheme(ThemeRegistry.BUILT_IN_THEME_NAME);
+        seedTheme(ThemeRegistry.BUILT_IN_THEME_NAME);
         registry.reload();
         // Even when nothing else names it active, the bundled theme is the last-resort
         // fallback ThemeRegistry falls back to, so it must never be deletable.
@@ -97,7 +97,7 @@ public class StaticThemeInstallerDeleteTest {
     @Test
     public void test_deleteRefusesTheFormerBuiltInName() throws Exception {
         // It is the fallback of a themes directory that has no standard theme.
-        seedStaticTheme("bootstrap");
+        seedTheme("bootstrap");
         registry.reload();
         installer.setActiveDefaultProbe(() -> null);
         final InstallException ex = assertThrows(InstallException.class, () -> installer.delete("bootstrap"));
@@ -107,7 +107,7 @@ public class StaticThemeInstallerDeleteTest {
 
     @Test
     public void test_deleteRejectsWhenThemeIsActiveDefault() throws Exception {
-        seedStaticTheme("mytheme");
+        seedTheme("mytheme");
         registry.reload();
         installer.setActiveDefaultProbe(() -> "mytheme");
         final InstallException ex = assertThrows(InstallException.class, () -> installer.delete("mytheme"));
@@ -122,7 +122,7 @@ public class StaticThemeInstallerDeleteTest {
         assertTrue(ex.getMessage().toLowerCase().contains("not found"));
     }
 
-    private void seedStaticTheme(final String name) throws Exception {
+    private void seedTheme(final String name) throws Exception {
         final Path d = tempDir.resolve(name);
         Files.createDirectories(d);
         Files.writeString(d.resolve("theme.yml"), "apiVersion: fess.codelibs.org/v1\n" + "kind: StaticTheme\n" + "name: " + name + "\n"

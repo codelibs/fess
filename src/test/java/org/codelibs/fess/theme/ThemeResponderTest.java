@@ -51,7 +51,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpUpgradeHandler;
 import jakarta.servlet.http.Part;
 
-public class StaticThemeResponderTest extends UnitFessTestCase {
+public class ThemeResponderTest extends UnitFessTestCase {
 
     private static final String YAML = String.join("\n", //
             "apiVersion: fess.codelibs.org/v1", //
@@ -94,7 +94,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             }
             Files.writeString(tmp.resolve("index.html"), indexHtml);
             final CapturingResponse res = new CapturingResponse();
-            new StaticThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, manifest()), "/search");
+            new ThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, manifest()), "/search");
             assertEquals(res.body().length, (int) res.contentLength);
             return res;
         } finally {
@@ -164,12 +164,12 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final StubRequest req = new StubRequest();
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(req, res, theme, "/");
+            new ThemeResponder().serveIndex(req, res, theme, "/");
 
             assertEquals(200, res.status);
             assertEquals("text/html; charset=UTF-8", res.contentType);
             assertEquals("no-store", res.headers.get("Cache-Control"));
-            assertEquals(StaticThemeResponder.indexCsp(), res.headers.get("Content-Security-Policy"));
+            assertEquals(ThemeResponder.indexCsp(), res.headers.get("Content-Security-Policy"));
             assertEquals("DENY", res.headers.get("X-Frame-Options"));
             assertEquals("same-origin", res.headers.get("Referrer-Policy"));
             assertEquals("inline; filename=\"index.html\"", res.headers.get("Content-Disposition"));
@@ -198,7 +198,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
         try {
             Files.writeString(tmp.resolve("index.html"), "<html><head></head><body></body></html>");
             final CapturingResponse res = new CapturingResponse();
-            new StaticThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, manifest()), path);
+            new ThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, manifest()), path);
             assertEquals("X-Frame-Options for " + path, "DENY", res.headers.get("X-Frame-Options"));
             return res.headers.get("Content-Security-Policy");
         } finally {
@@ -212,7 +212,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
         assertEquals("'none'", ComponentUtil.getFessConfig().getThemeIndexFrameAncestors());
         for (final String path : new String[] { "/", "/search", "/error/notFound" }) {
             final String csp = indexCspOf(path);
-            assertEquals(path, StaticThemeResponder.INDEX_CSP_BASE + "; frame-ancestors 'none'", csp);
+            assertEquals(path, ThemeResponder.INDEX_CSP_BASE + "; frame-ancestors 'none'", csp);
         }
     }
 
@@ -232,14 +232,14 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
         // gone X-Frame-Options: DENY (asserted in indexCspOf) is what keeps the page out of frames.
         for (final String value : new String[] { "", "  ", null }) {
             useFrameAncestors(value);
-            assertEquals(StaticThemeResponder.INDEX_CSP_BASE, indexCspOf("/search"));
+            assertEquals(ThemeResponder.INDEX_CSP_BASE, indexCspOf("/search"));
         }
     }
 
     @Test
     public void test_indexCsp_usesTheConfiguredFrameAncestors() throws Exception {
         useFrameAncestors(" 'self' https://portal.example.com ");
-        assertEquals(StaticThemeResponder.INDEX_CSP_BASE + "; frame-ancestors 'self' https://portal.example.com", indexCspOf("/"));
+        assertEquals(ThemeResponder.INDEX_CSP_BASE + "; frame-ancestors 'self' https://portal.example.com", indexCspOf("/"));
     }
 
     @Test
@@ -252,7 +252,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.contextPath = "/fess";
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(req, res, theme, "/search");
+            new ThemeResponder().serveIndex(req, res, theme, "/search");
 
             final String body = new String(res.body(), StandardCharsets.UTF_8);
             assertTrue(body.contains("<head><base href=\"/fess/\"><title>"), body);
@@ -272,7 +272,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.contextPath = "/fess";
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(req, res, theme, "/error/notFound");
+            new ThemeResponder().serveIndex(req, res, theme, "/error/notFound");
 
             final String body = new String(res.body(), StandardCharsets.UTF_8);
             assertEquals(404, res.status);
@@ -293,7 +293,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final StubRequest req = new StubRequest();
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(req, res, theme, "/");
+            new ThemeResponder().serveIndex(req, res, theme, "/");
 
             assertEquals(404, res.status);
             assertEquals("text/plain; charset=UTF-8", res.contentType);
@@ -318,7 +318,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final StubRequest req = new StubRequest();
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(req, res, theme, "/");
+            new ThemeResponder().serveIndex(req, res, theme, "/");
 
             assertEquals(404, res.status);
             assertEquals("Not Found", new String(res.body(), StandardCharsets.UTF_8));
@@ -339,7 +339,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("t", tmp, m);
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(new StubRequest(), res, theme, "/");
+            new ThemeResponder().serveIndex(new StubRequest(), res, theme, "/");
 
             assertEquals(404, res.status);
         } finally {
@@ -360,7 +360,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             assertEquals(".private/index.html", m.getEntry());
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, m), "/");
+            new ThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, m), "/");
 
             assertEquals(404, res.status);
         } finally {
@@ -383,7 +383,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
                 final ThemeManifest m = ThemeManifest.parse(new ByteArrayInputStream(ymlContent.getBytes(StandardCharsets.UTF_8)));
                 final CapturingResponse res = new CapturingResponse();
 
-                new StaticThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, m), "/");
+                new ThemeResponder().serveIndex(new StubRequest(), res, new Theme("t", tmp, m), "/");
 
                 assertEquals(entry, 200, res.status);
             } finally {
@@ -405,7 +405,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("t", tmp, m);
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(new StubRequest(), res, theme, "/");
+            new ThemeResponder().serveIndex(new StubRequest(), res, theme, "/");
 
             assertEquals(404, res.status);
         } finally {
@@ -423,14 +423,14 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("t", tmp, manifest());
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(new StubRequest(), res, theme, "/error/notFound");
+            new ThemeResponder().serveIndex(new StubRequest(), res, theme, "/error/notFound");
 
             assertEquals(404, res.status);
             assertEquals("text/html; charset=UTF-8", res.contentType);
             assertEquals("error", res.headers.get("X-Fess-Route"));
             assertEquals("404", res.headers.get("X-Fess-Error-Code"));
             assertEquals("no-store", res.headers.get("Cache-Control"));
-            assertEquals(StaticThemeResponder.indexCsp(), res.headers.get("Content-Security-Policy"));
+            assertEquals(ThemeResponder.indexCsp(), res.headers.get("Content-Security-Policy"));
             final String body = new String(res.body(), StandardCharsets.UTF_8);
             assertTrue(body.contains("<meta name=\"x-fess-error-code\" content=\"404\">"), body);
             // No message_key supplied -> no detail meta.
@@ -493,7 +493,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
 
     private void assertErrorRoute(final Theme theme, final String path, final int status, final int displayCode) throws Exception {
         final CapturingResponse res = new CapturingResponse();
-        new StaticThemeResponder().serveIndex(new StubRequest(), res, theme, path);
+        new ThemeResponder().serveIndex(new StubRequest(), res, theme, path);
         assertEquals("status for " + path, status, res.status);
         assertEquals("X-Fess-Error-Code for " + path, String.valueOf(displayCode), res.headers.get("X-Fess-Error-Code"));
         final String body = new String(res.body(), StandardCharsets.UTF_8);
@@ -503,7 +503,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
 
     private void assertErrorStatus(final Theme theme, final String path, final int expected) throws Exception {
         final CapturingResponse res = new CapturingResponse();
-        new StaticThemeResponder().serveIndex(new StubRequest(), res, theme, path);
+        new ThemeResponder().serveIndex(new StubRequest(), res, theme, path);
         assertEquals("status for " + path, expected, res.status);
         assertEquals("X-Fess-Error-Code for " + path, String.valueOf(expected), res.headers.get("X-Fess-Error-Code"));
         final String body = new String(res.body(), StandardCharsets.UTF_8);
@@ -520,7 +520,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.messageKey = "errors.docid_not_found";
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(req, res, theme, "/error/notFound");
+            new ThemeResponder().serveIndex(req, res, theme, "/error/notFound");
 
             assertEquals(404, res.status);
             final String body = new String(res.body(), StandardCharsets.UTF_8);
@@ -541,7 +541,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.messageKey = "<script>alert(1)</script>";
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(req, res, theme, "/error/notFound");
+            new ThemeResponder().serveIndex(req, res, theme, "/error/notFound");
 
             final String body = new String(res.body(), StandardCharsets.UTF_8);
             assertFalse(body.contains("x-fess-error-detail-key"), "Unsafe key must not be injected: " + body);
@@ -558,7 +558,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("t", tmp, manifest());
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(new StubRequest(), res, theme, "/search");
+            new ThemeResponder().serveIndex(new StubRequest(), res, theme, "/search");
 
             assertEquals(200, res.status);
             assertNull(res.headers.get("X-Fess-Route"));
@@ -610,7 +610,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("t", tmp, manifest());
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveAsset(new StubRequest(), res, theme, assetPath);
+            new ThemeResponder().serveAsset(new StubRequest(), res, theme, assetPath);
 
             assertEquals(200, res.status);
             assertEquals(expectedType, res.contentType);
@@ -636,11 +636,11 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("t", tmp, manifest());
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveAsset(new StubRequest(), res, theme, "icon.svg");
+            new ThemeResponder().serveAsset(new StubRequest(), res, theme, "icon.svg");
 
             assertEquals(200, res.status);
             assertEquals("image/svg+xml; charset=UTF-8", res.contentType);
-            assertEquals(StaticThemeResponder.SVG_CSP, res.headers.get("Content-Security-Policy"));
+            assertEquals(ThemeResponder.SVG_CSP, res.headers.get("Content-Security-Policy"));
             assertEquals("inline; filename=\"icon.svg\"", res.headers.get("Content-Disposition"));
         } finally {
             deleteTree(tmp);
@@ -663,7 +663,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.headers.put("If-None-Match", etag);
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveAsset(req, res, theme, "app.js");
+            new ThemeResponder().serveAsset(req, res, theme, "app.js");
 
             assertEquals(304, res.status);
             assertEquals(0, res.body().length, "304 must have no body");
@@ -693,7 +693,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.headers.put("If-Modified-Since", ifModSince);
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveAsset(req, res, theme, "app.js");
+            new ThemeResponder().serveAsset(req, res, theme, "app.js");
 
             assertEquals(304, res.status);
             assertEquals(0, res.body().length, "304 must have no body");
@@ -721,7 +721,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.headers.put("If-Modified-Since", ifModSince);
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveAsset(req, res, theme, "app.js");
+            new ThemeResponder().serveAsset(req, res, theme, "app.js");
 
             assertEquals(200, res.status);
             assertEquals("console.log(1);", new String(res.body(), StandardCharsets.UTF_8));
@@ -733,15 +733,15 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
     @Test
     public void test_matchesEtag_weakComparisonListAndWildcard() {
         final String etag = "W/\"10-20\"";
-        assertTrue(StaticThemeResponder.matchesEtag("W/\"10-20\"", etag));
+        assertTrue(ThemeResponder.matchesEtag("W/\"10-20\"", etag));
         // a proxy may send the tag in another strength
-        assertTrue(StaticThemeResponder.matchesEtag("\"10-20\"", etag));
-        assertTrue(StaticThemeResponder.matchesEtag("\"1-1\", W/\"10-20\" , \"3-3\"", etag));
-        assertTrue(StaticThemeResponder.matchesEtag("*", etag));
-        assertFalse(StaticThemeResponder.matchesEtag("W/\"10-21\"", etag));
-        assertFalse(StaticThemeResponder.matchesEtag("\"1-1\", \"3-3\"", etag));
-        assertFalse(StaticThemeResponder.matchesEtag("", etag));
-        assertFalse(StaticThemeResponder.matchesEtag(null, etag));
+        assertTrue(ThemeResponder.matchesEtag("\"10-20\"", etag));
+        assertTrue(ThemeResponder.matchesEtag("\"1-1\", W/\"10-20\" , \"3-3\"", etag));
+        assertTrue(ThemeResponder.matchesEtag("*", etag));
+        assertFalse(ThemeResponder.matchesEtag("W/\"10-21\"", etag));
+        assertFalse(ThemeResponder.matchesEtag("\"1-1\", \"3-3\"", etag));
+        assertFalse(ThemeResponder.matchesEtag("", etag));
+        assertFalse(ThemeResponder.matchesEtag(null, etag));
     }
 
     @Test
@@ -756,7 +756,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.headers.put("If-None-Match", "\"0-0\", \"" + attrs.size() + "-" + attrs.lastModifiedTime().toMillis() + "\"");
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveAsset(req, res, theme, "app.js");
+            new ThemeResponder().serveAsset(req, res, theme, "app.js");
 
             assertEquals(304, res.status);
         } finally {
@@ -840,7 +840,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
 
     private void assert404(final Theme theme, final String assetPath) throws Exception {
         final CapturingResponse res = new CapturingResponse();
-        new StaticThemeResponder().serveAsset(new StubRequest(), res, theme, assetPath);
+        new ThemeResponder().serveAsset(new StubRequest(), res, theme, assetPath);
         assertEquals("expected 404 for " + assetPath, 404, res.status);
         assertEquals("404 content type for " + assetPath, "text/plain; charset=UTF-8", res.contentType);
         assertEquals("404 body for " + assetPath, "Not Found", new String(res.body(), StandardCharsets.UTF_8));
@@ -855,7 +855,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             Files.createDirectories(tmp.resolve("inside"));
             Files.writeString(tmp.resolve("inside/file.txt"), "ok");
             final Theme theme = new Theme("t", tmp, manifest());
-            final StaticThemeResponder viewer = new StaticThemeResponder();
+            final ThemeResponder viewer = new ThemeResponder();
 
             assertNotNull(viewer.resolveAsset(theme, "inside/file.txt"));
             assertNull(viewer.resolveAsset(theme, "../etc/passwd"));
@@ -877,7 +877,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             Files.writeString(tmp.resolve("assets/v1.2/app.min.js"), "ok");
             Files.writeString(tmp.resolve("assets/a..b.js"), "ok");
             final Theme theme = new Theme("t", tmp, manifest());
-            final StaticThemeResponder viewer = new StaticThemeResponder();
+            final ThemeResponder viewer = new ThemeResponder();
 
             assertNull(viewer.resolveAsset(theme, ".hidden/app.js"));
             assertNotNull(viewer.resolveAsset(theme, "assets/v1.2/app.min.js"));
@@ -904,7 +904,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
                 return;
             }
             final Theme theme = new Theme("t", tmp, manifest());
-            assertNull(new StaticThemeResponder().resolveAsset(theme, "escape.txt"), "Symlink must be rejected");
+            assertNull(new ThemeResponder().resolveAsset(theme, "escape.txt"), "Symlink must be rejected");
         } finally {
             Files.deleteIfExists(target);
             deleteTree(tmp);
@@ -917,8 +917,8 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
         try {
             Files.createDirectories(tmp.resolve("assets"));
             final Theme theme = new Theme("t", tmp, manifest());
-            assertNull(new StaticThemeResponder().resolveAsset(theme, "assets"));
-            assertNull(new StaticThemeResponder().resolveAsset(theme, "missing.txt"));
+            assertNull(new ThemeResponder().resolveAsset(theme, "assets"));
+            assertNull(new ThemeResponder().resolveAsset(theme, "missing.txt"));
         } finally {
             deleteTree(tmp);
         }
@@ -928,157 +928,157 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
 
     @Test
     public void test_computeErrorStatus() {
-        assertEquals(404, StaticThemeResponder.computeErrorStatus("/error/notFound"));
-        assertEquals(404, StaticThemeResponder.computeErrorStatus("/error/notfound"));
-        assertEquals(400, StaticThemeResponder.computeErrorStatus("/error/badRequest"));
-        assertEquals(400, StaticThemeResponder.computeErrorStatus("/error/badrequest"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/system"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/error"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error"));
-        assertEquals(429, StaticThemeResponder.computeErrorStatus("/error/busy"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/anything_else"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/unknown"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus(null));
+        assertEquals(404, ThemeResponder.computeErrorStatus("/error/notFound"));
+        assertEquals(404, ThemeResponder.computeErrorStatus("/error/notfound"));
+        assertEquals(400, ThemeResponder.computeErrorStatus("/error/badRequest"));
+        assertEquals(400, ThemeResponder.computeErrorStatus("/error/badrequest"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/system"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/error"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error"));
+        assertEquals(429, ThemeResponder.computeErrorStatus("/error/busy"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/anything_else"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/unknown"));
+        assertEquals(500, ThemeResponder.computeErrorStatus(null));
         // Final review Task 4: /error/403 and /error/503 (and their word forms) must resolve
         // to those statuses -- previously every unknown segment fell to the 500 default, so a
         // bookmarked /error/403 or /error/503 silently rendered as a 500 despite error.js's
         // PATH_TO_CODE (and this method's own javadoc) claiming otherwise.
-        assertEquals(403, StaticThemeResponder.computeErrorStatus("/error/403"));
-        assertEquals(403, StaticThemeResponder.computeErrorStatus("/error/forbidden"));
-        assertEquals(403, StaticThemeResponder.computeErrorStatus("/error/Forbidden"));
-        assertEquals(503, StaticThemeResponder.computeErrorStatus("/error/503"));
-        assertEquals(503, StaticThemeResponder.computeErrorStatus("/error/serviceUnavailable"));
-        assertEquals(503, StaticThemeResponder.computeErrorStatus("/error/service_unavailable"));
+        assertEquals(403, ThemeResponder.computeErrorStatus("/error/403"));
+        assertEquals(403, ThemeResponder.computeErrorStatus("/error/forbidden"));
+        assertEquals(403, ThemeResponder.computeErrorStatus("/error/Forbidden"));
+        assertEquals(503, ThemeResponder.computeErrorStatus("/error/503"));
+        assertEquals(503, ThemeResponder.computeErrorStatus("/error/serviceUnavailable"));
+        assertEquals(503, ThemeResponder.computeErrorStatus("/error/service_unavailable"));
     }
 
     @Test
     public void test_computeErrorStatus_numericCodesAndSnakeCaseNames() {
         // Every status the SPA has a page for, by number.
-        assertEquals(400, StaticThemeResponder.computeErrorStatus("/error/400"));
-        assertEquals(403, StaticThemeResponder.computeErrorStatus("/error/403"));
-        assertEquals(404, StaticThemeResponder.computeErrorStatus("/error/404"));
-        assertEquals(429, StaticThemeResponder.computeErrorStatus("/error/429"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/500"));
-        assertEquals(503, StaticThemeResponder.computeErrorStatus("/error/503"));
+        assertEquals(400, ThemeResponder.computeErrorStatus("/error/400"));
+        assertEquals(403, ThemeResponder.computeErrorStatus("/error/403"));
+        assertEquals(404, ThemeResponder.computeErrorStatus("/error/404"));
+        assertEquals(429, ThemeResponder.computeErrorStatus("/error/429"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/500"));
+        assertEquals(503, ThemeResponder.computeErrorStatus("/error/503"));
         // A number without a page keeps its own status instead of becoming a 500.
-        assertEquals(401, StaticThemeResponder.computeErrorStatus("/error/401"));
-        assertEquals(408, StaticThemeResponder.computeErrorStatus("/error/408"));
-        assertEquals(418, StaticThemeResponder.computeErrorStatus("/error/418"));
-        assertEquals(502, StaticThemeResponder.computeErrorStatus("/error/502"));
-        assertEquals(599, StaticThemeResponder.computeErrorStatus("/error/599"));
-        assertEquals(404, StaticThemeResponder.computeErrorStatus("/error/404/extra"));
+        assertEquals(401, ThemeResponder.computeErrorStatus("/error/401"));
+        assertEquals(408, ThemeResponder.computeErrorStatus("/error/408"));
+        assertEquals(418, ThemeResponder.computeErrorStatus("/error/418"));
+        assertEquals(502, ThemeResponder.computeErrorStatus("/error/502"));
+        assertEquals(599, ThemeResponder.computeErrorStatus("/error/599"));
+        assertEquals(404, ThemeResponder.computeErrorStatus("/error/404/extra"));
         // Names, as the SPA's error view reads them: case and underscores do not matter.
-        assertEquals(404, StaticThemeResponder.computeErrorStatus("/error/not_found"));
-        assertEquals(404, StaticThemeResponder.computeErrorStatus("/error/NOT_FOUND"));
-        assertEquals(400, StaticThemeResponder.computeErrorStatus("/error/bad_request"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/internal_server_error"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/internalServerError"));
-        assertEquals(429, StaticThemeResponder.computeErrorStatus("/error/Busy"));
+        assertEquals(404, ThemeResponder.computeErrorStatus("/error/not_found"));
+        assertEquals(404, ThemeResponder.computeErrorStatus("/error/NOT_FOUND"));
+        assertEquals(400, ThemeResponder.computeErrorStatus("/error/bad_request"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/internal_server_error"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/internalServerError"));
+        assertEquals(429, ThemeResponder.computeErrorStatus("/error/Busy"));
         // Not an error status, not three digits, or not a number: the 500 default.
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/200"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/399"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/600"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/0404"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/40"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/4_0_4"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/\u0664\u0660\u0664"));
-        assertEquals(500, StaticThemeResponder.computeErrorStatus("/error/-404"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/200"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/399"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/600"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/0404"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/40"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/4_0_4"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/\u0664\u0660\u0664"));
+        assertEquals(500, ThemeResponder.computeErrorStatus("/error/-404"));
     }
 
     @Test
     public void test_displayCode() {
-        assertEquals(400, StaticThemeResponder.displayCode(400));
-        assertEquals(403, StaticThemeResponder.displayCode(403));
-        assertEquals(404, StaticThemeResponder.displayCode(404));
-        assertEquals(429, StaticThemeResponder.displayCode(429));
-        assertEquals(500, StaticThemeResponder.displayCode(500));
-        assertEquals(503, StaticThemeResponder.displayCode(503));
-        assertEquals(403, StaticThemeResponder.displayCode(401));
-        assertEquals(400, StaticThemeResponder.displayCode(418));
-        assertEquals(500, StaticThemeResponder.displayCode(502));
+        assertEquals(400, ThemeResponder.displayCode(400));
+        assertEquals(403, ThemeResponder.displayCode(403));
+        assertEquals(404, ThemeResponder.displayCode(404));
+        assertEquals(429, ThemeResponder.displayCode(429));
+        assertEquals(500, ThemeResponder.displayCode(500));
+        assertEquals(503, ThemeResponder.displayCode(503));
+        assertEquals(403, ThemeResponder.displayCode(401));
+        assertEquals(400, ThemeResponder.displayCode(418));
+        assertEquals(500, ThemeResponder.displayCode(502));
     }
 
     @Test
     public void test_isBlockedFilename() {
-        assertTrue(StaticThemeResponder.isBlockedFilename(".env"));
-        assertTrue(StaticThemeResponder.isBlockedFilename(".git"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("theme.yml"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("THEME.YML"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("README.md"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("CHANGELOG.md"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("DESIGN.md"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("design.md"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("LICENSE"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("LICENSE.txt"));
-        assertTrue(StaticThemeResponder.isBlockedFilename("license-apache.txt"));
-        assertTrue(StaticThemeResponder.isBlockedFilename(null));
-        assertTrue(StaticThemeResponder.isBlockedFilename(""));
-        assertFalse(StaticThemeResponder.isBlockedFilename("app.js"));
-        assertFalse(StaticThemeResponder.isBlockedFilename("index.html"));
-        assertFalse(StaticThemeResponder.isBlockedFilename("styles.css"));
+        assertTrue(ThemeResponder.isBlockedFilename(".env"));
+        assertTrue(ThemeResponder.isBlockedFilename(".git"));
+        assertTrue(ThemeResponder.isBlockedFilename("theme.yml"));
+        assertTrue(ThemeResponder.isBlockedFilename("THEME.YML"));
+        assertTrue(ThemeResponder.isBlockedFilename("README.md"));
+        assertTrue(ThemeResponder.isBlockedFilename("CHANGELOG.md"));
+        assertTrue(ThemeResponder.isBlockedFilename("DESIGN.md"));
+        assertTrue(ThemeResponder.isBlockedFilename("design.md"));
+        assertTrue(ThemeResponder.isBlockedFilename("LICENSE"));
+        assertTrue(ThemeResponder.isBlockedFilename("LICENSE.txt"));
+        assertTrue(ThemeResponder.isBlockedFilename("license-apache.txt"));
+        assertTrue(ThemeResponder.isBlockedFilename(null));
+        assertTrue(ThemeResponder.isBlockedFilename(""));
+        assertFalse(ThemeResponder.isBlockedFilename("app.js"));
+        assertFalse(ThemeResponder.isBlockedFilename("index.html"));
+        assertFalse(ThemeResponder.isBlockedFilename("styles.css"));
     }
 
     @Test
     public void test_isBlockedPath() {
         // The last segment is judged as isBlockedFilename does.
-        assertTrue(StaticThemeResponder.isBlockedPath("theme.yml"));
-        assertTrue(StaticThemeResponder.isBlockedPath("a/b/.env"));
-        assertTrue(StaticThemeResponder.isBlockedPath("a/LICENSE.txt"));
-        assertTrue(StaticThemeResponder.isBlockedPath("a/DESIGN.md"));
+        assertTrue(ThemeResponder.isBlockedPath("theme.yml"));
+        assertTrue(ThemeResponder.isBlockedPath("a/b/.env"));
+        assertTrue(ThemeResponder.isBlockedPath("a/LICENSE.txt"));
+        assertTrue(ThemeResponder.isBlockedPath("a/DESIGN.md"));
         // So is every directory above it: one that starts with a dot hides what is below it.
-        assertTrue(StaticThemeResponder.isBlockedPath(".attic-t-1760000000000-1a2b3c4d/index.html"));
-        assertTrue(StaticThemeResponder.isBlockedPath(".staging-0a1b2c3d/content/assets/app.js"));
-        assertTrue(StaticThemeResponder.isBlockedPath("assets/.cache/app.js"));
-        assertTrue(StaticThemeResponder.isBlockedPath(".git/"));
-        assertTrue(StaticThemeResponder.isBlockedPath(".git"));
-        assertTrue(StaticThemeResponder.isBlockedPath("../index.html"));
-        assertTrue(StaticThemeResponder.isBlockedPath(null));
+        assertTrue(ThemeResponder.isBlockedPath(".attic-t-1760000000000-1a2b3c4d/index.html"));
+        assertTrue(ThemeResponder.isBlockedPath(".staging-0a1b2c3d/content/assets/app.js"));
+        assertTrue(ThemeResponder.isBlockedPath("assets/.cache/app.js"));
+        assertTrue(ThemeResponder.isBlockedPath(".git/"));
+        assertTrue(ThemeResponder.isBlockedPath(".git"));
+        assertTrue(ThemeResponder.isBlockedPath("../index.html"));
+        assertTrue(ThemeResponder.isBlockedPath(null));
         // A directory named like a blocked file is not blocked; only the file name is.
-        assertFalse(StaticThemeResponder.isBlockedPath("license/app.js"));
-        assertFalse(StaticThemeResponder.isBlockedPath("readme.md/app.js"));
+        assertFalse(ThemeResponder.isBlockedPath("license/app.js"));
+        assertFalse(ThemeResponder.isBlockedPath("readme.md/app.js"));
         // Dots inside a name, "." segments, empty segments and directory requests are no reason.
-        assertFalse(StaticThemeResponder.isBlockedPath("assets/v1.2/app.min.js"));
-        assertFalse(StaticThemeResponder.isBlockedPath("assets/a..b.js"));
-        assertFalse(StaticThemeResponder.isBlockedPath("./assets/app.js"));
-        assertFalse(StaticThemeResponder.isBlockedPath("assets//app.js"));
-        assertFalse(StaticThemeResponder.isBlockedPath("assets/"));
-        assertFalse(StaticThemeResponder.isBlockedPath(""));
-        assertFalse(StaticThemeResponder.isBlockedPath("index.html"));
+        assertFalse(ThemeResponder.isBlockedPath("assets/v1.2/app.min.js"));
+        assertFalse(ThemeResponder.isBlockedPath("assets/a..b.js"));
+        assertFalse(ThemeResponder.isBlockedPath("./assets/app.js"));
+        assertFalse(ThemeResponder.isBlockedPath("assets//app.js"));
+        assertFalse(ThemeResponder.isBlockedPath("assets/"));
+        assertFalse(ThemeResponder.isBlockedPath(""));
+        assertFalse(ThemeResponder.isBlockedPath("index.html"));
     }
 
     @Test
     public void test_contentTypeFor_commonExtensions() {
-        assertEquals("application/javascript; charset=UTF-8", StaticThemeResponder.contentTypeFor("app.js"));
-        assertEquals("application/javascript; charset=UTF-8", StaticThemeResponder.contentTypeFor("app.mjs"));
-        assertEquals("application/javascript; charset=UTF-8", StaticThemeResponder.contentTypeFor("App.JS"));
-        assertEquals("text/css; charset=UTF-8", StaticThemeResponder.contentTypeFor("styles.css"));
-        assertEquals("text/css; charset=UTF-8", StaticThemeResponder.contentTypeFor("Style.CSS"));
-        assertEquals("text/html; charset=UTF-8", StaticThemeResponder.contentTypeFor("index.html"));
-        assertEquals("application/json; charset=UTF-8", StaticThemeResponder.contentTypeFor("manifest.json"));
-        assertEquals("application/manifest+json; charset=UTF-8", StaticThemeResponder.contentTypeFor("app.webmanifest"));
-        assertEquals("image/svg+xml; charset=UTF-8", StaticThemeResponder.contentTypeFor("icon.svg"));
-        assertEquals("image/svg+xml; charset=UTF-8", StaticThemeResponder.contentTypeFor("logo.SVG"));
-        assertEquals("image/png", StaticThemeResponder.contentTypeFor("logo.png"));
-        assertEquals("image/jpeg", StaticThemeResponder.contentTypeFor("photo.jpg"));
-        assertEquals("image/jpeg", StaticThemeResponder.contentTypeFor("photo.jpeg"));
-        assertEquals("image/gif", StaticThemeResponder.contentTypeFor("anim.gif"));
-        assertEquals("font/woff2", StaticThemeResponder.contentTypeFor("font.woff2"));
-        assertEquals("font/woff", StaticThemeResponder.contentTypeFor("font.woff"));
-        assertEquals("application/wasm", StaticThemeResponder.contentTypeFor("module.wasm"));
+        assertEquals("application/javascript; charset=UTF-8", ThemeResponder.contentTypeFor("app.js"));
+        assertEquals("application/javascript; charset=UTF-8", ThemeResponder.contentTypeFor("app.mjs"));
+        assertEquals("application/javascript; charset=UTF-8", ThemeResponder.contentTypeFor("App.JS"));
+        assertEquals("text/css; charset=UTF-8", ThemeResponder.contentTypeFor("styles.css"));
+        assertEquals("text/css; charset=UTF-8", ThemeResponder.contentTypeFor("Style.CSS"));
+        assertEquals("text/html; charset=UTF-8", ThemeResponder.contentTypeFor("index.html"));
+        assertEquals("application/json; charset=UTF-8", ThemeResponder.contentTypeFor("manifest.json"));
+        assertEquals("application/manifest+json; charset=UTF-8", ThemeResponder.contentTypeFor("app.webmanifest"));
+        assertEquals("image/svg+xml; charset=UTF-8", ThemeResponder.contentTypeFor("icon.svg"));
+        assertEquals("image/svg+xml; charset=UTF-8", ThemeResponder.contentTypeFor("logo.SVG"));
+        assertEquals("image/png", ThemeResponder.contentTypeFor("logo.png"));
+        assertEquals("image/jpeg", ThemeResponder.contentTypeFor("photo.jpg"));
+        assertEquals("image/jpeg", ThemeResponder.contentTypeFor("photo.jpeg"));
+        assertEquals("image/gif", ThemeResponder.contentTypeFor("anim.gif"));
+        assertEquals("font/woff2", ThemeResponder.contentTypeFor("font.woff2"));
+        assertEquals("font/woff", ThemeResponder.contentTypeFor("font.woff"));
+        assertEquals("application/wasm", ThemeResponder.contentTypeFor("module.wasm"));
     }
 
     @Test
     public void test_contentTypeFor_unknownFallsBackToOctetStream() {
-        assertEquals("application/octet-stream", StaticThemeResponder.contentTypeFor("unknown.xyz"));
-        assertEquals("application/octet-stream", StaticThemeResponder.contentTypeFor("no-extension"));
-        assertEquals("application/octet-stream", StaticThemeResponder.contentTypeFor(""));
-        assertEquals("application/octet-stream", StaticThemeResponder.contentTypeFor(null));
+        assertEquals("application/octet-stream", ThemeResponder.contentTypeFor("unknown.xyz"));
+        assertEquals("application/octet-stream", ThemeResponder.contentTypeFor("no-extension"));
+        assertEquals("application/octet-stream", ThemeResponder.contentTypeFor(""));
+        assertEquals("application/octet-stream", ThemeResponder.contentTypeFor(null));
     }
 
     @Test
     public void test_injectErrorCodeMeta_insertsBeforeHeadClose() {
         final String html = "<html><head><title>T</title></head><body></body></html>";
-        final byte[] result = StaticThemeResponder.injectErrorCodeMeta(html.getBytes(StandardCharsets.UTF_8), 404);
+        final byte[] result = ThemeResponder.injectErrorCodeMeta(html.getBytes(StandardCharsets.UTF_8), 404);
         final String out = new String(result, StandardCharsets.UTF_8);
         assertTrue(out.contains("<meta name=\"x-fess-error-code\" content=\"404\">"));
         assertTrue(out.indexOf("x-fess-error-code") < out.indexOf("</head>"));
@@ -1087,7 +1087,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
     @Test
     public void test_injectErrorCodeMeta_returnsOriginalWhenNoHeadClose() {
         final String originalHtml = "<html><body>no head</body></html>";
-        final byte[] result = StaticThemeResponder.injectErrorCodeMeta(originalHtml.getBytes(StandardCharsets.UTF_8), 500);
+        final byte[] result = ThemeResponder.injectErrorCodeMeta(originalHtml.getBytes(StandardCharsets.UTF_8), 500);
         final String resultStr = new String(result, StandardCharsets.UTF_8);
         assertEquals(originalHtml, resultStr);
         assertFalse(resultStr.contains("x-fess-error-code"));
@@ -1096,7 +1096,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
     @Test
     public void test_injectErrorDetailMeta_insertsBeforeHeadClose() {
         final String html = "<html><head><title>T</title></head><body></body></html>";
-        final byte[] result = StaticThemeResponder.injectErrorDetailMeta(html.getBytes(StandardCharsets.UTF_8), "errors.docid_not_found");
+        final byte[] result = ThemeResponder.injectErrorDetailMeta(html.getBytes(StandardCharsets.UTF_8), "errors.docid_not_found");
         final String out = new String(result, StandardCharsets.UTF_8);
         assertTrue(out.contains("<meta name=\"x-fess-error-detail-key\" content=\"errors.docid_not_found\">"));
         assertTrue(out.indexOf("x-fess-error-detail-key") < out.indexOf("</head>"));
@@ -1105,8 +1105,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
     @Test
     public void test_injectErrorDetailMeta_returnsOriginalWhenNoHeadClose() {
         final String originalHtml = "<html><body>no head</body></html>";
-        final byte[] result =
-                StaticThemeResponder.injectErrorDetailMeta(originalHtml.getBytes(StandardCharsets.UTF_8), "errors.docid_not_found");
+        final byte[] result = ThemeResponder.injectErrorDetailMeta(originalHtml.getBytes(StandardCharsets.UTF_8), "errors.docid_not_found");
         final String resultStr = new String(result, StandardCharsets.UTF_8);
         assertEquals(originalHtml, resultStr);
         assertFalse(resultStr.contains("x-fess-error-detail-key"));
@@ -1123,7 +1122,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             req.contextPath = "/fess";
             final CapturingResponse res = new CapturingResponse();
 
-            new StaticThemeResponder().serveIndex(req, res, theme, "/search");
+            new ThemeResponder().serveIndex(req, res, theme, "/search");
 
             final String body = new String(res.body(), StandardCharsets.UTF_8);
             assertEquals("<html><head><base href=\"/fess/\"><link rel=\"stylesheet\" href=\"themes/my-copy/assets/s.css\"></head>"
@@ -1143,7 +1142,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("my-copy", tmp, manifest());
             final CapturingResponse res = new CapturingResponse();
 
-            assertTrue(new StaticThemeResponder().serveErrorPage(new StubRequest(), res, theme, 404, 404, null));
+            assertTrue(new ThemeResponder().serveErrorPage(new StubRequest(), res, theme, 404, 404, null));
 
             final String body = new String(res.body(), StandardCharsets.UTF_8);
             assertTrue(body.contains("<img src=\"themes/my-copy/assets/logo.png\">"), body);
@@ -1156,13 +1155,13 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
     @Test
     public void test_expandThemePath_returnsTheSameBytesWithoutAPlaceholder() {
         final byte[] html = "<html><head></head><body><img src=\"themes/other/a.png\"></body></html>".getBytes(StandardCharsets.UTF_8);
-        assertSame(html, StaticThemeResponder.expandThemePath(html, "t"));
-        assertNull(StaticThemeResponder.expandThemePath(null, "t"));
+        assertSame(html, ThemeResponder.expandThemePath(html, "t"));
+        assertNull(ThemeResponder.expandThemePath(null, "t"));
     }
 
     @Test
     public void test_injectBaseHref_insertsRightAfterTheHeadStartTag() {
-        final String out = new String(StaticThemeResponder.injectBaseHref(
+        final String out = new String(ThemeResponder.injectBaseHref(
                 "<html><head lang=\"en\"><title>T</title></head><body><header>h</header></body></html>".getBytes(StandardCharsets.UTF_8),
                 "/fess"), StandardCharsets.UTF_8);
         assertEquals("<html><head lang=\"en\"><base href=\"/fess/\"><title>T</title></head><body><header>h</header></body></html>", out);
@@ -1172,21 +1171,20 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
     public void test_injectBaseHref_returnsOriginalWithoutAHeadTag() {
         final String html = "<html><body><header>no head</header></body></html>";
         assertEquals(html,
-                new String(StaticThemeResponder.injectBaseHref(html.getBytes(StandardCharsets.UTF_8), "/fess"), StandardCharsets.UTF_8));
+                new String(ThemeResponder.injectBaseHref(html.getBytes(StandardCharsets.UTF_8), "/fess"), StandardCharsets.UTF_8));
     }
 
     @Test
     public void test_injectBaseHref_escapesTheContextPath() {
-        final String out = new String(StaticThemeResponder.injectBaseHref("<head></head>".getBytes(StandardCharsets.UTF_8), "/a\"b<c>&d"),
+        final String out = new String(ThemeResponder.injectBaseHref("<head></head>".getBytes(StandardCharsets.UTF_8), "/a\"b<c>&d"),
                 StandardCharsets.UTF_8);
         assertEquals("<head><base href=\"/a&quot;b&lt;c&gt;&amp;d/\"></head>", out);
     }
 
     @Test
     public void test_injectBaseHref_acceptsALessThanSignInAHeadAttribute() {
-        final String out =
-                new String(StaticThemeResponder.injectBaseHref("<head data-x=\"a<b\"></head>".getBytes(StandardCharsets.UTF_8), null),
-                        StandardCharsets.UTF_8);
+        final String out = new String(ThemeResponder.injectBaseHref("<head data-x=\"a<b\"></head>".getBytes(StandardCharsets.UTF_8), null),
+                StandardCharsets.UTF_8);
         assertEquals("<head data-x=\"a<b\"><base href=\"/\"></head>", out);
     }
 
@@ -1194,20 +1192,20 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
     public void test_injectBaseHref_leavesUnclosedHeadTagsUnchanged() {
         for (final String html : new String[] { "<html>" + "<head ".repeat(1000), "<html><head" }) {
             assertEquals(html,
-                    new String(StaticThemeResponder.injectBaseHref(html.getBytes(StandardCharsets.UTF_8), null), StandardCharsets.UTF_8));
+                    new String(ThemeResponder.injectBaseHref(html.getBytes(StandardCharsets.UTF_8), null), StandardCharsets.UTF_8));
         }
     }
 
     @Test
     public void test_injectBaseHref_nullContextPathIsTheRoot() {
-        final String out = new String(StaticThemeResponder.injectBaseHref("<HEAD></HEAD>".getBytes(StandardCharsets.UTF_8), null),
-                StandardCharsets.UTF_8);
+        final String out =
+                new String(ThemeResponder.injectBaseHref("<HEAD></HEAD>".getBytes(StandardCharsets.UTF_8), null), StandardCharsets.UTF_8);
         assertEquals("<HEAD><base href=\"/\"></HEAD>", out);
     }
 
     @Test
     public void test_resolveMessageKey_acceptsSafeAndRejectsUnsafe() {
-        final StaticThemeResponder viewer = new StaticThemeResponder();
+        final ThemeResponder viewer = new ThemeResponder();
         final StubRequest safe = new StubRequest();
         safe.messageKey = "errors.docid_not_found";
         assertEquals("errors.docid_not_found", viewer.resolveMessageKey(safe));
@@ -1233,14 +1231,14 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final StubRequest req = new StubRequest();
             final CapturingResponse res = new CapturingResponse();
 
-            final boolean written = new StaticThemeResponder().serveErrorPage(req, res, theme, 404, 404, null);
+            final boolean written = new ThemeResponder().serveErrorPage(req, res, theme, 404, 404, null);
 
             assertTrue(written);
             assertEquals(404, res.status);
             assertEquals("404", res.headers.get("X-Fess-Error-Code"));
             assertEquals("error", res.headers.get("X-Fess-Route"));
             assertEquals("no-store", res.headers.get("Cache-Control"));
-            assertEquals(StaticThemeResponder.indexCsp(), res.headers.get("Content-Security-Policy"));
+            assertEquals(ThemeResponder.indexCsp(), res.headers.get("Content-Security-Policy"));
             assertEquals("DENY", res.headers.get("X-Frame-Options"));
             assertEquals("same-origin", res.headers.get("Referrer-Policy"));
             assertEquals("inline; filename=\"index.html\"", res.headers.get("Content-Disposition"));
@@ -1261,7 +1259,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("t", tmp, manifest());
             final CapturingResponse res = new CapturingResponse();
 
-            final boolean written = new StaticThemeResponder().serveErrorPage(new StubRequest(), res, theme, 401, 403, null);
+            final boolean written = new ThemeResponder().serveErrorPage(new StubRequest(), res, theme, 401, 403, null);
 
             assertTrue(written);
             // The status actually sent to the client is the real one (401): a proxy or the
@@ -1285,7 +1283,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final CapturingResponse res = new CapturingResponse();
 
             final boolean written =
-                    new StaticThemeResponder().serveErrorPage(new StubRequest(), res, theme, 500, 500, "errors.not_load_from_server");
+                    new ThemeResponder().serveErrorPage(new StubRequest(), res, theme, 500, 500, "errors.not_load_from_server");
 
             assertTrue(written);
             final String html = new String(res.body(), StandardCharsets.UTF_8);
@@ -1303,8 +1301,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme theme = new Theme("t", tmp, manifest());
             final CapturingResponse res = new CapturingResponse();
 
-            final boolean written =
-                    new StaticThemeResponder().serveErrorPage(new StubRequest(), res, theme, 500, 500, "errors.x\"><script>");
+            final boolean written = new ThemeResponder().serveErrorPage(new StubRequest(), res, theme, 500, 500, "errors.x\"><script>");
 
             assertTrue(written);
             assertFalse(new String(res.body(), StandardCharsets.UTF_8).contains("x-fess-error-detail-key"));
@@ -1321,7 +1318,7 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
             final Theme brokenTheme = new Theme("t", tmp, manifest());
             final CapturingResponse res = new CapturingResponse();
 
-            final boolean written = new StaticThemeResponder().serveErrorPage(new StubRequest(), res, brokenTheme, 500, 500, null);
+            final boolean written = new ThemeResponder().serveErrorPage(new StubRequest(), res, brokenTheme, 500, 500, null);
 
             assertFalse(written);
             // Nothing must have reached the response: the caller (the error-page servlet) is the
@@ -1337,12 +1334,12 @@ public class StaticThemeResponderTest extends UnitFessTestCase {
 
     @Test
     public void test_isSafeMessageKey() {
-        assertTrue(StaticThemeResponder.isSafeMessageKey("errors.docid_not_found"));
-        assertTrue(StaticThemeResponder.isSafeMessageKey("errors.not_load_from_server"));
-        assertFalse(StaticThemeResponder.isSafeMessageKey("errors.x<script>"));
-        assertFalse(StaticThemeResponder.isSafeMessageKey("errors.x\"><script>"));
-        assertFalse(StaticThemeResponder.isSafeMessageKey(null));
-        assertFalse(StaticThemeResponder.isSafeMessageKey(""));
+        assertTrue(ThemeResponder.isSafeMessageKey("errors.docid_not_found"));
+        assertTrue(ThemeResponder.isSafeMessageKey("errors.not_load_from_server"));
+        assertFalse(ThemeResponder.isSafeMessageKey("errors.x<script>"));
+        assertFalse(ThemeResponder.isSafeMessageKey("errors.x\"><script>"));
+        assertFalse(ThemeResponder.isSafeMessageKey(null));
+        assertFalse(ThemeResponder.isSafeMessageKey(""));
     }
 
     // ===== Stubs =====

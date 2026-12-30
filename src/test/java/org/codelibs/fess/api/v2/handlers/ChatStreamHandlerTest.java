@@ -237,7 +237,7 @@ public class ChatStreamHandlerTest extends UnitFessTestCase {
     @Test
     public void test_sendSseEvent_emitsCorrectWireFormat() {
         // sendSseEvent is protected and lives in the same package; exercise it directly
-        // against a StringWriter so we lock down the v1-compatible wire format the static
+        // against a StringWriter so we lock down the v1-compatible wire format the
         // theme JS parser depends on: "event: <name>\ndata: <json>\n\n".
         final StringWriter sw = new StringWriter();
         final PrintWriter pw = new PrintWriter(sw);

@@ -99,6 +99,7 @@ delete it (`fess.log` warns about it if it still has its `theme.yml`). Check the
 [fess-themes](https://github.com/codelibs/fess-themes); only the bundled `standard` theme comes with the
 distribution. Install the 15.11 build of each such theme
 (`bin/fess-setup install theme <name>`, or "System" > "Theme" > "Install" with the newest version in the list).
+
 With a 15.10 theme left in place:
 
 - with result collapsing enabled, the link to the rest of a group is missing (while `query.collapse.inner.hits.name`
@@ -106,6 +107,12 @@ With a 15.10 theme left in place:
 - a session that has to change its password is not handled: after the new-password step is closed or the page is
   reloaded, searches fail although the page still looks signed in;
 - with the bot challenge enabled, the first search from the home page ends in an error.
+
+**The theme classes no longer have `Static` in their names.** `StaticThemeFilter`, `StaticThemeResponder` and
+`StaticThemeInstaller` are now `ThemeFilter`, `ThemeResponder` and `ThemeInstaller`, and the components
+`staticThemeResponder` and `staticThemeInstaller` are now `themeResponder` and `themeInstaller`. If a plugin or a logger
+setting of your own uses an old name, change it. Theme files need no change: `kind: StaticTheme` in `theme.yml` stays
+as it is.
 
 **If you replaced `favicon.ico`, replace the SVG icons as well.** The admin pages now also link
 `app/images/favicon.svg`, and the themes link their own `assets/favicon.svg`. Browsers that support SVG icons use these

@@ -463,7 +463,7 @@ let errorMetaConsumed = false;
 
 /**
  * True when the server marked this response as an error (the x-fess-error-code meta tag
- * StaticThemeResponder / ErrorPageServlet inject) and no route has rendered it yet this page
+ * ThemeResponder / ErrorPageServlet inject) and no route has rendered it yet this page
  * load. The tag, not the path, is authoritative: the error page is now served in place at the
  * URL that failed, so a path this SPA would otherwise route itself (e.g. "/" or "/search" on a
  * 429 from LoadControlFilter) can carry an error response too.

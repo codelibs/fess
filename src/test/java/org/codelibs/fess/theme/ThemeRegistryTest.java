@@ -39,7 +39,7 @@ import org.junit.jupiter.api.Test;
 public class ThemeRegistryTest extends UnitFessTestCase {
 
     @Test
-    public void test_scan_discoversStaticTheme() throws Exception {
+    public void test_scan_discoversTheme() throws Exception {
         final Path tempThemesDir = Files.createTempDirectory("themes-test-");
         try {
             final Path themeDir = tempThemesDir.resolve("alpha");
