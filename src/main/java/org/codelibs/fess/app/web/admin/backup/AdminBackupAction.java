@@ -37,6 +37,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -269,7 +270,8 @@ public class AdminBackupAction extends FessAdminAction {
         final File bulkFile = ComponentUtil.getSystemHelper().createTempFile("fess_restore_", ".bulk");
         try {
             final int imported = writeNewerThanStored(mapper, tempFile, bulkFile, resetJobs);
-            if (imported == 0) {
+            // lines that are not counted, such as those of a broken file, are posted too, so that they are reported
+            if (bulkFile.length() == 0) {
                 if (logger.isInfoEnabled()) {
                     logger.info("Bulk data import skipped, nothing is newer than the stored data: fileName={}", fileName);
                 }
@@ -283,12 +285,22 @@ public class AdminBackupAction extends FessAdminAction {
                     throw new IORuntimeException(e);
                 }
             }).execute()) {
+                final String content = response.getContentAsString();
                 if (logger.isDebugEnabled()) {
-                    logger.debug("Bulk Response:\n{}", response.getContentAsString());
+                    logger.debug("Bulk Response:\n{}", content);
                 }
+                if (response.getHttpStatusCode() != 200) {
+                    logger.warn("Failed to import bulk file, nothing was restored: fileName={}, status={}, response={}", fileName,
+                            response.getHttpStatusCode(), content);
+                    return;
+                }
+                final List<Object> failures = getFailedBulkItems(mapper, content);
                 systemHelper.reloadConfiguration(resetJobs.get());
 
-                if (logger.isInfoEnabled()) {
+                if (!failures.isEmpty()) {
+                    logger.warn("Failed to restore some documents of a bulk file: fileName={}, failed={}, first={}", fileName,
+                            failures.size(), failures.get(0));
+                } else if (logger.isInfoEnabled()) {
                     logger.info("Bulk data import completed successfully: fileName={}, documents={}, resetJobs={}", fileName, imported,
                             resetJobs.get());
                 }
@@ -299,6 +311,21 @@ public class AdminBackupAction extends FessAdminAction {
             deleteTempFile(bulkFile);
             deleteTempFile(tempFile);
         }
+    }
+
+    /**
+     * Returns the items of a _bulk response that failed. The engine answers 200 even if every item failed.
+     */
+    private List<Object> getFailedBulkItems(final ObjectMapper mapper, final String content) {
+        final Map<String, Object> result = mapper.readValue(content, new TypeReference<Map<String, Object>>() {
+        });
+        if (!Boolean.TRUE.equals(result.get("errors"))) {
+            return Collections.emptyList();
+        }
+        return ((List<?>) result.get("items")).stream()
+                .flatMap(item -> ((Map<?, ?>) item).values().stream())
+                .filter(item -> ((Map<?, ?>) item).get("error") != null)
+                .collect(Collectors.toList());
     }
 
     /**
@@ -538,6 +565,7 @@ public class AdminBackupAction extends FessAdminAction {
             }
             if (id.endsWith(NDJSON_EXTENTION)) {
                 final String name = id.substring(0, id.length() - NDJSON_EXTENTION.length());
+                assertBackupIndexReadable(fessConfig.getIndexLogIndex() + "." + name);
                 switch (name) {
                 case "search_log":
                     return writeNdjsonResponse(id, getSearchLogNdjsonWriteCall());
