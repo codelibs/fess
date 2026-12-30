@@ -217,6 +217,7 @@ public class AdminGroupAction extends FessAdminAction {
         final String id = form.id;
         groupService.getGroup(id).ifPresent(entity -> {
             copyBeanToBean(entity, form, op -> {});
+            putLdapAttributes(entity, form.attributes);
         }).orElse(() -> {
             throwValidationError(messages -> messages.addErrorsCrudCouldNotFindCrudTable(GLOBAL, id), this::asListHtml);
         });
@@ -354,6 +355,19 @@ public class AdminGroupAction extends FessAdminAction {
     // ===================================================================================
     //                                                                        Assist Logic
     //                                                                        ============
+    /**
+     * Adds the value LDAP holds to the attributes shown. It is set on the group itself, not in the attributes read from
+     * the index, and an attribute posted empty is removed from the LDAP entry.
+     *
+     * @param group the group read, with the LDAP values applied
+     * @param attributes the attributes of the form
+     */
+    private static void putLdapAttributes(final Group group, final Map<String, String> attributes) {
+        if (group.getGidNumber() != null) {
+            attributes.put("gidNumber", group.getGidNumber().toString());
+        }
+    }
+
     /**
      * Gets a group entity based on the form.
      *
