@@ -34,6 +34,7 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.response.render.RenderData;
 import org.lastaflute.web.validation.VaMessenger;
 import org.lastaflute.web.validation.exception.ValidationErrorException;
@@ -1567,6 +1568,23 @@ public class AdminSearchlistActionTest extends UnitFessTestCase {
         org.junit.jupiter.api.Assertions.assertEquals(1, warnings.size());
         org.junit.jupiter.api.Assertions.assertEquals(expectedMessage, warnings.get(0).getMessage().getFormattedMessage());
         org.junit.jupiter.api.Assertions.assertEquals(expectedCause, warnings.get(0).getThrown());
+    }
+
+    @Test
+    public void test_update_withoutQueryRedirectsToTheList() throws Exception {
+        for (final String q : new String[] { null, "" }) {
+            final FakeSearchEngineClient client = new FakeSearchEngineClient();
+            client.documentToReturn = storedDocument("https://example.com/a");
+            final AdminSearchlistAction action = prepareAction(client);
+
+            final EditForm form = editForm("https://example.com/a");
+            form.q = q;
+            final HtmlResponse response = action.update(form);
+
+            assertNotNull(client.lastStoredDoc);
+            assertTrue(response.isRedirectTo());
+            assertTrue(response.getRoutingPath(), response.getRoutingPath().endsWith("/admin/searchlist/search"));
+        }
     }
 
     /**
