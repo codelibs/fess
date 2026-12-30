@@ -5,6 +5,17 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.11
 
+**Session cookie settings moved to `tomcat_config.properties`.** They configure Tomcat, so set them there, or with a
+`-D` option of the same name (with Docker, in `FESS_JAVA_OPTS`):
+
+| 15.10 `fess_config.properties` | 15.11 `tomcat_config.properties` |
+|---|---|
+| `session.cookie.secure` | `tomcat.sessionCookieSecure` |
+| `session.tracking.modes` | `tomcat.sessionTrackingModes` |
+
+The old keys are no longer in `fess_config.properties`. An installation that still sets them keeps its behavior and
+logs a WARN at start; move them to the new keys.
+
 **Set `rank.fusion.mode` if you use vector search.** `content_chunker.search.enabled` (system property) and
 `rank.fusion.engine.enabled` were removed and are ignored. One setting in `fess_config.properties`,
 `rank.fusion.mode`, replaces them. Its default is `keyword`, so **an installation that had enabled semantic search

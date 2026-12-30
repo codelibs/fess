@@ -25,6 +25,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.SessionCookieConfig;
+import jakarta.servlet.SessionTrackingMode;
 
 public class FessPrepareFilterTest {
 
@@ -115,97 +117,91 @@ public class FessPrepareFilterTest {
     }
 
     @Test
-    public void test_sessionCookieSecure_enabled() {
-        // When the flag is enabled, the session cookie must be marked Secure.
-        assertEquals(Boolean.TRUE, applySessionCookieSecure("true"));
+    public void test_legacyCookieSecure() {
+        assertEquals(Boolean.TRUE, configureLegacy("true", null).secure.get());
+        assertEquals(Boolean.TRUE, configureLegacy("TRUE", null).secure.get());
     }
 
     @Test
-    public void test_sessionCookieSecure_enabled_uppercase() {
-        assertEquals(Boolean.TRUE, applySessionCookieSecure("TRUE"));
+    public void test_legacyCookieSecure_notSet() {
+        // the cookie is left as tomcat_config.properties made it
+        for (final String value : new String[] { null, "", "false" }) {
+            assertNull(configureLegacy(value, null).secure.get(), String.valueOf(value));
+        }
     }
 
     @Test
-    public void test_sessionCookieSecure_blank() {
-        // Blank (default) leaves the cookie untouched (Tomcat's automatic behavior).
-        assertNull(applySessionCookieSecure(""));
+    public void test_legacyTrackingModes() {
+        assertEquals(Set.of(SessionTrackingMode.URL), configureLegacy(null, "url").trackingModes.get());
+        assertEquals(Set.of(SessionTrackingMode.COOKIE, SessionTrackingMode.URL), configureLegacy(null, "cookie, url").trackingModes.get());
     }
 
     @Test
-    public void test_sessionCookieSecure_false() {
-        // Any non-true value (e.g. false) also leaves the cookie untouched.
-        assertNull(applySessionCookieSecure("false"));
+    public void test_legacyTrackingModes_notSet() {
+        // "cookie" is what fess_config.properties shipped: applying it would override tomcat_config.properties
+        for (final String value : new String[] { null, "", " ", "cookie", " Cookie " }) {
+            assertNull(configureLegacy(null, value).trackingModes.get(), String.valueOf(value));
+        }
     }
 
     @Test
-    public void test_sessionCookieSecure_appliedWhenTheTrackingModesAreInvalid() {
-        final AtomicReference<Boolean> secureRef = new AtomicReference<>();
-        final ServletContext servletContext = sessionCookieContext(secureRef);
-        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public String getSessionCookieSecure() {
-                return "true";
-            }
-
-            @Override
-            public String getSessionTrackingModes() {
-                return "cookies";
-            }
-        };
-
+    public void test_legacyCookieSecure_appliedWhenTheTrackingModesAreInvalid() {
+        final SessionContext context = new SessionContext();
         // the value is still refused, which the filter reports
-        assertThrows(IllegalArgumentException.class, () -> filter.configureSessionCookie(servletContext, fessConfig));
-        assertEquals(Boolean.TRUE, secureRef.get());
+        assertThrows(IllegalArgumentException.class,
+                () -> filter.configureSessionCookie(context.servletContext(), legacySessionConfig("true", "cookies")));
+        assertEquals(Boolean.TRUE, context.secure.get());
     }
 
-    /**
-     * Drives the real {@link FessPrepareFilter#configureSessionCookie(ServletContext, FessConfig)} with the
-     * given {@code session.cookie.secure} value and captures whether {@code Secure} was applied to the
-     * session cookie. Returns the boolean passed to {@link SessionCookieConfig#setSecure(boolean)}, or
-     * {@code null} when it was not called. Because it invokes the production method (not a copy of its
-     * logic), a regression that removes or alters the cookie-secure block is caught here.
-     */
-    private Boolean applySessionCookieSecure(final String secureValue) {
-        final AtomicReference<Boolean> secureRef = new AtomicReference<>();
-        filter.configureSessionCookie(sessionCookieContext(secureRef), createSessionCookieSecureConfig(secureValue));
-        return secureRef.get();
+    private SessionContext configureLegacy(final String secure, final String trackingModes) {
+        final SessionContext context = new SessionContext();
+        filter.configureSessionCookie(context.servletContext(), legacySessionConfig(secure, trackingModes));
+        return context;
     }
 
-    private ServletContext sessionCookieContext(final AtomicReference<Boolean> secureRef) {
-        final SessionCookieConfig sessionCookieConfig = (SessionCookieConfig) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[] { SessionCookieConfig.class }, (proxy, method, args) -> {
-                    if ("setSecure".equals(method.getName())) {
-                        secureRef.set((Boolean) args[0]);
-                        return null;
-                    }
-                    return defaultReturn(method);
-                });
-        final ServletContext servletContext = (ServletContext) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[] { ServletContext.class }, (proxy, method, args) -> {
-                    if ("getSessionCookieConfig".equals(method.getName())) {
-                        return sessionCookieConfig;
-                    }
-                    return defaultReturn(method);
-                });
-        return servletContext;
-    }
-
-    private FessConfig createSessionCookieSecureConfig(final String secureValue) {
+    /** A configuration with the values that an installation set in fess_config.properties before 15.11. */
+    private static FessConfig legacySessionConfig(final String secure, final String trackingModes) {
         return new FessConfig.SimpleImpl() {
             private static final long serialVersionUID = 1L;
 
             @Override
-            public String getSessionCookieSecure() {
-                return secureValue;
-            }
-
-            @Override
-            public String getSessionTrackingModes() {
-                return "cookie";
+            public String getOrDefault(final String propertyKey, final String defaultValue) {
+                final String value = switch (propertyKey) {
+                case "session.cookie.secure" -> secure;
+                case "session.tracking.modes" -> trackingModes;
+                default -> null;
+                };
+                return value != null ? value : defaultValue;
             }
         };
+    }
+
+    /** Records what is changed on a servlet context. */
+    private class SessionContext {
+        private final AtomicReference<Boolean> secure = new AtomicReference<>();
+
+        private final AtomicReference<Object> trackingModes = new AtomicReference<>();
+
+        private ServletContext servletContext() {
+            final SessionCookieConfig sessionCookieConfig = (SessionCookieConfig) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] { SessionCookieConfig.class }, (proxy, method, args) -> {
+                        if ("setSecure".equals(method.getName())) {
+                            secure.set((Boolean) args[0]);
+                            return null;
+                        }
+                        return defaultReturn(method);
+                    });
+            return (ServletContext) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { ServletContext.class },
+                    (proxy, method, args) -> {
+                        if ("getSessionCookieConfig".equals(method.getName())) {
+                            return sessionCookieConfig;
+                        }
+                        if ("setSessionTrackingModes".equals(method.getName())) {
+                            trackingModes.set(args[0]);
+                        }
+                        return defaultReturn(method);
+                    });
+        }
     }
 
     private Object defaultReturn(final Method method) {

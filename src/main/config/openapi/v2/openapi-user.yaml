@@ -1914,7 +1914,7 @@ components:
         `POST /auth/passkey/login/verify`, which also rotate the session id,
         so a client must keep the cookie of the login response. It is
         `HttpOnly`; the `Secure` attribute is added when
-        `session.cookie.secure` is enabled, and `SameSite` defaults to `Lax`
+        `tomcat.sessionCookieSecure` is enabled, and `SameSite` defaults to `Lax`
         (`tomcat.sameSiteCookies`). The name is `JSESSIONID` unless
         `tomcat.sessionCookieName` sets another one. It does not change when sessions are
         kept in the search engine (`FESS_SESSION_STORE`). `POST /auth/logout`

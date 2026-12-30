@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -89,22 +90,27 @@ public class FessPrepareFilter extends LastaPrepareFilter {
     }
 
     /**
-     * Configures the session cookie ({@code JSESSIONID}) on the given servlet context.
-     * Applies the configured session tracking modes and, when {@code session.cookie.secure}
-     * is enabled, adds the {@code Secure} attribute (recommended for HTTPS deployments).
-     * Must be called while the servlet context is still starting (i.e. before it becomes
-     * available), which is the only state in which {@link SessionCookieConfig} may be mutated.
+     * Applies {@code session.cookie.secure} and {@code session.tracking.modes} of {@code fess_config.properties}, where
+     * they were set before {@code tomcat_config.properties} took them over as {@code tomcat.sessionCookieSecure} and
+     * {@code tomcat.sessionTrackingModes}, which {@code FessBoot} applies. An installation that still sets them keeps its
+     * behavior. Must be called while the servlet context is still starting (i.e. before it becomes available), which is
+     * the only state in which {@link SessionCookieConfig} may be mutated.
      *
      * @param servletContext the servlet context to configure
-     * @param fessConfig the configuration holding the session cookie settings
+     * @param fessConfig the configuration that may still hold the old settings
      */
     protected void configureSessionCookie(final ServletContext servletContext, final FessConfig fessConfig) {
         // first, so that a tracking mode that cannot be read does not leave the cookie without it
         if (fessConfig.isSessionCookieSecureEnabled()) {
+            logger.warn("session.cookie.secure is deprecated. Set tomcat.sessionCookieSecure=true in tomcat_config.properties instead.");
             servletContext.getSessionCookieConfig().setSecure(true);
         }
-        servletContext.setSessionTrackingModes(
-                fessConfig.getSessionTrackingModesAsSet().stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
+        final Set<String> trackingModes = fessConfig.getSessionTrackingModesAsSet();
+        // "cookie" is what fess_config.properties shipped and what web.xml says, so it must not override the new setting
+        if (!trackingModes.isEmpty() && !trackingModes.equals(Set.of("COOKIE"))) {
+            logger.warn("session.tracking.modes is deprecated. Set tomcat.sessionTrackingModes in tomcat_config.properties instead.");
+            servletContext.setSessionTrackingModes(trackingModes.stream().map(SessionTrackingMode::valueOf).collect(Collectors.toSet()));
+        }
     }
 
     /**

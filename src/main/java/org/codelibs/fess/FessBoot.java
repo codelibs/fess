@@ -20,12 +20,18 @@ package org.codelibs.fess;
 import java.io.File;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import jakarta.servlet.SessionTrackingMode;
 
 import org.apache.catalina.Container;
 import org.apache.catalina.Context;
@@ -121,6 +127,12 @@ public class FessBoot extends TomcatBoot {
 
     /** Key of the tomcat configuration file that sets the name of the session cookie */
     protected static final String SESSION_COOKIE_NAME_KEY = "tomcat.sessionCookieName";
+
+    /** The key of the tomcat configuration that adds the {@code Secure} attribute to the session cookie. */
+    protected static final String SESSION_COOKIE_SECURE_KEY = "tomcat.sessionCookieSecure";
+
+    /** The key of the tomcat configuration for the session tracking modes. */
+    protected static final String SESSION_TRACKING_MODES_KEY = "tomcat.sessionTrackingModes";
 
     /** The longest session timeout in minutes: Tomcat keeps it in seconds in an int, where a longer one overflows */
     protected static final int MAX_SESSION_TIMEOUT = Integer.MAX_VALUE / 60;
@@ -453,9 +465,10 @@ public class FessBoot extends TomcatBoot {
     }
 
     /**
-     * Sets the session timeout ({@code tomcat.sessionTimeout}, in minutes) and the name of the session cookie
-     * ({@code tomcat.sessionCookieName}). Each is read from the system property of that name, or else from the
-     * tomcat configuration file. A value that cannot be used is reported and the default stays.
+     * Sets the session timeout ({@code tomcat.sessionTimeout}, in minutes), the name of the session cookie
+     * ({@code tomcat.sessionCookieName}), its {@code Secure} attribute ({@code tomcat.sessionCookieSecure}) and the
+     * tracking modes ({@code tomcat.sessionTrackingModes}). Each is read from the system property of that name, or else
+     * from the tomcat configuration file. A value that cannot be used is reported and the default stays.
      *
      * @param context the web application context
      * @param props the tomcat configuration, or {@code null} when there is none
@@ -472,9 +485,8 @@ public class FessBoot extends TomcatBoot {
             if (minutes > 0 && minutes <= MAX_SESSION_TIMEOUT) {
                 context.setSessionTimeout(minutes);
             } else {
-                Logger.getLogger(FessBoot.class.getName())
-                        .warning(SESSION_TIMEOUT_KEY + " must be a number of minutes from 1 to " + MAX_SESSION_TIMEOUT + ", but it is '"
-                                + timeout + "': using " + context.getSessionTimeout());
+                warnSessionSetting(SESSION_TIMEOUT_KEY + " must be a number of minutes from 1 to " + MAX_SESSION_TIMEOUT + ", but it is '"
+                        + timeout + "': using " + context.getSessionTimeout());
             }
         }
         final String cookieName = getSessionSetting(props, SESSION_COOKIE_NAME_KEY);
@@ -483,10 +495,39 @@ public class FessBoot extends TomcatBoot {
                 // the servlet API's setting, which SessionCookieProcessor reads; the context's own name is not seen by it
                 context.getServletContext().getSessionCookieConfig().setName(cookieName);
             } else {
-                Logger.getLogger(FessBoot.class.getName())
-                        .warning(SESSION_COOKIE_NAME_KEY + " is not a cookie name, so it is ignored: '" + cookieName + "'");
+                warnSessionSetting(SESSION_COOKIE_NAME_KEY + " is not a cookie name, so it is ignored: '" + cookieName + "'");
             }
         }
+        final String cookieSecure = getSessionSetting(props, SESSION_COOKIE_SECURE_KEY);
+        if (cookieSecure != null) {
+            if (Boolean.TRUE.toString().equalsIgnoreCase(cookieSecure)) {
+                context.getServletContext().getSessionCookieConfig().setSecure(true);
+            } else if (!Boolean.FALSE.toString().equalsIgnoreCase(cookieSecure)) {
+                warnSessionSetting(SESSION_COOKIE_SECURE_KEY + " must be true or false, so it is ignored: '" + cookieSecure + "'");
+            }
+        }
+        final String trackingModes = getSessionSetting(props, SESSION_TRACKING_MODES_KEY);
+        if (trackingModes != null) {
+            try {
+                final Set<SessionTrackingMode> modes = Arrays.stream(trackingModes.split(","))
+                        .map(String::trim)
+                        .filter(mode -> !mode.isEmpty())
+                        .map(mode -> SessionTrackingMode.valueOf(mode.toUpperCase(Locale.ROOT)))
+                        .collect(Collectors.toSet());
+                if (modes.isEmpty()) {
+                    // no mode at all would end session tracking, and with it the login
+                    throw new IllegalArgumentException("no mode");
+                }
+                context.getServletContext().setSessionTrackingModes(modes);
+            } catch (final IllegalArgumentException e) {
+                warnSessionSetting(SESSION_TRACKING_MODES_KEY + " must be a list of cookie, url and ssl that Tomcat accepts, so it is "
+                        + "ignored: '" + trackingModes + "' (" + e.getMessage() + ")");
+            }
+        }
+    }
+
+    private static void warnSessionSetting(final String message) {
+        Logger.getLogger(FessBoot.class.getName()).warning(message);
     }
 
     private static String getSessionSetting(final Properties props, final String key) {
