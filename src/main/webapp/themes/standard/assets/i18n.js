@@ -1,4 +1,4 @@
-// Bootstrap theme i18n loader. Resolves the runtime locale once at boot: the server's
+// Standard theme i18n loader. Resolves the runtime locale once at boot: the server's
 // ui_locale (?browser_lang=, session, Accept-Language — as on the JSP pages), then
 // navigator.language, each by exact or primary-subtag match, then English (spec §4.6).
 

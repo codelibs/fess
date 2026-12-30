@@ -294,7 +294,7 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_activeTheme_includedInPayloadWhenThemeRegistryHasActiveStaticTheme() throws Exception {
+    public void test_activeTheme_includedInPayloadWhenThemeRegistryHasActiveTheme() throws Exception {
         // ThemeRegistry is not bound in test_app.xml. ComponentUtil.getComponent(class) first
         // asks Lasta DI; on ComponentNotFoundException it falls back to its componentMap,
         // which ComponentUtil.register(...) writes into. Registering a stub here under the
@@ -304,7 +304,7 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
                 "apiVersion: fess.codelibs.org/v1", //
                 "kind: StaticTheme", //
                 "name: bootstrap", //
-                "displayName: \"Bootstrap Theme\"", //
+                "displayName: \"Standard Theme\"", //
                 "version: \"1.2.3\"", //
                 "supportedLocales: [\"en\", \"ja\"]");
         final org.codelibs.fess.theme.ThemeManifest manifest = org.codelibs.fess.theme.ThemeManifest
@@ -331,10 +331,10 @@ public class UiConfigHandlerTest extends UnitFessTestCase {
             // The theme block now carries the manifest fields the handler is supposed to surface,
             // proving the active-theme branch of UiConfigHandler.handle ran.
             assertTrue(body.contains("\"name\":\"bootstrap\""), body);
-            assertTrue(body.contains("\"display_name\":\"Bootstrap Theme\""), body);
+            assertTrue(body.contains("\"display_name\":\"Standard Theme\""), body);
             assertTrue(body.contains("\"version\":\"1.2.3\""), body);
             // site_name should now reflect the manifest's display_name (handler line ~119).
-            assertTrue(body.contains("\"site_name\":\"Bootstrap Theme\""), body);
+            assertTrue(body.contains("\"site_name\":\"Standard Theme\""), body);
         } finally {
             // Reset to a known empty-registry state so neighbors that don't bring their own
             // stub still see deterministic behavior.

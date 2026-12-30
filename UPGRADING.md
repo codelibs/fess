@@ -84,6 +84,12 @@ delete it (`fess.log` warns about it if it still has its `theme.yml`). Check the
 [fess-themes](https://github.com/codelibs/fess-themes); only the bundled `standard` theme comes with the
 distribution. Install the 15.11 build of each such theme
 (`bin/fess-setup install theme <name>`, or "System" > "Theme" > "Install" with the newest version in the list).
+
+**The theme classes no longer have `Static` in their names.** `StaticThemeFilter`, `StaticThemeResponder` and
+`StaticThemeInstaller` are now `ThemeFilter`, `ThemeResponder` and `ThemeInstaller`, and the components
+`staticThemeResponder` and `staticThemeInstaller` are now `themeResponder` and `themeInstaller`. If a plugin, a logger
+setting or a `web.xml` of your own uses an old name, change it. Theme files need no change: `kind: StaticTheme` in
+`theme.yml` stays as it is.
 With a 15.10 theme left in place:
 
 - with result collapsing enabled, the link to the rest of a group is missing (while `query.collapse.inner.hits.name`

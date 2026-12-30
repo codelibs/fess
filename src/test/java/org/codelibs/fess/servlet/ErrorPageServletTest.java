@@ -31,9 +31,9 @@ import java.util.regex.Pattern;
 import org.codelibs.core.misc.Tuple3;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.mylasta.direction.FessConfig;
-import org.codelibs.fess.theme.StaticThemeResponder;
 import org.codelibs.fess.theme.Theme;
 import org.codelibs.fess.theme.ThemeRegistry;
+import org.codelibs.fess.theme.ThemeResponder;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.utflute.mocklet.MockletHttpServletRequest;
@@ -57,7 +57,7 @@ import jakarta.servlet.http.Part;
 /**
  * Tests for {@link ErrorPageServlet}. Drives {@code service()} directly with stub request,
  * response, registry and responder implementations, so no DI container is needed (mirrors
- * {@code StaticThemeFilterTest}'s stubbing approach). {@code resolveVirtualHostKey} is tested
+ * {@code ThemeFilterTest}'s stubbing approach). {@code resolveVirtualHostKey} is tested
  * separately below, against a real {@code FessConfig} and mocklet request.
  */
 public class ErrorPageServletTest extends UnitFessTestCase {
@@ -124,7 +124,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final StubRegistry registry = new StubRegistry(THEME);
         servlet.setThemeRegistry(registry);
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 404);
         req.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/search");
@@ -150,7 +150,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 401);
         req.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/search");
@@ -167,7 +167,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 404);
         req.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/search");
@@ -183,7 +183,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 404);
         req.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/search");
@@ -204,7 +204,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 401);
         req.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/search");
@@ -227,7 +227,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 500);
         req.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/admin/webconfig/");
@@ -277,7 +277,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.FORWARD);
         req.header = "text/html";
         final StubResponse res = new StubResponse();
@@ -296,7 +296,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.FORWARD);
         req.header = "text/html";
         final StubResponse res = new StubResponse();
@@ -312,7 +312,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         // No ERROR_STATUS_CODE attribute set at all.
         req.header = "text/html";
@@ -327,7 +327,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(null));
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 404);
         req.header = "text/html";
@@ -345,7 +345,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(THEME));
         final StubResponder responder = new StubResponder(false);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 500);
         req.header = "text/html";
@@ -365,7 +365,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new ThrowingRegistry());
         final StubResponder responder = new StubResponder(true);
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 503);
         req.header = "text/html";
@@ -412,7 +412,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
                 throw new IllegalStateException("partial theme write failed after headers were already sent");
             }
         };
-        servlet.setStaticThemeResponder(responder);
+        servlet.setThemeResponder(responder);
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         req.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 500);
         req.header = "text/html";
@@ -428,7 +428,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
     public void test_service_minimalHtmlCarriesNoScriptAndLocksTheCsp() throws Exception {
         final ErrorPageServlet servlet = new ErrorPageServlet();
         servlet.setThemeRegistry(new StubRegistry(null));
-        servlet.setStaticThemeResponder(new StubResponder(true));
+        servlet.setThemeResponder(new StubResponder(true));
         final StubRequest req = new StubRequest(DispatcherType.ERROR);
         // 401, not 404: also pins that the page text is paired with the *displayed* code (403
         // Forbidden.), not the real status's meaning (401 Bad Authentication.) -- a status where
@@ -629,7 +629,7 @@ public class ErrorPageServletTest extends UnitFessTestCase {
         }
     }
 
-    static class StubResponder extends StaticThemeResponder {
+    static class StubResponder extends ThemeResponder {
         private final boolean answers;
         boolean called;
         Theme lastTheme;

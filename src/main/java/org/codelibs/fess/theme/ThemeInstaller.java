@@ -75,17 +75,17 @@ import jakarta.annotation.Resource;
  *       {@link #cleanupOldAtticDirs(Path)}; it is no longer eagerly deleted.</li>
  * </ol>
  */
-public class StaticThemeInstaller {
+public class ThemeInstaller {
 
     /**
      * Default constructor. Configured limits are read from {@link FessConfig}
      * during {@link #init()}; falls back to built-in defaults when DI is absent.
      */
-    public StaticThemeInstaller() {
+    public ThemeInstaller() {
         // default constructor for DI
     }
 
-    private static final Logger logger = LogManager.getLogger(StaticThemeInstaller.class);
+    private static final Logger logger = LogManager.getLogger(ThemeInstaller.class);
 
     /** Injected Fess configuration used to resolve limits and the themes directory. */
     @Resource

@@ -711,7 +711,7 @@ public class Constants extends CoreLibConstants {
     public static final String NOTIFICATION_ADVANCE_SEARCH = "notification.advance.search";
 
     // ============================================================
-    // Static Theme Configuration
+    // Theme Configuration
     // ============================================================
 
     /** System property key of the theme settings: key=value lines passed to the active theme. */

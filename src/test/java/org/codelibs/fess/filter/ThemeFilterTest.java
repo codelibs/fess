@@ -27,10 +27,10 @@ import java.util.Optional;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
-import org.codelibs.fess.theme.StaticThemeResponder;
 import org.codelibs.fess.theme.Theme;
 import org.codelibs.fess.theme.ThemeManifest;
 import org.codelibs.fess.theme.ThemeRegistry;
+import org.codelibs.fess.theme.ThemeResponder;
 import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
@@ -49,15 +49,15 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpUpgradeHandler;
 import jakarta.servlet.http.Part;
 
-public class StaticThemeFilterTest extends UnitFessTestCase {
+public class ThemeFilterTest extends UnitFessTestCase {
 
     @Test
-    public void test_passesThroughWhenNoActiveStaticTheme() throws Exception {
+    public void test_passesThroughWhenNoActiveTheme() throws Exception {
         final StubRegistry reg = new StubRegistry(null);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/search");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -68,12 +68,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_passesThroughForAdminPath() throws Exception {
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/admin/dashboard");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -84,12 +84,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_passesThroughForApi() throws Exception {
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/api/v1/health");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -103,15 +103,15 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // A theme is plain files, so a JSP under /themes/ must never reach the
         // container's JSP servlet: not for the active theme, not for another theme, not for
         // any method, and not when no theme is active.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        for (final Theme active : new Theme[] { staticTheme, null }) {
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        for (final Theme active : new Theme[] { activeTheme, null }) {
             for (final String method : new String[] { "GET", "HEAD", "POST" }) {
                 for (final String path : new String[] { "/themes/t/x.jsp", "/themes/other/x.jsp", "/themes/other/sub/x.JSPX",
                         "/themes/other/x.jspf" }) {
-                    final StaticThemeFilter f = new StaticThemeFilter();
+                    final ThemeFilter f = new ThemeFilter();
                     f.setThemeRegistry(new StubRegistry(active));
                     final StubResponder stub = new StubResponder();
-                    f.setStaticThemeResponder(stub);
+                    f.setThemeResponder(stub);
                     final StubResponse res = new StubResponse();
                     final StubChain chain = new StubChain();
                     f.doFilter(new StubRequest(method, path), res, chain);
@@ -128,9 +128,9 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_doFilter_matchesServerSidePageOnTheDecodedPath() throws Exception {
         // The container maps the decoded path to a servlet, so the check must use it rather
         // than the raw request URI (an encoded or ;param-suffixed URI decodes to x.jsp).
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(new StubRegistry(null));
-        f.setStaticThemeResponder(new StubResponder());
+        f.setThemeResponder(new StubResponder());
         final StubResponse res = new StubResponse();
         final StubChain chain = new StubChain();
         f.doFilter(new StubRequest("GET", "/%74hemes/other/x.jsp;a=b").withServletPath("/themes/other/x.jsp"), res, chain);
@@ -147,27 +147,27 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         for (final String raw : new String[] { "/themes//alpha/assets/app.js", "/themes/./alpha/assets/app.js",
                 "/x/../themes/alpha/assets/app.js", "/themes/../themes/alpha/assets/app.js", "/themes/alpha;x=1/assets/app.js",
                 "/themes/%61lpha/assets/app.js", "//themes/alpha/assets/app.js" }) {
-            final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
-            final StaticThemeFilter f = new StaticThemeFilter();
-            f.setThemeRegistry(new StubRegistry(staticTheme));
+            final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+            final ThemeFilter f = new ThemeFilter();
+            f.setThemeRegistry(new StubRegistry(activeTheme));
             final StubResponder stub = new StubResponder();
-            f.setStaticThemeResponder(stub);
+            f.setThemeResponder(stub);
             final StubChain chain = new StubChain();
             f.doFilter(new StubRequest("GET", raw).withServletPath(resolved), new StubResponse(), chain);
             assertTrue(stub.servedAsset, raw + " must be served by the responder");
             assertEquals(raw, "assets/app.js", stub.lastAssetPath);
-            assertSame(staticTheme, stub.lastTheme, raw);
+            assertSame(activeTheme, stub.lastTheme, raw);
             assertFalse(chain.called, raw + " must not reach the container");
         }
     }
 
     @Test
     public void test_doFilter_servesAssetUnderAContextPathOnTheResolvedPath() throws Exception {
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
-        final StaticThemeFilter f = new StaticThemeFilter();
-        f.setThemeRegistry(new StubRegistry(staticTheme));
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+        final ThemeFilter f = new ThemeFilter();
+        f.setThemeRegistry(new StubRegistry(activeTheme));
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubChain chain = new StubChain();
         f.doFilter(new StubRequest("GET", "/fess/themes//alpha/assets/app.js").withContextPath("/fess")
                 .withServletPath("/themes/alpha/assets/app.js"), new StubResponse(), chain);
@@ -180,10 +180,10 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_doFilter_servesUiPathOnTheResolvedPath() throws Exception {
         // A path parameter or an encoded character does not make /search another route.
         for (final String raw : new String[] { "/search;jsessionid=abc", "/%73earch", "/x/../search" }) {
-            final StaticThemeFilter f = new StaticThemeFilter();
+            final ThemeFilter f = new ThemeFilter();
             f.setThemeRegistry(new StubRegistry(new Theme("t", Paths.get("/tmp/t"), null)));
             final StubResponder stub = new StubResponder();
-            f.setStaticThemeResponder(stub);
+            f.setThemeResponder(stub);
             final StubChain chain = new StubChain();
             f.doFilter(new StubRequest("GET", raw).withServletPath("/search"), new StubResponse(), chain);
             assertTrue(stub.servedIndex, raw);
@@ -196,7 +196,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_doFilter_answersPrivateThemeFileWith404UnderEverySpelling() throws Exception {
         // theme.yml, README.md, dotfiles, ... are refused whatever the spelling of the URI, the
         // method, and whether the theme is the active one, an inactive one or there is none.
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
         final String[][] cases = { //
                 { "/themes/alpha/theme.yml", "/themes/alpha/theme.yml" }, //
                 { "/themes//alpha/theme.yml", "/themes/alpha/theme.yml" }, //
@@ -220,13 +220,13 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
                 { "/themes/%2eattic-alpha-1-1a2b3c4d/index.html", "/themes/.attic-alpha-1-1a2b3c4d/index.html" }, //
                 { "/themes/beta/.git/config", "/themes/beta/.git/config" }, //
                 { "/Themes/beta/Theme.YML", "/Themes/beta/Theme.YML" } };
-        for (final Theme active : new Theme[] { staticTheme, null }) {
+        for (final Theme active : new Theme[] { activeTheme, null }) {
             for (final String method : new String[] { "GET", "HEAD", "POST" }) {
                 for (final String[] c : cases) {
-                    final StaticThemeFilter f = new StaticThemeFilter();
+                    final ThemeFilter f = new ThemeFilter();
                     f.setThemeRegistry(new StubRegistry(active));
                     final StubResponder stub = new StubResponder();
-                    f.setStaticThemeResponder(stub);
+                    f.setThemeResponder(stub);
                     final StubResponse res = new StubResponse();
                     final StubChain chain = new StubChain();
                     f.doFilter(new StubRequest(method, c[0]).withServletPath(c[1]), res, chain);
@@ -243,13 +243,13 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_doFilter_privateFileCheckLeavesOtherPathsAlone() throws Exception {
         // Negative control: the same file names outside /themes/, and ordinary files inside it,
         // are not refused by this check.
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
         for (final String path : new String[] { "/docs/README.md", "/admin/theme.yml", "/docs/.attic-x/index.html",
                 "/themes/beta/assets/app.js", "/themes/beta/assets/v1.2/app.min.js", "/themes/beta/dot.dir/a..b.js", "/themes/beta/",
                 "/themes/beta" }) {
-            final StaticThemeFilter f = new StaticThemeFilter();
-            f.setThemeRegistry(new StubRegistry(staticTheme));
-            f.setStaticThemeResponder(new StubResponder());
+            final ThemeFilter f = new ThemeFilter();
+            f.setThemeRegistry(new StubRegistry(activeTheme));
+            f.setThemeResponder(new StubResponder());
             final StubResponse res = new StubResponse();
             final StubChain chain = new StubChain();
             f.doFilter(new StubRequest("GET", path), res, chain);
@@ -261,48 +261,48 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     @Test
     public void test_resolveRequestPath() {
         assertEquals("/themes/t/x.js",
-                StaticThemeFilter.resolveRequestPath(new StubRequest("GET", "/themes//t/./x.js").withServletPath("/themes/t/x.js")));
+                ThemeFilter.resolveRequestPath(new StubRequest("GET", "/themes//t/./x.js").withServletPath("/themes/t/x.js")));
         assertEquals("/themes/t/x.js",
-                StaticThemeFilter.resolveRequestPath(new StubRequest("GET", "/fess/themes/t/x.js").withContextPath("/fess")));
+                ThemeFilter.resolveRequestPath(new StubRequest("GET", "/fess/themes/t/x.js").withContextPath("/fess")));
         // No servlet path from the container: the raw URI without the context path.
-        assertEquals("/themes/t/x.js", StaticThemeFilter
-                .resolveRequestPath(new StubRequest("GET", "/fess/themes/t/x.js").withContextPath("/fess").withServletPath("")));
+        assertEquals("/themes/t/x.js",
+                ThemeFilter.resolveRequestPath(new StubRequest("GET", "/fess/themes/t/x.js").withContextPath("/fess").withServletPath("")));
     }
 
     @Test
     public void test_isPrivateThemeFile() {
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/themes/t/theme.yml"));
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/themes/t/README.md"));
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/themes/t/a/b/.env"));
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/THEMES/t/LICENSE"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/themes/t/theme.yml"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/themes/t/README.md"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/themes/t/a/b/.env"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/THEMES/t/LICENSE"));
         // A file below a directory whose name starts with a dot is private too: the .attic- and
         // .staging- directories the theme installers keep next to the themes.
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/themes/.attic-t-1760000000000-1a2b3c4d/index.html"));
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/themes/.attic-t-1760000000000-1a2b3c4d/"));
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/themes/.attic-t-1760000000000-1a2b3c4d"));
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/themes/.staging-0a1b2c3d/content/assets/app.js"));
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/themes/t/a/.hidden/b/app.js"));
-        assertTrue(StaticThemeFilter.isPrivateThemeFile("/THEMES/.ATTIC-t/index.html"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile("/themes/t/assets/app.js"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile("/themes/t/"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile("/themes/"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile("/themes/t/assets/v1.2/app.min.js"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile("/themes/t/dot.dir/a..b.js"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile("/docs/.attic-t/index.html"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile("/docs/README.md"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile("/theme.yml"));
-        assertFalse(StaticThemeFilter.isPrivateThemeFile(""));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/themes/.attic-t-1760000000000-1a2b3c4d/index.html"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/themes/.attic-t-1760000000000-1a2b3c4d/"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/themes/.attic-t-1760000000000-1a2b3c4d"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/themes/.staging-0a1b2c3d/content/assets/app.js"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/themes/t/a/.hidden/b/app.js"));
+        assertTrue(ThemeFilter.isPrivateThemeFile("/THEMES/.ATTIC-t/index.html"));
+        assertFalse(ThemeFilter.isPrivateThemeFile("/themes/t/assets/app.js"));
+        assertFalse(ThemeFilter.isPrivateThemeFile("/themes/t/"));
+        assertFalse(ThemeFilter.isPrivateThemeFile("/themes/"));
+        assertFalse(ThemeFilter.isPrivateThemeFile("/themes/t/assets/v1.2/app.min.js"));
+        assertFalse(ThemeFilter.isPrivateThemeFile("/themes/t/dot.dir/a..b.js"));
+        assertFalse(ThemeFilter.isPrivateThemeFile("/docs/.attic-t/index.html"));
+        assertFalse(ThemeFilter.isPrivateThemeFile("/docs/README.md"));
+        assertFalse(ThemeFilter.isPrivateThemeFile("/theme.yml"));
+        assertFalse(ThemeFilter.isPrivateThemeFile(""));
     }
 
     @Test
     public void test_doFilter_passesThroughStaticFileOfInactiveTheme() throws Exception {
         // Only server-side pages are stopped; a plain file of a theme that is not active
         // still passes through to the container as before.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StaticThemeFilter f = new StaticThemeFilter();
-        f.setThemeRegistry(new StubRegistry(staticTheme));
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final ThemeFilter f = new ThemeFilter();
+        f.setThemeRegistry(new StubRegistry(activeTheme));
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubResponse res = new StubResponse();
         final StubChain chain = new StubChain();
         f.doFilter(new StubRequest("GET", "/themes/other/app.js"), res, chain);
@@ -315,12 +315,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // HEAD must be served exactly like GET: same allowlist match, same serveIndex call.
         // The container (Tomcat) is responsible for discarding the response body for HEAD --
         // this unit test only proves the filter itself does not special-case HEAD as pass-through.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("HEAD", "/search");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -334,12 +334,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_doFilter_servesAdvancePath() throws Exception {
         // /advance joins THEME_UI_PREFIXES: GET /advance is served by the theme (the SPA routes
         // it); only /search/advance was previously allowlisted via the /search prefix.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/advance");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -356,12 +356,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // Use /help (rather than /search, already covered by the renamed
         // test_doFilter_ignoresSpaFallbackForUiPaths below) to broaden path coverage.
         final ThemeManifest manifest = buildManifest(false);
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/help");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -373,12 +373,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_passesThroughPostRequests() throws Exception {
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("POST", "/login");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -389,19 +389,19 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_servesIndexForUiPath() throws Exception {
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/search");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
         // The filter serves the SPA index directly in place (no forward).
         assertTrue(stub.servedIndex);
         assertEquals("/search", stub.lastRequestPath);
-        assertSame(staticTheme, stub.lastTheme);
+        assertSame(activeTheme, stub.lastTheme);
         assertNull(req.forwardedTo, "Must not forward; serve index in place");
         // chain should NOT have been called
         assertEquals(false, chain.called);
@@ -412,36 +412,36 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // Regression: GET "/" with an active theme (default spaFallback) must be
         // served in place (serveIndex), NOT redirected/forwarded. This was the originally
         // reported bug -- the root path must keep its URI and render the SPA entry.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
         assertTrue(stub.servedIndex, "/ must be served as the SPA index");
         assertEquals("/", stub.lastRequestPath);
-        assertSame(staticTheme, stub.lastTheme);
+        assertSame(activeTheme, stub.lastTheme);
         assertNull(req.forwardedTo, "/ must not be forwarded");
         assertFalse(chain.called, "chain must not be called for /");
     }
 
     @Test
     public void test_servesAssetForMatchingThemeAssetPath() throws Exception {
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/themes/alpha/assets/app.js");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
         assertTrue(stub.servedAsset);
         assertEquals("assets/app.js", stub.lastAssetPath);
-        assertSame(staticTheme, stub.lastTheme);
+        assertSame(activeTheme, stub.lastTheme);
         assertNull(req.forwardedTo, "Must not forward; serve asset in place");
         assertEquals(false, chain.called);
     }
@@ -449,12 +449,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     @Test
     public void test_passesThroughForNonMatchingThemeAssetPath() throws Exception {
         // Active theme is "alpha"; request is for "beta" assets -- pass through
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/themes/beta/assets/app.js");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -466,12 +466,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_passesThroughForJspThemeAssetPaths() throws Exception {
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         for (final String uri : new String[] { "/css/simple/style.css", "/js/simple/app.js", "/images/simple/logo.png" }) {
             final StubRequest req = new StubRequest("GET", uri);
             final StubChain chain = new StubChain();
@@ -487,12 +487,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // /login still relies on Fess JSP forms and must always pass through.
         // /error, /help, /profile and /chat are now served as the SPA index when a static
         // theme is active (see test_servesIndexForErrorHelpProfileAndChatPaths below).
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         for (final String uri : new String[] { //
                 "/login", "/login/", "/login/login" }) {
             final StubRequest req = new StubRequest("GET", uri);
@@ -509,14 +509,14 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_servesIndexForErrorHelpProfileAndChatPaths() throws Exception {
         // /error/*, /help, /profile and /chat are SPA routes when a theme is active.
         // The SPA reads the pathname and renders the appropriate error, help, profile or chat page.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         for (final String uri : new String[] { //
                 "/error/notFound", "/help", "/profile", "/chat" }) {
             final StubResponder stub = new StubResponder();
-            f.setStaticThemeResponder(stub);
+            f.setThemeResponder(stub);
             final StubRequest req = new StubRequest("GET", uri);
             final StubChain chain = new StubChain();
             f.doFilter(req, new StubResponse(), chain);
@@ -532,12 +532,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // Query strings (e.g. /error/notFound?url=...) must not affect routing:
         // getRequestURI() strips the query string per the Servlet spec, so a request
         // to /error/notFound?url=... still serves the SPA index.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubRequest req = new StubRequest("GET", "/error/notFound");
         final StubChain chain = new StubChain();
         f.doFilter(req, new StubResponse(), chain);
@@ -552,12 +552,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // Guard: non-HttpServletRequest must be forwarded to the chain without
         // triggering a ClassCastException. This exercises the defensive cast guard
         // added for cross-context or non-HTTP dispatch scenarios.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
 
         // A plain ServletRequest/ServletResponse that is NOT an HttpServletRequest.
         final StubChain chain = new StubChain();
@@ -579,9 +579,9 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // through to ComponentUtil.getThemeRegistry(), which throws in the slim test
         // harness. The first failure is a WARN carrying the exception; later requests that
         // hit the same failure add nothing at WARN no matter how many arrive.
-        final LogCapturingAppender appender = LogCapturingAppender.attach(StaticThemeFilter.class.getName(), Level.INFO);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ThemeFilter.class.getName(), Level.INFO);
         try {
-            final StaticThemeFilter f = new StaticThemeFilter();
+            final ThemeFilter f = new ThemeFilter();
             for (int i = 0; i < 5; i++) {
                 final StubChain chain = new StubChain();
                 f.doFilter(new StubRequest("GET", "/search"), new StubResponse(), chain);
@@ -594,7 +594,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
             // What was reported is remembered JVM-wide (a redeploy reloads the class and starts
             // over), so another filter instance does not report the same failure again.
-            new StaticThemeFilter().doFilter(new StubRequest("GET", "/search"), new StubResponse(), new StubChain());
+            new ThemeFilter().doFilter(new StubRequest("GET", "/search"), new StubResponse(), new StubChain());
             org.junit.jupiter.api.Assertions.assertEquals(1, eventsAbout(appender, Level.WARN, "ThemeRegistry").size());
         } finally {
             appender.detach();
@@ -603,9 +603,9 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_registryUnavailable_laterFailuresDegradeToDebug() throws Exception {
-        final LogCapturingAppender appender = LogCapturingAppender.attach(StaticThemeFilter.class.getName(), Level.DEBUG);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ThemeFilter.class.getName(), Level.DEBUG);
         try {
-            final StaticThemeFilter f = new StaticThemeFilter();
+            final ThemeFilter f = new ThemeFilter();
             for (int i = 0; i < 3; i++) {
                 f.doFilter(new StubRequest("GET", "/search"), new StubResponse(), new StubChain());
             }
@@ -620,14 +620,14 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_eachComponentLookupFailureIsWarnedOnceIndependently() throws Exception {
-        final LogCapturingAppender appender = LogCapturingAppender.attach(StaticThemeFilter.class.getName(), Level.INFO);
+        final LogCapturingAppender appender = LogCapturingAppender.attach(ThemeFilter.class.getName(), Level.INFO);
         try {
-            final StaticThemeFilter f = new StaticThemeFilter();
+            final ThemeFilter f = new ThemeFilter();
             // Nothing injected: only the ThemeRegistry lookup is reached, and it fails.
             for (int i = 0; i < 3; i++) {
                 f.doFilter(new StubRequest("GET", "/search"), new StubResponse(), new StubChain());
             }
-            // An active theme but no responder: the VirtualHostHelper and StaticThemeResponder
+            // An active theme but no responder: the VirtualHostHelper and ThemeResponder
             // lookups are reached, and fail in the slim test harness. The ThemeRegistry latch
             // having been used up must not silence them.
             f.setThemeRegistry(new StubRegistry(new Theme("t", Paths.get("/tmp/t"), null)));
@@ -636,7 +636,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
                 f.doFilter(new StubRequest("GET", "/search"), new StubResponse(), chain);
                 assertTrue(chain.called, "filter must pass through when the responder is unavailable");
             }
-            for (final String component : new String[] { "ThemeRegistry", "VirtualHostHelper", "StaticThemeResponder" }) {
+            for (final String component : new String[] { "ThemeRegistry", "VirtualHostHelper", "ThemeResponder" }) {
                 final List<LogEvent> warns = eventsAbout(appender, Level.WARN, component);
                 org.junit.jupiter.api.Assertions.assertEquals(1, warns.size(),
                         component + " must WARN exactly once: " + appender.warnings());
@@ -666,12 +666,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // (Previously, spaFallback=false made the filter pass allowlisted UI requests through
         // to the original Fess routes; that behavior is gone.)
         final ThemeManifest manifest = buildManifest(false);
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
 
         // Allowlisted UI request; spaFallback=false is ignored.
         final StubRequest req = new StubRequest("GET", "/search");
@@ -690,12 +690,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // Symmetric test: when manifest.spaFallback=true (explicit), an allowlisted UI
         // request must be served the SPA index.
         final ThemeManifest manifest = buildManifest(true);
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
 
         final StubRequest req = new StubRequest("GET", "/search");
         final StubChain chain = new StubChain();
@@ -716,12 +716,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // /cache, /chat) are served as the SPA entry; everything else (e.g. /foo, /bar)
         // is a Fess route.
         final ThemeManifest manifest = buildManifest(true);
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
 
         for (final String uri : new String[] { "/foo", "/bar" }) {
             final StubRequest req = new StubRequest("GET", uri);
@@ -740,12 +740,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // be served as assets -- the spaFallback flag only governs non-asset SPA
         // routing, not static asset delivery.
         final ThemeManifest manifest = buildManifest(false);
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), manifest);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
 
         final StubRequest req = new StubRequest("GET", "/themes/alpha/assets/app.js");
         final StubChain chain = new StubChain();
@@ -764,13 +764,13 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // It must be served as the SPA index, not passed through to the legacy
         // CacheAction. The /api/v2/cache/ REST endpoint is unaffected because /api/
         // is not an allowlisted UI path and therefore passes through to Fess.
-        final Theme staticTheme = new Theme("t", Paths.get("/tmp/t"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         for (final String uri : new String[] { "/cache/", "/cache" }) {
             final StubResponder stub = new StubResponder();
-            f.setStaticThemeResponder(stub);
+            f.setThemeResponder(stub);
             final StubRequest req = new StubRequest("GET", uri);
             final StubChain chain = new StubChain();
             f.doFilter(req, new StubResponse(), chain);
@@ -785,12 +785,12 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_spaFallbackDefault_isTrue_whenManifestIsNull() throws Exception {
         // Theme with null manifest (stub with no manifest) falls back to the
         // default spaFallback=true behavior via orElse(true) in the filter.
-        final Theme staticTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
-        final StubRegistry reg = new StubRegistry(staticTheme);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final Theme activeTheme = new Theme("alpha", Paths.get("/tmp/alpha"), null);
+        final StubRegistry reg = new StubRegistry(activeTheme);
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(reg);
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
 
         final StubRequest req = new StubRequest("GET", "/search");
         final StubChain chain = new StubChain();
@@ -805,7 +805,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_legacyNextPage_redirectsToSearchWithStart() throws Exception {
-        final StaticThemeFilter f = filterWithActiveTheme(null);
+        final ThemeFilter f = filterWithActiveTheme(null);
         final StubResponse res = new StubResponse();
         final StubChain chain = new StubChain();
         f.doFilter(new StubRequest("GET", "/search/next").withQuery("q=fess&pn=2&num=20&sdh=abc"), res, chain);
@@ -815,7 +815,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_legacyPaging_followsSearchActionDoMove() {
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final ThemeFilter f = new ThemeFilter();
         assertEquals("/search?q=a&start=0",
                 f.resolveLegacyRedirect(new StubRequest("GET", "/search/prev").withQuery("q=a&pn=1"), "/search/prev"));
         assertEquals("/search?q=a&num=20&start=20",
@@ -832,7 +832,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_legacyPaging_keepsOtherParametersAsSent() {
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final ThemeFilter f = new ThemeFilter();
         assertEquals("/search?q=%E6%A4%9C%E7%B4%A2&fields.label=a&fields.label=b&start=10",
                 f.resolveLegacyRedirect(
                         new StubRequest("GET", "/search/next").withQuery("q=%E6%A4%9C%E7%B4%A2&pn=1&fields.label=a&fields.label=b"),
@@ -841,7 +841,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_legacySearchAndChatClear() {
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final ThemeFilter f = new ThemeFilter();
         assertEquals("/search?q=a&num=20",
                 f.resolveLegacyRedirect(new StubRequest("GET", "/search/search").withQuery("q=a&num=20"), "/search/search"));
         assertEquals("/search", f.resolveLegacyRedirect(new StubRequest("GET", "/search/search/"), "/search/search/"));
@@ -852,7 +852,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_legacyRedirect_keepsTheContextPath() throws Exception {
-        final StaticThemeFilter f = filterWithActiveTheme(null);
+        final ThemeFilter f = filterWithActiveTheme(null);
         final StubResponse res = new StubResponse();
         f.doFilter(new StubRequest("GET", "/fess/search/move").withContextPath("/fess").withQuery("q=a&pn=2"), res, new StubChain());
         assertEquals("/fess/search?q=a&start=10", res.redirectLocation);
@@ -860,9 +860,9 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_legacyUrl_notRedirectedWithoutAnActiveTheme() throws Exception {
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(new StubRegistry(null));
-        f.setStaticThemeResponder(new StubResponder());
+        f.setThemeResponder(new StubResponder());
         final StubResponse res = new StubResponse();
         final StubChain chain = new StubChain();
         f.doFilter(new StubRequest("GET", "/search/next").withQuery("q=a&pn=2"), res, chain);
@@ -878,7 +878,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         // test_doFilter_ignoresSpaFallbackForUiPaths uses.
         // (Previously, spaFallback=false made the filter pass /search/next through to the
         // original Fess route instead of redirecting; that behavior is gone.)
-        final StaticThemeFilter f = filterWithActiveTheme(buildManifest(false));
+        final ThemeFilter f = filterWithActiveTheme(buildManifest(false));
         final StubResponse res = new StubResponse();
         final StubChain chain = new StubChain();
         f.doFilter(new StubRequest("GET", "/search/next").withQuery("q=a&pn=2"), res, chain);
@@ -886,10 +886,10 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
         assertFalse(chain.called);
     }
 
-    private static StaticThemeFilter filterWithActiveTheme(final ThemeManifest manifest) {
-        final StaticThemeFilter f = new StaticThemeFilter();
+    private static ThemeFilter filterWithActiveTheme(final ThemeManifest manifest) {
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(new StubRegistry(new Theme("t", Paths.get("/tmp/t"), manifest)));
-        f.setStaticThemeResponder(new StubResponder());
+        f.setThemeResponder(new StubResponder());
         return f;
     }
 
@@ -899,10 +899,10 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_doFilter_servesTheFormerThemeNameFromItsReplacementWhateverIsActive() throws Exception {
         final Theme active = new Theme("alpha", Paths.get("/tmp/alpha"), null);
         final Theme standard = new Theme("standard", Paths.get("/tmp/standard"), null);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(registryResolving("bootstrap", standard, active));
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubChain chain = new StubChain();
         f.doFilter(new StubRequest("GET", "/themes/bootstrap/assets/app.js"), new StubResponse(), chain);
         assertTrue(stub.servedAsset);
@@ -919,10 +919,10 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     public void test_doFilter_passesThroughAnInactiveThemeThatKeepsItsOwnName() throws Exception {
         final Theme active = new Theme("alpha", Paths.get("/tmp/alpha"), null);
         final Theme bootstrap = new Theme("bootstrap", Paths.get("/tmp/bootstrap"), null);
-        final StaticThemeFilter f = new StaticThemeFilter();
+        final ThemeFilter f = new ThemeFilter();
         f.setThemeRegistry(registryResolving("bootstrap", bootstrap, active));
         final StubResponder stub = new StubResponder();
-        f.setStaticThemeResponder(stub);
+        f.setThemeResponder(stub);
         final StubChain chain = new StubChain();
         f.doFilter(new StubRequest("GET", "/themes/bootstrap/assets/app.js"), new StubResponse(), chain);
         assertFalse(stub.servedAsset);
@@ -940,9 +940,9 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     }
 
     /**
-     * A {@link StaticThemeResponder} stub that records calls instead of writing to the response.
+     * A {@link ThemeResponder} stub that records calls instead of writing to the response.
      */
-    static class StubResponder extends StaticThemeResponder {
+    static class StubResponder extends ThemeResponder {
         boolean servedIndex = false;
         boolean servedAsset = false;
         Theme lastTheme;
@@ -1597,7 +1597,7 @@ public class StaticThemeFilterTest extends UnitFessTestCase {
     /**
      * A plain {@link jakarta.servlet.ServletRequest} that does NOT implement
      * {@link HttpServletRequest}, used to exercise the defensive cast guard in
-     * {@link StaticThemeFilter#doFilter}.
+     * {@link ThemeFilter#doFilter}.
      */
     static class NonHttpStubRequest implements jakarta.servlet.ServletRequest {
         @Override

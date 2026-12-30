@@ -106,9 +106,9 @@ import org.codelibs.fess.query.parser.QueryParser;
 import org.codelibs.fess.rank.fusion.RankFusionProcessor;
 import org.codelibs.fess.script.ScriptEngineFactory;
 import org.codelibs.fess.sso.SsoManager;
-import org.codelibs.fess.theme.StaticThemeInstaller;
-import org.codelibs.fess.theme.StaticThemeResponder;
+import org.codelibs.fess.theme.ThemeInstaller;
 import org.codelibs.fess.theme.ThemeRegistry;
+import org.codelibs.fess.theme.ThemeResponder;
 import org.codelibs.fess.thumbnail.ThumbnailManager;
 import org.lastaflute.core.message.MessageManager;
 import org.lastaflute.core.security.PrimaryCipher;
@@ -180,9 +180,9 @@ public final class ComponentUtil {
 
     private static final String THEME_REGISTRY = "themeRegistry";
 
-    private static final String STATIC_THEME_RESPONDER = "staticThemeResponder";
+    private static final String THEME_RESPONDER = "themeResponder";
 
-    private static final String STATIC_THEME_INSTALLER = "staticThemeInstaller";
+    private static final String THEME_INSTALLER = "themeInstaller";
 
     private static final String AUTHENTICATION_MANAGER = "authenticationManager";
 
@@ -913,16 +913,16 @@ public final class ComponentUtil {
      * Gets the theme responder component.
      * @return The theme responder (shared singleton).
      */
-    public static StaticThemeResponder getStaticThemeResponder() {
-        return getComponent(STATIC_THEME_RESPONDER);
+    public static ThemeResponder getThemeResponder() {
+        return getComponent(THEME_RESPONDER);
     }
 
     /**
      * Gets the theme installer component.
      * @return The theme installer (shared singleton).
      */
-    public static StaticThemeInstaller getStaticThemeInstaller() {
-        return getComponent(STATIC_THEME_INSTALLER);
+    public static ThemeInstaller getThemeInstaller() {
+        return getComponent(THEME_INSTALLER);
     }
 
     /**

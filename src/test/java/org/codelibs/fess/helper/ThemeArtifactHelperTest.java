@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.codelibs.curl.CurlRequest;
 import org.codelibs.fess.exception.ThemeException;
-import org.codelibs.fess.theme.StaticThemeInstaller;
+import org.codelibs.fess.theme.ThemeInstaller;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -205,8 +205,8 @@ public class ThemeArtifactHelperTest extends UnitFessTestCase {
         // already fetched and verified, so moving on would install a theme the operator
         // did not name.
         final AtomicInteger downloadAttempts = new AtomicInteger();
-        final StaticThemeInstaller.InstallException expected = new StaticThemeInstaller.InstallException(
-                StaticThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION, "requires a newer Fess");
+        final ThemeInstaller.InstallException expected = new ThemeInstaller.InstallException(
+                ThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION, "requires a newer Fess");
         final ThemeArtifactHelper helper = new ThemeArtifactHelper() {
             @Override
             protected String[] getRepositories() {
@@ -229,16 +229,16 @@ public class ThemeArtifactHelperTest extends UnitFessTestCase {
                 // this test pins only the InstallException behaviour.
             }
         };
-        helper.staticThemeInstaller = new StaticThemeInstaller() {
+        helper.themeInstaller = new ThemeInstaller() {
             @Override
             public void installZip(final InputStream zipStream) {
                 throw expected;
             }
         };
-        final StaticThemeInstaller.InstallException thrown =
-                assertThrows(StaticThemeInstaller.InstallException.class, () -> helper.install("docuforge", "15.8.0"));
+        final ThemeInstaller.InstallException thrown =
+                assertThrows(ThemeInstaller.InstallException.class, () -> helper.install("docuforge", "15.8.0"));
         assertSame(expected, thrown, "install() must not wrap or replace the InstallException");
-        assertEquals(StaticThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION, thrown.code());
+        assertEquals(ThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION, thrown.code());
         assertEquals(1, downloadAttempts.get(), "the second repository must not be tried after an InstallException");
     }
 
@@ -274,7 +274,7 @@ public class ThemeArtifactHelperTest extends UnitFessTestCase {
             }
         };
         final AtomicInteger installCount = new AtomicInteger();
-        helper.staticThemeInstaller = new StaticThemeInstaller() {
+        helper.themeInstaller = new ThemeInstaller() {
             @Override
             public void installZip(final InputStream zipStream) {
                 installCount.incrementAndGet();

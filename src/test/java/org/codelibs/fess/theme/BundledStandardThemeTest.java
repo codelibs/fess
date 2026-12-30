@@ -278,8 +278,7 @@ public class BundledStandardThemeTest {
         final String html = Files.readString(THEME_DIR.resolve("index.html"), StandardCharsets.UTF_8);
         assertFalse(html.contains("themes/standard"), "index.html must not name its own theme directory");
         final java.util.regex.Matcher m =
-                Pattern.compile("(?:href|src)=\"" + Pattern.quote(StaticThemeResponder.THEME_PATH_PLACEHOLDER) + "/([^\"]+)\"")
-                        .matcher(html);
+                Pattern.compile("(?:href|src)=\"" + Pattern.quote(ThemeResponder.THEME_PATH_PLACEHOLDER) + "/([^\"]+)\"").matcher(html);
         final List<String> refs = new ArrayList<>();
         while (m.find()) {
             refs.add(m.group(1));
@@ -1052,11 +1051,11 @@ public class BundledStandardThemeTest {
 
     @Test
     public void test_errorJs_503ReservedComment() throws Exception {
-        // Final review Task 4/6: StaticThemeResponder.computeErrorStatus now maps /error/503 (and
+        // Final review Task 4/6: ThemeResponder.computeErrorStatus now maps /error/503 (and
         // its word forms) to 503 too, so the old "computeErrorStatus never emits 503" claim this
         // comment made is no longer true. Pin the corrected comment instead of the stale one.
         final String js = Files.readString(THEME_DIR.resolve("assets/error.js"), StandardCharsets.UTF_8);
-        assertTrue(js.contains("StaticThemeResponder.computeErrorStatus (Java) maps /error/503"),
+        assertTrue(js.contains("ThemeResponder.computeErrorStatus (Java) maps /error/503"),
                 "error.js must document that computeErrorStatus also maps 503 path segments (#8)");
     }
 

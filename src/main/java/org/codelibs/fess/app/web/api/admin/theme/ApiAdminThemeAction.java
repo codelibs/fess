@@ -25,7 +25,7 @@ import java.util.Map;
 import org.codelibs.fess.app.web.api.ApiResult;
 import org.codelibs.fess.app.web.api.admin.FessApiAdminAction;
 import org.codelibs.fess.helper.ThemeArtifactHelper;
-import org.codelibs.fess.theme.StaticThemeInstaller;
+import org.codelibs.fess.theme.ThemeInstaller;
 import org.codelibs.fess.util.ComponentUtil;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.JsonResponse;
@@ -71,7 +71,7 @@ public class ApiAdminThemeAction extends FessApiAdminAction {
         validateApi(body, messages -> {});
         try {
             ComponentUtil.getThemeArtifactHelper().install(body.name, body.version);
-        } catch (final StaticThemeInstaller.InstallException e) {
+        } catch (final ThemeInstaller.InstallException e) {
             // Carries the structured Code, so INCOMPATIBLE_FESS_VERSION reaches
             // the caller as its own message rather than a generic failure.
             throwValidationErrorApi(messages -> mapInstallExceptionToMessage(messages, e));

@@ -19,7 +19,7 @@ import java.lang.reflect.Field;
 import java.util.Locale;
 
 import org.codelibs.fess.mylasta.action.FessMessages;
-import org.codelibs.fess.theme.StaticThemeInstaller;
+import org.codelibs.fess.theme.ThemeInstaller;
 import org.codelibs.fess.theme.ThemeManifestException;
 import org.codelibs.fess.theme.ThemeRegistry;
 import org.codelibs.fess.unit.UnitFessTestCase;
@@ -170,13 +170,12 @@ public class AdminThemeActionTest extends UnitFessTestCase {
     public void test_delete_throwsValidationErrorWhenInstallerThrowsActiveException() {
         // The action's catch-branch routes the InstallException to one of four
         // addErrors* messages by inspecting the exception text. Pin that routing:
-        final StaticThemeInstaller.InstallException activeEx =
-                new StaticThemeInstaller.InstallException("Cannot delete active default theme: bootstrap");
-        final StaticThemeInstaller.InstallException jspEx =
-                new StaticThemeInstaller.InstallException("Refusing to delete JSP theme via static installer: classic");
-        final StaticThemeInstaller.InstallException notFoundEx = new StaticThemeInstaller.InstallException("Theme not found: ghost");
-        final StaticThemeInstaller.InstallException otherEx =
-                new StaticThemeInstaller.InstallException("Failed to atticize theme bootstrap");
+        final ThemeInstaller.InstallException activeEx =
+                new ThemeInstaller.InstallException("Cannot delete active default theme: bootstrap");
+        final ThemeInstaller.InstallException jspEx =
+                new ThemeInstaller.InstallException("Refusing to delete JSP theme via static installer: classic");
+        final ThemeInstaller.InstallException notFoundEx = new ThemeInstaller.InstallException("Theme not found: ghost");
+        final ThemeInstaller.InstallException otherEx = new ThemeInstaller.InstallException("Failed to atticize theme bootstrap");
 
         // mirror the conditional in AdminThemeAction#delete
         assertEquals("active", classifyDeleteError(activeEx.getMessage()));
@@ -283,8 +282,8 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         // dispatch on the inner code to surface a localized message instead
         // of the raw English text.
         final ThemeManifestException tme = new ThemeManifestException(ThemeManifestException.Code.EMPTY, "theme.yml is empty");
-        final StaticThemeInstaller.InstallException wrapper = new StaticThemeInstaller.InstallException(
-                StaticThemeInstaller.InstallException.Code.MANIFEST_INVALID, "Invalid theme.yml: " + tme.getMessage(), tme);
+        final ThemeInstaller.InstallException wrapper = new ThemeInstaller.InstallException(
+                ThemeInstaller.InstallException.Code.MANIFEST_INVALID, "Invalid theme.yml: " + tme.getMessage(), tme);
         final FessMessages msgs = new FessMessages();
         AdminThemeAction.mapInstallExceptionToMessage(msgs, wrapper);
         assertFalse(msgs.isEmpty(), "an EMPTY manifest must produce a localized error message");
@@ -306,8 +305,8 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         // to errors.failed_to_upload_theme.
         for (final ThemeManifestException.Code code : ThemeManifestException.Code.values()) {
             final ThemeManifestException tme = new ThemeManifestException(code, "diagnostic for " + code.name());
-            final StaticThemeInstaller.InstallException wrapper =
-                    new StaticThemeInstaller.InstallException(StaticThemeInstaller.InstallException.Code.MANIFEST_INVALID, "wrapped", tme);
+            final ThemeInstaller.InstallException wrapper =
+                    new ThemeInstaller.InstallException(ThemeInstaller.InstallException.Code.MANIFEST_INVALID, "wrapped", tme);
             final FessMessages msgs = new FessMessages();
             AdminThemeAction.mapInstallExceptionToMessage(msgs, wrapper);
             assertFalse(msgs.isEmpty(), "code " + code + " must produce a message");
@@ -321,8 +320,8 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         // must fall back to the generic errors.failed_to_upload_theme key
         // with the raw diagnostic as the argument. This preserves backward
         // behavior for non-manifest errors.
-        final StaticThemeInstaller.InstallException ex = new StaticThemeInstaller.InstallException(
-                StaticThemeInstaller.InstallException.Code.EXTRACT_FAILED, "ZipSlip rejected: ../etc/passwd");
+        final ThemeInstaller.InstallException ex =
+                new ThemeInstaller.InstallException(ThemeInstaller.InstallException.Code.EXTRACT_FAILED, "ZipSlip rejected: ../etc/passwd");
         final FessMessages msgs = new FessMessages();
         AdminThemeAction.mapInstallExceptionToMessage(msgs, ex);
         final boolean hasGeneric = msgs.toPropertySet().stream().flatMap(p -> {
@@ -338,7 +337,7 @@ public class AdminThemeActionTest extends UnitFessTestCase {
 
     @Test
     public void test_delete_allInstallExceptionCodes_haveLocalizedKeyMapping() {
-        // Pin the mapping table: every StaticThemeInstaller.InstallException.Code that
+        // Pin the mapping table: every ThemeInstaller.InstallException.Code that
         // the delete() switch handles must produce a non-empty FessMessages entry with a
         // localized key (not the raw exception message). The four named codes plus the
         // default fallback for all remaining codes are each tested.
@@ -355,16 +354,15 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         // Note: getMessageKey() returns the bare key without surrounding braces,
         // e.g. "errors.theme_is_active" not "{errors.theme_is_active}".
         final Object[][] namedCases = { //
-                { StaticThemeInstaller.InstallException.Code.ACTIVE_DEFAULT, "errors.theme_is_active" }, //
-                { StaticThemeInstaller.InstallException.Code.BUILT_IN, "errors.theme_is_builtin" }, //
-                { StaticThemeInstaller.InstallException.Code.NOT_FOUND, "errors.theme_not_found" }, //
-                { StaticThemeInstaller.InstallException.Code.INVALID_NAME, "errors.theme_name_invalid" }, //
+                { ThemeInstaller.InstallException.Code.ACTIVE_DEFAULT, "errors.theme_is_active" }, //
+                { ThemeInstaller.InstallException.Code.BUILT_IN, "errors.theme_is_builtin" }, //
+                { ThemeInstaller.InstallException.Code.NOT_FOUND, "errors.theme_not_found" }, //
+                { ThemeInstaller.InstallException.Code.INVALID_NAME, "errors.theme_name_invalid" }, //
         };
         for (final Object[] row : namedCases) {
-            final StaticThemeInstaller.InstallException.Code code = (StaticThemeInstaller.InstallException.Code) row[0];
+            final ThemeInstaller.InstallException.Code code = (ThemeInstaller.InstallException.Code) row[0];
             final String expectedKey = (String) row[1];
-            final StaticThemeInstaller.InstallException ex =
-                    new StaticThemeInstaller.InstallException(code, "diagnostic for " + code.name());
+            final ThemeInstaller.InstallException ex = new ThemeInstaller.InstallException(code, "diagnostic for " + code.name());
             final FessMessages msgs = new FessMessages();
             AdminThemeAction.mapDeleteExceptionToMessage(msgs, ex, themeName);
             assertFalse(msgs.isEmpty(), "code " + code + " must produce a message entry");
@@ -378,17 +376,15 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         }
 
         // All remaining codes must fall back to errors.failed_to_delete_theme.
-        final java.util.Set<StaticThemeInstaller.InstallException.Code> namedCodes =
-                new java.util.HashSet<>(java.util.Arrays.asList(StaticThemeInstaller.InstallException.Code.ACTIVE_DEFAULT,
-                        StaticThemeInstaller.InstallException.Code.BUILT_IN, StaticThemeInstaller.InstallException.Code.NOT_FOUND,
-                        StaticThemeInstaller.InstallException.Code.INVALID_NAME));
+        final java.util.Set<ThemeInstaller.InstallException.Code> namedCodes = new java.util.HashSet<>(
+                java.util.Arrays.asList(ThemeInstaller.InstallException.Code.ACTIVE_DEFAULT, ThemeInstaller.InstallException.Code.BUILT_IN,
+                        ThemeInstaller.InstallException.Code.NOT_FOUND, ThemeInstaller.InstallException.Code.INVALID_NAME));
 
-        for (final StaticThemeInstaller.InstallException.Code code : StaticThemeInstaller.InstallException.Code.values()) {
+        for (final ThemeInstaller.InstallException.Code code : ThemeInstaller.InstallException.Code.values()) {
             if (namedCodes.contains(code)) {
                 continue; // already tested above
             }
-            final StaticThemeInstaller.InstallException ex =
-                    new StaticThemeInstaller.InstallException(code, "diagnostic for " + code.name());
+            final ThemeInstaller.InstallException ex = new ThemeInstaller.InstallException(code, "diagnostic for " + code.name());
             final FessMessages msgs = new FessMessages();
             AdminThemeAction.mapDeleteExceptionToMessage(msgs, ex, themeName);
             assertFalse(msgs.isEmpty(), "code " + code + " must produce a fallback message entry");
@@ -409,7 +405,7 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         // key or the generic fallback.
         final FessMessages msgs = new FessMessages();
         AdminThemeAction.mapDeleteExceptionToMessage(msgs,
-                new StaticThemeInstaller.InstallException(StaticThemeInstaller.InstallException.Code.BUILT_IN, "built-in"), "bootstrap");
+                new ThemeInstaller.InstallException(ThemeInstaller.InstallException.Code.BUILT_IN, "built-in"), "bootstrap");
         final boolean hasExpectedKey = msgs.toPropertySet().stream().flatMap(p -> {
             final java.util.Iterator<org.lastaflute.core.message.UserMessage> it = msgs.accessByIteratorOf(p);
             final java.util.List<org.lastaflute.core.message.UserMessage> list = new java.util.ArrayList<>();
@@ -509,7 +505,7 @@ public class AdminThemeActionTest extends UnitFessTestCase {
             sysField.set(action, new org.codelibs.fess.helper.SystemHelper());
         }
 
-        // themeRegistry and staticThemeInstaller are absent from the test DI container.
+        // themeRegistry and themeInstaller are absent from the test DI container.
         final java.lang.reflect.Field regField = AdminThemeAction.class.getDeclaredField("themeRegistry");
         regField.setAccessible(true);
         regField.set(action, registry);
@@ -825,7 +821,7 @@ public class AdminThemeActionTest extends UnitFessTestCase {
      * {@code saveInfo(addSuccessReloadTheme)}, then {@code redirect(getClass())} — the full
      * success flow exercised end-to-end.
      * A no-op {@code ThemeRegistry} subclass is used so the reload does not require the
-     * filesystem/search-engine, mirroring the StaticThemeResponderTest injection style.
+     * filesystem/search-engine, mirroring the ThemeResponderTest injection style.
      */
     @Test
     public void test_reload_redirectsAfterRegistryReload() throws Exception {
@@ -915,7 +911,7 @@ public class AdminThemeActionTest extends UnitFessTestCase {
 
     /**
      * Pins the ordering the brief calls out: {@code install()} catches
-     * {@code StaticThemeInstaller.InstallException} before the generic
+     * {@code ThemeInstaller.InstallException} before the generic
      * {@code ThemeArtifactHelper.ThemeArtifactException}, so an installer-level
      * {@code INCOMPATIBLE_FESS_VERSION} rejection reaches the operator as the dedicated
      * {@code errors.theme_incompatible_fess_version} message, not the generic
@@ -931,7 +927,7 @@ public class AdminThemeActionTest extends UnitFessTestCase {
         setThemeArtifactHelper(action, new org.codelibs.fess.helper.ThemeArtifactHelper() {
             @Override
             public void install(final String name, final String version) {
-                throw new StaticThemeInstaller.InstallException(StaticThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION,
+                throw new ThemeInstaller.InstallException(ThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION,
                         "This theme requires a newer version of Fess than this server.");
             }
         });

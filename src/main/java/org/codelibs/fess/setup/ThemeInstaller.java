@@ -78,7 +78,7 @@ public final class ThemeInstaller {
 
     /**
      * File extensions of server-side pages the servlet container would evaluate rather than
-     * serve as files, from {@code StaticThemeInstaller.SERVER_SIDE_EXTENSIONS} in Fess. The admin
+     * serve as files, from {@code ThemeInstaller.SERVER_SIDE_EXTENSIONS} in Fess. The admin
      * screen's installer refuses an archive carrying one, and so does this one.
      */
     private static final List<String> SERVER_SIDE_EXTENSIONS = List.of(".jsp", ".jspx", ".jspf");

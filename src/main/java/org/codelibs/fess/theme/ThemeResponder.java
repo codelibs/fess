@@ -43,7 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * Serves the HTML entry file and asset files of a resolved theme directly to the
  * servlet response.
  *
- * <p>This component is invoked by {@code StaticThemeFilter}, which resolves the active theme
+ * <p>This component is invoked by {@code ThemeFilter}, which resolves the active theme
  * for the current virtual host and decides — based on the request URI — whether to serve the
  * SPA entry HTML ({@link #serveIndex}) or a theme-relative static asset ({@link #serveAsset}).
  * The filter writes the response in place (no {@code RequestDispatcher} forward), so the
@@ -63,7 +63,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * through {@link #readEntryBytes} and {@link #writeIndexBytes} so the two entry points cannot
  * drift apart.</p>
  */
-public class StaticThemeResponder {
+public class ThemeResponder {
 
     /**
      * Content-Security-Policy for the SPA index HTML entry.
@@ -207,7 +207,7 @@ public class StaticThemeResponder {
     /**
      * Default constructor.
      */
-    public StaticThemeResponder() {
+    public ThemeResponder() {
         // Default constructor
     }
 
@@ -470,7 +470,7 @@ public class StaticThemeResponder {
 
     /**
      * Replaces every {@link #THEME_PATH_PLACEHOLDER} in the entry HTML with {@code themes/<name>},
-     * the path {@code StaticThemeFilter} serves the theme's assets under. Theme names match
+     * the path {@code ThemeFilter} serves the theme's assets under. Theme names match
      * {@link ThemeManifest#NAME_PATTERN}, so the result needs no escaping. The bytes are returned
      * unchanged when there is no placeholder.
      *
@@ -871,7 +871,7 @@ public class StaticThemeResponder {
             throws IOException {
         final byte[] html = injectAnalytics(entryBytes);
         // X-Content-Type-Options: nosniff is not set here. For serveIndex()'s caller
-        // (StaticThemeFilter, a REQUEST dispatch) Tomcat's HttpHeaderSecurityFilter (web.xml)
+        // (ThemeFilter, a REQUEST dispatch) Tomcat's HttpHeaderSecurityFilter (web.xml)
         // adds it. That filter is REQUEST-dispatch only, so it never runs for serveErrorPage()'s
         // caller (the container's ERROR/FORWARD error dispatch); there, ErrorPageServlet sets the
         // header itself before calling serveErrorPage() -- the right place, since this method is
