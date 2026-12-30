@@ -18,8 +18,11 @@ package org.codelibs.fess.query;
 import static org.codelibs.core.stream.StreamUtil.stream;
 
 import java.lang.Character.UnicodeBlock;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -196,6 +199,25 @@ public abstract class QueryCommand {
         return LaRequestUtil.getOptionalRequest()
                 .map(request -> ComponentUtil.getFessConfig()
                         .getQueryLanguages(request.getLocales(), (String[]) request.getAttribute(Constants.REQUEST_LANGUAGES)));
+    }
+
+    /**
+     * Returns a wildcard or fuzzy term in the case of the indexed terms of a field. Such a term is not analyzed,
+     * while the analyzers of the title, the content and the important content (also of a query language) index in
+     * lower case, so the term is lower-cased for these fields. For any other field, such as {@code url}, it stays
+     * as it is, because the case of the document is kept there.
+     *
+     * @param field The field name.
+     * @param term The term of the query.
+     * @return The term to search the field for.
+     */
+    protected String toIndexedCase(final String field, final String term) {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final String[] languages = getQueryLanguages().orElse(StringUtil.EMPTY_STRINGS);
+        final boolean lowercased =
+                Stream.of(fessConfig.getIndexFieldTitle(), fessConfig.getIndexFieldContent(), fessConfig.getIndexFieldImportantContent())
+                        .anyMatch(f -> f.equals(field) || Arrays.stream(languages).anyMatch(lang -> (f + "_" + lang).equals(field)));
+        return lowercased ? term.toLowerCase(Locale.ROOT) : term;
     }
 
     /**

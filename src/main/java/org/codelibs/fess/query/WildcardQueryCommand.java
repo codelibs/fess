@@ -92,7 +92,7 @@ public class WildcardQueryCommand extends QueryCommand {
                 context.addHighlightedQuery(highlightText);
             }
             return buildDefaultQueryBuilder(fessConfig, context,
-                    (f, b) -> QueryBuilders.wildcardQuery(f, toLowercaseWildcard(text)).boost(b * boost));
+                    (f, b) -> QueryBuilders.wildcardQuery(f, toIndexedCase(f, toLowercaseWildcard(text))).boost(b * boost));
         }
 
         if (isSearchField(field)) {
@@ -102,7 +102,7 @@ public class WildcardQueryCommand extends QueryCommand {
             if (StringUtil.isNotBlank(highlightText)) {
                 context.addHighlightedQuery(highlightText);
             }
-            return QueryBuilders.wildcardQuery(field, toLowercaseWildcard(text)).boost(boost);
+            return QueryBuilders.wildcardQuery(field, toIndexedCase(field, toLowercaseWildcard(text))).boost(boost);
         }
 
         final String query = wildcardQuery.getTerm().toString();
@@ -120,7 +120,8 @@ public class WildcardQueryCommand extends QueryCommand {
         if (StringUtil.isNotBlank(highlightText)) {
             context.addHighlightedQuery(highlightText);
         }
-        return buildDefaultQueryBuilder(fessConfig, context, (f, b) -> QueryBuilders.wildcardQuery(f, origQuery).boost(b * boost));
+        return buildDefaultQueryBuilder(fessConfig, context,
+                (f, b) -> QueryBuilders.wildcardQuery(f, toIndexedCase(f, origQuery)).boost(b * boost));
     }
 
     /**
@@ -137,7 +138,8 @@ public class WildcardQueryCommand extends QueryCommand {
     }
 
     /**
-     * Sets whether wildcard terms should be converted to lowercase.
+     * Sets whether wildcard terms should be converted to lowercase. A term for the title, the content or the
+     * important content is lower-cased even when this is false.
      *
      * @param lowercaseWildcard True to convert wildcard terms to lowercase, false otherwise
      */

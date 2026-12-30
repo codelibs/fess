@@ -565,7 +565,8 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
     @Test
     public void passwordChange_tooLongPassword_returnsReasonAndMaxBytes() throws Exception {
         // A password over the BCrypt limit gets its own reason, not the minimum-length one,
-        // and carries the limit so the SPA can tell the user what to shorten it to.
+        // and carries the limit so the SPA can tell the user what to shorten it to. This also holds
+        // for one over password.max.length (100), which the confirmation field repeats.
         registerStubLoginAssist("alice", "secret-current");
         final boolean[] changedCalled = { false };
         final StubUserService stubSvc = new StubUserService(changedCalled);
@@ -582,8 +583,11 @@ public class PasswordChangeHandlerTest extends UnitFessTestCase {
         ComponentUtil.register(new org.codelibs.fess.helper.PasswordHashHelper(), "passwordHashHelper");
         try {
             final CapturingResponse res = new CapturingResponse();
-            new PasswordChangeHandler().handle(new StubRequest("POST", "/api/v2/auth/password").withJsonBody(
-                    "{\"current_password\":\"secret-current\",\"new_password\":\"long\",\"confirm_password\":\"long\"}"), res);
+            final String longPassword = "a".repeat(101);
+            new PasswordChangeHandler().handle(new StubRequest("POST", "/api/v2/auth/password")
+                    .withJsonBody("{\"current_password\":\"secret-current\",\"new_password\":\"" + longPassword
+                            + "\",\"confirm_password\":\"" + longPassword + "\"}"),
+                    res);
             org.junit.jupiter.api.Assertions.assertEquals(400, res.status, res.body());
             assertTrue(res.body().contains("\"reason\":\"errors.password_too_long\""), res.body());
             assertTrue(res.body().contains("\"max_bytes\":72"), res.body());

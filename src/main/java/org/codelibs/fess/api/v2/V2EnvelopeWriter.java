@@ -18,6 +18,7 @@ package org.codelibs.fess.api.v2;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -87,6 +88,12 @@ public class V2EnvelopeWriter {
      * connection fails while the request is written ({@code sun.net.www.protocol.http.HttpURLConnection#writeRequests}).
      */
     private static final String REQUEST_WRITE_FAILURE_MESSAGE = "Error writing to server";
+
+    /**
+     * The message of the {@link SocketTimeoutException} that the JDK throws when a connection is not made
+     * within the connect timeout; a read timeout says "Read timed out".
+     */
+    private static final String CONNECT_TIMEOUT_MESSAGE = "Connect timed out";
 
     /**
      * Creates the v2 envelope writer. Registered as the DI component
@@ -382,10 +389,10 @@ public class V2EnvelopeWriter {
 
     /**
      * Tells whether a failure is the search engine being out of reach or out of capacity: all its
-     * nodes are unavailable, a request to it could not connect or its connection was reset or closed
-     * before an answer, or it answered 429 or 503.
+     * nodes are unavailable, a request to it could not connect (also within the connect timeout) or its
+     * connection was reset or closed before an answer, or it answered 429 or 503.
      *
-     * <p>A refused, reset or closed connection counts only below a {@link CurlException}, the failure
+     * <p>A refused, timed out, reset or closed connection counts only below a {@link CurlException}, the failure
      * of a request through the engine client; the same {@link ConnectException} from another client,
      * such as the one of an LLM provider, says nothing about the search engine. A connection that is
      * accepted and then reset is what a client sees while the engine restarts behind a port that stays
@@ -394,9 +401,10 @@ public class V2EnvelopeWriter {
      * <p>When the reset hits while the request is being written, {@link java.net.HttpURLConnection} (the
      * transport of the engine client) does not throw the {@link SocketException}: it writes through a
      * {@link java.io.PrintStream}, which swallows it, and after one retry throws a plain
-     * {@link IOException} with the message "Error writing to server". Only that exception
-     * counts below a {@link CurlException}; other {@link IOException}s, such as a read or connect timeout
-     * or a TLS handshake that the peer ends, stay internal errors.</p>
+     * {@link IOException} with the message "Error writing to server". Only that exception and the connect
+     * timeout of {@code search_engine.http.connection_timeout}, a {@link SocketTimeoutException} with the
+     * message "Connect timed out", count below a {@link CurlException}; other {@link IOException}s, such as
+     * a read timeout or a TLS handshake that the peer ends, stay internal errors.</p>
      *
      * @param cause the failure to classify, or {@code null}
      * @return {@code true} when the failure is the search engine being out of reach or out of capacity
@@ -413,7 +421,8 @@ public class V2EnvelopeWriter {
             }
             if (t instanceof CurlException) {
                 inEngineRequest = true;
-            } else if (inEngineRequest && (t instanceof SocketException || t instanceof UnknownHostException || isRequestWriteFailure(t))) {
+            } else if (inEngineRequest && (t instanceof SocketException || t instanceof UnknownHostException || isConnectTimeout(t)
+                    || isRequestWriteFailure(t))) {
                 return true;
             }
         }
@@ -432,6 +441,17 @@ public class V2EnvelopeWriter {
             root = root.getCause();
         }
         return root == cause ? "" : " (cause: " + root + ")";
+    }
+
+    /**
+     * Tells whether a failure is a connect timeout. The JDK throws the same class for a read timeout, so only
+     * the message tells them apart.
+     *
+     * @param t the failure to check
+     * @return {@code true} for a connect timeout
+     */
+    private static boolean isConnectTimeout(final Throwable t) {
+        return t instanceof SocketTimeoutException && CONNECT_TIMEOUT_MESSAGE.equalsIgnoreCase(t.getMessage());
     }
 
     /**
