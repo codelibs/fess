@@ -323,7 +323,9 @@ public class DefaultSearcherTest extends UnitFessTestCase {
     public void test_searchWithSubQueries_transientErrorDoesNotDisableFusion() {
         givenConfig(true, "rrf", "");
         final ScriptedSearcher searcher = new ScriptedSearcher();
-        searcher.failure = new SearchEngineUnavailableException("The index to search is closed.", null);
+        // the engine answers 400 for a closed index, and SearchEngineClient keeps that as the cause
+        searcher.failure = new SearchEngineUnavailableException("The index to search is closed.", new OpenSearchStatusException(
+                "OpenSearch exception [type=index_closed_exception, reason=closed]", RestStatus.BAD_REQUEST, null));
         assertThrows(SearchEngineUnavailableException.class,
                 () -> searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))));
         searcher.failure = new SearchQueryException("The keyword condition did not produce a query to fuse.");

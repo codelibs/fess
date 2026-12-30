@@ -33,6 +33,7 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.entity.SearchRequestParams;
 import org.codelibs.fess.exception.InvalidQueryException;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.exception.SearchQueryException;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -329,10 +330,16 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
     /**
      * Tells whether the search engine answered a request with a bad request.
      *
+     * <p>A {@link SearchEngineUnavailableException} is not one, although its cause may be: the
+     * engine answers 400 for a closed index, and there is nothing wrong with that request.</p>
+     *
      * @param e the exception the request failed with
      * @return true when the search engine reported a bad request
      */
     protected boolean isBadRequest(final Throwable e) {
+        if (e instanceof SearchEngineUnavailableException) {
+            return false;
+        }
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof final OpenSearchStatusException statusException && statusException.status() == RestStatus.BAD_REQUEST) {
                 return true;
