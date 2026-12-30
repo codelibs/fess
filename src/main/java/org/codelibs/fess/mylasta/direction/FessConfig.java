@@ -2347,7 +2347,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. /var/lib/fess/export */
     String INDEX_EXPORT_PATH = "index.export.path";
 
-    /** The key of the configuration. e.g. cache,tag */
+    /** The key of the configuration. e.g. cache,tag,content_chunk_vector */
     String INDEX_EXPORT_EXCLUDE_FIELDS = "index.export.exclude.fields";
 
     /** The key of the configuration. e.g. 100 */
@@ -11711,7 +11711,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
 
     /**
      * Get the value for the key 'index.export.exclude.fields'. <br>
-     * The value is, e.g. cache,tag <br>
+     * The value is, e.g. cache,tag,content_chunk_vector <br>
      * @return The value of found property. (NotNull: if not found, exception but basically no way)
      */
     String getIndexExportExcludeFields();
@@ -17466,7 +17466,7 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.API_SUMMARY_RATE_LIMIT_PER_USER_PER_MINUTE, "30");
             defaultMap.put(FessConfig.API_SUMMARY_STREAM_KEEPALIVE_INTERVAL_MS, "15000");
             defaultMap.put(FessConfig.INDEX_EXPORT_PATH, "/var/lib/fess/export");
-            defaultMap.put(FessConfig.INDEX_EXPORT_EXCLUDE_FIELDS, "cache,tag");
+            defaultMap.put(FessConfig.INDEX_EXPORT_EXCLUDE_FIELDS, "cache,tag,content_chunk_vector");
             defaultMap.put(FessConfig.INDEX_EXPORT_SCROLL_SIZE, "100");
             defaultMap.put(FessConfig.INDEX_EXPORT_FORMAT, "html");
             defaultMap.put(FessConfig.LOG_NOTIFICATION_FLUSH_INTERVAL, "30");
