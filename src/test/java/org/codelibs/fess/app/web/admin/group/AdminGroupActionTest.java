@@ -15,11 +15,18 @@
  */
 package org.codelibs.fess.app.web.admin.group;
 
+import java.lang.reflect.Field;
+import java.util.HashMap;
 import java.util.Map;
 
+import org.codelibs.fess.app.service.GroupService;
 import org.codelibs.fess.app.web.CrudMode;
+import org.codelibs.fess.app.web.base.FessBaseAction;
+import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.opensearch.user.exentity.Group;
 import org.codelibs.fess.unit.UnitFessTestCase;
+import org.codelibs.fess.util.ComponentUtil;
+import org.dbflute.optional.OptionalEntity;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -55,6 +62,47 @@ public class AdminGroupActionTest extends UnitFessTestCase {
         final Group entity = createGroup(Map.of("gidNumber", "1000"));
 
         assertEquals(Map.of("name", "sales", "gidNumber", "1000"), entity.toSource());
+    }
+
+    /**
+     * A value that only LDAP holds is set on the group, not in its attributes. The edit form has to show it, or the
+     * blank it posts back removes the value from the LDAP entry.
+     */
+    @Test
+    public void test_edit_showsValueOnlyLdapHolds() throws Exception {
+        final Group group = new Group();
+        group.setId("c2FsZXM=");
+        group.setVersionNo(1L);
+        group.setName("sales");
+        group.setAttributes(new HashMap<>(Map.of("gidNumber", "1")));
+        // what LdapManager#apply sets on a group
+        group.setGidNumber(2000L);
+
+        final AdminGroupAction action = new AdminGroupAction();
+        suppressBindingOf(GroupService.class);
+        inject(action);
+        final SystemHelper systemHelper = new SystemHelper();
+        ComponentUtil.register(systemHelper, "systemHelper");
+        final Field systemHelperField = FessBaseAction.class.getDeclaredField("systemHelper");
+        systemHelperField.setAccessible(true);
+        systemHelperField.set(action, systemHelper);
+        final Field field = AdminGroupAction.class.getDeclaredField("groupService");
+        field.setAccessible(true);
+        field.set(action, new GroupService() {
+            @Override
+            public OptionalEntity<Group> getGroup(final String id) {
+                return OptionalEntity.of(group);
+            }
+        });
+
+        final EditForm form = new EditForm();
+        form.crudMode = CrudMode.DETAILS;
+        form.id = group.getId();
+        form.name = group.getName();
+        form.versionNo = 1;
+        action.edit(form);
+
+        assertEquals(Map.of("gidNumber", "2000"), form.attributes);
     }
 
     private static Group createGroup(final Map<String, String> attributes) {

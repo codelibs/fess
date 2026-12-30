@@ -27,6 +27,7 @@ import java.util.function.Predicate;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.codelibs.core.beans.util.BeanUtil;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.annotation.Secured;
@@ -241,6 +242,7 @@ public class AdminUserAction extends FessAdminAction {
         final String id = form.id;
         userService.getUser(id).ifPresent(entity -> {
             copyBeanToBean(entity, form, op -> {});
+            putLdapAttributes(entity, form.attributes);
         }).orElse(() -> {
             throwValidationError(messages -> messages.addErrorsCrudCouldNotFindCrudTable(GLOBAL, id), this::asListHtml);
         });
@@ -515,6 +517,21 @@ public class AdminUserAction extends FessAdminAction {
      */
     public static OptionalEntity<User> getUser(final CreateForm form) {
         return getEntity(form).map(entity -> populateUser(form, entity));
+    }
+
+    /**
+     * Adds the values LDAP holds to the attributes shown. They are set on the user itself, not in the attributes read
+     * from the index, and an attribute posted empty is removed from the LDAP entry.
+     *
+     * @param user the user read, with the LDAP values applied
+     * @param attributes the attributes of the form
+     */
+    private static void putLdapAttributes(final User user, final Map<String, String> attributes) {
+        BeanUtil.copyBeanToNewMap(user).forEach((key, value) -> {
+            if ((value instanceof String || value instanceof Long) && !RESERVED_ATTRIBUTE_NAMES.contains(key.toLowerCase(Locale.ROOT))) {
+                attributes.put(key, value.toString());
+            }
+        });
     }
 
     private static User populateUser(final CreateForm form, final User entity) {
