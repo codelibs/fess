@@ -29,10 +29,10 @@ import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.helper.VirtualHostHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
-import org.codelibs.fess.theme.StaticThemeInstaller;
-import org.codelibs.fess.theme.StaticThemeResponder;
 import org.codelibs.fess.theme.Theme;
+import org.codelibs.fess.theme.ThemeInstaller;
 import org.codelibs.fess.theme.ThemeRegistry;
+import org.codelibs.fess.theme.ThemeResponder;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.LogUtil;
 
@@ -49,7 +49,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * Servlet filter that serves a theme's files directly when a theme is
  * active for the current virtual host.
  *
- * <p>The filter writes the response in place via {@link StaticThemeResponder} (no
+ * <p>The filter writes the response in place via {@link ThemeResponder} (no
  * {@code RequestDispatcher} forward), so the browser address bar keeps the original
  * request URI.
  *
@@ -68,7 +68,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *       with 404, whatever the method or active theme: a theme contains plain files only.</li>
  *   <li>So is a request for a file a theme keeps private ({@code theme.yml}, {@code README.md},
  *       dotfiles, anything below a dot directory such as the {@code .attic-} backups of replaced
- *       themes, ... see {@link StaticThemeResponder#isBlockedPath}) under {@code /themes/}:
+ *       themes, ... see {@link ThemeResponder#isBlockedPath}) under {@code /themes/}:
  *       whatever the method, and whether or not its theme is the active one.</li>
  *   <li>Every decision is taken on the path the container resolves ({@link #resolveRequestPath}),
  *       not on the raw request URI, so a spelling such as {@code /themes//t/x.js} or
@@ -78,17 +78,17 @@ import jakarta.servlet.http.HttpServletResponse;
  *       pass through unchanged (without even resolving the active theme).</li>
  *   <li>If no active theme is resolved, pass through.</li>
  *   <li>For {@code /themes/{name}/...} that matches the active theme's name, the filter calls
- *       {@link StaticThemeResponder#serveAsset} with the path after {@code {name}/}.</li>
- *   <li>For an allowlisted UI path, the filter calls {@link StaticThemeResponder#serveIndex}
+ *       {@link ThemeResponder#serveAsset} with the path after {@code {name}/}.</li>
+ *   <li>For an allowlisted UI path, the filter calls {@link ThemeResponder#serveIndex}
  *       to serve the SPA entry HTML in place.</li>
  * </ul>
  */
-public class StaticThemeFilter implements Filter {
+public class ThemeFilter implements Filter {
 
-    private static final Logger logger = LogManager.getLogger(StaticThemeFilter.class);
+    private static final Logger logger = LogManager.getLogger(ThemeFilter.class);
 
     /**
-     * SPA-owned UI path prefixes served as the theme entry ({@code index.html}) when a static
+     * SPA-owned UI path prefixes served as the theme entry ({@code index.html}) when a
      * theme is active. (The {@code theme.yml} {@code spaFallback} flag that used to gate this is
      * deprecated and no longer consulted -- see the removed check this class used to make.) The
      * root path {@code "/"} is matched exactly (handled in {@link #isThemeUiPath(String)}); each
@@ -102,7 +102,7 @@ public class StaticThemeFilter implements Filter {
      *   <li>{@code /advance} — the advanced search page; {@code /search/advance} is already
      *       covered by the {@code /search} prefix.</li>
      *   <li>{@code /help} — the search help page.</li>
-     *   <li>{@code /error} — error pages; {@link StaticThemeResponder} detects the
+     *   <li>{@code /error} — error pages; {@link ThemeResponder} detects the
      *       {@code /error} prefix and sets the appropriate HTTP status and diagnostic
      *       response headers before serving the SPA entry.</li>
      *   <li>{@code /profile} — the user profile page.</li>
@@ -128,12 +128,12 @@ public class StaticThemeFilter implements Filter {
     private ThemeRegistry themeRegistry;
 
     /** Overridable responder reference; production code uses the container lookup. */
-    private StaticThemeResponder staticThemeResponder;
+    private ThemeResponder themeResponder;
 
     /**
      * Default constructor.
      */
-    public StaticThemeFilter() {
+    public ThemeFilter() {
         // Default constructor
     }
 
@@ -165,7 +165,7 @@ public class StaticThemeFilter implements Filter {
         // A theme is plain files. A JSP (or similar) page under /themes/ is never
         // part of one, so it is not handed to the servlet container, whatever the method or
         // active theme. The files a theme keeps private (theme.yml, README.md, dotfiles, ...) are
-        // refused the same way: StaticThemeResponder never serves them, and they must not
+        // refused the same way: ThemeResponder never serves them, and they must not
         // be served by the container's default servlet either, which would otherwise answer
         // for a theme that is not the active one.
         if (isServerSideThemePage(req) || isPrivateThemeFile(uri)) {
@@ -203,7 +203,7 @@ public class StaticThemeFilter implements Filter {
             return;
         }
 
-        final StaticThemeResponder responder = resolveResponder();
+        final ThemeResponder responder = resolveResponder();
         if (responder == null) {
             chain.doFilter(request, response);
             return;
@@ -407,12 +407,12 @@ public class StaticThemeFilter implements Filter {
      */
     static boolean isServerSideThemePage(final HttpServletRequest req) {
         final String path = containerPath(req);
-        return path.toLowerCase(Locale.ROOT).startsWith("/themes/") && StaticThemeInstaller.isServerSidePage(path);
+        return path.toLowerCase(Locale.ROOT).startsWith("/themes/") && ThemeInstaller.isServerSidePage(path);
     }
 
     /**
      * Returns whether a path under {@code /themes/} names a file that is never served: one that
-     * {@link StaticThemeResponder#isBlockedPath} blocks, that is a file {@link StaticThemeResponder#isBlockedFilename}
+     * {@link ThemeResponder#isBlockedPath} blocks, that is a file {@link ThemeResponder#isBlockedFilename}
      * blocks, or any file below a directory whose name starts with a dot (the {@code .attic-} and
      * {@code .staging-} directories of the theme installers sit directly under {@code /themes/}).
      * The prefix is matched case-insensitively for a file system that is.
@@ -424,7 +424,7 @@ public class StaticThemeFilter implements Filter {
         if (!path.toLowerCase(Locale.ROOT).startsWith("/themes/")) {
             return false;
         }
-        return StaticThemeResponder.isBlockedPath(path.substring("/themes/".length()));
+        return ThemeResponder.isBlockedPath(path.substring("/themes/".length()));
     }
 
     private static boolean isThemeUiPath(final String uri) {
@@ -472,15 +472,14 @@ public class StaticThemeFilter implements Filter {
         }
     }
 
-    private StaticThemeResponder resolveResponder() {
-        if (staticThemeResponder != null) {
-            return staticThemeResponder;
+    private ThemeResponder resolveResponder() {
+        if (themeResponder != null) {
+            return themeResponder;
         }
         try {
-            return ComponentUtil.getStaticThemeResponder();
+            return ComponentUtil.getThemeResponder();
         } catch (final Exception e) {
-            warnOnce("StaticThemeResponder", "StaticThemeResponder not available; theme routing disabled",
-                    "StaticThemeResponder not available", e);
+            warnOnce("ThemeResponder", "ThemeResponder not available; theme routing disabled", "ThemeResponder not available", e);
             return null;
         }
     }
@@ -503,7 +502,7 @@ public class StaticThemeFilter implements Filter {
         this.themeRegistry = r;
     }
 
-    void setStaticThemeResponder(final StaticThemeResponder r) {
-        this.staticThemeResponder = r;
+    void setThemeResponder(final ThemeResponder r) {
+        this.themeResponder = r;
     }
 }

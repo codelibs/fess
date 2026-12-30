@@ -334,8 +334,45 @@ public class SearchLogHelperTest extends UnitFessTestCase {
         final LogCapturingAppender appender = LogCapturingAppender.attach(SearchLogHelper.class);
         try {
             searchLogHelper.addSearchLog(null, null, "id1", "first\nsecond", 0, 10, null);
-            assertEquals(List.of("[id1] The search log queue size is too large. Skipped the search log: first?second"),
+            assertEquals(List.of("[id1] The search log queue size is too large. Skipped search logs: count=1, lastQuery=first?second"),
                     appender.messagesAt(Level.WARN));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    /** A full queue is hit by every search, so the skipped search logs are counted instead of warned one by one. */
+    @Test
+    public void test_addSearchLog_summarizesSkippedSearchLogs() {
+        ComponentUtil.setFessConfig(new MockFessConfig() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Integer getLoggingSearchMaxQueueSizeAsInteger() {
+                return -1;
+            }
+        });
+
+        final LogCapturingAppender appender = LogCapturingAppender.attach(SearchLogHelper.class);
+        try {
+            searchLogHelper.addSearchLog(null, null, "id1", "a", 0, 10, null);
+            searchLogHelper.addSearchLog(null, null, "id2", "b", 0, 10, null);
+            searchLogHelper.addSearchLog(null, null, "id3", "c", 0, 10, null);
+            assertEquals(List.of("[id1] The search log queue size is too large. Skipped search logs: count=1, lastQuery=a"),
+                    appender.messagesAt(Level.WARN));
+
+            // the next warning after the interval carries everything skipped since the last one
+            searchLogHelper.skippedSearchLogWarnTime.set(0);
+            searchLogHelper.addSearchLog(null, null, "id4", "d", 0, 10, null);
+            assertEquals("[id4] The search log queue size is too large. Skipped search logs: count=3, lastQuery=d",
+                    appender.messagesAt(Level.WARN).get(1));
+
+            // and what is left is reported when the queue is stored, once
+            searchLogHelper.addSearchLog(null, null, "id5", "e", 0, 10, null);
+            searchLogHelper.storeSearchLog();
+            searchLogHelper.storeSearchLog();
+            assertEquals(3, appender.messagesAt(Level.WARN).size());
+            assertEquals("The search log queue size was too large. Skipped search logs: count=1", appender.messagesAt(Level.WARN).get(2));
         } finally {
             appender.detach();
         }
@@ -356,8 +393,8 @@ public class SearchLogHelperTest extends UnitFessTestCase {
         final LogCapturingAppender appender = LogCapturingAppender.attach(SearchLogHelper.class);
         try {
             searchLogHelper.addSearchLog(null, null, "id1", "url:\"http://u:s3cr3t@host.example.test/p\"", 0, 10, null);
-            assertEquals(
-                    List.of("[id1] The search log queue size is too large. Skipped the search log: url:\"http://host.example.test/p\""),
+            assertEquals(List.of(
+                    "[id1] The search log queue size is too large. Skipped search logs: count=1, lastQuery=url:\"http://host.example.test/p\""),
                     appender.messagesAt(Level.WARN));
         } finally {
             appender.detach();

@@ -31,8 +31,8 @@ import org.codelibs.fess.helper.ThemeArtifactHelper;
 import org.codelibs.fess.helper.ThemeArtifactHelper.ThemeArtifact;
 import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.direction.FessConfig;
-import org.codelibs.fess.theme.StaticThemeInstaller;
 import org.codelibs.fess.theme.Theme;
+import org.codelibs.fess.theme.ThemeInstaller;
 import org.codelibs.fess.theme.ThemeManifest;
 import org.codelibs.fess.theme.ThemeManifestException;
 import org.codelibs.fess.theme.ThemeRegistry;
@@ -77,7 +77,7 @@ public class AdminThemeAction extends FessAdminAction {
     private ThemeRegistry themeRegistry;
 
     @Resource
-    private StaticThemeInstaller staticThemeInstaller;
+    private ThemeInstaller themeInstaller;
 
     @Resource
     private ThemeArtifactHelper themeArtifactHelper;
@@ -172,8 +172,8 @@ public class AdminThemeAction extends FessAdminAction {
      * the installer enforces structural and size limits authoritatively.
      *
      * <p>If the installer raises a {@link ThemeManifestException} (wrapped
-     * inside an {@link StaticThemeInstaller.InstallException} of code
-     * {@link StaticThemeInstaller.InstallException.Code#MANIFEST_INVALID
+     * inside an {@link ThemeInstaller.InstallException} of code
+     * {@link ThemeInstaller.InstallException.Code#MANIFEST_INVALID
      * MANIFEST_INVALID}), the structured {@link ThemeManifestException.Code
      * code} is used to surface a localized error key
      * (see {@code errors.theme_manifest_*}) instead of the raw English
@@ -210,9 +210,9 @@ public class AdminThemeAction extends FessAdminAction {
             throwValidationError(m -> m.addErrorsThemeUploadTooLarge(GLOBAL, maxStr, actualStr), () -> asUploadHtml());
         }
         try (InputStream in = form.themeFile.getInputStream()) {
-            staticThemeInstaller.installZip(in);
+            themeInstaller.installZip(in);
             saveInfo(m -> m.addSuccessUploadTheme(GLOBAL, fileName));
-        } catch (final StaticThemeInstaller.InstallException ex) {
+        } catch (final ThemeInstaller.InstallException ex) {
             logger.warn("Theme upload rejected", ex);
             throwValidationError(m -> mapInstallExceptionToMessage(m, ex), () -> asUploadHtml());
         } catch (final IOException ex) {
@@ -240,7 +240,7 @@ public class AdminThemeAction extends FessAdminAction {
         try {
             themeArtifactHelper.install(form.name, form.version);
             saveInfo(m -> m.addSuccessInstallTheme(GLOBAL, form.name, form.version));
-        } catch (final StaticThemeInstaller.InstallException ex) {
+        } catch (final ThemeInstaller.InstallException ex) {
             logger.warn("Theme install rejected: name={}, version={}", form.name, form.version, ex);
             throwValidationError(m -> mapInstallExceptionToMessage(m, ex), () -> asListHtml(new ThemeListForm()));
         } catch (final ThemeArtifactHelper.ThemeArtifactException ex) {
@@ -252,7 +252,7 @@ public class AdminThemeAction extends FessAdminAction {
     }
 
     /**
-     * Routes an {@link StaticThemeInstaller.InstallException} to a localized
+     * Routes an {@link ThemeInstaller.InstallException} to a localized
      * message (M-14). When the cause is a {@link ThemeManifestException},
      * the structured {@link ThemeManifestException.Code} determines the
      * error key; otherwise the generic {@code errors.failed_to_upload_theme}
@@ -261,7 +261,7 @@ public class AdminThemeAction extends FessAdminAction {
      * @param messages the message accumulator
      * @param ex the install exception raised by the installer
      */
-    public static void mapInstallExceptionToMessage(final FessMessages messages, final StaticThemeInstaller.InstallException ex) {
+    public static void mapInstallExceptionToMessage(final FessMessages messages, final ThemeInstaller.InstallException ex) {
         if (ex.getCause() instanceof final ThemeManifestException tme) {
             addErrorForManifestCode(messages, tme.code());
             return;
@@ -306,9 +306,9 @@ public class AdminThemeAction extends FessAdminAction {
         validate(form, messages -> {}, () -> asListHtml(new ThemeListForm()));
         verifyToken(() -> asListHtml(new ThemeListForm()));
         try {
-            staticThemeInstaller.delete(form.name);
+            themeInstaller.delete(form.name);
             saveInfo(m -> m.addSuccessDeleteTheme(GLOBAL, form.name));
-        } catch (final StaticThemeInstaller.InstallException ex) {
+        } catch (final ThemeInstaller.InstallException ex) {
             logger.warn("Theme delete rejected", ex);
             final String name = form.name;
             throwValidationError(m -> mapDeleteExceptionToMessage(m, ex, name), () -> asListHtml(new ThemeListForm()));
@@ -317,7 +317,7 @@ public class AdminThemeAction extends FessAdminAction {
     }
 
     /**
-     * Maps a delete-phase {@link StaticThemeInstaller.InstallException} to a localized
+     * Maps a delete-phase {@link ThemeInstaller.InstallException} to a localized
      * {@link FessMessages} entry. Called from {@link #delete} and directly testable
      * at the unit level without a full LastaFlute container.
      *
@@ -325,8 +325,7 @@ public class AdminThemeAction extends FessAdminAction {
      * @param ex the install exception raised by the installer during delete
      * @param themeName the theme name from the delete form (used as the message argument)
      */
-    static void mapDeleteExceptionToMessage(final FessMessages messages, final StaticThemeInstaller.InstallException ex,
-            final String themeName) {
+    static void mapDeleteExceptionToMessage(final FessMessages messages, final ThemeInstaller.InstallException ex, final String themeName) {
         switch (ex.code()) {
         case ACTIVE_DEFAULT -> messages.addErrorsThemeIsActive(GLOBAL, themeName);
         case BUILT_IN -> messages.addErrorsThemeIsBuiltin(GLOBAL, themeName);

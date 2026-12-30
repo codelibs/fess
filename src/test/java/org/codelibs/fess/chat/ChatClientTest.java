@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.entity.ChatMessage;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
 import org.codelibs.fess.entity.ChatSession;
@@ -1026,6 +1027,39 @@ public class ChatClientTest extends UnitFessTestCase {
         } finally {
             appender.detach();
         }
+    }
+
+    // ========== incomplete or refused search ==========
+
+    @Test
+    public void test_search_reportsAnIncompleteSearch() {
+        ComponentUtil.register(new SearchHelper() {
+            @Override
+            public void search(final SearchRequestParams searchRequestParams, final SearchRenderData data,
+                    final OptionalThing<FessUserBean> userBean) {
+                data.setDocumentItems(new ArrayList<>());
+                data.setPartialResults(true);
+            }
+        }, "searchHelper");
+
+        assertTrue(new ChatClient().searchDocuments("q", Collections.emptyMap(), new String[0]).isPartialResults());
+        assertTrue(new ChatClient().searchByUrl("http://example.com/doc").isPartialResults());
+    }
+
+    @Test
+    public void test_search_doesNotSwallowAnUnavailableSearchEngine() {
+        ComponentUtil.register(new SearchHelper() {
+            @Override
+            public void search(final SearchRequestParams searchRequestParams, final SearchRenderData data,
+                    final OptionalThing<FessUserBean> userBean) {
+                throw new SearchEngineUnavailableException("closed", null);
+            }
+        }, "searchHelper");
+
+        org.junit.jupiter.api.Assertions.assertThrows(SearchEngineUnavailableException.class,
+                () -> new ChatClient().searchDocuments("q", Collections.emptyMap(), new String[0]));
+        org.junit.jupiter.api.Assertions.assertThrows(SearchEngineUnavailableException.class,
+                () -> new ChatClient().searchByUrl("http://example.com/doc"));
     }
 
     // ========== Testable subclass ==========

@@ -42,13 +42,13 @@ import org.codelibs.fess.unit.UnitFessTestCase;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
-public class StaticThemeInstallerTest extends UnitFessTestCase {
+public class ThemeInstallerTest extends UnitFessTestCase {
 
     @Test
     public void test_install_minimalZip() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             final byte[] zip = buildValidZip("alpha");
             installer.installZip(new ByteArrayInputStream(zip));
             assertTrue(Files.exists(themesDir.resolve("alpha/theme.yml")));
@@ -67,7 +67,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
             final Path bundled = Files.createDirectories(themesDir.resolve(ThemeRegistry.BUILT_IN_THEME_NAME));
             Files.writeString(bundled.resolve("index.html"), "bundled");
             Files.writeString(bundled.resolve("bundled-only.js"), "bundled");
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.installZip(new ByteArrayInputStream(buildValidZip(ThemeRegistry.BUILT_IN_THEME_NAME)));
             assertTrue(Files.exists(bundled.resolve("theme.yml")));
             assertFalse("bundled".equals(Files.readString(bundled.resolve("index.html"))));
@@ -86,10 +86,10 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // It would not be loaded next to the bundled theme, so reporting success would be wrong.
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
-            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+            final ThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class,
                     () -> installer.installZip(new ByteArrayInputStream(buildValidZip("bootstrap"))));
-            assertEquals(StaticThemeInstaller.InstallException.Code.BUILT_IN, ex.code());
+            assertEquals(ThemeInstaller.InstallException.Code.BUILT_IN, ex.code());
             assertTrue(ex.getMessage().contains("'standard'"));
             try (Stream<Path> entries = Files.list(themesDir)) {
                 assertEquals(0L, entries.count());
@@ -107,7 +107,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         try {
             final Path bundled = Files.createDirectories(themesDir.resolve(ThemeRegistry.BUILT_IN_THEME_NAME));
             Files.writeString(Files.createDirectories(bundled.resolve("assets")).resolve("app.js"), "bundled");
-            final StaticThemeInstaller installer = new StaticThemeInstaller() {
+            final ThemeInstaller installer = new ThemeInstaller() {
                 @Override
                 protected void move(final Path source, final Path dest, final CopyOption... options) throws IOException {
                     if (source.equals(bundled) && Files.exists(source.resolve("assets/app.js"))) {
@@ -141,13 +141,12 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_rejectsZipSlip() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             final ByteArrayOutputStream bao = new ByteArrayOutputStream();
             try (ZipOutputStream zos = new ZipOutputStream(bao)) {
                 putEntry(zos, "../evil.txt", "x".getBytes());
             }
-            assertThrows(StaticThemeInstaller.InstallException.class,
-                    () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
+            assertThrows(ThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
         } finally {
             deleteRecursively(themesDir);
         }
@@ -157,11 +156,11 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_rejectsDirectoryEntryWithData() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             final byte[] zip = buildZipWithDirectoryEntry("alpha", "x".getBytes(StandardCharsets.UTF_8));
-            final StaticThemeInstaller.InstallException ex =
-                    assertThrows(StaticThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(zip)));
-            assertEquals(StaticThemeInstaller.InstallException.Code.EXTRACT_FAILED, ex.code());
+            final ThemeInstaller.InstallException ex =
+                    assertThrows(ThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(zip)));
+            assertEquals(ThemeInstaller.InstallException.Code.EXTRACT_FAILED, ex.code());
             assertFalse(Files.exists(themesDir.resolve("alpha")));
         } finally {
             deleteRecursively(themesDir);
@@ -172,7 +171,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_acceptsEmptyDirectoryEntry() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.installZip(new ByteArrayInputStream(buildZipWithDirectoryEntry("alpha", new byte[0])));
             assertTrue(Files.isDirectory(themesDir.resolve("alpha/assets")));
         } finally {
@@ -196,7 +195,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_rejectsTooManyEntries() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.setMaxEntries(2);
             final ByteArrayOutputStream bao = new ByteArrayOutputStream();
             try (ZipOutputStream zos = new ZipOutputStream(bao)) {
@@ -204,8 +203,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                     putEntry(zos, "file" + i + ".txt", "x".getBytes());
                 }
             }
-            assertThrows(StaticThemeInstaller.InstallException.class,
-                    () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
+            assertThrows(ThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
         } finally {
             deleteRecursively(themesDir);
         }
@@ -215,13 +213,12 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_rejectsMissingManifest() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             final ByteArrayOutputStream bao = new ByteArrayOutputStream();
             try (ZipOutputStream zos = new ZipOutputStream(bao)) {
                 putEntry(zos, "index.html", "<html/>".getBytes());
             }
-            assertThrows(StaticThemeInstaller.InstallException.class,
-                    () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
+            assertThrows(ThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
         } finally {
             deleteRecursively(themesDir);
         }
@@ -231,7 +228,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_atomicReplace() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.installZip(new ByteArrayInputStream(buildValidZip("alpha")));
             final String firstContent = Files.readString(themesDir.resolve("alpha/index.html"));
             installer.installZip(new ByteArrayInputStream(buildValidZipWithIndex("alpha", "<html>v2</html>")));
@@ -247,7 +244,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_rejectsExceedingMaxExtractedSize() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             // Set a small cap so we can exceed it without huge payloads.
             installer.setMaxExtractedSize(4096L);
             // Use a high allowed compression ratio so this test is isolated to size, not ratio.
@@ -265,8 +262,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                 }
                 putEntry(zos, "big.bin", payload);
             }
-            assertThrows(StaticThemeInstaller.InstallException.class,
-                    () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
+            assertThrows(ThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
             // No theme directory should have been promoted under themes dir.
             assertTrue(!Files.exists(themesDir.resolve("bigtheme")));
         } finally {
@@ -278,7 +274,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_rejectsExceedingCompressionRatio() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             // Allow the absolute extracted size; constrain only the ratio.
             installer.setMaxExtractedSize(64L * 1024L * 1024L);
             installer.setMaxCompressionRatio(10);
@@ -291,8 +287,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                 final byte[] payload = new byte[1024 * 1024];
                 putEntry(zos, "bomb.bin", payload);
             }
-            assertThrows(StaticThemeInstaller.InstallException.class,
-                    () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
+            assertThrows(ThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
             assertTrue(!Files.exists(themesDir.resolve("ratiotheme")));
         } finally {
             deleteRecursively(themesDir);
@@ -303,7 +298,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_corruptZipDoesNotCorruptPreviousVersion() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             // Install a clean v1 first.
             installer.installZip(new ByteArrayInputStream(buildValidZipWithIndex("rollbackme", "<html>v1</html>")));
             final Path themeDir = themesDir.resolve("rollbackme");
@@ -318,7 +313,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
             try (ZipOutputStream zos = new ZipOutputStream(noManifest)) {
                 putEntry(zos, "index.html", "<html>v2</html>".getBytes(StandardCharsets.UTF_8));
             }
-            assertThrows(StaticThemeInstaller.InstallException.class,
+            assertThrows(ThemeInstaller.InstallException.class,
                     () -> installer.installZip(new ByteArrayInputStream(noManifest.toByteArray())));
 
             // The previous v1 directory and manifest must still be intact.
@@ -336,7 +331,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // crafted archive cannot smuggle hidden files into a theme directory.
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             final ByteArrayOutputStream bao = new ByteArrayOutputStream();
             try (ZipOutputStream zos = new ZipOutputStream(bao)) {
                 // Use a denylisted dotfile (.DS_Store) — under the new policy, only the
@@ -347,7 +342,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                 putEntry(zos, "theme.yml", yml.getBytes(StandardCharsets.UTF_8));
                 putEntry(zos, ".DS_Store", new byte[16]);
             }
-            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+            final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class,
                     () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
             assertTrue(ex.getMessage().contains("Denied"));
             assertTrue(!Files.exists(themesDir.resolve("dotfile")));
@@ -364,7 +359,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         for (final String entryName : new String[] { "x.jsp", "sub/x.jspx", "inc/x.jspf", "X.JSP" }) {
             final Path themesDir = Files.createTempDirectory("themes-installer-");
             try {
-                final StaticThemeInstaller installer = newInstaller(themesDir);
+                final ThemeInstaller installer = newInstaller(themesDir);
                 final ByteArrayOutputStream bao = new ByteArrayOutputStream();
                 try (ZipOutputStream zos = new ZipOutputStream(bao)) {
                     final String yml = String.join("\n", "apiVersion: fess.codelibs.org/v1", "kind: StaticTheme", "name: withpage",
@@ -373,9 +368,9 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                     putEntry(zos, "index.html", "<html></html>".getBytes(StandardCharsets.UTF_8));
                     putEntry(zos, entryName, "<%= 1 %>".getBytes(StandardCharsets.UTF_8));
                 }
-                final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+                final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class,
                         () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())), entryName);
-                assertEquals(entryName, StaticThemeInstaller.InstallException.Code.EXTRACT_FAILED, ex.code());
+                assertEquals(entryName, ThemeInstaller.InstallException.Code.EXTRACT_FAILED, ex.code());
                 assertTrue(ex.getMessage().contains(entryName), ex.getMessage());
                 assertFalse(Files.exists(themesDir.resolve("withpage")), entryName);
                 try (java.util.stream.Stream<Path> left = Files.list(themesDir)) {
@@ -389,13 +384,13 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
 
     @Test
     public void test_isServerSidePage() {
-        assertTrue(StaticThemeInstaller.isServerSidePage("x.jsp"));
-        assertTrue(StaticThemeInstaller.isServerSidePage("/themes/t/a/b.JSPX"));
-        assertTrue(StaticThemeInstaller.isServerSidePage("frag.jspf"));
-        assertFalse(StaticThemeInstaller.isServerSidePage("index.html"));
-        assertFalse(StaticThemeInstaller.isServerSidePage("app.js"));
-        assertFalse(StaticThemeInstaller.isServerSidePage("notes.jsp.txt"));
-        assertFalse(StaticThemeInstaller.isServerSidePage(null));
+        assertTrue(ThemeInstaller.isServerSidePage("x.jsp"));
+        assertTrue(ThemeInstaller.isServerSidePage("/themes/t/a/b.JSPX"));
+        assertTrue(ThemeInstaller.isServerSidePage("frag.jspf"));
+        assertFalse(ThemeInstaller.isServerSidePage("index.html"));
+        assertFalse(ThemeInstaller.isServerSidePage("app.js"));
+        assertFalse(ThemeInstaller.isServerSidePage("notes.jsp.txt"));
+        assertFalse(ThemeInstaller.isServerSidePage(null));
     }
 
     @Test
@@ -404,7 +399,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // anywhere in the tree. Other dotfiles (e.g. .well-known) are allowed by design.
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             final ByteArrayOutputStream bao = new ByteArrayOutputStream();
             try (ZipOutputStream zos = new ZipOutputStream(bao)) {
                 final String yml = String.join("\n", "apiVersion: fess.codelibs.org/v1", "kind: StaticTheme", "name: dotdir",
@@ -412,7 +407,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                 putEntry(zos, "theme.yml", yml.getBytes(StandardCharsets.UTF_8));
                 putEntry(zos, ".git/HEAD", "ref: refs/heads/main".getBytes(StandardCharsets.UTF_8));
             }
-            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+            final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class,
                     () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
             assertTrue(ex.getMessage().contains("Denied"));
             assertTrue(!Files.exists(themesDir.resolve("dotdir")));
@@ -430,12 +425,12 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         try {
             // Pre-install v1 so a target directory exists; the next install path will
             // exercise the attic-create + promote sequence we want to break.
-            final StaticThemeInstaller seed = newInstaller(themesDir);
+            final ThemeInstaller seed = newInstaller(themesDir);
             seed.installZip(new ByteArrayInputStream(buildValidZipWithIndex("rollback", "<html>v1</html>")));
             assertTrue(Files.exists(themesDir.resolve("rollback/theme.yml")));
 
             final AtomicInteger calls = new AtomicInteger();
-            final StaticThemeInstaller installer = new StaticThemeInstaller() {
+            final ThemeInstaller installer = new ThemeInstaller() {
                 @Override
                 protected void moveDir(final Path source, final Path dest) throws IOException {
                     final int n = calls.incrementAndGet();
@@ -456,7 +451,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
             installer.setZipRatioMax(50);
             installer.setZipRatioCheckThresholdBytes(65_536L);
 
-            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+            final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class,
                     () -> installer.installZip(new ByteArrayInputStream(buildValidZipWithIndex("rollback", "<html>v2</html>"))));
             final Throwable cause = ex.getCause();
             assertNotNull(cause);
@@ -473,7 +468,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // and the hardcoded defaults must be preserved.
         final Path themesDir = Files.createTempDirectory("themes-installer-nocfg-");
         try {
-            final StaticThemeInstaller installer = new StaticThemeInstaller();
+            final ThemeInstaller installer = new ThemeInstaller();
             installer.setThemesDirOverride(themesDir);
             // fessConfig deliberately NOT set (stays null)
             installer.init(); // must not throw
@@ -498,7 +493,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                     java.nio.file.attribute.FileTime.from(java.time.Instant.now().minusSeconds(7200));
             Files.setLastModifiedTime(orphan, oldMtime);
 
-            final StaticThemeInstaller installer = new StaticThemeInstaller();
+            final ThemeInstaller installer = new ThemeInstaller();
             installer.setThemesDirOverride(themesDir);
             installer.init(); // @PostConstruct triggers cleanup sweep
 
@@ -517,7 +512,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
             Files.createDirectory(recent);
             // mtime is "now" (default) — well within the 1-hour window.
 
-            final StaticThemeInstaller installer = new StaticThemeInstaller();
+            final ThemeInstaller installer = new ThemeInstaller();
             installer.setThemesDirOverride(themesDir);
             installer.init();
 
@@ -536,7 +531,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // cleanup must keep the attic intact.
         final Path themesDir = Files.createTempDirectory("themes-installer-mtime-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             // Install v1, then age its directory's mtime so the next install's attic
             // would inherit a stale mtime if we didn't reset it.
             installer.installZip(new ByteArrayInputStream(buildValidZipWithIndex("aging", "<html>v1</html>")));
@@ -578,7 +573,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // cutoff into the future and exercise the cleanup path.
         final Path themesDir = Files.createTempDirectory("themes-installer-retain-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.installZip(new ByteArrayInputStream(buildValidZipWithIndex("retained", "<html>v1</html>")));
             installer.installZip(new ByteArrayInputStream(buildValidZipWithIndex("retained", "<html>v2</html>")));
 
@@ -607,7 +602,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // cumulative ratio that exceeds the incremental zip-bomb limit.
         final Path themesDir = Files.createTempDirectory("themes-installer-zipbomb-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             // Allow absolute extracted size and per-entry ratio to be high so only the
             // incremental cumulative ratio guard fires.
             installer.setMaxExtractedSize(512L * 1024L * 1024L);
@@ -627,9 +622,9 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                 putEntry(zos, "bomb.bin", new byte[1024 * 1024]);
             }
 
-            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+            final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class,
                     () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
-            assertEquals(StaticThemeInstaller.InstallException.Code.ZIP_BOMB_RATIO, ex.code());
+            assertEquals(ThemeInstaller.InstallException.Code.ZIP_BOMB_RATIO, ex.code());
             assertFalse(Files.exists(themesDir.resolve("bombtheme")));
         } finally {
             deleteRecursively(themesDir);
@@ -643,7 +638,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // otherwise be high (FP suppression for tiny archives).
         final Path themesDir = Files.createTempDirectory("themes-installer-zipbomb-fp-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             // Strict ratio limit, but threshold is very high so check never activates.
             installer.setZipRatioMax(1);
             installer.setZipRatioCheckThresholdBytes(Long.MAX_VALUE);
@@ -665,7 +660,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // the allowed limit must install successfully (no false positive).
         final Path themesDir = Files.createTempDirectory("themes-installer-zipbomb-ok-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             // Allow large size cap, generous ratio (200:1), threshold 1 byte so check
             // activates immediately.
             installer.setMaxExtractedSize(512L * 1024L * 1024L);
@@ -709,8 +704,8 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                 Assumptions.abort("Filesystem does not support symbolic links; skipping test");
                 return;
             }
-            final StaticThemeInstaller installer = newInstaller(themesDir);
-            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+            final ThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class,
                     () -> installer.installZip(new ByteArrayInputStream(buildValidZip("alpha"))));
             assertTrue(ex.getMessage().contains("symbolic link") || ex.getMessage().contains("symlink"),
                     "install must refuse with a symlink-related message: " + ex.getMessage());
@@ -737,9 +732,8 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                 Assumptions.abort("Filesystem does not support symbolic links; skipping test");
                 return;
             }
-            final StaticThemeInstaller installer = newInstaller(themesDir);
-            final StaticThemeInstaller.InstallException ex =
-                    assertThrows(StaticThemeInstaller.InstallException.class, () -> installer.delete("alpha"));
+            final ThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class, () -> installer.delete("alpha"));
             assertTrue(ex.getMessage().contains("symbolic link") || ex.getMessage().contains("symlink"),
                     "delete must refuse with a symlink-related message: " + ex.getMessage());
             // linkTarget must still exist (not moved to an attic).
@@ -772,7 +766,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // cumulative threshold to MaxValue so only the per-entry RATIO_LIMIT fires.
         final Path themesDir = Files.createTempDirectory("themes-installer-ratio-minus1-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.setMaxExtractedSize(64L * 1024L * 1024L);
             installer.setMaxCompressionRatio(10);
             // Disable the cumulative guard so the per-entry guard is the only one that fires.
@@ -790,9 +784,9 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
                 putEntry(zos, "bomb.bin", new byte[1024 * 1024]);
             }
 
-            final StaticThemeInstaller.InstallException ex = assertThrows(StaticThemeInstaller.InstallException.class,
+            final ThemeInstaller.InstallException ex = assertThrows(ThemeInstaller.InstallException.class,
                     () -> installer.installZip(new ByteArrayInputStream(bao.toByteArray())));
-            assertEquals(StaticThemeInstaller.InstallException.Code.RATIO_LIMIT, ex.code());
+            assertEquals(ThemeInstaller.InstallException.Code.RATIO_LIMIT, ex.code());
             assertFalse(Files.exists(themesDir.resolve("bombminus1")));
         } finally {
             deleteRecursively(themesDir);
@@ -807,7 +801,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         // produce false positives for legitimate non-compressible assets.
         final Path themesDir = Files.createTempDirectory("themes-installer-ratio-minus1-ok-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.setMaxExtractedSize(64L * 1024L * 1024L);
             installer.setMaxCompressionRatio(10);
             // Keep the cumulative guard disabled so only the per-entry guard is relevant.
@@ -838,40 +832,40 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     @Test
     public void test_isFessVersionCompatible() {
         // running Fess meets or exceeds the floor
-        assertTrue(StaticThemeInstaller.isFessVersionCompatible("15.8", "15.8"));
-        assertTrue(StaticThemeInstaller.isFessVersionCompatible("15.8", "15.9"));
-        assertTrue(StaticThemeInstaller.isFessVersionCompatible("15.8", "16.0"));
+        assertTrue(ThemeInstaller.isFessVersionCompatible("15.8", "15.8"));
+        assertTrue(ThemeInstaller.isFessVersionCompatible("15.8", "15.9"));
+        assertTrue(ThemeInstaller.isFessVersionCompatible("15.8", "16.0"));
         // running Fess is older than the floor
-        assertFalse(StaticThemeInstaller.isFessVersionCompatible("15.9", "15.8"));
-        assertFalse(StaticThemeInstaller.isFessVersionCompatible("16.0", "15.9"));
+        assertFalse(ThemeInstaller.isFessVersionCompatible("15.9", "15.8"));
+        assertFalse(ThemeInstaller.isFessVersionCompatible("16.0", "15.9"));
         // a missing or unreadable value must not block an otherwise valid install
-        assertTrue(StaticThemeInstaller.isFessVersionCompatible(null, "15.9"));
-        assertTrue(StaticThemeInstaller.isFessVersionCompatible("", "15.9"));
-        assertTrue(StaticThemeInstaller.isFessVersionCompatible("15", "15.9"));
-        assertTrue(StaticThemeInstaller.isFessVersionCompatible("x.y", "15.9"));
-        assertTrue(StaticThemeInstaller.isFessVersionCompatible("15.8", null));
+        assertTrue(ThemeInstaller.isFessVersionCompatible(null, "15.9"));
+        assertTrue(ThemeInstaller.isFessVersionCompatible("", "15.9"));
+        assertTrue(ThemeInstaller.isFessVersionCompatible("15", "15.9"));
+        assertTrue(ThemeInstaller.isFessVersionCompatible("x.y", "15.9"));
+        assertTrue(ThemeInstaller.isFessVersionCompatible("15.8", null));
     }
 
     @Test
     public void test_isForeignFessLine() {
         // same major, different minor: a theme built for another Fess line
-        assertTrue(StaticThemeInstaller.isForeignFessLine("15.8.0", "15.9"));
-        assertFalse(StaticThemeInstaller.isForeignFessLine("15.9.0", "15.9"));
+        assertTrue(ThemeInstaller.isForeignFessLine("15.8.0", "15.9"));
+        assertFalse(ThemeInstaller.isForeignFessLine("15.9.0", "15.9"));
         // a theme with its own versioning scheme is not reported
-        assertFalse(StaticThemeInstaller.isForeignFessLine("1.0.0", "15.9"));
-        assertFalse(StaticThemeInstaller.isForeignFessLine(null, "15.9"));
+        assertFalse(ThemeInstaller.isForeignFessLine("1.0.0", "15.9"));
+        assertFalse(ThemeInstaller.isForeignFessLine(null, "15.9"));
     }
 
     @Test
     public void test_install_rejectsNewerMinFessVersion() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.setProductVersionSupplier(() -> "15.8");
             final byte[] zip = buildValidZipWithMinFessVersion("alpha", "15.9");
-            final StaticThemeInstaller.InstallException ex =
-                    assertThrows(StaticThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(zip)));
-            assertEquals(StaticThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION, ex.code());
+            final ThemeInstaller.InstallException ex =
+                    assertThrows(ThemeInstaller.InstallException.class, () -> installer.installZip(new ByteArrayInputStream(zip)));
+            assertEquals(ThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION, ex.code());
             assertFalse(Files.exists(themesDir.resolve("alpha")));
         } finally {
             deleteRecursively(themesDir);
@@ -882,7 +876,7 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
     public void test_install_acceptsSatisfiedMinFessVersion() throws Exception {
         final Path themesDir = Files.createTempDirectory("themes-installer-");
         try {
-            final StaticThemeInstaller installer = newInstaller(themesDir);
+            final ThemeInstaller installer = newInstaller(themesDir);
             installer.setProductVersionSupplier(() -> "15.9");
             installer.installZip(new ByteArrayInputStream(buildValidZipWithMinFessVersion("alpha", "15.8")));
             assertTrue(Files.exists(themesDir.resolve("alpha/theme.yml")));
@@ -891,8 +885,8 @@ public class StaticThemeInstallerTest extends UnitFessTestCase {
         }
     }
 
-    private static StaticThemeInstaller newInstaller(final Path themesDir) {
-        final StaticThemeInstaller installer = new StaticThemeInstaller();
+    private static ThemeInstaller newInstaller(final Path themesDir) {
+        final ThemeInstaller installer = new ThemeInstaller();
         installer.setThemesDirOverride(themesDir);
         installer.setMaxEntries(100);
         installer.setMaxExtractedSize(1024L * 1024L);

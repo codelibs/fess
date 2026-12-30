@@ -71,7 +71,7 @@
 	</component>
 	<component name="themeRegistry" class="org.codelibs.fess.theme.ThemeRegistry">
 	</component>
-	<component name="staticThemeResponder" class="org.codelibs.fess.theme.StaticThemeResponder">
+	<component name="themeResponder" class="org.codelibs.fess.theme.ThemeResponder">
 	</component>
 	<component name="experimentalFeatureHelper" class="org.codelibs.fess.helper.ExperimentalFeatureHelper">
 	</component>
@@ -79,7 +79,7 @@
 	</component>
 	<component name="sessionStore" class="org.codelibs.fess.session.SessionStore">
 	</component>
-	<component name="staticThemeInstaller" class="org.codelibs.fess.theme.StaticThemeInstaller">
+	<component name="themeInstaller" class="org.codelibs.fess.theme.ThemeInstaller">
 	</component>
 	<component name="themeArtifactHelper" class="org.codelibs.fess.helper.ThemeArtifactHelper">
 	</component>

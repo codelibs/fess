@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.codelibs.fess.app.web.api.ApiResult;
 import org.codelibs.fess.helper.ThemeArtifactHelper;
-import org.codelibs.fess.theme.StaticThemeInstaller;
+import org.codelibs.fess.theme.ThemeInstaller;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -157,7 +157,7 @@ public class ApiAdminThemeActionTest extends UnitFessTestCase {
         final ThemeArtifactHelper stub = new ThemeArtifactHelper() {
             @Override
             public void install(final String name, final String version) {
-                throw new StaticThemeInstaller.InstallException(StaticThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION,
+                throw new ThemeInstaller.InstallException(ThemeInstaller.InstallException.Code.INCOMPATIBLE_FESS_VERSION,
                         "Theme docuforge requires Fess 99.0 or later, but this server is 15.8");
             }
         };

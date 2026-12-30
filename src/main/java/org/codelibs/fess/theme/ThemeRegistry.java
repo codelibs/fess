@@ -56,7 +56,7 @@ import jakarta.annotation.Resource;
 public class ThemeRegistry {
 
     /**
-     * Default constructor. The registry is wired by the DI container; static
+     * Default constructor. The registry is wired by the DI container;
      * themes are loaded lazily via {@link #init()}.
      */
     public ThemeRegistry() {

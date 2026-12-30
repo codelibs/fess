@@ -44,7 +44,7 @@ import org.codelibs.curl.CurlRequest;
 import org.codelibs.curl.CurlResponse;
 import org.codelibs.fess.crawler.Constants;
 import org.codelibs.fess.exception.ThemeException;
-import org.codelibs.fess.theme.StaticThemeInstaller;
+import org.codelibs.fess.theme.ThemeInstaller;
 import org.codelibs.fess.theme.ThemeManifest;
 import org.codelibs.fess.util.ComponentUtil;
 import org.w3c.dom.Document;
@@ -156,11 +156,11 @@ public class ThemeArtifactHelper {
 
     /**
      * Installs the downloaded archive. Injected because this helper is itself a
-     * DI component and {@link StaticThemeInstaller} is registered alongside it
+     * DI component and {@link ThemeInstaller} is registered alongside it
      * in the same {@code app.xml}.
      */
     @Resource
-    protected StaticThemeInstaller staticThemeInstaller;
+    protected ThemeInstaller themeInstaller;
 
     /** Raised when a theme artifact cannot be resolved, verified or installed. */
     public static class ThemeArtifactException extends RuntimeException {
@@ -608,13 +608,13 @@ public class ThemeArtifactHelper {
                 download(artifact.getUrl(), temp);
                 verifyChecksum(artifact, temp);
                 try (InputStream in = Files.newInputStream(temp)) {
-                    staticThemeInstaller.installZip(in);
+                    themeInstaller.installZip(in);
                 }
                 if (logger.isInfoEnabled()) {
                     logger.info("Installed theme from repository: name={}, version={}, url={}", name, version, artifact.getUrl());
                 }
                 return;
-            } catch (final StaticThemeInstaller.InstallException e) {
+            } catch (final ThemeInstaller.InstallException e) {
                 // The archive was fetched and verified; Fess refused its content. Trying
                 // the next repository would install a theme the operator did not name, so
                 // this reaches the caller unchanged -- it carries the structured Code the

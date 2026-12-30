@@ -36,7 +36,7 @@ public final class ThemeManifest {
 
     /** Required {@code apiVersion} value for theme manifests. */
     public static final String CURRENT_API_VERSION = "fess.codelibs.org/v1";
-    /** Required {@code kind} value for theme manifests. */
+    /** Required {@code kind} value for theme manifests. A file format identifier: published themes declare it. */
     public static final String KIND = "StaticTheme";
     /** Regex enforced on the theme {@code name} field (spec §4.2). */
     public static final Pattern NAME_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,63}$");
@@ -312,7 +312,7 @@ public final class ThemeManifest {
      * Returns whether SPA-style fallback to the entry file is enabled.
      *
      * @deprecated the value is still parsed and exposed for compatibility with existing
-     *             {@code theme.yml} files, but Fess 15.9 ignores it: {@link org.codelibs.fess.filter.StaticThemeFilter}
+     *             {@code theme.yml} files, but Fess 15.9 ignores it: {@link org.codelibs.fess.filter.ThemeFilter}
      *             always serves its allowlisted UI paths as the SPA entry regardless of this flag.
      * @return {@code true} when SPA fallback is enabled
      */

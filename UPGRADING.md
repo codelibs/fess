@@ -52,6 +52,10 @@ unreachable data source removed every document of its configuration. They are no
 completes. A data store plugin that logs its own errors and returns normally still counts as completed. Documents that
 have an expiration date are not affected: they are removed when it passes, as before.
 
+**The index export job no longer writes chunk vectors.** The default of `index.export.exclude.fields` is now
+`cache,tag,content_chunk_vector`; until 15.10, the exported files held the embedding vectors of every chunk. If you keep
+your own `fess_config.properties`, add `content_chunk_vector` to this setting.
+
 **Upgrade the plugins together with Fess.** The ZIP, RPM and DEB distributions contain no plugin JAR, so upgrading Fess
 does not replace the ones in `app/WEB-INF/plugin`. With the 15.10 JAR of `fess-webapp-v1-api` (`/api/v1`),
 `fess-webapp-classic-api` (`/json`) or `fess-webapp-mcp` (the `search` tool of `/mcp`), Fess 15.11 starts but their
@@ -96,6 +100,7 @@ delete it (`fess.log` warns about it if it still has its `theme.yml`). Check the
 [fess-themes](https://github.com/codelibs/fess-themes); only the bundled `standard` theme comes with the
 distribution. Install the 15.11 build of each such theme
 (`bin/fess-setup install theme <name>`, or "System" > "Theme" > "Install" with the newest version in the list).
+
 With a 15.10 theme left in place:
 
 - with result collapsing enabled, the link to the rest of a group is missing (while `query.collapse.inner.hits.name`
@@ -103,6 +108,12 @@ With a 15.10 theme left in place:
 - a session that has to change its password is not handled: after the new-password step is closed or the page is
   reloaded, searches fail although the page still looks signed in;
 - with the bot challenge enabled, the first search from the home page ends in an error.
+
+**The theme classes no longer have `Static` in their names.** `StaticThemeFilter`, `StaticThemeResponder` and
+`StaticThemeInstaller` are now `ThemeFilter`, `ThemeResponder` and `ThemeInstaller`, and the components
+`staticThemeResponder` and `staticThemeInstaller` are now `themeResponder` and `themeInstaller`. If a plugin or a logger
+setting of your own uses an old name, change it. Theme files need no change: `kind: StaticTheme` in `theme.yml` stays
+as it is.
 
 **If you replaced `favicon.ico`, replace the SVG icons as well.** The admin pages now also link
 `app/images/favicon.svg`, and the themes link their own `assets/favicon.svg`. Browsers that support SVG icons use these
@@ -163,6 +174,10 @@ nodes of both versions share them. With the default in-memory sessions, the rest
 session opened before the upgrade with such a password is not held. While nodes of both versions run, a 15.10
 node does not hold such a session either, and a session it has stored is no longer held. Change the password of
 such an account after the upgrade.
+
+**A local user changes the password with the Fess password as the current one.** For the session of a local user,
+`POST /api/v2/auth/password` checks `current_password` only against the password stored in Fess. Until 15.10, with LDAP
+configured, the password of the directory account of the same name was accepted too; it is now answered `401`.
 
 **Fess warns at start while the `admin` user still has a password that `password.invalid.admin.passwords` lists**
 (the shipped `admin`, for one). To clear it, sign in as `admin` and set a new password when asked, or change it

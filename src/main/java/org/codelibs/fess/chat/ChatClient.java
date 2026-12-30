@@ -42,6 +42,7 @@ import org.codelibs.fess.entity.SearchRequestParams;
 import org.codelibs.fess.exception.ChatDocumentNotFoundException;
 import org.codelibs.fess.exception.ClientDisconnectedException;
 import org.codelibs.fess.exception.FessSystemException;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.helper.MarkdownRenderer;
 import org.codelibs.fess.llm.ChatIntent;
 import org.codelibs.fess.llm.IntentDetectionResult;
@@ -209,6 +210,7 @@ public class ChatClient {
                     finalSearchQuery = newQuery;
                 }
             }
+            checkSearchCompleted(searchResult);
 
             final List<Map<String, Object>> searchResults = searchResult.getDocuments();
             final List<Map<String, Object>> answerDocs = fetchContentForAnswer(searchResults, finalSearchQuery);
@@ -238,6 +240,8 @@ public class ChatClient {
         } catch (final Exception e) {
             if (e instanceof LlmException) {
                 logger.warn("[RAG] LLM error during chat. sessionId={}, error={}", session.getSessionId(), e.getMessage());
+            } else if (e instanceof SearchEngineUnavailableException) {
+                logger.warn("[RAG] Search unavailable during chat. sessionId={}, error={}", session.getSessionId(), e.getMessage());
             } else {
                 logger.warn("[RAG] Unexpected error during chat. sessionId={}, error={}", session.getSessionId(), e.getMessage(), e);
             }
@@ -340,6 +344,7 @@ public class ChatClient {
                 phaseStartTime = System.currentTimeMillis();
                 callback.onPhaseStart(ChatPhaseCallback.PHASE_SEARCH, "Searching for document...", documentUrl);
                 final ChatSearchResult urlSearchResult = searchByUrl(documentUrl);
+                checkSearchCompleted(urlSearchResult);
                 final List<Map<String, Object>> urlResults = urlSearchResult.getDocuments();
                 searchQueryId = urlSearchResult.getQueryId();
                 searchRequestedTime = urlSearchResult.getRequestedTime();
@@ -409,6 +414,7 @@ public class ChatClient {
                 final Set<String> triedQueries = newTriedQueries(query);
                 final int maxRegenerations = getMaxQueryRegenerations();
                 int regenerations = 0;
+                ChatSearchResult querySearchResult;
                 List<Map<String, Object>> searchResults;
                 List<Map<String, Object>> candidateDocs = Collections.emptyList();
                 RelevanceEvaluationResult evalResult = RelevanceEvaluationResult.noRelevantResults();
@@ -417,7 +423,7 @@ public class ChatClient {
                     finalSearchQuery = query;
                     phaseStartTime = System.currentTimeMillis();
                     callback.onPhaseStart(ChatPhaseCallback.PHASE_SEARCH, searchPhaseMessage, query);
-                    final ChatSearchResult querySearchResult = searchWithQueryAndMetadata(query, safeFields, safeExtraQueries);
+                    querySearchResult = searchWithQueryAndMetadata(query, safeFields, safeExtraQueries);
                     searchResults = querySearchResult.getDocuments();
                     searchQueryId = querySearchResult.getQueryId();
                     searchRequestedTime = querySearchResult.getRequestedTime();
@@ -470,6 +476,7 @@ public class ChatClient {
                     query = newQuery;
                     searchPhaseMessage = "Searching with refined query...";
                 }
+                checkSearchCompleted(querySearchResult);
 
                 if (!evalResult.isHasRelevantResults()) {
                     // Nothing relevant was found, even after refining the query
@@ -541,6 +548,11 @@ public class ChatClient {
 
         } catch (final ClientDisconnectedException e) {
             // Not a failure of the chat, and there is nobody left to report an error to.
+            throw e;
+        } catch (final SearchEngineUnavailableException e) {
+            logger.warn("[RAG] Search unavailable during enhanced chat. sessionId={}, error={}, elapsedTime={}ms", session.getSessionId(),
+                    e.getMessage(), System.currentTimeMillis() - startTime);
+            callback.onError(ChatPhaseCallback.PHASE_SEARCH, LlmException.ERROR_SERVICE_UNAVAILABLE);
             throw e;
         } catch (final LlmException e) {
             logger.warn("[RAG] LLM error during enhanced chat. sessionId={}, errorCode={}, error={}, elapsedTime={}ms",
@@ -1427,6 +1439,7 @@ public class ChatClient {
      *
      * @param url the URL to search for
      * @return a ChatSearchResult with documents and search metadata
+     * @throws SearchEngineUnavailableException if the search engine refuses the search
      */
     protected ChatSearchResult searchByUrl(final String url) {
         if (StringUtil.isBlank(url)) {
@@ -1446,8 +1459,10 @@ public class ChatClient {
             @SuppressWarnings("unchecked")
             final List<Map<String, Object>> docs = data.getDocumentItems();
             if (docs != null) {
-                return new ChatSearchResult(docs, data.getQueryId(), data.getRequestedTime());
+                return new ChatSearchResult(docs, data.getQueryId(), data.getRequestedTime(), data.isPartialResults());
             }
+        } catch (final SearchEngineUnavailableException e) {
+            throw e;
         } catch (final Exception e) {
             logger.warn("Failed to search documents by URL: url={}", CredentialUrlUtil.removeUserInfoInText(url), e);
         }
@@ -1488,6 +1503,7 @@ public class ChatClient {
      * @param fields the field filters (e.g., label)
      * @param extraQueries the extra query filters (e.g., filetype, timestamp)
      * @return a ChatSearchResult with documents and search metadata
+     * @throws SearchEngineUnavailableException if the search engine refuses the search
      */
     protected ChatSearchResult searchDocuments(final String query, final Map<String, String[]> fields, final String[] extraQueries) {
         final long startTime = System.currentTimeMillis();
@@ -1511,8 +1527,10 @@ public class ChatClient {
                     logger.debug("[RAG] Document search completed. query={}, resultCount={}, elapsedTime={}ms", query, docs.size(),
                             System.currentTimeMillis() - startTime);
                 }
-                return new ChatSearchResult(docs, data.getQueryId(), data.getRequestedTime());
+                return new ChatSearchResult(docs, data.getQueryId(), data.getRequestedTime(), data.isPartialResults());
             }
+        } catch (final SearchEngineUnavailableException e) {
+            throw e;
         } catch (final Exception e) {
             logger.warn("Failed to search documents for RAG: elapsedTime={}ms", System.currentTimeMillis() - startTime, e);
         }
@@ -1522,6 +1540,21 @@ public class ChatClient {
                     System.currentTimeMillis() - startTime);
         }
         return new ChatSearchResult(new ArrayList<>(), null, 0L);
+    }
+
+    /**
+     * Refuses to answer a chat from a search that found no documents and is incomplete, for example
+     * because the search engine did not respond: the answer would claim that nothing was found.
+     * A query that is refined after such a search can still find documents, so this is checked on
+     * the last search of a chat request.
+     *
+     * @param searchResult the result of the last search
+     * @throws SearchEngineUnavailableException if the search is partial and has no documents
+     */
+    protected void checkSearchCompleted(final ChatSearchResult searchResult) {
+        if (searchResult.getDocuments().isEmpty() && searchResult.isPartialResults()) {
+            throw new SearchEngineUnavailableException("The search found no documents and is incomplete.", null);
+        }
     }
 
     /**
@@ -1589,6 +1622,7 @@ public class ChatClient {
         private final List<Map<String, Object>> documents;
         private final String queryId;
         private final long requestedTime;
+        private final boolean partialResults;
 
         /**
          * Creates a new chat search result.
@@ -1598,9 +1632,32 @@ public class ChatClient {
          * @param requestedTime the requested time
          */
         public ChatSearchResult(final List<Map<String, Object>> documents, final String queryId, final long requestedTime) {
+            this(documents, queryId, requestedTime, false);
+        }
+
+        /**
+         * Creates a new chat search result.
+         *
+         * @param documents the search result documents
+         * @param queryId the query ID
+         * @param requestedTime the requested time
+         * @param partialResults whether the search is incomplete
+         */
+        public ChatSearchResult(final List<Map<String, Object>> documents, final String queryId, final long requestedTime,
+                final boolean partialResults) {
             this.documents = documents;
             this.queryId = queryId;
             this.requestedTime = requestedTime;
+            this.partialResults = partialResults;
+        }
+
+        /**
+         * Tells whether the search is incomplete.
+         *
+         * @return true when the results are partial
+         */
+        public boolean isPartialResults() {
+            return partialResults;
         }
 
         /**

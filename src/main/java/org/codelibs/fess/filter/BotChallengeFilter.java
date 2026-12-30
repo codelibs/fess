@@ -41,7 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * page for a page request, or a JSON body for an API request. The challenge script reports its solution to
  * {@link BotChallengeHelper#VERIFY_PATH}, which sets the pass cookie. See {@link BotChallengeHelper}.</p>
  *
- * <p>It must be mapped before {@code staticThemeFilter}, which answers the search page of a static theme without calling
+ * <p>It must be mapped before {@code themeFilter}, which answers the search page of a theme without calling
  * the rest of the chain.</p>
  */
 public class BotChallengeFilter implements Filter {

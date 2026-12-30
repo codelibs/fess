@@ -1181,7 +1181,7 @@ public class SearchApiV2ManagerTest extends UnitFessTestCase {
         }
     }
 
-    /** Adapted from StaticThemeFilterTest.StubRequest — narrow surface, getServletPath is what matters. */
+    /** Adapted from ThemeFilterTest.StubRequest — narrow surface, getServletPath is what matters. */
     private static class StubRequest implements HttpServletRequest {
         private final String uri;
         private final Map<String, Object> attrs = new HashMap<>();
