@@ -21,12 +21,14 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.apache.logging.log4j.Level;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.chat.ChatClient.ChatResult;
 import org.codelibs.fess.chat.ChatClient.ChatSearchResult;
 import org.codelibs.fess.llm.IntentDetectionResult;
@@ -85,6 +87,7 @@ public class ChatClientQueryRegenerationTest extends UnitFessTestCase {
         final Map<String, List<Map<String, Object>>> hits = new HashMap<>();
         final List<String> relevantQueries = new ArrayList<>();
         final Deque<String> regeneratedQueries = new ArrayDeque<>();
+        final Set<String> partialQueries = new HashSet<>();
         Integer maxRegenerations;
         String intentQuery = FIRST_QUERY;
 
@@ -153,7 +156,8 @@ public class ChatClientQueryRegenerationTest extends UnitFessTestCase {
         @Override
         protected ChatSearchResult searchDocuments(final String query, final Map<String, String[]> fields, final String[] extraQueries) {
             searchedQueries.add(query);
-            return new ChatSearchResult(hits.getOrDefault(query, Collections.emptyList()), "qid-" + query, 1L);
+            return new ChatSearchResult(hits.getOrDefault(query, Collections.emptyList()), "qid-" + query, 1L,
+                    partialQueries.contains(query));
         }
 
         @Override
@@ -467,6 +471,55 @@ public class ChatClientQueryRegenerationTest extends UnitFessTestCase {
         } finally {
             appender.detach();
         }
+    }
+
+    // ===================================================================================
+    //                                                                   Incomplete search
+    //                                                                   =================
+
+    @Test
+    public void test_chat_incompleteSearchWithoutHitsIsNotAnsweredAsNotFound() {
+        final ScriptedChatClient client = new ScriptedChatClient();
+        client.maxRegenerations = 1;
+        client.regeneratedQueries.add("q1");
+        client.partialQueries.addAll(List.of("q0", "q1"));
+
+        org.junit.jupiter.api.Assertions.assertThrows(SearchEngineUnavailableException.class, () -> client.chat(null, "question", null));
+        assertNull(client.answerDocs);
+    }
+
+    @Test
+    public void test_chat_incompleteSearchWithHitsIsAnswered() {
+        final ScriptedChatClient client = new ScriptedChatClient();
+        client.partialQueries.add("q0");
+        client.hits.put("q0", List.of(doc("a")));
+
+        client.chat(null, "question", null);
+
+        assertEquals(1, client.answerDocs.size());
+    }
+
+    @Test
+    public void test_chat_refinedQueryCanStillAnswerAfterAnIncompleteSearch() {
+        final ScriptedChatClient client = new ScriptedChatClient();
+        client.partialQueries.add("q0");
+        client.regeneratedQueries.add("q1");
+        client.hits.put("q1", List.of(doc("a")));
+
+        client.chat(null, "question", null);
+
+        assertEquals(1, client.answerDocs.size());
+    }
+
+    @Test
+    public void test_stream_incompleteSearchWithoutHitsSendsAnError() {
+        final ScriptedChatClient client = new ScriptedChatClient();
+        client.maxRegenerations = 0;
+        client.partialQueries.add("q0");
+
+        org.junit.jupiter.api.Assertions.assertThrows(SearchEngineUnavailableException.class, () -> client.stream());
+        assertTrue(client.events.toString(), client.events.contains("error:search"));
+        assertFalse(client.noResultsResponse);
     }
 
     // ===================================================================================
