@@ -71,11 +71,19 @@ esac
 # leave beside it, so restrict those that others can access. The owner is FESS_USER, which the init
 # script runs as, and the group is that of the systemd service. The Fess user can write to this
 # directory and could swap a file for a symbolic link, which chmod follows: run chmod as that user,
-# so that it cannot change what the user does not own.
+# so that it cannot change what the user does not own. chmod is tried even when chown fails.
 find "${packaging.fess.conf.dir}/" -maxdepth 1 -type f -links 1 -perm /007 \
     \( -name fess_config.properties -o -name 'fess_config.properties.dpkg-*' -o -name 'fess_config.properties.rpm*' \) \
-    -exec chown -h "$FESS_USER:${packaging.fess.group}" {} \; \
+    \( -exec chown -h "$FESS_USER:${packaging.fess.group}" {} \; -o -true \) \
     -exec runuser -u "$FESS_USER" -- chmod 640 {} \; || true
+
+# A link is left as it is, and a command above can fail: do not leave that unnoticed.
+case "$(ls -ldL "${packaging.fess.conf.dir}/fess_config.properties" 2>/dev/null)" in
+    ???????r*)
+        echo "### WARNING: other users can read ${packaging.fess.conf.dir}/fess_config.properties, which holds the cipher key."
+        echo "### Run sudo chmod 640 on it, and check that the Fess user can still read it."
+    ;;
+esac
 
 if [ "x$IS_UPGRADE" != "xtrue" ]; then
     # fess-setup init is for a new installation only: a value saved under one cipher key cannot be

@@ -779,6 +779,11 @@
 					<defaultDirmode>755</defaultDirmode>
 					<defaultUsername>${packaging.fess.user}</defaultUsername>
 					<defaultGroupname>${packaging.fess.group}</defaultGroupname>
+					<!-- The %post scriptlet needs find and runuser, which minimal images lack. -->
+					<requires>
+						<require>findutils</require>
+						<require>util-linux</require>
+					</requires>
 					<!--
 					<keyname>${gpg.key}</keyname>
 					<keypath>${gpg.keyring}</keypath>

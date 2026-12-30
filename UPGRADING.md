@@ -457,9 +457,9 @@ upgrade also leaves these as they are:
 * A file with more than one hard link.
 * Copies that you made, such as `fess_config.properties.bak`. Delete them or restrict them yourself.
 
-The upgrade cannot restrict the file if the `fess` group does not exist (a `FESS_GROUP` set before the first
-installation), or on a minimal container image without `find` or `runuser` (packages `findutils` and `util-linux`).
-Check the mode after the upgrade there.
+The RPM package now requires `findutils` and `util-linux`, which `dnf` installs and `rpm -U` does not. If other users can
+still read `fess_config.properties` after the upgrade (a link, for example, or no `fess` group together with another
+`FESS_USER`), the upgrade prints a warning.
 
 **The init script of the RPM and DEB packages no longer creates the PID file as root.** `bin/fess` writes it as the
 Fess user, so a `PID_DIR` that you set in `/etc/sysconfig/fess` or `/etc/default/fess` must be a directory that this
