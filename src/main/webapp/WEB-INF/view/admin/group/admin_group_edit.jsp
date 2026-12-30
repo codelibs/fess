@@ -65,7 +65,8 @@ ${fe:html(true)}
                                             key="labels.group_gidNumber"/></label>
                                     <div class="col-sm-9">
                                         <la:errors property="attributes.gidNumber"/>
-                                        <input type="number" id="attributes.gidNumber" name="attributes.gidNumber" class="form-control"/>
+                                        <input type="number" id="attributes.gidNumber" name="attributes.gidNumber" class="form-control"
+                                               value="${f:h(attributes.gidNumber)}"/>
                                     </div>
                                 </div>
                             </div>

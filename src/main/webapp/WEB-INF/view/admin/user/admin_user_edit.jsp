@@ -359,7 +359,8 @@ ${fe:html(true)}
                                                 key="labels.user_uidNumber"/></label>
                                         <div class="col-sm-9">
                                             <la:errors property="attributes.uidNumber"/>
-                                            <input type="number" id="attributes.uidNumber" name="attributes.uidNumber" class="form-control"/>
+                                            <input type="number" id="attributes.uidNumber" name="attributes.uidNumber" class="form-control"
+                                                   value="${f:h(attributes.uidNumber)}"/>
                                         </div>
                                     </div>
                                     <div class="form-group row">
@@ -367,7 +368,8 @@ ${fe:html(true)}
                                                 key="labels.user_gidNumber"/></label>
                                         <div class="col-sm-9">
                                             <la:errors property="attributes.gidNumber"/>
-                                            <input type="number" id="attributes.gidNumber" name="attributes.gidNumber" class="form-control"/>
+                                            <input type="number" id="attributes.gidNumber" name="attributes.gidNumber" class="form-control"
+                                                   value="${f:h(attributes.gidNumber)}"/>
                                         </div>
                                     </div>
                                     <div class="form-group row">
