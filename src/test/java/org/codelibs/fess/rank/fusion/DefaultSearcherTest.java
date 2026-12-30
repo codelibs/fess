@@ -35,6 +35,7 @@ import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.exception.SearchQueryException;
 import org.codelibs.fess.exception.InvalidQueryException;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.client.SearchEngineClient.SearchCondition;
@@ -270,15 +271,35 @@ public class DefaultSearcherTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_searchWithSubQueries_queryErrorPropagatesWithoutDisablingFusion() {
+    public void test_searchWithSubQueries_rejectedRequestIsFusedByFessAndNamesTheCause() {
+        givenConfig(true, "rrf", "");
+        final ScriptedSearcher searcher = new ScriptedSearcher();
+        final String reason = "Query vector has invalid dimension: 384. Dimension should be: 768";
+        final OpenSearchStatusException rootCause = new OpenSearchStatusException(reason, RestStatus.BAD_REQUEST, null);
+        searcher.failure = new InvalidQueryException(messages -> messages.addErrorsInvalidQueryParseError(UserMessages.GLOBAL_PROPERTY_KEY),
+                "Invalid query.", new OpenSearchStatusException("all shards failed", RestStatus.BAD_REQUEST, rootCause));
+        final LogCapturingAppender log = LogCapturingAppender.attach(DefaultSearcher.class.getName(), Level.INFO);
+        try {
+            assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
+                    .isEmpty());
+            assertEquals(1, log.warnings().size(), log.renderedEvents().toString());
+            assertTrue(log.warnings().toString().contains(reason), log.warnings().toString());
+        } finally {
+            log.detach();
+        }
+        assertEquals(1, searcher.calls);
+    }
+
+    @Test
+    public void test_searchWithSubQueries_queryErrorDoesNotDisableFusion() {
         givenConfig(true, "rrf", "");
         final ScriptedSearcher searcher = new ScriptedSearcher();
         searcher.failure = engineError("search_phase_execution_exception",
                 "all shards failed; failed to parse date field [notadate] with format [strict_date_optional_time||epoch_millis]");
-        // the caller turns this into the same error, and the same escaped retry, that a search
-        // without engine-side fusion gets for this query
-        assertThrows(InvalidQueryException.class,
-                () -> searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))));
+        // Fess-side fusion sends the query again and reports its error, with the escaped retry, as a
+        // search without engine-side fusion does
+        assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
+                .isEmpty());
         searcher.failure = null;
         assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
                 .isPresent(), "one user's invalid query must not turn engine-side fusion off for everyone else");
@@ -294,17 +315,18 @@ public class DefaultSearcherTest extends UnitFessTestCase {
         assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
                 .isEmpty(), "a query too large to fuse is fused by Fess");
         RankFusionModes.use("hybrid");
-        assertThrows(InvalidQueryException.class,
-                () -> searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))),
-                "hybrid mode sends no fusion block and reports the error as before");
+        assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
+                .isEmpty(), "a rejected request is fused by Fess in hybrid mode as well");
     }
 
     @Test
     public void test_searchWithSubQueries_transientErrorDoesNotDisableFusion() {
         givenConfig(true, "rrf", "");
         final ScriptedSearcher searcher = new ScriptedSearcher();
-        searcher.failure = engineError("index_closed_exception", "closed");
-        assertThrows(InvalidQueryException.class,
+        // the engine answers 400 for a closed index, and SearchEngineClient keeps that as the cause
+        searcher.failure = new SearchEngineUnavailableException("The index to search is closed.", new OpenSearchStatusException(
+                "OpenSearch exception [type=index_closed_exception, reason=closed]", RestStatus.BAD_REQUEST, null));
+        assertThrows(SearchEngineUnavailableException.class,
                 () -> searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))));
         searcher.failure = new SearchQueryException("The keyword condition did not produce a query to fuse.");
         // anything that is not the engine's answer is left to the caller, which falls back to
@@ -443,18 +465,20 @@ public class DefaultSearcherTest extends UnitFessTestCase {
         searcher.failure = engineError("illegal_argument_exception", "any reason", RestStatus.BAD_REQUEST);
         assertTrue(searcher.searchWithSubQueries("q", params(10, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
                 .isEmpty(), "Fess-side fusion answers the page, or fails with the query's own error");
-        // the first page is never rejected for its position, so its bad request is the query's
+        // the first page is not asked for a second time
+        assertTrue(searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk")))
+                .isEmpty());
+        // a failure that is not a bad request is left to the caller on any page
+        searcher.failure = engineError("search_phase_execution_exception", "all shards failed", RestStatus.INTERNAL_SERVER_ERROR);
         assertThrows(InvalidQueryException.class,
                 () -> searcher.searchWithSubQueries("q", params(0, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))));
-        // a failure that is not a bad request is left to the caller on any page
-        searcher.failure = engineError("search_phase_execution_exception", "all shards failed", RestStatus.SERVICE_UNAVAILABLE);
         assertThrows(InvalidQueryException.class,
                 () -> searcher.searchWithSubQueries("q", params(10, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))));
         searcher.failure = new SearchQueryException("The keyword condition did not produce a query to fuse.");
         assertThrows(SearchQueryException.class,
                 () -> searcher.searchWithSubQueries("q", params(10, 10, null), OptionalThing.empty(), List.of(subQuery("semantic_chunk"))));
         // the first request of the later page is followed by one for its first page
-        assertEquals(5, searcher.calls);
+        assertEquals(6, searcher.calls);
     }
 
     // -------------------------------------------------------------------------------------
