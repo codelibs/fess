@@ -425,6 +425,31 @@ public class QueryHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_build_allintitle_quoted() {
+        assertQueryContext(
+                "{\"function_score\":{\"query\":{\"match_phrase\":{\"title\":{\"query\":\"test\",\"slop\":0,\"zero_terms_query\":\"NONE\",\"boost\":1.0}}},\"functions\":[{\"filter\":{\"match_all\":{\"boost\":1.0}},\"field_value_factor\":{\"field\":\"boost\",\"factor\":1.0,\"modifier\":\"none\"}}],\"score_mode\":\"multiply\",\"max_boost\":3.4028235E38,\"boost\":1.0}}",
+                Map.of("title", List.of("test")), //
+                Set.of("test"), //
+                buildQuery("allintitle:\"test\""));
+        assertQueryContext(
+                "{\"function_score\":{\"query\":{\"match_phrase\":{\"title\":{\"query\":\"aaabbb\",\"slop\":0,\"zero_terms_query\":\"NONE\",\"boost\":1.0}}},\"functions\":[{\"filter\":{\"match_all\":{\"boost\":1.0}},\"field_value_factor\":{\"field\":\"boost\",\"factor\":1.0,\"modifier\":\"none\"}}],\"score_mode\":\"multiply\",\"max_boost\":3.4028235E38,\"boost\":1.0}}",
+                Map.of("title", List.of("aaa bbb")), //
+                Set.of("aaa", "bbb"), //
+                buildQuery("allintitle:\"aaa bbb\""));
+    }
+
+    @Test
+    public void test_build_allinurl_quoted() {
+        assertQueryContext(
+                "{\"function_score\":{\"query\":{\"wildcard\":{\"url\":{\"wildcard\":\"*test*\",\"boost\":1.0}}},\"functions\":[{\"filter\":{\"match_all\":{\"boost\":1.0}},\"field_value_factor\":{\"field\":\"boost\",\"factor\":1.0,\"modifier\":\"none\"}}],\"score_mode\":\"multiply\",\"max_boost\":3.4028235E38,\"boost\":1.0}}",
+                Map.of("url", List.of("*test*")), //
+                Set.of("test"), //
+                buildQuery("allinurl:\"test\""));
+        final String multiWords = buildQuery("allinurl:\"aaa bbb\"").getQueryBuilder().toString().replaceAll("\\s", "");
+        assertTrue(multiWords.contains("{\"wildcard\":{\"url\":{\"wildcard\":\"*aaabbb*\""), multiWords);
+    }
+
+    @Test
     public void test_build_sort() {
         String query =
                 "{\"function_score\":{\"query\":{\"match_all\":{\"boost\":1.0}},\"functions\":[{\"filter\":{\"match_all\":{\"boost\":1.0}},\"field_value_factor\":{\"field\":\"boost\",\"factor\":1.0,\"modifier\":\"none\"}}],\"score_mode\":\"multiply\",\"max_boost\":3.4028235E38,\"boost\":1.0}}";

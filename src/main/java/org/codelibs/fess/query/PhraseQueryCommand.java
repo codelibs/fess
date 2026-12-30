@@ -77,7 +77,8 @@ public class PhraseQueryCommand extends QueryCommand {
                     "Unknown phrase query: " + phraseQuery);
         }
         final FessConfig fessConfig = ComponentUtil.getFessConfig();
-        final String field = terms[0].field();
+        // allintitle: and allinurl: narrow a phrase of the default fields to their field
+        final String field = getSearchField(context.getDefaultField(), terms[0].field());
         final String[] texts = stream(terms).get(stream -> stream.map(Term::text).toArray(n -> new String[n]));
 
         return convertPhraseQuery(fessConfig, context, phraseQuery, boost, field, texts);
@@ -111,6 +112,18 @@ public class PhraseQueryCommand extends QueryCommand {
             context.addFieldLog(field, text);
             stream(texts).of(stream -> stream.forEach(t -> context.addHighlightedQuery(t)));
             return buildDefaultQueryBuilder(fessConfig, context, (f, b) -> buildMatchPhraseQuery(f, text, slop).boost(b * boost));
+        }
+
+        if (field.equals(context.getDefaultField())) {
+            stream(texts).of(stream -> stream.forEach(t -> context.addHighlightedQuery(t)));
+            // the url field is not analyzed, so allinurl: matches a part of the URL as TermQueryCommand does for a word
+            if (field.equals(fessConfig.getIndexFieldUrl())) {
+                final String queryString = "*" + text + "*";
+                context.addFieldLog(field, queryString);
+                return QueryBuilders.wildcardQuery(field, queryString).boost(boost);
+            }
+            context.addFieldLog(field, text);
+            return buildMatchPhraseQuery(field, text, slop).boost(boost);
         }
 
         if (isSearchField(field)) {
