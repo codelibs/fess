@@ -289,17 +289,19 @@ public class AdminBackupAction extends FessAdminAction {
                 if (logger.isDebugEnabled()) {
                     logger.debug("Bulk Response:\n{}", content);
                 }
+                // the reason of an error can quote field values, such as a password hash, so the response is only logged at DEBUG
                 if (response.getHttpStatusCode() != 200) {
-                    logger.warn("Failed to import bulk file, nothing was restored: fileName={}, status={}, response={}", fileName,
-                            response.getHttpStatusCode(), content);
+                    logger.warn("Failed to import bulk file, nothing was restored: fileName={}, status={}, type={}", fileName,
+                            response.getHttpStatusCode(), getBulkErrorType(mapper, content));
                     return;
                 }
-                final List<Object> failures = getFailedBulkItems(mapper, content);
+                final List<Map<?, ?>> failures = getFailedBulkItems(mapper, content);
                 systemHelper.reloadConfiguration(resetJobs.get());
 
                 if (!failures.isEmpty()) {
-                    logger.warn("Failed to restore some documents of a bulk file: fileName={}, failed={}, first={}", fileName,
-                            failures.size(), failures.get(0));
+                    final Map<?, ?> first = failures.get(0);
+                    logger.warn("Failed to restore some documents of a bulk file: fileName={}, failed={}, _index={}, _id={}, type={}",
+                            fileName, failures.size(), first.get("_index"), first.get("_id"), getErrorType(first.get("error")));
                 } else if (logger.isInfoEnabled()) {
                     logger.info("Bulk data import completed successfully: fileName={}, documents={}, resetJobs={}", fileName, imported,
                             resetJobs.get());
@@ -316,7 +318,7 @@ public class AdminBackupAction extends FessAdminAction {
     /**
      * Returns the items of a _bulk response that failed. The engine answers 200 even if every item failed.
      */
-    private List<Object> getFailedBulkItems(final ObjectMapper mapper, final String content) {
+    private List<Map<?, ?>> getFailedBulkItems(final ObjectMapper mapper, final String content) {
         final Map<String, Object> result = mapper.readValue(content, new TypeReference<Map<String, Object>>() {
         });
         if (!Boolean.TRUE.equals(result.get("errors"))) {
@@ -324,8 +326,25 @@ public class AdminBackupAction extends FessAdminAction {
         }
         return ((List<?>) result.get("items")).stream()
                 .flatMap(item -> ((Map<?, ?>) item).values().stream())
-                .filter(item -> ((Map<?, ?>) item).get("error") != null)
+                .<Map<?, ?>> map(item -> (Map<?, ?>) item)
+                .filter(item -> item.get("error") != null)
                 .collect(Collectors.toList());
+    }
+
+    private Object getBulkErrorType(final ObjectMapper mapper, final String content) {
+        try {
+            return getErrorType(mapper.readValue(content, new TypeReference<Map<String, Object>>() {
+            }).get("error"));
+        } catch (final Exception e) {
+            if (logger.isDebugEnabled()) {
+                logger.debug("Failed to parse the bulk response.", e);
+            }
+            return null;
+        }
+    }
+
+    private Object getErrorType(final Object error) {
+        return error instanceof final Map<?, ?> map ? map.get("type") : null;
     }
 
     /**

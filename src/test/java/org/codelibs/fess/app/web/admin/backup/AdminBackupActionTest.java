@@ -218,21 +218,24 @@ public class AdminBackupActionTest extends UnitFessTestCase {
     public void test_importBulk_reportsFailedDocuments() throws Exception {
         final String warnings = importBulk(200,
                 "{\"errors\":true,\"items\":[{\"index\":{\"_id\":\"a\",\"status\":201}},"
-                        + "{\"index\":{\"_id\":\"b\",\"status\":400,\"error\":{\"type\":\"mapper_parsing_exception\"}}}]}",
+                        + "{\"index\":{\"_index\":\"fess_user.user\",\"_id\":\"b\",\"status\":400,\"error\":"
+                        + "{\"type\":\"mapper_parsing_exception\",\"reason\":\"Preview of field's value: 'secret-hash'\"}}}]}",
                 "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"a\"}}\n{\"name\":\"a\"}\n", true);
 
-        assertTrue(warnings.contains("failed=1"), warnings);
-        assertTrue(warnings.contains("mapper_parsing_exception"), warnings);
+        assertTrue(warnings.contains("failed=1, _index=fess_user.user, _id=b, type=mapper_parsing_exception"), warnings);
+        assertFalse(warnings.contains("secret-hash"), warnings);
     }
 
     /** A file that is not a bulk file has no document to count, and is still posted and reported. */
     @Test
     public void test_importBulk_reportsARejectedFile() throws Exception {
         final String warnings =
-                importBulk(400, "{\"error\":{\"type\":\"illegal_argument_exception\"},\"status\":400}", "this is not a bulk file\n", false);
+                importBulk(400, "{\"error\":{\"type\":\"illegal_argument_exception\",\"reason\":\"[secret-hash]\"},\"status\":400}",
+                        "this is not a bulk file\n", false);
 
         assertTrue(warnings.contains("status=400"), warnings);
-        assertTrue(warnings.contains("illegal_argument_exception"), warnings);
+        assertTrue(warnings.contains("type=illegal_argument_exception"), warnings);
+        assertFalse(warnings.contains("secret-hash"), warnings);
     }
 
     @Test
