@@ -15,6 +15,8 @@
  */
 package org.codelibs.fess.helper;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -25,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.lang3.RandomStringUtils;
+import org.codelibs.core.security.MessageDigestUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.app.service.CrawlingInfoService;
 import org.codelibs.fess.exception.FessSystemException;
@@ -809,6 +812,46 @@ public class CrawlingInfoHelperTest extends UnitFessTestCase {
         assertFalse(withBrackets.equals(withPercent));
         assertFalse(withBrackets.equals(withUnicode));
         assertFalse(withPercent.equals(withUnicode));
+    }
+
+    @Test
+    public void test_generateId_supplementaryCharacters() {
+        // characters outside the BMP: U+20BB7, U+29E3D and U+1F600
+        assertEquals(digestOf("file:%2F%2F%2Fdata%2F%F0%A0%AE%B7.txt"), crawlingInfoHelper.generateId("file:///data/\uD842\uDFB7.txt"));
+        assertEquals(digestOf("file:%2F%2F%2Fdata%2F%F0%A9%B8%BD.txt"), crawlingInfoHelper.generateId("file:///data/\uD867\uDE3D.txt"));
+        assertEquals(digestOf("file:%2F%2F%2Fdata%2F%F0%9F%98%80"), crawlingInfoHelper.generateId("file:///data/\uD83D\uDE00"));
+        assertFalse(crawlingInfoHelper.generateId("file:///data/\uD842\uDFB7.txt")
+                .equals(crawlingInfoHelper.generateId("file:///data/\uD867\uDE3D.txt")));
+    }
+
+    @Test
+    public void test_generateId_withoutSupplementaryCharactersIsUnchanged() {
+        // the ids of indexed documents must not change: every BMP character, unpaired surrogates included
+        for (int i = 0; i <= Character.MAX_VALUE; i++) {
+            final String url = "file:///data/" + (char) i + ".txt";
+            assertEquals("U+" + Integer.toHexString(i), digestOf(encodeByChar(url)), crawlingInfoHelper.generateId(url));
+        }
+        // surrogates that are not a pair: reversed, doubled and at the end
+        for (final String url : new String[] { "a\uDFB7\uD842b", "a\uD842\uD842b", "a\uDFB7\uDFB7b", "a\uD842" }) {
+            assertEquals(digestOf(encodeByChar(url)), crawlingInfoHelper.generateId(url));
+        }
+    }
+
+    /** The encoding of one UTF-16 char at a time, which the ids were built from. */
+    private static String encodeByChar(final String value) {
+        final StringBuilder buf = new StringBuilder();
+        for (final char c : value.toCharArray()) {
+            if (c < 128 && (Character.isLetterOrDigit(c) || ".-*_:+%=&?#[]@~!$'(),;".indexOf(c) >= 0)) {
+                buf.append(c);
+            } else {
+                buf.append(URLEncoder.encode(String.valueOf(c), StandardCharsets.UTF_8));
+            }
+        }
+        return buf.toString();
+    }
+
+    private static String digestOf(final String value) {
+        return MessageDigestUtil.digest(ComponentUtil.getFessConfig().getIndexIdDigestAlgorithm(), value);
     }
 
     /** index.admin.required.fields is configurable, so an administrator can add a document without a URL. */

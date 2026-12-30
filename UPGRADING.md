@@ -52,6 +52,17 @@ unreachable data source removed every document of its configuration. They are no
 completes. A data store plugin that logs its own errors and returns normally still counts as completed. Documents that
 have an expiration date are not affected: they are removed when it passes, as before.
 
+**A document with a rare kanji or an emoji in its URL, permissions or virtual hosts gets a new ID.** This applies to
+characters outside the Basic Multilingual Plane, such as `𠮷`, `𩸽` or emoji. They can be in the URL, for example in a
+file name, in the name of a user, group or role that may see the document, for example the group `𠮷田`, or in a virtual
+host. The ID is made from all three, and until 15.10 each of these characters counted as `?` in it, so documents that
+differed only in them shared one ID and overwrote each other. The next web or file crawl fetches such a document again,
+even if it did not change, and a data store crawl replaces it when it indexes the record again. The document is then
+stored under the new ID, and the old one of the same URL and crawl configuration is removed. A document that no crawl
+indexes again stays under the old ID until it expires or you delete it. A document added with `/api/admin/documents` has
+no crawl configuration, so adding it again leaves the old one, which you have to delete. The IDs of other documents do
+not change.
+
 **The index export job no longer writes chunk vectors.** The default of `index.export.exclude.fields` is now
 `cache,tag,content_chunk_vector`; until 15.10, the exported files held the embedding vectors of every chunk. If you keep
 your own `fess_config.properties`, add `content_chunk_vector` to this setting.
