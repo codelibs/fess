@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -418,6 +419,7 @@ public class AdminSearchlistAction extends FessAdminAction {
         validate(form, messages -> {}, this::asListHtml);
         getDoc(form).ifPresent(entity -> {
             form.doc = fessConfig.convertToEditableDoc(entity);
+            joinMultipleValues(form.doc);
             form.id = (String) entity.remove(fessConfig.getIndexFieldId());
             form.seqNo = (Long) entity.remove(fessConfig.getIndexFieldSeqNo());
             form.primaryTerm = (Long) entity.remove(fessConfig.getIndexFieldPrimaryTerm());
@@ -530,17 +532,38 @@ public class AdminSearchlistAction extends FessAdminAction {
     /**
      * Overlays the values of the edit screen on a stored document. The thumbnail and the crawl configuration decide
      * what Fess fetches with the settings of a crawl, so this screen changes neither of them, and a stored thumbnail
-     * is dropped when the URL changes.
+     * is dropped when the URL changes. A field with several values that was shown as one text keeps them, unless the
+     * text was changed.
      */
     private void overlayOnStoredDoc(final Map<String, Object> entity, final Map<String, Object> doc) {
         final String thumbnailField = fessConfig.getIndexFieldThumbnail();
         final String urlField = fessConfig.getIndexFieldUrl();
         doc.remove(thumbnailField);
         doc.remove(fessConfig.getIndexFieldConfigId());
+        doc.entrySet().removeIf(e -> entity.get(e.getKey()) instanceof final List<?> values && toText(values).equals(e.getValue()));
         if (doc.containsKey(urlField) && !doc.get(urlField).equals(entity.get(urlField))) {
             entity.remove(thumbnailField);
         }
         entity.putAll(doc);
+    }
+
+    /**
+     * Shows a field that is edited as one value but holds several, such as a title a crawl found twice, as one text.
+     * {@code content} stays a list, because its chunks are shown one by one and are not edited.
+     */
+    private void joinMultipleValues(final Map<String, Object> doc) {
+        final String contentField = fessConfig.getIndexFieldContent();
+        doc.replaceAll((key, value) -> !contentField.equals(key) && value instanceof final List<?> values ? toText(values) : value);
+    }
+
+    private static String toText(final List<?> values) {
+        // a text input drops line breaks and the posted text is trimmed, so both are done here to recognize an unchanged text
+        return values.stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.joining(", "))
+                .replaceAll("[\r\n]", "")
+                .trim();
     }
 
     // ===================================================================================
