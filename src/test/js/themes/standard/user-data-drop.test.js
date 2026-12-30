@@ -75,7 +75,7 @@ const isAlice = () => session?.user_id === ALICE.user_id;
 function configOf(user) {
   const alice = user?.user_id === ALICE.user_id;
   return {
-    features: { popular_word: true, user_tag: true, rag_chat_enabled: true, search_export: true },
+    features: { popular_word: true, user_tag: true, rag_chat_enabled: true, search_export: true, display_label_type: true },
     label_options: alice ? [{ value: "lbl", name: "zzalice-label" }] : [],
     default_label_values: [],
     num_options: [10, 20],
@@ -321,12 +321,18 @@ describe("the previous user's data once the signed-in user has changed", () => {
     await useThePage();
     await go("profile");
 
+    session = null;
     await auth.endSession();
     await flush();
 
     expect(byId("password-form")).not.toBeNull();
     expect(byId("results").innerHTML).toBe("");
     expect(byId("cache-view").innerHTML).toBe("");
+    expect(leftovers()).toEqual([]);
+
+    // The guest closes the login dialog and goes on: nothing is drawn again from what alice's page held.
+    await go("./");
+    await go("search?q=report");
     expect(leftovers()).toEqual([]);
   });
 

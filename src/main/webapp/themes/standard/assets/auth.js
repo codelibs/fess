@@ -322,6 +322,11 @@ export async function endSession() {
   // No logout or login event follows: what keeps data of that user drops it on this one.
   document.dispatchEvent(new CustomEvent("fess:auth:ended"));
   await rotateCsrf();
+  // Nor does app.js fetch the config again without one, and the one held is the previous user's
+  // (label options, default labels and sort).
+  try {
+    await api.init();
+  } catch { /* the next login or logout fetches it again */ }
 }
 
 /** The signed-in user of an /auth/me answer, or null for a guest. */
