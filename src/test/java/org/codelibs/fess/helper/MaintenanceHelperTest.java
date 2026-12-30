@@ -288,6 +288,73 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         assertNull(MaintenanceHelper.toDiagnosticSource("fess_config.request_header", null));
     }
 
+    @Test
+    public void test_toDiagnosticSource_masksTheValuesOfParameterLines() {
+        final String source = "{\"name\":\"ds\",\"handlerParameter\":\"token=secret-1\\r\\nurl=jdbc:db://h/d?password=secret-2\\n\\n"
+                + "secret-3\",\"handlerScript\":\"url=data.url\\nvar p = \\\"secret-4\\\";\"}";
+
+        final String written = MaintenanceHelper.toDiagnosticSource("fess_config.data_config", source);
+
+        assertFalse(written, written.contains("secret-"));
+        final Map<String, Object> doc = toMap(written);
+        assertEquals("ds", doc.get("name"));
+        assertEquals("token=XXXXXXXX\r\nurl=XXXXXXXX\n\nXXXXXXXX", doc.get("handlerParameter"));
+        assertEquals("XXXXXXXX", doc.get("handlerScript"));
+        for (final String index : new String[] { "fess_config.web_config", "fess_config.file_config" }) {
+            assertEquals("client.proxyPassword=XXXXXXXX",
+                    toMap(MaintenanceHelper.toDiagnosticSource(index, "{\"configParameter\":\"client.proxyPassword=secret-5\"}"))
+                            .get("configParameter"));
+        }
+        for (final String index : new String[] { "fess_config.web_authentication", "fess_config.file_authentication" }) {
+            assertEquals("login_parameters=XXXXXXXX",
+                    toMap(MaintenanceHelper.toDiagnosticSource(index, "{\"parameters\":\"login_parameters=u=a&p=secret-6\"}"))
+                            .get("parameters"));
+        }
+    }
+
+    /** A value pasted over several lines: a line of base64 that ends with = is not a name with a value. */
+    @Test
+    public void test_toDiagnosticSource_masksTheLinesOfAPastedKey() {
+        final String source = "{\"handlerParameter\":\"private_key=-----BEGIN KEY-----\\nMIIEsecret+a/b=\\nc2VjcmV0=\\nc2VjcmV0cw==\\n"
+                + "-----END KEY-----\"}";
+
+        assertEquals("private_key=XXXXXXXX\nXXXXXXXX\nXXXXXXXX\nXXXXXXXX\nXXXXXXXX",
+                toMap(MaintenanceHelper.toDiagnosticSource("fess_config.data_config", source)).get("handlerParameter"));
+    }
+
+    @Test
+    public void test_toDiagnosticSource_removesCredentialsFromUrlsAndPaths() {
+        final String userInfo = "user:secret-pw" + "@";
+        for (final String[] urls : new String[][] { //
+                { "http://" + userInfo + "a.example.com/", "http://a.example.com/" },
+                { "https?://" + userInfo + "a.example.com/.*", "https?://a.example.com/.*" },
+                { "(http|https)://" + userInfo + "a.example.com/.*", "(http|https)://a.example.com/.*" },
+                { "https?:\\\\/\\\\/" + userInfo + "a.example.com/.*", "https?:\\/\\/a.example.com/.*" },
+                { "http://b.example.com/?token=secret-1&passwd=secret-2&client_secret=secret-3&sig=secret;4",
+                        "http://b.example.com/?token=XXXXXXXX&passwd=XXXXXXXX&client_secret=XXXXXXXX&sig=XXXXXXXX" },
+                { "http://b.example.com/a;session=secret-5", "http://b.example.com/a;session=XXXXXXXX" },
+                { "http://b.example.com/a?X-Amz-Signature=secret-6#auth=secret-7",
+                        "http://b.example.com/a?X-Amz-Signature=XXXXXXXX#auth=XXXXXXXX" },
+                { ".*[?&]password=secret-8", ".*[?&]password=XXXXXXXX" } }) {
+            final String written = MaintenanceHelper.toDiagnosticSource("fess_config.web_config", "{\"includedUrls\":\"" + urls[0] + "\"}");
+            assertEquals(urls[1], toMap(written).get("includedUrls"));
+        }
+        final Map<String, Object> file =
+                toMap(MaintenanceHelper.toDiagnosticSource("fess_config.file_config", "{\"paths\":\"smb://" + userInfo + "host/share/\"}"));
+        assertEquals("smb://host/share/", file.get("paths"));
+        final String plain =
+                "{\"urls\":\"http://a.example.com/\",\"excludedUrls\":\"https?://a.example.com/(?:a|b).*\",\"configParameter\":\"\"}";
+        assertSame(plain, MaintenanceHelper.toDiagnosticSource("fess_config.web_config", plain));
+    }
+
+    @Test
+    public void test_toDiagnosticSource_masksTheScriptOfAScheduledJob() {
+        final Map<String, Object> doc = toMap(MaintenanceHelper.toDiagnosticSource("fess_config.scheduled_job",
+                "{\"name\":\"job\",\"scriptData\":\"return login(\\\"secret\\\");\"}"));
+        assertEquals("job", doc.get("name"));
+        assertEquals("XXXXXXXX", doc.get("scriptData"));
+    }
+
     private static Map<String, Object> toMap(final String json) {
         return new tools.jackson.databind.ObjectMapper().readValue(json, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {
         });
