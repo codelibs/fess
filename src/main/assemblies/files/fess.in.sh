@@ -45,6 +45,17 @@ if [ "x$FESS_DICTIONARY_PATH" = "x" ]; then
   fi
 fi
 
+# bin/fess splits FESS_JAVA_OPTS at white space, so an option with a path that contains a space is
+# kept apart in FESS_SPACED_OPTS, one option per line.
+FESS_SPACED_OPTS=
+fess_add_path_opt() {
+  case "$1" in
+    *" "*) FESS_SPACED_OPTS="$FESS_SPACED_OPTS
+$1" ;;
+    *) FESS_JAVA_OPTS="$FESS_JAVA_OPTS $1" ;;
+  esac
+}
+
 # SSL truststore for certificate validation over https
 #FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Djavax.net.ssl.trustStore=/tech/elastic/config/truststore.jks"
 #FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Djavax.net.ssl.trustStorePassword=changeit"
@@ -135,29 +146,29 @@ if [ "x$FESS_CONTEXT_PATH" = "x" ]; then
   FESS_CONTEXT_PATH=/
 fi
 if [ "x$FESS_USE_GC_LOGGING" != "x" ]; then
-  FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Xlog:gc*,gc+age=trace,safepoint:file=$FESS_LOG_PATH/gc-$APP_NAME.log:utctime,pid,tags:filecount=5,filesize=64m"
+  fess_add_path_opt "-Xlog:gc*,gc+age=trace,safepoint:file=$FESS_LOG_PATH/gc-$APP_NAME.log:utctime,pid,tags:filecount=5,filesize=64m"
 fi
-FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.home=$FESS_HOME"
+fess_add_path_opt "-Dfess.home=$FESS_HOME"
 FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.context.path=$FESS_CONTEXT_PATH"
 FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.port=$FESS_PORT"
-FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.webapp.path=$FESS_HOME/app"
-FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.temp.path=$FESS_TEMP_PATH"
+fess_add_path_opt "-Dfess.webapp.path=$FESS_HOME/app"
+fess_add_path_opt "-Dfess.temp.path=$FESS_TEMP_PATH"
 FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.log.name=$APP_NAME"
-FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.log.path=$FESS_LOG_PATH"
+fess_add_path_opt "-Dfess.log.path=$FESS_LOG_PATH"
 FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.log.level=$FESS_LOG_LEVEL"
 FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dlasta.env=web"
 FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dtomcat.config.path=tomcat_config.properties"
 if [ "x$FESS_CONF_PATH" != "x" ]; then
-  FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.conf.path=$FESS_CONF_PATH"
+  fess_add_path_opt "-Dfess.conf.path=$FESS_CONF_PATH"
 fi
 if [ "x$FESS_VAR_PATH" != "x" ]; then
-  FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.var.path=$FESS_VAR_PATH"
+  fess_add_path_opt "-Dfess.var.path=$FESS_VAR_PATH"
 fi
 if [ "x$SEARCH_ENGINE_HTTP_URL" != "x" ]; then
   FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.search_engine.http_address=$SEARCH_ENGINE_HTTP_URL"
 fi
 if [ "x$FESS_DICTIONARY_PATH" != "x" ]; then
-  FESS_JAVA_OPTS="$FESS_JAVA_OPTS -Dfess.dictionary.path=$FESS_DICTIONARY_PATH"
+  fess_add_path_opt "-Dfess.dictionary.path=$FESS_DICTIONARY_PATH"
 fi
 
 # Node.js for the Playwright plugins (crawler and thumbnail), installed by: bin/fess-setup install nodejs
