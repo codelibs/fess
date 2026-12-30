@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -145,9 +146,27 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
                     }
                     return searchPagePastLastHit(query, params, userBean, subQueries, fusionBlock, settings);
                 }
-                // An invalid query, a closed index or a failed shard says nothing about the next
-                // search. Leave it to the caller, which reports it exactly as it would without
-                // engine-side fusion, and keep fusing for everyone else.
+                if (isBadRequest(e)) {
+                    // The engine may refuse the fused request for one branch only, as it does for a query
+                    // vector of another dimension than the index has. Fess-side fusion drops that branch
+                    // and answers with the others, and a query that is invalid on its own fails there too.
+                    final Throwable root = ExceptionUtils.getRootCause(e);
+                    if (logger.isDebugEnabled()) {
+                        logger.warn(
+                                "The search engine rejected a fused request, so rank fusion is performed by Fess for this search. "
+                                        + "reason={}, query={}",
+                                LogUtil.sanitize(LogUtil.queryText(root.getMessage())), LogUtil.sanitize(LogUtil.queryText(query)), e);
+                    } else {
+                        logger.warn(
+                                "The search engine rejected a fused request, so rank fusion is performed by Fess for this search. "
+                                        + "reason={}, query={}",
+                                LogUtil.sanitize(LogUtil.queryText(root.getMessage())), LogUtil.sanitize(LogUtil.queryText(query)));
+                    }
+                    return Optional.empty();
+                }
+                // A closed index or a failed shard says nothing about the next search. Leave it to
+                // the caller, which reports it exactly as it would without engine-side fusion, and
+                // keep fusing for everyone else.
                 throw e;
             }
             // A cluster that does not know the hybrid query or the pipeline processor cannot fuse
@@ -297,17 +316,23 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
      * <p>The engine answers a page that starts after the last fused hit, a stale link or a
      * hand-edited offset, with a bad request rather than an empty page. The error carries no
      * type of its own, so any bad request for a later page is checked against the first page
-     * (see {@link #searchPagePastLastHit}). Other failures, and every failure of the first page,
-     * stay with the caller.</p>
+     * (see {@link #searchPagePastLastHit}).</p>
      *
      * @param params the search request parameters
      * @param e the exception the fused request failed with
      * @return true when a page after the first one was rejected as a bad request
      */
     protected boolean isRejectedLaterPage(final SearchRequestParams params, final Throwable e) {
-        if (params.getStartPosition() <= 0) {
-            return false;
-        }
+        return params.getStartPosition() > 0 && isBadRequest(e);
+    }
+
+    /**
+     * Tells whether the search engine answered a request with a bad request.
+     *
+     * @param e the exception the request failed with
+     * @return true when the search engine reported a bad request
+     */
+    protected boolean isBadRequest(final Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof final OpenSearchStatusException statusException && statusException.status() == RestStatus.BAD_REQUEST) {
                 return true;
