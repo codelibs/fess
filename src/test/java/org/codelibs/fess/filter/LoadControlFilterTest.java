@@ -319,7 +319,7 @@ public class LoadControlFilterTest extends UnitFessTestCase {
 
     @Test
     public void test_doFilter_robotsAndThemeFilesExcluded() throws IOException, ServletException {
-        for (final String path : new String[] { "/robots.txt", "/themes/bootstrap/i18n/messages.en.json" }) {
+        for (final String path : new String[] { "/robots.txt", "/themes/standard/i18n/messages.en.json" }) {
             resetMocks();
             setConfig(10, 10);
             testableFilter.setCpuPercent((short) 99);
@@ -444,8 +444,8 @@ public class LoadControlFilterTest extends UnitFessTestCase {
         assertTrue(loadControlFilter.isExcludedPath("/robots.txt"));
         assertFalse(loadControlFilter.isExcludedPath("/robots.txt/extra"));
         assertFalse(loadControlFilter.isExcludedPath("/sitemap.xml"));
-        assertTrue(loadControlFilter.isExcludedPath("/themes/bootstrap/i18n/messages.en.json"));
-        assertTrue(loadControlFilter.isExcludedPath("/themes/bootstrap/assets/logo.webp"));
+        assertTrue(loadControlFilter.isExcludedPath("/themes/standard/i18n/messages.en.json"));
+        assertTrue(loadControlFilter.isExcludedPath("/themes/standard/assets/logo.webp"));
         assertFalse(loadControlFilter.isExcludedPath("/theme"));
         assertFalse(loadControlFilter.isExcludedPath("/themes"));
     }

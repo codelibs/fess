@@ -66,7 +66,7 @@ public class ThemeRegistryTest extends UnitFessTestCase {
 
     @Test
     public void test_resolveActiveTheme_emptyWhenBuiltInIsMissing() throws Exception {
-        // No themes on disk at all, not even the bundled "bootstrap" theme: resolution has
+        // No themes on disk at all, not even the bundled "standard" theme: resolution has
         // nothing left to fall back to and must return empty rather than throw or invent one.
         final Path tempThemesDir = Files.createTempDirectory("themes-test-");
         try {

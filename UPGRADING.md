@@ -58,8 +58,29 @@ reports each JAR that was built for another release.
 install the browsers of Playwright 1.66 beforehand. Without them, a Playwright crawl job reports success while the log
 says `Failed to install browsers`.
 
+**The bundled search theme is now named `standard` (it was `bootstrap`).** It is in `app/themes/standard/`, and
+`GET /api/v2/ui/config` reports `standard` as `theme.name`, and `Fess Standard` as `theme.display_name` and `site_name`.
+`theme.default=bootstrap`, a virtual host key `bootstrap` and URLs under `/themes/bootstrap/` keep working: they select
+the `standard` theme. The name `bootstrap` is reserved, so a theme of that name can be neither uploaded nor installed.
+A `themes/bootstrap/` directory left in the installation is not loaded while there is a `standard` theme (`fess.log`
+warns about it), and you can delete it. Check the following before the upgrade:
+
+- If you changed files of the bundled theme in place, or mounted a directory or file of your own over
+  `themes/bootstrap/` in a container, the change is no longer used. Copy the theme under a name of your own, or apply
+  the change to `themes/standard/`.
+- If you have a theme of your own named `standard`, back it up and rename it first: the bundled theme takes that
+  directory, and an RPM or DEB upgrade overwrites the files of the same name.
+- If you use `standard` as a virtual host key, that host shows the bundled theme even when `theme.default` names another
+  theme. The key also selects the documents the host searches, so if you rename it, change the crawl configurations
+  that set it and crawl again.
+- If `app/themes` is a volume that keeps the files of the earlier release, it has no `standard` theme and the 15.10
+  `bootstrap` theme stays in use. Copy `themes/standard/` of the 15.11 distribution into the volume.
+- While 15.10 and 15.11 nodes run behind one load balancer, a page from a 15.11 node stays blank when its files are
+  requested from a 15.10 node, which has no `/themes/standard/`. Keep each client on one node (sticky sessions), or
+  upgrade all nodes together.
+
 **Install the themes again.** Upgrading Fess does not update a theme that you installed, such as one of
-[fess-themes](https://github.com/codelibs/fess-themes); only the bundled `bootstrap` theme comes with the
+[fess-themes](https://github.com/codelibs/fess-themes); only the bundled `standard` theme comes with the
 distribution. Install the 15.11 build of each such theme
 (`bin/fess-setup install theme <name>`, or "System" > "Theme" > "Install" with the newest version in the list).
 With a 15.10 theme left in place:
@@ -77,14 +98,14 @@ instead of `favicon.ico`.
 **If you replaced `app/images/logo-top.png`, replace `app/images/logo-head.png` as well.** In the dark colour scheme, the
 login and new password screens now show `logo-head.png`, the logo of the admin sidebar, instead of `logo-top.png`.
 
-**The bundled `bootstrap` theme has a new look.** The header is white (dark navy in the dark colour scheme) instead of
-black, and the buttons and links take the navy of the new logo. A theme that you made from a copy of `bootstrap` keeps
+**The bundled theme has a new look.** The header is white (dark navy in the dark colour scheme) instead of
+black, and the buttons and links take the navy of the new logo. A theme that you made from a copy of it keeps
 its own look. If you replace the logo of the bundled theme itself, `assets/logo-head.png` now lies on a white header, and
 the dark colour scheme shows `assets/logo-head-dark.png` instead.
 
 **`theme.yml` takes one value per field.** A theme whose `theme.yml` gives a list or a mapping to a field such as
 `author`, or reuses a list or a mapping through a YAML alias, is no longer loaded: `fess.log` shows
-`Skipping malformed theme`, and `bootstrap` is used if it was the default theme.
+`Skipping malformed theme`, and the bundled theme is used if it was the default theme.
 
 **Check the mapping and stemmer override dictionaries if you have saved an entry in them.** Until 15.10, saving
 rewrote every rule and dropped everything from a `#`: the bundled `＃=>#` of the mapping dictionaries became `＃=>`,

@@ -88,7 +88,7 @@ function makeSelect(labelKey, selectId, options, multiple = false) {
 // ---------------------------------------------------------------------------
 
 // Backslash character built without literal backslash bytes in source. This
-// keeps the BundledBootstrapThemeTest guard (which forbids consecutive
+// keeps the BundledStandardThemeTest guard (which forbids consecutive
 // backslash bytes anywhere in theme JS) effective for catching the actual
 // anti-pattern: JSON-interpolated path escapes that break URL resolution.
 const BACKSLASH = String.fromCharCode(92);

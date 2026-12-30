@@ -1,4 +1,4 @@
-/* Bootstrap theme — overrides on top of vendor/bootstrap/bootstrap.min.css */
+/* Standard theme — overrides on top of vendor/bootstrap/bootstrap.min.css */
 :root { --fess-card-radius: 0.5rem; }
 /* Palette: the navy of the Fess logo (#144459) for the filled controls and a brighter blue of the same family for the links.
    Bootstrap's variables take the values of each scheme; its components that carry the blue as a literal are set below.
