@@ -95,11 +95,9 @@ With a 15.10 theme left in place:
 
 **The theme classes no longer have `Static` in their names.** `StaticThemeFilter`, `StaticThemeResponder` and
 `StaticThemeInstaller` are now `ThemeFilter`, `ThemeResponder` and `ThemeInstaller`, and the components
-`staticThemeResponder` and `staticThemeInstaller` are now `themeResponder` and `themeInstaller`. **Fess does not start
-with a `web.xml` kept from 15.10** (`ClassNotFoundException: org.codelibs.fess.filter.StaticThemeFilter`): if you edited
-`app/WEB-INF/web.xml`, or mounted your own copy over it, copy the 15.11 file again and repeat your change. Change an old
-name in a plugin or a logger setting of your own too. Theme files need no change: `kind: StaticTheme` in `theme.yml`
-stays as it is.
+`staticThemeResponder` and `staticThemeInstaller` are now `themeResponder` and `themeInstaller`. If a plugin or a logger
+setting of your own uses an old name, change it. Theme files need no change: `kind: StaticTheme` in `theme.yml` stays
+as it is.
 
 **If you replaced `favicon.ico`, replace the SVG icons as well.** The admin pages now also link
 `app/images/favicon.svg`, and the themes link their own `assets/favicon.svg`. Browsers that support SVG icons use these
