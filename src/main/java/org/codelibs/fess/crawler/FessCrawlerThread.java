@@ -733,7 +733,7 @@ public class FessCrawlerThread extends CrawlerThread {
                 .map(s -> getNamedClient(crawlingConfig, s, url))//
                 .orElseGet(() -> clientFactory.getClient(url));
         if (logger.isDebugEnabled()) {
-            logger.debug("CrawlerClient: class={}", client.getClass().getCanonicalName());
+            logger.debug("CrawlerClient: class={}", client != null ? client.getClass().getCanonicalName() : null);
         }
         return client;
     }

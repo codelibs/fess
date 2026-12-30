@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import org.apache.logging.log4j.Level;
 import org.codelibs.core.misc.Pair;
 import org.codelibs.fess.crawler.client.CrawlerClient;
 import org.codelibs.fess.app.service.FailureUrlService;
@@ -180,6 +181,28 @@ public class FessCrawlerThreadTest extends UnitFessTestCase {
             assertSame(playwrightClient, crawlerThread.getClient("https://js.example.com/a"));
             assertSame(httpClient, crawlerThread.getClient("https://plain.example.com/"));
             assertEquals(0, appender.warnings().size(), String.valueOf(appender.warnings()));
+        } finally {
+            appender.detach();
+        }
+    }
+
+    @Test
+    public void test_getClient_returnsNullWithDebugLoggingWhenNoClientHandlesTheUrl() {
+        ComponentUtil.register(new CrawlingConfigHelper(), "crawlingConfigHelper");
+        final CrawlerClientFactory clientFactory = new CrawlerClientFactory();
+        clientFactory.addClient(List.of("http:.*", "https:.*"), new StubCrawlerClient());
+
+        final String site = storeWebConfig("1", "Site", "");
+        final FessCrawlerThread crawlerThread = createCrawlerThread(site, clientFactory);
+
+        // the appender enables DEBUG for the class
+        final LogCapturingAppender appender = LogCapturingAppender.attach(FessCrawlerThread.class);
+        try {
+            // e.g. an s3: URL without the fess-storage-s3 plugin
+            assertNull(crawlerThread.getClient("s3://bucket/key"));
+
+            final List<String> messages = appender.messagesOnThisThreadAt(Level.DEBUG);
+            assertTrue(messages.contains("CrawlerClient: class=null"), String.valueOf(messages));
         } finally {
             appender.detach();
         }
