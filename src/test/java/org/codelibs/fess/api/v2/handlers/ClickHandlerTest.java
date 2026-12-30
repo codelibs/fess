@@ -25,6 +25,7 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
@@ -182,36 +183,26 @@ public class ClickHandlerTest extends UnitFessTestCase {
         }
     }
 
-    /**
-     * m-8: epoch-ms to LocalDateTime conversion must use UTC, not ZoneId.systemDefault().
-     * Forces the JVM default TimeZone to two opposing zones (PST and JST) and asserts the
-     * resulting LocalDateTime is identical — proving the conversion is timezone-independent.
-     */
     @Test
-    public void test_epochMsToUtcLocalDateTime_isTimezoneInvariant() {
-        final java.util.TimeZone original = java.util.TimeZone.getDefault();
-        final ClickHandler handler = new ClickHandler();
+    public void test_rtIsStoredAsTheSameInstant() throws Exception {
+        final TimeZone original = TimeZone.getDefault();
+        final long epochMs = 1718454896789L;
+        registerClickSuccessStubs("test-user-code", null, false);
         try {
-            // 2024-06-15T12:34:56.789Z — picked so PST and JST land on different calendar days.
-            final long epochMs = 1718454896789L;
-            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Los_Angeles"));
-            final java.time.LocalDateTime pst = handler.epochMsToUtcLocalDateTime(epochMs);
-            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"));
-            final java.time.LocalDateTime jst = handler.epochMsToUtcLocalDateTime(epochMs);
-            // Same epoch must yield the same LocalDateTime irrespective of default zone.
-            assertEquals(pst, jst);
-            // And that LocalDateTime must be the UTC wall-clock for the epoch.
-            assertEquals(java.time.LocalDateTime.of(2024, 6, 15, 12, 34, 56, 789_000_000), pst);
+            for (final String zone : new String[] { "Asia/Tokyo", "America/Los_Angeles", "UTC" }) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone));
+                lastClickLog = null;
+                final CapturingResponse res = new CapturingResponse();
+                new ClickHandler()
+                        .handle(new StubRequest("POST", "/api/v2/click").withJsonBody("{\"doc_id\":\"abc\",\"rt\":" + epochMs + "}"), res);
+                assertEquals(200, res.status, res.body());
+                org.junit.jupiter.api.Assertions.assertEquals("2024-06-15T12:34:56.789Z", lastClickLog.toSource().get("queryRequestedAt"),
+                        zone);
+            }
         } finally {
-            java.util.TimeZone.setDefault(original);
+            TimeZone.setDefault(original);
+            resetClickSuccessStubs();
         }
-    }
-
-    @Test
-    public void test_epochMsToUtcLocalDateTime_handlesEpochZero() {
-        // Defensive sanity: epoch 0 → 1970-01-01T00:00:00 UTC. Was prone to off-by-hours
-        // drift under the old systemDefault() conversion in non-UTC test environments.
-        assertEquals(java.time.LocalDateTime.of(1970, 1, 1, 0, 0, 0), new ClickHandler().epochMsToUtcLocalDateTime(0L));
     }
 
     @Test
@@ -466,6 +457,9 @@ public class ClickHandlerTest extends UnitFessTestCase {
     // L-5: query_id membership (best-effort) and rank upper-bound enforcement
     // -----------------------------------------------------------------------
 
+    /** The click log handed to the stub SearchLogHelper. */
+    private static ClickLog lastClickLog;
+
     /**
      * Registers the full collaborator graph the click success path touches so a
      * well-formed POST reaches {@code addClickLog} and returns {@code logged:true}.
@@ -515,7 +509,8 @@ public class ClickHandlerTest extends UnitFessTestCase {
         final SearchLogHelper searchLogStub = new SearchLogHelper() {
             @Override
             public void addClickLog(final ClickLog clickLog) {
-                // no-op: skip the real log store in the unit harness
+                // skip the real log store in the unit harness
+                lastClickLog = clickLog;
             }
         };
         ComponentUtil.register(searchLogStub, "searchLogHelper");
@@ -707,6 +702,11 @@ public class ClickHandlerTest extends UnitFessTestCase {
         @Override
         public String getIndexFieldUrl() {
             return "url";
+        }
+
+        @Override
+        public long getApiClickMaxTimestampOrDefault() {
+            return 9999999999999L;
         }
     }
 

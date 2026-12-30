@@ -18,7 +18,7 @@ package org.codelibs.fess.api.v2.handlers;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -94,20 +94,14 @@ public class ClickHandler {
     }
 
     /**
-     * Converts an epoch-millis timestamp into a {@link LocalDateTime} using UTC, so the
-     * same value yields the same date/time regardless of the host's default timezone.
-     *
-     * <p>m-8: previously this conversion used {@code ZoneId.systemDefault()} which
-     * caused wall-clock drift in mixed-timezone deployments (e.g. a click logged with
-     * the same {@code rt} would land at different hours depending on which Fess node
-     * processed it). UTC is the consistent canonical form for storage; the admin UI
-     * is responsible for any per-user timezone formatting.</p>
+     * Converts an epoch-millis timestamp into a {@link LocalDateTime} in the system default time zone, the zone
+     * {@link ClickLog} reads it in when the log is stored.
      *
      * @param epochMs epoch millis
-     * @return UTC-anchored {@link LocalDateTime}
+     * @return {@link LocalDateTime} in the system default time zone
      */
-    LocalDateTime epochMsToUtcLocalDateTime(final long epochMs) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMs), ZoneOffset.UTC);
+    LocalDateTime epochMsToLocalDateTime(final long epochMs) {
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMs), ZoneId.systemDefault());
     }
 
     private String stringOrNull(final Map<String, Object> body, final String key) {
@@ -237,9 +231,7 @@ public class ClickHandler {
             clickLog.setUrl(url);
             clickLog.setRequestedAt(systemHelper.getCurrentTimeAsLocalDateTime());
             if (rt instanceof Number) {
-                // m-8: use UTC so the same epoch-ms yields the same LocalDateTime regardless of
-                // host timezone; click logs are stored consistently across mixed-TZ clusters.
-                clickLog.setQueryRequestedAt(epochMsToUtcLocalDateTime(((Number) rt).longValue()));
+                clickLog.setQueryRequestedAt(epochMsToLocalDateTime(((Number) rt).longValue()));
             } else {
                 clickLog.setQueryRequestedAt(systemHelper.getCurrentTimeAsLocalDateTime());
             }
