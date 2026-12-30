@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Predicate-driven client-side router for the Fess bootstrap SPA.
+// Predicate-driven client-side router for the Fess theme SPA.
 // Supports pushState / popstate navigation and intercepts data-spa anchors.
 //
 // Fess inserts <base href="{context path}/"> into index.html, so the theme writes

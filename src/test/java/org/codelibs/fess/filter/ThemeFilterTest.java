@@ -485,7 +485,7 @@ public class ThemeFilterTest extends UnitFessTestCase {
     @Test
     public void test_passesThroughForJspAccountAndErrorPaths() throws Exception {
         // /login still relies on Fess JSP forms and must always pass through.
-        // /error, /help, /profile and /chat are now served as the SPA index when a static
+        // /error, /help, /profile and /chat are now served as the SPA index when a
         // theme is active (see test_servesIndexForErrorHelpProfileAndChatPaths below).
         final Theme activeTheme = new Theme("t", Paths.get("/tmp/t"), null);
         final StubRegistry reg = new StubRegistry(activeTheme);

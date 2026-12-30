@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Profile / password-change view for the Fess bootstrap SPA.
+// Profile / password-change view for the Fess theme SPA.
 // All DOM construction uses createElement/textContent/setAttribute — no innerHTML.
 
 import * as api from "./api.js";

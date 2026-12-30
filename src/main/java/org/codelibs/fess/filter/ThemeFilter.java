@@ -88,7 +88,7 @@ public class ThemeFilter implements Filter {
     private static final Logger logger = LogManager.getLogger(ThemeFilter.class);
 
     /**
-     * SPA-owned UI path prefixes served as the theme entry ({@code index.html}) when a static
+     * SPA-owned UI path prefixes served as the theme entry ({@code index.html}) when a
      * theme is active. (The {@code theme.yml} {@code spaFallback} flag that used to gate this is
      * deprecated and no longer consulted -- see the removed check this class used to make.) The
      * root path {@code "/"} is matched exactly (handled in {@link #isThemeUiPath(String)}); each
