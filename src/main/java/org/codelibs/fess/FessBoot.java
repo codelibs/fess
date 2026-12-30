@@ -46,6 +46,7 @@ import org.apache.catalina.startup.Tomcat;
 import org.apache.tomcat.util.http.CookieProcessorBase;
 import org.apache.tomcat.util.net.SSLHostConfig;
 import org.apache.tomcat.util.net.SSLHostConfigCertificate;
+import org.codelibs.fess.tomcat.TomcatConfigProperties;
 import org.codelibs.fess.tomcat.session.FessSessionFilter;
 import org.codelibs.fess.tomcat.session.FessSessionManager;
 import org.codelibs.fess.tomcat.session.FessSessionValve;
@@ -467,8 +468,8 @@ public class FessBoot extends TomcatBoot {
     /**
      * Sets the session timeout ({@code tomcat.sessionTimeout}, in minutes), the name of the session cookie
      * ({@code tomcat.sessionCookieName}), its {@code Secure} attribute ({@code tomcat.sessionCookieSecure}) and the
-     * tracking modes ({@code tomcat.sessionTrackingModes}). Each is read from the system property of that name, or else
-     * from the tomcat configuration file. A value that cannot be used is reported and the default stays.
+     * tracking modes ({@code tomcat.sessionTrackingModes}) from the tomcat configuration. A value that cannot be used is
+     * reported and the default stays.
      *
      * @param context the web application context
      * @param props the tomcat configuration, or {@code null} when there is none
@@ -531,8 +532,18 @@ public class FessBoot extends TomcatBoot {
     }
 
     private static String getSessionSetting(final Properties props, final String key) {
-        final String value = System.getProperty(key, props == null ? null : props.getProperty(key));
+        final String value = props == null ? null : props.getProperty(key);
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    /**
+     * Loads the tomcat configuration, in which a {@code fess.tomcat.*} system property or a {@code FESS_TOMCAT_*}
+     * environment variable takes the place of the value of the file.
+     */
+    @Override
+    protected void loadServerConfigIfNeeds() {
+        super.loadServerConfigIfNeeds();
+        configProps = new TomcatConfigProperties(configProps);
     }
 
     /**

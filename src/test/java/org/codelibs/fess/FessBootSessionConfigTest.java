@@ -31,6 +31,7 @@ import java.util.stream.Stream;
 import org.apache.catalina.Context;
 import org.apache.catalina.LifecycleState;
 import org.apache.catalina.startup.Tomcat;
+import org.codelibs.fess.tomcat.TomcatConfigProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,10 +62,10 @@ public class FessBootSessionConfigTest {
     public void tearDown() throws Exception {
         tomcat.stop();
         tomcat.destroy();
-        System.clearProperty(FessBoot.SESSION_TIMEOUT_KEY);
-        System.clearProperty(FessBoot.SESSION_COOKIE_NAME_KEY);
-        System.clearProperty("tomcat.sessionCookieSecure");
-        System.clearProperty("tomcat.sessionTrackingModes");
+        System.clearProperty("fess.tomcat.sessionTimeout");
+        System.clearProperty("fess.tomcat.sessionCookieName");
+        System.clearProperty("fess.tomcat.sessionCookieSecure");
+        System.clearProperty("fess.tomcat.sessionTrackingModes");
         try (Stream<java.nio.file.Path> paths = Files.walk(baseDir.toPath())) {
             paths.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
         }
@@ -73,7 +74,7 @@ public class FessBootSessionConfigTest {
     /** Starts a web application as Fess does: addWebapp applies Tomcat's default settings before web.xml is read. */
     private Context start(final Properties props) throws IOException, org.apache.catalina.LifecycleException {
         final Context context = tomcat.addWebapp("", new File(baseDir, "app").getAbsolutePath());
-        FessBoot.addSessionConfig(context, () -> props);
+        FessBoot.addSessionConfig(context, () -> new TomcatConfigProperties(props));
         tomcat.start();
         return context;
     }
@@ -112,8 +113,8 @@ public class FessBootSessionConfigTest {
 
     @Test
     public void test_systemPropertyWinsOverTheFile() throws Exception {
-        System.setProperty("tomcat.sessionTimeout", "8");
-        System.setProperty("tomcat.sessionCookieName", "FESS_B");
+        System.setProperty("fess.tomcat.sessionTimeout", "8");
+        System.setProperty("fess.tomcat.sessionCookieName", "FESS_B");
         final Context context = start(props("7", "FESS_A"));
         assertEquals(8, context.getSessionTimeout());
         assertEquals("FESS_B", context.getServletContext().getSessionCookieConfig().getName());
@@ -121,7 +122,7 @@ public class FessBootSessionConfigTest {
 
     @Test
     public void test_systemPropertyWithoutAFile() throws Exception {
-        System.setProperty("tomcat.sessionTimeout", "8");
+        System.setProperty("fess.tomcat.sessionTimeout", "8");
         assertEquals(8, start(null).getSessionTimeout());
     }
 
@@ -165,7 +166,7 @@ public class FessBootSessionConfigTest {
 
     @Test
     public void test_cookieSecureFromSystemProperty() throws Exception {
-        System.setProperty("tomcat.sessionCookieSecure", "true");
+        System.setProperty("fess.tomcat.sessionCookieSecure", "true");
         assertTrue(start(null).getServletContext().getSessionCookieConfig().isSecure());
     }
 
@@ -190,10 +191,10 @@ public class FessBootSessionConfigTest {
     public void test_invalidTrackingModesKeepTheDefault() throws Exception {
         // a typo, and SSL tracking without an SSL connector
         for (final String value : new String[] { "cookies", "ssl", "ssl,cookie", "," }) {
-            System.setProperty("tomcat.sessionTrackingModes", value);
+            System.setProperty("fess.tomcat.sessionTrackingModes", value);
             final Context context =
                     tomcat.addWebapp("/t" + Integer.toHexString(value.hashCode()), new File(baseDir, "app").getAbsolutePath());
-            FessBoot.addSessionConfig(context, () -> null);
+            FessBoot.addSessionConfig(context, () -> new TomcatConfigProperties(null));
         }
         tomcat.start();
         for (final org.apache.catalina.Container child : tomcat.getHost().findChildren()) {
@@ -202,5 +203,18 @@ public class FessBootSessionConfigTest {
                     context.getPath());
             assertEquals(LifecycleState.STARTED, context.getState(), context.getPath());
         }
+    }
+
+    @Test
+    public void test_loadedConfigurationTakesTheOverrides() {
+        System.setProperty("fess.tomcat.sessionTimeout", "5");
+        // no configuration file, as when tomcat.config.path is not given
+        final Properties loaded = new FessBoot(0, "") {
+            Properties load() {
+                loadServerConfigIfNeeds();
+                return configProps;
+            }
+        }.load();
+        assertEquals("5", loaded.getProperty("tomcat.sessionTimeout"));
     }
 }

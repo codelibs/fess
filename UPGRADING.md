@@ -5,8 +5,9 @@ search system, see [MIGRATION.md](MIGRATION.md).
 
 ## Upgrading to 15.11
 
-**Session cookie settings moved to `tomcat_config.properties`.** They configure Tomcat, so set them there, or with a
-`-D` option of the same name (with Docker, in `FESS_JAVA_OPTS`):
+**Session cookie settings moved to `tomcat_config.properties`.** They configure Tomcat, so set them there, or
+override them with the system property `fess.<key>` or the environment variable, such as
+`FESS_TOMCAT_SESSIONCOOKIESECURE=true` with Docker:
 
 | 15.10 `fess_config.properties` | 15.11 `tomcat_config.properties` |
 |---|---|
