@@ -108,9 +108,11 @@ start() {
 stop() {
     echo -n $"Stopping $prog: "
     # Root without CAP_KILL, as in some containers, may not signal the process of the Fess user. killproc
-    # removes the PID file even when the process survives, so fail here and keep the file.
+    # removes the PID file even when the process survives, so fail here and keep the file. A zombie has
+    # ended already and is left to killproc.
     pid=$(cat "$pidfile" 2>/dev/null)
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null && [ "$(stat -c %U "/proc/$pid" 2>/dev/null)" = "$FESS_USER" ]; then
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null && [ "$(stat -c %U "/proc/$pid" 2>/dev/null)" = "$FESS_USER" ] \
+        && ! grep -q '^State:[[:space:]]*Z' "/proc/$pid/status" 2>/dev/null; then
         failure $"$prog shutdown"
         echo
         return 1
@@ -124,7 +126,9 @@ stop() {
 }
 
 restart() {
-    stop || return $?
+    # Give up only when stop kept the PID file. killproc removes it and may still return 1 for a process
+    # that has ended, such as a zombie, and Fess has to be started then.
+    stop || [ ! -f "$pidfile" ] || return 1
     start
 }
 

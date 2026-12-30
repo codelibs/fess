@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
@@ -110,6 +111,39 @@ public class PackagingInitScriptTest {
         assertTrue(Files.exists(dir.resolve("fess.pid")));
         assertFalse(Files.exists(dir.resolve("killproc.log")));
         assertEquals(1, run(script, "restart"));
+        assertFalse(Files.exists(dir.resolve("daemon.log")));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    public void test_rpmRestartStartsWhenKillprocHasRemovedThePidFile() throws Exception {
+        final Path script = prepareRpmScript("fess");
+        // signals can be sent, and killproc drops the PID file although it reports a failure
+        Files.writeString(dir.resolve("functions"), "kill() { return 0; }\nkillproc() { rm -f \"$2\"; return 1; }\n",
+                StandardOpenOption.APPEND);
+
+        assertEquals(0, run(script, "restart"));
+        assertTrue(Files.exists(dir.resolve("daemon.log")));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    public void test_rpmStopLeavesAZombieToKillproc() throws Exception {
+        final Path script = prepareRpmScript("fess");
+        writeProcessState("Z (zombie)");
+
+        assertEquals(0, run(script, "stop"));
+        assertTrue(Files.exists(dir.resolve("killproc.log")));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    public void test_debStopRemovesThePidFileOfAZombie() throws Exception {
+        final Path script = prepareDebScript("case \"$1\" in --stop) exit 1 ;; --status) exit 0 ;; esac");
+        writeProcessState("Z (zombie)");
+
+        assertEquals(0, run(script, "stop"));
+        assertFalse(Files.exists(dir.resolve("fess.pid")));
     }
 
     @Test
@@ -131,17 +165,24 @@ public class PackagingInitScriptTest {
         Files.writeString(dir.resolve("env"), "PID_DIR=" + dir + "\nFESS_HOME=" + dir + "\nFESS_USER=fess\n");
         return prepareScript(Path.of("src/packaging/deb/init.d/fess"),
                 Map.of("PATH=/bin:/usr/bin:/sbin:/usr/sbin", "PATH=" + dir.resolve("bin") + ":/bin:/usr/bin", ". /lib/lsb/init-functions",
-                        ". " + dir.resolve("functions"), "DEFAULT=/etc/default/$NAME", "DEFAULT=" + dir.resolve("env")));
+                        ". " + dir.resolve("functions"), "DEFAULT=/etc/default/$NAME", "DEFAULT=" + dir.resolve("env"), "\"/proc/",
+                        "\"" + dir.resolve("proc") + "/"));
     }
 
     private Path prepareRpmScript(final String processOwner) throws IOException {
         writeCommand("stat", "echo " + processOwner);
+        writeCommand("java", ":");
+        writeCommand("fess", ":");
         // kill fails as it does without CAP_KILL
-        Files.writeString(dir.resolve("functions"), "status() { return 0; }\nfailure() { :; }\nkill() { return 1; }\n"
-                + "killproc() { echo \"$@\" > '" + dir.resolve("killproc.log") + "'; }\n");
-        Files.writeString(dir.resolve("env"), "PID_DIR=" + dir + "\nFESS_USER=fess\n");
-        return prepareScript(Path.of("src/packaging/rpm/init.d/fess"), Map.of("/etc/rc.d/init.d/functions",
-                dir.resolve("functions").toString(), "${packaging.env.file}", dir.resolve("env").toString()));
+        Files.writeString(dir.resolve("functions"),
+                "status() { return 0; }\nfailure() { :; }\nkill() { return 1; }\n" + "killproc() { echo \"$@\" > '"
+                        + dir.resolve("killproc.log") + "'; }\n" //
+                        + "daemon() { echo \"$@\" > '" + dir.resolve("daemon.log") + "'; }\n");
+        Files.writeString(dir.resolve("env"), "PID_DIR=" + dir + "\nFESS_USER=fess\nFESS_HOME=" + dir + "\nJAVA_HOME=" + dir + "\n");
+        return prepareScript(Path.of("src/packaging/rpm/init.d/fess"),
+                Map.of("/etc/rc.d/init.d/functions", dir.resolve("functions").toString(), "${packaging.env.file}",
+                        dir.resolve("env").toString(), "lockfile=/var/lock/subsys/$prog", "lockfile=" + dir.resolve("lock"), "\"/proc/",
+                        "\"" + dir.resolve("proc") + "/"));
     }
 
     private Path prepareScript(final Path initScript, final Map<String, String> replacements) throws IOException {
@@ -153,9 +194,15 @@ public class PackagingInitScriptTest {
         // the remaining placeholders are not valid shell
         script = script.replaceAll("\\$\\{(packaging|project)\\.[^}]*\\}", "unused");
         Files.writeString(dir.resolve("fess.pid"), "1\n");
+        writeProcessState("S (sleeping)");
         final Path prepared = Files.writeString(dir.resolve("init.sh"), script);
         // restart of the DEB script runs $0
         return Files.setPosixFilePermissions(prepared, PosixFilePermissions.fromString("rwxr-xr-x"));
+    }
+
+    private void writeProcessState(final String state) throws IOException {
+        final Path process = Files.createDirectories(dir.resolve("proc/1"));
+        Files.writeString(process.resolve("status"), "Name:\tjava\nState:\t" + state + "\n");
     }
 
     private void writeCommand(final String name, final String body) throws IOException {

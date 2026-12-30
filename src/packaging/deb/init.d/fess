@@ -212,8 +212,10 @@ case "$1" in
 			--retry forever/TERM/20 > /dev/null
 		# Keep the status: a second test of $? would see the result of the first test
 		STOP_STATUS=$?
-		# 1 also means that the signal could not be sent, as for root without CAP_KILL in some containers
-		if [ $STOP_STATUS -eq 1 ] && start-stop-daemon --status --pidfile "$PID_FILE" --user "$FESS_USER"; then
+		# 1 also means that the signal could not be sent, as for root without CAP_KILL in some containers.
+		# A zombie has ended already, although --status still finds it.
+		if [ $STOP_STATUS -eq 1 ] && start-stop-daemon --status --pidfile "$PID_FILE" --user "$FESS_USER" \
+			&& ! grep -q '^State:[[:space:]]*Z' "/proc/$(cat "$PID_FILE")/status" 2>/dev/null; then
 			STOP_STATUS=3
 		fi
 		if [ $STOP_STATUS -eq 1 ]; then
