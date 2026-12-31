@@ -42,9 +42,6 @@ public class CreateForm {
     public CreateForm() {
     }
 
-    /** The IDs of label types associated with this file configuration. */
-    public String[] labelTypeIds;
-
     /** The CRUD operation mode for this form. */
     @ValidateTypeFailure
     public Integer crudMode;

@@ -27,7 +27,6 @@ import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.annotation.Secured;
 import org.codelibs.fess.app.pager.WebConfigPager;
-import org.codelibs.fess.app.service.LabelTypeService;
 import org.codelibs.fess.app.service.RoleTypeService;
 import org.codelibs.fess.app.service.ScheduledJobService;
 import org.codelibs.fess.app.service.WebConfigService;
@@ -77,8 +76,6 @@ public class AdminWebconfigAction extends FessAdminAction {
     private WebConfigPager webConfigPager;
     @Resource
     private RoleTypeService roleTypeService;
-    @Resource
-    private LabelTypeService labelTypeService;
 
     // ===================================================================================
     //                                                                               Hook
@@ -464,15 +461,12 @@ public class AdminWebconfigAction extends FessAdminAction {
     }
 
     /**
-     * Registers available roles and labels for use in web config forms.
-     * Includes role types, label types, and label setting configuration.
+     * Registers available roles for use in web config forms.
      *
-     * @param data the render data to register the roles and labels with
+     * @param data the render data to register the roles with
      */
     protected void registerRolesAndLabels(final RenderData data) {
-        RenderDataUtil.register(data, "labelSettingEnabled", fessConfig.isFormAdminLabelInConfigEnabled());
         RenderDataUtil.register(data, "roleTypeItems", roleTypeService.getRoleTypeList());
-        RenderDataUtil.register(data, "labelTypeItems", labelTypeService.getLabelTypeList());
     }
 
     // ===================================================================================

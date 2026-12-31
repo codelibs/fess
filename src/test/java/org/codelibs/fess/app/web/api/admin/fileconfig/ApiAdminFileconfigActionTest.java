@@ -30,6 +30,9 @@ import org.codelibs.fess.util.ComponentUtil;
 import org.dbflute.optional.OptionalEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.lastaflute.core.json.JsonMappingOption.JsonFieldNaming;
+import org.lastaflute.core.json.engine.GsonJsonEngine;
+import org.lastaflute.core.json.engine.RealJsonEngine;
 
 /**
  * A setting that the admin API receives without a permission gets the default one, as the create screen
@@ -189,5 +192,16 @@ public class ApiAdminFileconfigActionTest extends UnitFessTestCase {
         createAction().put$setting(editBody("{role}sales"));
 
         assertEquals(List.of("Rsales"), List.of(storedPermissions()));
+    }
+
+    /**
+     * A file config has no labels of its own, but clients send "label_type_ids" anyway (fessctl does on every create):
+     * the request body is still bound, and the member is ignored.
+     */
+    @Test
+    public void test_json_labelTypeIdsAreAccepted() throws Exception {
+        final RealJsonEngine json = new GsonJsonEngine(builder -> {}, option -> option.asFieldNaming(JsonFieldNaming.CAMEL_TO_LOWER_SNAKE));
+        assertEquals("n", json.fromJson("{\"label_type_ids\":[],\"name\":\"n\"}", CreateBody.class).name);
+        assertEquals("n", json.fromJson("{\"label_type_ids\":[\"label1\"],\"name\":\"n\"}", EditBody.class).name);
     }
 }
