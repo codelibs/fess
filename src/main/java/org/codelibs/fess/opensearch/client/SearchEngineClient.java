@@ -274,6 +274,12 @@ public class SearchEngineClient implements Client {
     /** Maximum retry attempts for search engine status checks */
     protected int maxEsStatusRetry = 60;
 
+    /**
+     * How long a ping waits for the cluster health. It is not index.health.timeout, which is for waiting until an
+     * index is ready: a ping answers health checks, and an engine that does not respond would hold each of them.
+     */
+    protected String pingTimeout = "10s";
+
     /** Consecutive failures to read the state of a reindex task after which waiting for it is given up */
     protected int maxReindexTaskPollFailures = 60;
 
@@ -3135,8 +3141,7 @@ public class SearchEngineClient implements Client {
      */
     public PingResponse ping() {
         try {
-            final ClusterHealthResponse response =
-                    client.admin().cluster().prepareHealth().execute().actionGet(ComponentUtil.getFessConfig().getIndexHealthTimeout());
+            final ClusterHealthResponse response = client.admin().cluster().prepareHealth().execute().actionGet(pingTimeout);
             return new PingResponse(response);
         } catch (final OpenSearchException e) {
             throw new SearchEngineClientException("Failed to process a ping request.", e);
@@ -4619,6 +4624,15 @@ public class SearchEngineClient implements Client {
      */
     public void setMaxConfigSyncStatusRetry(final int maxConfigSyncStatusRetry) {
         this.maxConfigSyncStatusRetry = maxConfigSyncStatusRetry;
+    }
+
+    /**
+     * Sets how long a ping waits for the cluster health.
+     *
+     * @param pingTimeout the timeout, such as 10s
+     */
+    public void setPingTimeout(final String pingTimeout) {
+        this.pingTimeout = pingTimeout;
     }
 
     /**
