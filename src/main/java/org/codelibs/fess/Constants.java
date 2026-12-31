@@ -297,8 +297,11 @@ public class Constants extends CoreLibConstants {
     /** Property key for log notification level configuration. */
     public static final String LOG_NOTIFICATION_LEVEL_PROPERTY = "fess.log.notification.level";
 
-    /** Property key for browser locale usage in search configuration. */
-    public static final String USE_BROWSER_LOCALE_FOR_SEARCH_PROPERTY = "search.use.browser.locale";
+    /**
+     * Property key for browser locale usage in search configuration. It is not the key of 15.10 and earlier,
+     * search.use.browser.locale: the values stored under that key did not turn the browser locale off.
+     */
+    public static final String USE_BROWSER_LOCALE_FOR_SEARCH_PROPERTY = "search.browser.locale.enabled";
 
     // ============================================================
     // Suggest and LTR Property Keys
