@@ -44,8 +44,8 @@ public class ThumbnailAction extends FessSearchAction {
     // ===================================================================================
     //                                                                            Constant
     //
-    /** The Cache-Control of a thumbnail: the browser may keep it for an hour, a shared cache may not. */
-    private static final String CACHE_CONTROL = "private, max-age=3600";
+    /** The Cache-Control of a thumbnail: a stored copy would be shown to the next user of the browser. */
+    private static final String CACHE_CONTROL = "no-store";
 
     // ===================================================================================
     //                                                                           Attribute
@@ -95,7 +95,7 @@ public class ThumbnailAction extends FessSearchAction {
             throw responseManager.new404("Thumbnail for " + form.docId + " is under generating.");
         }
 
-        // private: the image is served only to users who may see its document
+        // no-store: the image is served only to users who may see its document
         return asStream(form.docId).contentType(getImageMimeType(thumbnailFile)).header("Cache-Control", CACHE_CONTROL).stream(out -> {
             try (BufferedInputStream in = new BufferedInputStream(new FileInputStream(thumbnailFile))) {
                 out.write(in);
