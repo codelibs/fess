@@ -213,8 +213,11 @@ hold for keyword search and, in hybrid search, when the search engine performs t
 (`rank.fusion.mode=hybrid`). When Fess performs the Rank Fusion (`rank.fusion.mode=legacy`, or a search that the search
 engine cannot fuse), the hits of the semantic searcher are not collapsed, so a host can appear more than once and
 `record_count` is not the number of hosts.
-`minhash` also cannot be used with documents that the content chunk job has split into differing chunks (the search
-fails or is partial). See "Result Collapsing and Rank Fusion" in the Rank Fusion guide of the documentation.
+With `minhash`, a search that reaches a document that the content chunk job has split into differing chunks is not
+collapsed: such a document has several content signatures, which the search engine cannot collapse on. Fess then sends
+the search again without collapsing, and logs a warning the first time. When the search engine performs the fusion, its
+vector search can reach such a document although no keyword matches it. See "Result Collapsing and Rank Fusion" in the
+Rank Fusion guide of the documentation.
 
 A hit that stands for several documents carries `collapsed_docs_count` and `collapsed_docs_group` where it carried
 `similar_docs_count` and `similar_docs_hash`; `collapsed_docs_group` is the value the documents share (the content

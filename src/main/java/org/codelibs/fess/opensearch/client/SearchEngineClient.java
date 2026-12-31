@@ -38,6 +38,7 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -183,6 +184,7 @@ import org.codelibs.fesen.opensearch.search.aggregations.bucket.filter.FilterAgg
 import org.codelibs.fesen.opensearch.search.aggregations.bucket.terms.IncludeExclude;
 import org.codelibs.fesen.opensearch.search.aggregations.bucket.terms.TermsAggregationBuilder;
 import org.codelibs.fesen.opensearch.search.builder.PointInTimeBuilder;
+import org.codelibs.fesen.opensearch.search.builder.SearchSourceBuilder;
 import org.codelibs.fesen.opensearch.search.collapse.CollapseBuilder;
 import org.codelibs.fesen.opensearch.search.fetch.subphase.highlight.HighlightBuilder;
 import org.codelibs.fesen.opensearch.search.sort.SortBuilders;
@@ -206,6 +208,9 @@ public class SearchEngineClient implements Client {
 
     /** The limit the search engine names when it refuses a page beyond the result window. */
     private static final Pattern RESULT_WINDOW_LIMIT = Pattern.compile("less than or equal to: \\[(\\d+)\\]");
+
+    /** The reason the search engine gives for a collapse on a field with several values in a document. */
+    private static final String MULTI_VALUED_COLLAPSE_MESSAGE = "the collapse field must be single valued";
 
     /**
      * Default constructor.
@@ -304,6 +309,9 @@ public class SearchEngineClient implements Client {
 
     /** Whether to use pipelines for document processing */
     protected boolean usePipeline = false;
+
+    /** Whether it has been logged that a search was sent again without collapsing */
+    private final AtomicBoolean collapseSkipLogged = new AtomicBoolean();
 
     /**
      * Adds an index configuration file path to be loaded.
@@ -2708,7 +2716,7 @@ public class SearchEngineClient implements Client {
                 if (logger.isDebugEnabled()) {
                     logger.debug("Query DSL: {}", toQueryLogText(searchRequestBuilder));
                 }
-                searchResponse = searchRequestBuilder.execute().actionGet(ComponentUtil.getFessConfig().getIndexSearchTimeout());
+                searchResponse = sendSearchRequest(searchRequestBuilder, fessConfig);
             } catch (final SearchPhaseExecutionException e) {
                 // The builder dump goes to the log, never into the exception message: callers
                 // report that message to the client, and the dump carries the role filter terms,
@@ -2761,6 +2769,65 @@ public class SearchEngineClient implements Client {
         final long execTime = systemHelper.getCurrentTimeAsLong() - startTime;
 
         return searchResult.build(searchRequestBuilder, execTime, OptionalEntity.ofNullable(searchResponse, () -> {}));
+    }
+
+    /**
+     * Sends a search request. A chunked document has a content signature for each chunk, and the
+     * search engine cannot collapse on a field with several values: a search that fails for this is
+     * sent again without collapsing.
+     *
+     * @param searchRequestBuilder the request to send, which loses its collapse when it is sent again
+     * @param fessConfig the Fess configuration
+     * @return the response of the search engine
+     */
+    private SearchResponse sendSearchRequest(final SearchRequestBuilder searchRequestBuilder, final FessConfig fessConfig) {
+        final SearchSourceBuilder source = searchRequestBuilder.request().source();
+        final boolean collapsedByMinhash = source != null && source.collapse() != null
+                && source.collapse().getField().equals(fessConfig.getIndexFieldContentMinhashBits());
+        Throwable refusal = null;
+        try {
+            final SearchResponse response = searchRequestBuilder.execute().actionGet(fessConfig.getIndexSearchTimeout());
+            // the search succeeds with the hits of the other shards when only some of them cannot collapse
+            if (collapsedByMinhash) {
+                refusal = Arrays.stream(response.getShardFailures())
+                        .map(failure -> failure.getCause())
+                        .filter(SearchEngineClient::isMultiValuedCollapse)
+                        .findFirst()
+                        .orElse(null);
+            }
+            if (refusal == null) {
+                return response;
+            }
+        } catch (final OpenSearchException e) {
+            if (!collapsedByMinhash || !isMultiValuedCollapse(e)) {
+                throw e;
+            }
+            refusal = e;
+        }
+        if (collapseSkipLogged.compareAndSet(false, true)) {
+            logger.warn("Searching without collapsing the results, because chunked documents have several content signatures. "
+                    + "Such a search is sent twice; set result collapsing to host or none to avoid it. This is logged only once. field={}",
+                    source.collapse().getField());
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug("Searching again without the collapse. field={}", source.collapse().getField(), refusal);
+        }
+        source.collapse(null);
+        return searchRequestBuilder.execute().actionGet(fessConfig.getIndexSearchTimeout());
+    }
+
+    private static boolean isMultiValuedCollapse(final Throwable cause) {
+        Throwable t = cause;
+        for (int depth = 0; t != null && depth < 10; depth++, t = t.getCause()) {
+            // the HTTP client attaches the error body as a suppressed exception, the only place for the reason
+            // when the engine names no cause
+            if (Stream.concat(Stream.of(t), Arrays.stream(t.getSuppressed()))
+                    .map(Throwable::getMessage)
+                    .anyMatch(message -> message != null && message.contains(MULTI_VALUED_COLLAPSE_MESSAGE))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
