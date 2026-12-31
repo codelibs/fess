@@ -49,6 +49,9 @@ public class ConfigEnvUtil {
     /** The prefix of the variable of a {@code system.properties} key. */
     public static final String SYSTEM_ENV_PREFIX = "FESS_SYSTEM_";
 
+    /** The JVM option of the one secret of {@code tomcat_config.properties}. */
+    private static final String TOMCAT_KEYSTORE_PASSWORD_PROPERTY = "fess.tomcat.certificateKeystorePassword";
+
     private static volatile UnaryOperator<String> envReader = System::getenv;
 
     /** The value of the variable of a key ({@link #NO_VALUE} when unset): the environment of a running JVM does not change. */
@@ -127,8 +130,9 @@ public class ConfigEnvUtil {
 
     /**
      * Describes each {@code -Dfess.config.*} and {@code -Dfess.system.*} system property that carries a
-     * secret, so that it can be warned about. The value is not part of the message. An SSO client id is hidden
-     * in System Info, like the client secret, but it is not a secret: it is sent in the URL of the login redirect.
+     * secret, and the TLS keystore password given as {@code -Dfess.tomcat.certificateKeystorePassword}, so that
+     * they can be warned about. The value is not part of the message. An SSO client id is hidden in System Info,
+     * like the client secret, but it is not a secret: it is sent in the URL of the login redirect.
      *
      * @return one message per such property, empty when there is none
      */
@@ -144,6 +148,11 @@ public class ConfigEnvUtil {
                             + " instead and remove the option.");
                 }
             });
+        }
+        if (!System.getProperty(TOMCAT_KEYSTORE_PASSWORD_PROPERTY, "").isEmpty()) {
+            messages.add("The password of the TLS keystore is given as the JVM option -D" + TOMCAT_KEYSTORE_PASSWORD_PROPERTY
+                    + ", which the process list shows (ps, docker top). Set the environment variable "
+                    + "FESS_TOMCAT_CERTIFICATEKEYSTOREPASSWORD instead and remove the option.");
         }
         return messages;
     }
