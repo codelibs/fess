@@ -124,6 +124,8 @@ public class SearchHandler {
             // one as a searcher failure: it logs a stack trace and, with engine-side fusion, falls back to Fess.
             params.getPageSize();
             params.getStartPosition();
+            // Only Fess-side rank fusion reads the offset, so it is read here to refuse it on every path.
+            params.getOffset();
             // The collapse group and track_total_hits are read inside the search as well: a value over the length limit was
             // logged as a searcher failure and answered with an empty 200 instead of invalid_request.
             params.getCollapseGroup();
