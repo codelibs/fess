@@ -291,6 +291,20 @@ function appendMeta(dl, labelKey, value) {
 }
 
 /**
+ * The page "back to results" leads to: the referrer when it is a page of this site, otherwise the
+ * search page. The path of another site is not a path of this one, and a path that starts with
+ * "//" would be read as a link to another host.
+ *
+ * @returns {string} href of the back link
+ */
+function backToResultsHref() {
+  if (!document.referrer) return "search";
+  const url = new URL(document.referrer);
+  if (url.origin !== location.origin || url.pathname.startsWith("//")) return "search";
+  return url.pathname + url.search;
+}
+
+/**
  * Render the cache viewer for the current URL parameters.
  * Reads docId (required) and queryId (optional) from location.search.
  *
@@ -303,11 +317,7 @@ export function attach() {
   const params = new URLSearchParams(location.search);
   const docId = params.get("docId");
 
-  // Build the back-to-results href from history state or referrer heuristic.
-  // Use a simple fallback to /search if nothing is available.
-  const backHref = document.referrer
-    ? new URL(document.referrer).pathname + new URL(document.referrer).search
-    : "search";
+  const backHref = backToResultsHref();
 
   if (!docId) {
     renderError(host, t("labels.cache_not_found"), backHref);
