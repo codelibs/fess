@@ -377,7 +377,7 @@ public interface FessProp {
     }
 
     default boolean isBrowserLocaleForSearchUsed() {
-        return getSystemPropertyAsBoolean(Constants.USE_BROWSER_LOCALE_FOR_SEARCH_PROPERTY, false);
+        return getSystemPropertyAsBoolean(Constants.USE_BROWSER_LOCALE_FOR_SEARCH_PROPERTY, true);
     }
 
     default String[] getDefaultSortValues(final OptionalThing<FessUserBean> userBean) {
@@ -1546,7 +1546,7 @@ public interface FessProp {
     }
 
     default String[] getQueryLanguages(final Enumeration<Locale> locales, final String[] requestLangs) {
-        // requestLangs > default > browser
+        // default > requestLangs > browser (unless it is turned off)
         if (StringUtil.isNotBlank(getQueryDefaultLanguages())) {
             String[] langs = (String[]) propMap.get(QUERY_DEFAULT_LANGUAGES);
             if (langs == null) {
@@ -1561,7 +1561,7 @@ public interface FessProp {
             return normalizeQueryLanguages(requestLangs);
         }
 
-        if (locales == null) {
+        if (locales == null || !isBrowserLocaleForSearchUsed()) {
             return StringUtil.EMPTY_STRINGS;
         }
 

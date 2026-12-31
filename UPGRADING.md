@@ -655,6 +655,15 @@ case. It is now lower-cased for `title`, `content`, `important_content` and thei
 `lowercaseWildcard` in `fess_query.xml` says; that property still applies to the other fields. If you changed the
 mapping so that the title or the content keeps the case, an uppercase wildcard or fuzzy word no longer matches there.
 
+**"Use Browser Locale" of the General settings now takes effect, and is on by default.** Until 15.10, a search
+without a `lang` parameter also searched the fields of the browser's language, such as `title_ja`, whether this
+setting was on or off. That is still the behavior after the upgrade. Turn the setting off to search no language
+fields for such a request; `query.default.languages`, when set, comes first as before. The value is now stored as
+`search.browser.locale.enabled` in `system.properties`, and the former `search.use.browser.locale` is no longer read,
+so a `false` saved by an earlier version does not turn the browser locale off. A script that sends
+`search_use_browser_locale` as `false` to the admin general API, such as one that sends back a body it read from
+15.10, now turns it off: leave the field out or send `true` to keep the behavior.
+
 ## Upgrading to 15.10
 
 **Some features are now marked experimental.** An experimental feature may change incompatibly or be removed in a

@@ -673,7 +673,73 @@ public class FessPropTest extends UnitFessTestCase {
         assertArrays(new String[] { "zh-tw" }, fessConfig.normalizeQueryLanguages(new String[] { "zh_TW" }));
     }
 
-    // with search.use.browser.locale off (the default), the browser locale reaches the mapping as it is
+    @Test
+    public void test_getQueryLanguages_browserLocaleIsUsedByDefault() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+
+        assertTrue(fessConfig.isBrowserLocaleForSearchUsed());
+        assertArrays(new String[] { "ja" }, fessConfig.getQueryLanguages(Collections.enumeration(List.of(Locale.JAPAN)), null));
+    }
+
+    @Test
+    public void test_getQueryLanguages_browserLocaleTurnedOff() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final DynamicProperties systemProps = SingletonLaContainerFactory.getContainer().getComponent("systemProperties");
+        try {
+            fessConfig.setUseBrowserLocaleForSearch(false);
+
+            assertArrays(new String[0], fessConfig.getQueryLanguages(Collections.enumeration(List.of(Locale.JAPAN)), null));
+            assertArrays(new String[0], fessConfig.getQueryLanguages(Collections.enumeration(List.of(Locale.JAPAN)), new String[0]));
+            // the languages of the request are not the browser locale
+            assertArrays(new String[] { "de" },
+                    fessConfig.getQueryLanguages(Collections.enumeration(List.of(Locale.JAPAN)), new String[] { "de" }));
+        } finally {
+            systemProps.remove(Constants.USE_BROWSER_LOCALE_FOR_SEARCH_PROPERTY);
+        }
+    }
+
+    // Saving the General settings of 15.10 or earlier stored "false" under this key, while the browser
+    // locale was used all the same, so the stored value must not turn it off after an upgrade.
+    @Test
+    public void test_getQueryLanguages_valueStoredByOlderVersionIsNotRead() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        final DynamicProperties systemProps = SingletonLaContainerFactory.getContainer().getComponent("systemProperties");
+        try {
+            systemProps.setProperty("search.use.browser.locale", Constants.FALSE);
+
+            assertTrue(fessConfig.isBrowserLocaleForSearchUsed());
+            assertArrays(new String[] { "ja" }, fessConfig.getQueryLanguages(Collections.enumeration(List.of(Locale.JAPAN)), null));
+        } finally {
+            systemProps.remove("search.use.browser.locale");
+        }
+    }
+
+    @Test
+    public void test_getQueryLanguages_defaultLanguagesComeFirst() {
+        FessProp.propMap.clear();
+        final FessConfig fessConfig = new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getQueryDefaultLanguages() {
+                return "fr";
+            }
+
+            @Override
+            public String getQueryLanguageMapping() {
+                return "de=de\nfr=fr\nja=ja";
+            }
+        };
+
+        assertArrays(new String[] { "fr" },
+                fessConfig.getQueryLanguages(Collections.enumeration(List.of(Locale.JAPAN)), new String[] { "de" }));
+        FessProp.propMap.clear();
+    }
+
+    // with search.browser.locale.enabled on (the default), the browser locale reaches the mapping as it is
     @Test
     public void test_getQueryLanguages_chineseRegions() {
         FessProp.propMap.clear();
