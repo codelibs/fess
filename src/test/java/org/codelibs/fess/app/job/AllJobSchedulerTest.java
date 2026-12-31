@@ -17,6 +17,7 @@ package org.codelibs.fess.app.job;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.codelibs.fess.app.service.JobLogService;
@@ -110,12 +111,34 @@ public class AllJobSchedulerTest extends UnitFessTestCase {
         assertEquals(List.of("job1@1010000", "job1@1160000", "job1@1190000"), sync.registered);
     }
 
+    /**
+     * A sync that cannot read the jobs does not throw, and the next one still finds the jobs changed before it.
+     */
+    @Test
+    public void test_updateScheduledJobs_keepsSyncPositionWhenReadFails() {
+        final JobSync sync = new JobSync(1_000_000L);
+        sync.stored.add(sync.newJob("job1", 1_010_000L));
+        sync.runAt(1_030_000L);
+
+        sync.stored.add(sync.newJob("job2", 1_040_000L));
+        sync.failure = new IllegalStateException("no search engine");
+        sync.runAt(1_060_000L);
+        sync.runAt(1_200_000L);
+        assertEquals(1_030_000L, sync.scheduler.schedulerTime);
+        assertEquals(Map.of("job1", 1_010_000L), sync.scheduler.lastUpdatedJobs);
+
+        sync.failure = null;
+        sync.runAt(1_230_000L);
+        assertEquals(List.of("job1@1010000", "job2@1040000"), sync.registered);
+    }
+
     // Runs the sync of a scheduler at given times against jobs kept in memory
     private static class JobSync {
         private final List<ScheduledJob> stored = new ArrayList<>();
         private final List<String> registered = new ArrayList<>();
         private final AllJobScheduler scheduler = new AllJobScheduler();
         private long now;
+        private RuntimeException failure;
 
         JobSync(final long startTime) {
             scheduler.schedulerTime = startTime;
@@ -128,6 +151,9 @@ public class AllJobSchedulerTest extends UnitFessTestCase {
             scheduler.scheduledJobService = new ScheduledJobService() {
                 @Override
                 public List<ScheduledJob> getScheduledJobListAfter(final long updateTime) {
+                    if (failure != null) {
+                        throw failure;
+                    }
                     return stored.stream().filter(job -> job.getUpdatedTime() > updateTime).toList();
                 }
             };
