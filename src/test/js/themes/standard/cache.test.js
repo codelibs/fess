@@ -510,3 +510,35 @@ describe("attach: error path", () => {
     expect(host.querySelector(".alert.alert-warning").textContent).toBe("error.server");
   });
 });
+
+describe("attach: back to results link", () => {
+  /** Render the not-found view, which needs no fetch, for a given referrer and return the back link. */
+  async function backHrefFor(referrer) {
+    vi.spyOn(document, "referrer", "get").mockReturnValue(referrer);
+    const { cache } = await freshModules();
+    setLocation("/cache");
+    cache.attach();
+    return document.querySelector("#cache-view a[data-spa]").getAttribute("href");
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("goes back to a page of this site", async () => {
+    expect(await backHrefFor(`${location.origin}/search/?q=fess`)).toBe("/search/?q=fess");
+  });
+
+  it("goes to the search page without a referrer", async () => {
+    expect(await backHrefFor("")).toBe("search");
+  });
+
+  it("ignores the path of a referrer on another site", async () => {
+    expect(await backHrefFor("https://other.example/portal?x=1")).toBe("search");
+  });
+
+  it("never links to another host through a path that starts with two slashes", async () => {
+    expect(await backHrefFor("https://other.example//elsewhere.example/")).toBe("search");
+    expect(await backHrefFor(`${location.origin}//elsewhere.example/`)).toBe("search");
+  });
+});
