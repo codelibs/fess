@@ -17,6 +17,7 @@ package org.codelibs.fess.app.web.admin.wizard;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -31,10 +32,13 @@ import org.codelibs.fess.app.service.WebConfigService;
 import org.codelibs.fess.app.web.base.FessAdminAction;
 import org.codelibs.fess.crawler.util.CharUtil;
 import org.codelibs.fess.helper.ProcessHelper;
+import org.codelibs.fess.helper.ProtocolHelper;
+import org.codelibs.fess.mylasta.action.FessMessages;
 import org.codelibs.fess.opensearch.config.exentity.FileConfig;
 import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.opensearch.config.exentity.WebConfig;
 import org.codelibs.fess.util.ComponentUtil;
+import org.lastaflute.core.message.UserMessage;
 import org.lastaflute.web.Execute;
 import org.lastaflute.web.response.HtmlResponse;
 import org.lastaflute.web.ruts.process.ActionRuntime;
@@ -60,6 +64,9 @@ public class AdminWizardAction extends FessAdminAction {
     //                                                                            Constant
     //
     private static final Logger logger = LogManager.getLogger(AdminWizardAction.class);
+
+    /** A scheme followed by {@code //}. A single letter before the colon is a Windows drive, not a scheme. */
+    private static final Pattern SCHEME_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9+.\\-]+://");
 
     // ===================================================================================
     //                                                                           Attribute
@@ -138,7 +145,7 @@ public class AdminWizardAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse crawlingConfig(final CrawlingConfigForm form) {
-        validate(form, messages -> {}, () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
+        validate(form, messages -> validateCrawlingPath(form, messages), () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
         verifyWritable(this::asIndexHtml);
         verifyTokenKeep(this::asIndexHtml);
         final String name = crawlingConfigInternal(form);
@@ -155,11 +162,25 @@ public class AdminWizardAction extends FessAdminAction {
     @Execute
     @Secured({ ROLE })
     public HtmlResponse crawlingConfigNext(final CrawlingConfigForm form) {
-        validate(form, messages -> {}, () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
+        validate(form, messages -> validateCrawlingPath(form, messages), () -> asHtml(path_AdminWizard_AdminWizardConfigJsp));
         verifyToken(this::asIndexHtml);
         final String name = crawlingConfigInternal(form);
         saveInfo(messages -> messages.addSuccessCreateCrawlingConfigAtWizard(GLOBAL, name));
         return redirectWith(getClass(), moreUrl("startCrawlingForm"));
+    }
+
+    /**
+     * Rejects a crawling path which cannot be crawled. It is checked with the form, before the token is used: a form
+     * shown again after that has no token, so the corrected path would be refused as a double submit.
+     *
+     * @param form the form containing crawling configuration data
+     * @param messages the messages to add the error to
+     */
+    protected void validateCrawlingPath(final CrawlingConfigForm form, final FessMessages messages) {
+        // null when the required check has failed
+        if (form.crawlingConfigPath != null && hasUnsupportedScheme(form.crawlingConfigPath.trim())) {
+            messages.add("crawlingConfigPath", new UserMessage(FessMessages.CONSTRAINTS_UriType_MESSAGE, "labels.crawlingConfigPath"));
+        }
     }
 
     /**
@@ -348,6 +369,19 @@ public class AdminWizardAction extends FessAdminAction {
         }
 
         return false;
+    }
+
+    /**
+     * Checks if the path names a scheme which no crawler handles, such as {@code ftps://}.
+     * {@link #convertCrawlingPath(String)} takes such a path for a local file and prefixes it with {@code file:/}.
+     *
+     * @param path the path to check
+     * @return true if the path has a scheme which cannot be crawled
+     */
+    protected boolean hasUnsupportedScheme(final String path) {
+        final ProtocolHelper protocolHelper = ComponentUtil.getProtocolHelper();
+        return SCHEME_PATTERN.matcher(path.replace('\\', '/')).find() && !path.startsWith("file:")
+                && !protocolHelper.hasKnownProtocol(path);
     }
 
     /**

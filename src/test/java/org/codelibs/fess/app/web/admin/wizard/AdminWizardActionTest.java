@@ -18,13 +18,20 @@ package org.codelibs.fess.app.web.admin.wizard;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.codelibs.fess.app.service.FileConfigService;
+import org.codelibs.fess.app.service.WebConfigService;
+import org.codelibs.fess.helper.SystemHelper;
+import org.codelibs.fess.app.web.base.login.FessLoginAssist;
 import org.codelibs.fess.app.service.ScheduledJobService;
 import org.codelibs.fess.helper.ProtocolHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.lastaflute.core.message.UserMessage;
+import org.lastaflute.web.validation.exception.ValidationErrorException;
 import org.junit.jupiter.api.TestInfo;
 
 /**
@@ -69,12 +76,57 @@ public class AdminWizardActionTest extends UnitFessTestCase {
         public String convertCrawlingPath(final String path) {
             return super.convertCrawlingPath(path);
         }
+
+        @Override
+        public boolean hasUnsupportedScheme(final String path) {
+            return super.hasUnsupportedScheme(path);
+        }
     }
 
     @Test
     public void test_crawlingConfigInternal_encodesPath() {
         assertEquals("https://example.com/%E3%81%82%20b", encodeCrawlingPath("https://example.com/あ b"));
         assertEquals("https://example.com/a%F0%9F%98%80b", encodeCrawlingPath("https://example.com/a\uD83D\uDE00b"));
+    }
+
+    @Test
+    public void test_crawlingConfig_rejectsUnsupportedScheme() throws Exception {
+        final AdminWizardAction action = createInjectedAction();
+        final CrawlingConfigForm form = createCrawlingConfigForm("ftps://example.com/");
+
+        // no token is prepared, so these errors are raised before the token is used
+        assertUnsupportedPathError(Assertions.assertThrows(ValidationErrorException.class, () -> action.crawlingConfig(form)));
+        assertUnsupportedPathError(Assertions.assertThrows(ValidationErrorException.class, () -> action.crawlingConfigNext(form)));
+    }
+
+    private void assertUnsupportedPathError(final ValidationErrorException e) {
+        final UserMessage message = e.getMessages().silentAccessByIteratorOf("crawlingConfigPath").next();
+        assertEquals("constraints.UriType.message", message.getMessageKey().replaceAll("[{}]", ""));
+        // the item name in the message, which is left as {0} without it
+        assertEquals("labels.crawlingConfigPath", message.getValues()[0]);
+    }
+
+    private AdminWizardAction createInjectedAction() throws Exception {
+        suppressBindingOf(FessLoginAssist.class);
+        // their behaviors are not in the unit test container, and the path is rejected before they are used
+        suppressBindingOf(WebConfigService.class);
+        suppressBindingOf(FileConfigService.class);
+        suppressBindingOf(ScheduledJobService.class);
+        final AdminWizardAction action = new AdminWizardAction() {
+            {
+                // fess.xml, which defines systemHelper, is not loaded by the unit test container
+                systemHelper = new SystemHelper();
+            }
+        };
+        inject(action);
+        return action;
+    }
+
+    private CrawlingConfigForm createCrawlingConfigForm(final String path) {
+        final CrawlingConfigForm form = new CrawlingConfigForm();
+        form.crawlingConfigName = "test";
+        form.crawlingConfigPath = path;
+        return form;
     }
 
     // Returns the encoded path crawlingConfigInternal passes to convertCrawlingPath, and stops before anything is stored
@@ -155,6 +207,23 @@ public class AdminWizardActionTest extends UnitFessTestCase {
     // ==================================================================================
     //                                                            convertCrawlingPath Tests
     //                                                            =========================
+
+    @Test
+    public void test_hasUnsupportedScheme() {
+        assertTrue(wizardAction.hasUnsupportedScheme("ftps://example.com/"));
+        assertTrue(wizardAction.hasUnsupportedScheme("storage://bucket/"));
+        assertTrue(wizardAction.hasUnsupportedScheme("htp://example.com/"));
+        assertTrue(wizardAction.hasUnsupportedScheme("ftps:\\\\example.com\\"));
+
+        assertFalse(wizardAction.hasUnsupportedScheme("http://example.com/"));
+        assertFalse(wizardAction.hasUnsupportedScheme("ftp://example.com/"));
+        assertFalse(wizardAction.hasUnsupportedScheme("s3://bucket/"));
+        assertFalse(wizardAction.hasUnsupportedScheme("file:///home/user"));
+        assertFalse(wizardAction.hasUnsupportedScheme("www.example.com"));
+        assertFalse(wizardAction.hasUnsupportedScheme("/home/user"));
+        assertFalse(wizardAction.hasUnsupportedScheme("//server/share"));
+        assertFalse(wizardAction.hasUnsupportedScheme("C:/Users/test"));
+    }
 
     @Test
     public void test_convertCrawlingPath_http_protocol() {
