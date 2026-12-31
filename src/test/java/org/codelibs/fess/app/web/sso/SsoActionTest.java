@@ -15,7 +15,12 @@
  */
 package org.codelibs.fess.app.web.sso;
 
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -190,16 +195,84 @@ public class SsoActionTest extends UnitFessTestCase {
     }
 
     @Test
-    public void test_logout_failureOnAPostKeepsItsReason() {
-        // the reason must not travel in a URL, so the error is saved on this request
+    public void test_logout_failureOnAPostSavesTheErrorOnAGet() {
+        // A LogoutResponse posted from another site gets no session cookie, so an error saved on it is lost with
+        // its session. Nothing of the exception may go along in the URL. The log is the same as for a GET.
+        for (final Exception cause : List.of(new SsoProcessException("boom"), new SsoStateException("boom"))) {
+            final TestableSsoAction action = createAction(messageException("boom", cause));
+            action.post = true;
+            final LogCapturingAppender appender = LogCapturingAppender.attach(SsoAction.class);
+            try {
+                final ActionResponse response = action.logout();
+
+                assertSame(REDIRECT_TO_LOGIN, response);
+                assertEquals(List.of(), action.savedErrors);
+                assertEquals(List.of(), action.redirectTargets);
+                assertEquals(List.of("SsoAction/logoutfailure"), action.redirectPaths);
+                assertEquals(1, appender.eventsAt(Level.WARN).size());
+                assertEquals(cause instanceof SsoStateException, appender.eventsAt(Level.WARN).get(0).getThrown() == null);
+            } finally {
+                appender.detach();
+            }
+        }
+    }
+
+    @Test
+    public void test_logout_failureOnAGetKeepsItsReason() {
         final TestableSsoAction action = createAction(messageException("boom", new SsoProcessException("boom")));
-        action.post = true;
 
         action.logout();
 
-        assertEquals(1, action.savedErrors.size());
+        assertEquals(List.of("errors.failed_to_process_sso_request[boom]"), action.savedErrorMessages);
         assertEquals(List.of(LoginAction.class), action.redirectTargets);
         assertEquals(List.of(), action.redirectPaths);
+    }
+
+    @Test
+    public void test_logoutfailure_savesAFixedErrorAndShowsTheLoginPage() {
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+
+        action.logoutfailure();
+
+        assertEquals(List.of("errors.sso_logout_error[]"), action.savedErrorMessages);
+        assertEquals(List.of(), action.savedInfos);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+    }
+
+    @Test
+    public void test_logoutfailure_savesNothingForASignedInUser() {
+        final TestableSsoAction action = new TestableSsoAction();
+        action.loggedIn();
+
+        action.logoutfailure();
+
+        assertEquals(List.of(), action.savedErrors);
+        assertEquals(List.of(), action.savedInfos);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+    }
+
+    @Test
+    public void test_logoutErrorMessage_isTranslatedInEveryBundle() throws Exception {
+        final String key = "errors.sso_logout_error";
+        final String english = loadMessages("").getProperty(key);
+        assertNotNull(english);
+        assertEquals(english, loadMessages("_en").getProperty(key));
+        for (final String locale : List.of("_de", "_es", "_fr", "_hi", "_id", "_it", "_ja", "_ko", "_nl", "_pl", "_pt_BR", "_ru", "_tr",
+                "_zh_CN", "_zh_TW")) {
+            final String message = loadMessages(locale).getProperty(key);
+            assertNotNull(message, locale);
+            assertFalse(locale, english.equals(message));
+        }
+    }
+
+    private Properties loadMessages(final String locale) throws Exception {
+        final Properties properties = new Properties();
+        try (Reader reader = new InputStreamReader(getClass().getClassLoader().getResourceAsStream("fess_message" + locale + ".properties"),
+                StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        }
+        return properties;
     }
 
     @Test
@@ -759,9 +832,16 @@ public class SsoActionTest extends UnitFessTestCase {
             };
         }
 
+        /** Each saved error as its key and arguments. */
+        final List<String> savedErrorMessages = new CopyOnWriteArrayList<>();
+
         @Override
         protected void saveError(final VaMessenger<FessMessages> validationMessagesLambda) {
             savedErrors.add(String.valueOf(validationMessagesLambda));
+            final FessMessages messages = new FessMessages();
+            validationMessagesLambda.message(messages);
+            messages.silentAccessByFlatIterator()
+                    .forEachRemaining(message -> savedErrorMessages.add(message.getMessageKey() + Arrays.toString(message.getValues())));
         }
 
         final List<String> savedInfoKeys = new CopyOnWriteArrayList<>();
@@ -788,6 +868,14 @@ public class SsoActionTest extends UnitFessTestCase {
         protected HtmlResponse redirectWith(final Class<?> actionType, final UrlChain moreUrl) {
             for (final Object urlPart : moreUrl.getUrlParts()) {
                 redirectPaths.add(actionType.getSimpleName() + "/" + urlPart);
+            }
+            if (moreUrl.getParamsOnGet() != null) {
+                for (final Object param : moreUrl.getParamsOnGet()) {
+                    redirectPaths.add("param:" + param);
+                }
+            }
+            if (moreUrl.getHashOnUrl() != null) {
+                redirectPaths.add("hash:" + moreUrl.getHashOnUrl());
             }
             return REDIRECT_TO_LOGIN;
         }

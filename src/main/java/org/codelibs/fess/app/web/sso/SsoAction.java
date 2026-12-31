@@ -392,6 +392,11 @@ public class SsoAction extends FessLoginAction {
                 } else {
                     logger.warn("Failed to log out.", e);
                 }
+                if (isPostRequest()) {
+                    // As for a success, an error saved now would be lost with its session. The reason stays in the
+                    // log: it must not travel in a URL.
+                    return redirectWith(SsoAction.class, moreUrl("logoutfailure"));
+                }
                 saveError(e.getMessageCode());
             }
             return redirect(LoginAction.class);
@@ -409,6 +414,21 @@ public class SsoAction extends FessLoginAction {
         // a signed-in user has not been logged out, and the message would only turn up on a later page
         if (!fessLoginAssist.getSavedUserBean().isPresent()) {
             saveInfo(messages -> messages.addSuccessSsoLogout(GLOBAL));
+        }
+        return redirect(LoginAction.class);
+    }
+
+    /**
+     * Shows the login page with the SSO logout error. A logout that failed on a POST ends here, see
+     * {@link #logout()}. The request carries nothing, so it can show no other message.
+     *
+     * @return the redirect to the login page
+     */
+    @Execute
+    public HtmlResponse logoutfailure() {
+        // a signed-in user is not shown the login page, and the message would only turn up on a later page
+        if (!fessLoginAssist.getSavedUserBean().isPresent()) {
+            saveError(messages -> messages.addErrorsSsoLogoutError(GLOBAL));
         }
         return redirect(LoginAction.class);
     }
