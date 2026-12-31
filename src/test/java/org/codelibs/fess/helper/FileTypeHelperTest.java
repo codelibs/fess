@@ -41,6 +41,13 @@ public class FileTypeHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_init_mapsSevenZipArchive() {
+        fileTypeHelper.init();
+        // the MIME type the crawler reports for a .7z file
+        assertEquals("7z", fileTypeHelper.get("application/x-7z-compressed"));
+    }
+
+    @Test
     public void test_add() {
         fileTypeHelper.add("application/pdf", "pdf");
         assertEquals("pdf", fileTypeHelper.get("application/pdf"));
