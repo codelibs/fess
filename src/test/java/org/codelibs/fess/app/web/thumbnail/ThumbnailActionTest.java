@@ -114,11 +114,11 @@ public class ThumbnailActionTest extends UnitFessTestCase {
     }
 
     /**
-     * A thumbnail is shown only to the users who may see its document, so a proxy or another shared
-     * cache must not keep it.
+     * A thumbnail is shown only to the users who may see its document. A stored copy would be shown
+     * to the next user of the same browser without asking the server, so none must be kept.
      */
     @Test
-    public void test_index_thumbnailIsCachedByTheBrowserOnly() {
+    public void test_index_thumbnailIsNotStored() {
         action.serve(new File("thumbnail.png"));
         final ThumbnailForm form = new ThumbnailForm();
         form.docId = "doc1";
@@ -127,7 +127,7 @@ public class ThumbnailActionTest extends UnitFessTestCase {
         final StreamResponse response = (StreamResponse) action.index(form);
 
         assertEquals("image/png", response.getContentType());
-        assertEquals("private, max-age=3600", response.getHeaderMap().get("Cache-Control")[0]);
+        assertEquals("no-store", response.getHeaderMap().get("Cache-Control")[0]);
     }
 
     @Test
