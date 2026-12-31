@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -714,8 +715,8 @@ public class MaintenanceHelper {
      * Returns the source of a fess_basic_config document as it is written to the diagnostic. The diagnostic
      * is sent to support and never restored, so the values that can carry a credential are replaced with the
      * placeholder shown on the system info screen: the value of a request header, the password of a web or
-     * file authentication (even one in the {@code {cipher}} form) and the script of a scheduled job as a
-     * whole, and the value of every {@code name=value} line of the parameters and of a data store script. A
+     * file authentication (even one in the {@code {cipher}} form), the script of a scheduled job and a script
+     * used as the replacement of a path mapping as a whole, and the value of every {@code name=value} line of the parameters and of a data store script. A
      * line of those that is not of that form is replaced as a whole. The URLs and paths of a crawl
      * configuration, a path mapping and a label, which may be regular expressions, lose their userinfo and
      * the value of every query parameter. The names and the other fields stay so that the diagnostic still tells which settings
@@ -766,7 +767,7 @@ public class MaintenanceHelper {
                 urls, "excludedDocUrls", urls);
         case "file_config" -> Map.of("configParameter", lines, "paths", urls, "includedPaths", urls, "excludedPaths", urls,
                 "includedDocPaths", urls, "excludedDocPaths", urls);
-        case "path_mapping" -> Map.of("regex", urls, "replacement", urls);
+        case "path_mapping" -> Map.of("regex", urls, "replacement", MaintenanceHelper::maskReplacement);
         case "label_type" -> Map.of("includedPaths", urls, "excludedPaths", urls);
         case "scheduled_job" -> Map.of("scriptData", whole);
         default -> Map.of();
@@ -783,6 +784,20 @@ public class MaintenanceHelper {
             return Matcher.quoteReplacement(
                     matcher.matches() ? matcher.group(1) + AdminSysteminfoAction.MASKED_VALUE : AdminSysteminfoAction.MASKED_VALUE);
         });
+    }
+
+    /** A replacement of a path mapping is either a URL or, after the name of a script engine, a script. */
+    private static String maskReplacement(final String replacement) {
+        final int separatorIndex = replacement.indexOf(':');
+        if (separatorIndex > 0) {
+            final String engineName = replacement.substring(0, separatorIndex);
+            // the names of SCRIPT_ENGINE_NAMES too: their scripts stay stored when the engine plugin is removed
+            if (PathMappingHelper.SCRIPT_ENGINE_NAMES.contains(engineName.toLowerCase(Locale.ROOT))
+                    || ComponentUtil.getScriptEngineFactory().hasScriptEngine(engineName)) {
+                return engineName + ":" + AdminSysteminfoAction.MASKED_VALUE;
+            }
+        }
+        return maskUrls(replacement);
     }
 
     private static String maskUrls(final String text) {

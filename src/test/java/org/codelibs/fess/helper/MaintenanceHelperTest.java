@@ -71,6 +71,7 @@ import org.codelibs.fess.helper.MaintenanceHelper.OperationStatus;
 import org.codelibs.fess.helper.MaintenanceHelper.Outcome;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
+import org.codelibs.fess.script.ScriptEngineFactory;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.BooleanFunction;
 import org.codelibs.fess.util.ComponentUtil;
@@ -350,6 +351,10 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
 
     @Test
     public void test_toDiagnosticSource_removesCredentialsFromPathMappingsAndLabels() {
+        // tells a script from a URL in a path mapping
+        ComponentUtil.register(new ScriptEngineFactory(), "scriptEngineFactory");
+        assertEquals("groovy:XXXXXXXX", toMap(MaintenanceHelper.toDiagnosticSource("fess_config.path_mapping",
+                "{\"replacement\":\"groovy:url + \\\"?t=\\\" + \\\"secret-0\\\"\"}")).get("replacement"));
         final String userInfo = "user:secret-pw" + "@";
         final Map<String, Object> mapping = toMap(MaintenanceHelper.toDiagnosticSource("fess_config.path_mapping",
                 "{\"regex\":\"http://" + userInfo + "a.example.com/\",\"replacement\":\"http://b.example.com/?token=secret-1\"}"));
