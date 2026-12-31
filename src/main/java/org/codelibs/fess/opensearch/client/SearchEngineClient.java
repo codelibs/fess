@@ -3158,7 +3158,8 @@ public class SearchEngineClient implements Client {
      * @return true if a write is refused by a block
      */
     public boolean isWriteBlocked() {
-        try (CurlResponse response = ComponentUtil.getCurlHelper().get("/_cluster/state/blocks").execute()) {
+        // a health check calls this after the ping, so it is bounded too: another node of the engine may not respond
+        try (CurlResponse response = ComponentUtil.getCurlHelper().get("/_cluster/state/blocks").timeout(10_000, 10_000).execute()) {
             if (response.getHttpStatusCode() == 200) {
                 return hasWriteBlock(response.getContent(SearchEngineCurl.jsonParser()), this::isFessIndex);
             }
