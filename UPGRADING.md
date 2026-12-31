@@ -240,7 +240,27 @@ Updating a document does not fill the field.
 **The `host` and `site` fields no longer carry a user name or password.** A crawl configuration whose URL or
 path has one, such as `smb://user:password@server/share/`, used to put it into these fields, which search results
 return. Documents that are already in the index keep the old values until they are indexed again; an incremental crawl skips unchanged
-documents. The `url` field is unchanged.
+documents. The `url` field changes only for the file crawl paths described next.
+
+**A user name and password in an `smb:`, `smb1:` or `ftp:` crawling path are no longer stored.** They are now taken out
+of the paths of a file crawl configuration before the crawl, and out of its included and excluded path patterns, so the
+`url` and `thumbnail` fields, which search results return, and the failure URLs no longer have them. **The URL and the
+ID of these documents change.** The `smb:` and `ftp:` crawlers never authenticated with them. SMB1, which did, still
+does, unless a File Authentication covers the server; that one is used instead. SMB1 uses one account for a server in a
+configuration: the first one written in its paths, also for its paths of that server that have none. Put paths that need
+another account into a separate file crawl configuration; File Authentication, too, holds one account for a server.
+Register the credentials in File Authentication.
+
+If a crawl configuration has such a path:
+
+- Change the password, which may have been shown in search results.
+- The next crawl indexes the documents again under the new URL. The documents indexed before stay, password included,
+  until they expire ("Delete old documents" of the General screen, `day.for.cleanup`), and for good if that is `-1`.
+  Delete them (System Info > Search) and the failure URLs (System Info > Failure URL).
+- A pattern loses only a user name and password that it writes after `://` as a crawling path of the configuration does.
+  Change a pattern that writes them as a regular expression, such as `smb1://.*@server/...`, yourself, and check the
+  patterns of settings outside the crawl configuration, such as path mappings and labels: they are matched against URLs
+  without them.
 
 **Some `/api/v2` parameters are now limited.** `collapse_group` of the search and the text parameters of the
 suggest-words, popular-words, related-content and related-queries APIs are limited to `api.param.max.length` (default

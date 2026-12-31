@@ -302,4 +302,27 @@ public class CredentialUrlUtilTest extends UnitFessTestCase {
         final String manyHosts = "http://host ".repeat(500_000);
         assertEquals(manyHosts + "http://host", CredentialUrlUtil.removeUserInfoInText(manyHosts + "http://u:p@host"));
     }
+
+    @Test
+    public void test_removeFileServerUserInfo_stripsOnlyFileServerUrls() throws Exception {
+        assertNull(CredentialUrlUtil.removeFileServerUserInfo(null));
+        assertEquals("smb://h/a\nsmb1://h:445/.*\n(?i)SMB://H/.*\ncontains:ftp://h/a\n.*smb1://h/.*",
+                CredentialUrlUtil.removeFileServerUserInfo(
+                        "smb://u:p@h/a\nsmb1://d;u:p@ss@h:445/.*\n(?i)SMB://u:p@H/.*\n" + "contains:ftp://u@h/a\n.*smb1://u:p@h/.*"));
+        final String others = "http://u:p@h/\nfile://u:p@h/a\nsftp://u:p@h/\nxsmb://u:p@h/\nsmb://h/a@b/\n(smb|smb1)://u:p@h/";
+        assertSame(others, CredentialUrlUtil.removeFileServerUserInfo(others));
+    }
+
+    @Test
+    public void test_removeFileServerUserInfo_removesFromPatternsOnlyTheUserInfoOfThePaths() throws Exception {
+        final String patterns = "smb://.*@eaDir.*\nsmb://u:p@h/.*\nfile://f:p@h/.*";
+        assertNull(CredentialUrlUtil.removeFileServerUserInfo(null, "smb://u:p@h/"));
+        assertSame(patterns, CredentialUrlUtil.removeFileServerUserInfo(patterns, null));
+        assertSame(patterns, CredentialUrlUtil.removeFileServerUserInfo(patterns, "smb://h/a@b/\n# smb://u:p@h/\nfile://f:p@h/"));
+        assertEquals("smb://.*@eaDir.*\nsmb://h/.*\nfile://f:p@h/.*",
+                CredentialUrlUtil.removeFileServerUserInfo(patterns, "file://f:p@h/\n SMB://u:p@h/ "));
+        // the text of a userinfo is not a regular expression, and elsewhere than in front of a host it is kept
+        assertEquals("smb://h/u.p@x\nsmb://uxp@h/",
+                CredentialUrlUtil.removeFileServerUserInfo("smb://u.p@h/u.p@x\nsmb://uxp@h/", "smb://u.p@h/"));
+    }
 }

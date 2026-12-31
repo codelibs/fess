@@ -245,6 +245,96 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
         assertNull(recordedSkippedConfigs());
     }
 
+    /**
+     * The userinfo of an smb, smb1 or ftp path is kept out of the URL the crawler holds, which is the URL the documents
+     * are stored with, and out of the patterns that URL is matched against.
+     */
+    @Test
+    public void test_doCrawl_userInfoOfFileServerPaths_isNotCrawled() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        registerFileProtocols();
+        final FileConfig fileConfig = newFileConfig("f3", "userinfo");
+        fileConfig.setPaths("smb://user:s3cret@server/share/\nsmb1://domain;user:s3%40cret@server:445/share/\n"
+                + "ftp://user:s3cret@server:21/dir/\nsmb1://user:s3cret@host\nfile://user:s3cret@server/dir/\n"
+                + "smb1://server/share/a@b/\nfile:/data/a@b/");
+        fileConfig.setIncludedPaths("smb://user:s3cret@server/share/.*\nsmb1://domain;user:s3%40cret@server:445/share/.*\n"
+                + "(?i)ftp://user:s3cret@server:21/dir/.*\nsmb1://server/share/a@b/.*");
+        fileConfig.setExcludedPaths("smb://user:s3cret@server/share/private/.*\n.*@eaDir.*");
+        final WebConfig webConfig = newWebConfig("w9", "web-userinfo", null);
+        webConfig.setUrls("http://user:s3cret@example.com/");
+        webConfig.setIncludedUrls("http://user:s3cret@example.com/.*");
+
+        helper.doCrawl("sessionId", List.of(webConfig), List.of(fileConfig));
+
+        final SetupCrawler crawler = setupCrawlers.get("userinfo");
+        assertEquals(List.of("smb://server/share/", "smb1://server:445/share/", "ftp://server:21/dir/", "smb1://host/",
+                "file://user:s3cret@server/dir/", "smb1://server/share/a@b/", "file:/data/a@b/"), crawler.addedUrls);
+        assertEquals(
+                List.of("smb://server/share/.*", "smb1://server:445/share/.*", "(?i)ftp://server:21/dir/.*", "smb1://server/share/a@b/.*"),
+                crawler.includeFilters);
+        assertEquals(List.of("smb://server/share/private/.*", ".*@eaDir.*"), crawler.excludeFilters);
+        assertEquals(List.of("http://user:s3cret@example.com/"), setupCrawlers.get("web-userinfo").addedUrls);
+        assertEquals(List.of("http://user:s3cret@example.com/.*"), setupCrawlers.get("web-userinfo").includeFilters);
+    }
+
+    @Test
+    public void test_doCrawl_userInfoOfFileServerPaths_urlIgnoreCase() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        registerFileProtocols();
+        final FileConfig fileConfig = newFileConfig("f3", "userinfo");
+        fileConfig.setConfigParameter("config.url.ignore.case=true");
+        fileConfig.setPaths("smb1://User:S3cret@SERVER:445/Share/");
+
+        helper.doCrawl("sessionId", Collections.emptyList(), List.of(fileConfig));
+
+        assertEquals(List.of("smb1://server:445/share/"), setupCrawlers.get("userinfo").addedUrls);
+    }
+
+    /** An "@" in a pattern of a config whose paths have no userinfo is not one of a userinfo. */
+    @Test
+    public void test_doCrawl_patternsOfPathsWithoutUserInfo_areKept() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        registerFileProtocols();
+        final FileConfig fileConfig = newFileConfig("f3", "no-userinfo");
+        fileConfig.setPaths("smb://server/share/\nsmb1://server/share/");
+        fileConfig.setIncludedPaths("smb://.*@.*\nsmb1://user:pw@server/share/.*");
+        fileConfig.setExcludedPaths("smb://.*@eaDir.*\nsmb://[^@]*/private/.*\n\\Qsmb1://user:pw@server/\\E.*");
+
+        helper.doCrawl("sessionId", Collections.emptyList(), List.of(fileConfig));
+
+        final SetupCrawler crawler = setupCrawlers.get("no-userinfo");
+        assertEquals(List.of("smb://.*@.*", "smb1://user:pw@server/share/.*"), crawler.includeFilters);
+        assertEquals(List.of("smb://.*@eaDir.*", "smb://[^@]*/private/.*", "\\Qsmb1://user:pw@server/\\E.*"), crawler.excludeFilters);
+    }
+
+    /** Only the userinfo that the paths have is taken out of a pattern, however the pattern writes the URL. */
+    @Test
+    public void test_doCrawl_patternsLoseTheUserInfoOfThePaths() throws Exception {
+        final WebFsIndexHelper helper = registerSetup();
+        registerFileProtocols();
+        final FileConfig fileConfig = newFileConfig("f3", "userinfo");
+        fileConfig
+                .setPaths("# smb://comment:pw@server/\nsmb1://user:p$w@server/share/\nsmb://u:p@server/a/\n" + " smb://u:p@ss@server/b/ ");
+        fileConfig.setExcludedPaths("smb1://user:p$w@server.*@eaDir.*\n\\Qsmb1://user:p$w@server/share/a.b/\\E.*\n"
+                + "\\bsmb1://user:p\\$w@server/.*\n(smb|smb1)://user:p$w@server/c/.*\nsmb:\\/\\/u:p@server\\/d/.*\n"
+                + "smb://u:p@ss@server/b/.*|smb://u:p@server/a/.*\nsmb://comment:pw@server/e/.*\nsmb://.*@eaDir.*");
+
+        helper.doCrawl("sessionId", Collections.emptyList(), List.of(fileConfig));
+
+        assertEquals(List.of("smb1://server.*@eaDir.*", "\\Qsmb1://server/share/a.b/\\E.*", "\\bsmb1://server/.*",
+                "(smb|smb1)://server/c/.*", "smb:\\/\\/server\\/d/.*", "smb://server/b/.*|smb://server/a/.*",
+                "smb://comment:pw@server/e/.*", "smb://.*@eaDir.*"), setupCrawlers.get("userinfo").excludeFilters);
+    }
+
+    private static void registerFileProtocols() {
+        ComponentUtil.register(new ProtocolHelper() {
+            {
+                webProtocols = new String[] { "http:", "https:" };
+                fileProtocols = new String[] { "file:", "smb:", "smb1:", "ftp:" };
+            }
+        }, "protocolHelper");
+    }
+
     /** A secret that cannot be decrypted is explained by its message; anything else is logged with its stack trace. */
     @Test
     public void test_skipCrawlConfig_logsTheStackTraceOfAnUnexpectedFailureOnly() {
@@ -376,6 +466,12 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
 
         private boolean closed;
 
+        private final List<String> addedUrls = new ArrayList<>();
+
+        private final List<String> includeFilters = new ArrayList<>();
+
+        private final List<String> excludeFilters = new ArrayList<>();
+
         SetupCrawler() {
             intervalController = new FessIntervalController();
             clientFactory = new CrawlerClientFactory();
@@ -388,7 +484,17 @@ public class WebFsIndexHelperTest extends UnitFessTestCase {
 
         @Override
         public void addUrl(final String url) {
-            // no URL queue
+            addedUrls.add(url);
+        }
+
+        @Override
+        public void addIncludeFilter(final String regexp) {
+            includeFilters.add(regexp);
+        }
+
+        @Override
+        public void addExcludeFilter(final String regexp) {
+            excludeFilters.add(regexp);
         }
 
         @Override

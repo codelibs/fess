@@ -75,10 +75,19 @@ public class WebFsIndexHelperUserInfoTest extends UnitFessTestCase {
             final WebFsIndexHelper helper = new WebFsIndexHelper();
             helper.warnUserInfoInPath("smb://user:s3cret@server/share/");
             helper.warnUserInfoInPath("smb1://domain;user:p@ss:s3cret@server/share/");
+            helper.warnUserInfoInPath("ftp://user:s3cret@server/dir/");
+            helper.warnUserInfoInPath("file://user:s3cret@server/dir/");
             final List<String> warnings = appender.warnings();
-            assertEquals(2, warnings.size());
+            assertEquals(4, warnings.size());
             assertTrue(warnings.get(0).contains("smb://server/share/"));
             assertTrue(warnings.get(1).contains("smb1://server/share/"));
+            assertTrue(warnings.get(2).contains("ftp://server/dir/"));
+            assertTrue(warnings.get(3).contains("file://server/dir/"));
+            // what becomes of the userinfo depends on the protocol
+            assertTrue(warnings.get(0).contains("not used as a credential"), warnings.get(0));
+            assertTrue(warnings.get(1).contains("used as the SMB1 credential"), warnings.get(1));
+            assertTrue(warnings.get(2).contains("not used as a credential"), warnings.get(2));
+            assertTrue(warnings.get(3).contains("can be kept in the index"), warnings.get(3));
             assertTrue(warnings.stream().allMatch(s -> s.contains("File Authentication")));
             assertFalse(warnings.stream().anyMatch(s -> s.contains("s3cret")));
         } finally {

@@ -16,8 +16,12 @@
 package org.codelibs.fess.util;
 
 import java.net.URISyntaxException;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Credential handling for operator-configured endpoint URLs: whether one embeds a credential, how
@@ -66,6 +70,12 @@ public final class CredentialUrlUtil {
      * colons. What is matched is the same either way: from {@code ://} to the first {@code @}.</p>
      */
     private static final Pattern CREDENTIAL_USER_INFO_PATTERN = Pattern.compile("(://)[^/@\\s:]*+:[^/@\\s]*+@");
+
+    /** The schemes of the file servers, whose crawling paths are used without their userinfo. */
+    private static final Pattern FILE_SERVER_SCHEME_PATTERN = Pattern.compile("(?i)(?:smb1?|ftp)");
+
+    /** The userinfo of a crawling path of a file server. It ends at the last "@" of the authority. */
+    private static final Pattern FILE_SERVER_USER_INFO_PATTERN = Pattern.compile(FILE_SERVER_SCHEME_PATTERN.pattern() + "://([^/?#]*)@");
 
     /** Separator between the scheme and the authority of an absolute URL. */
     private static final String SCHEME_SEPARATOR = "://";
@@ -231,6 +241,62 @@ public final class CredentialUrlUtil {
      *         {@code null} for {@code null}
      */
     public static String removeUserInfoInText(final String text) {
+        return removeUserInfoInText(text, scheme -> true);
+    }
+
+    /**
+     * Removes the userinfo from the {@code smb:}, {@code smb1:} and {@code ftp:} URLs in a text, such as a
+     * crawling path of a file crawl configuration, and leaves every other URL as it is. The scheme is matched
+     * ignoring case; otherwise the rules are those of {@link #removeUserInfoInText(String)}. For a regular
+     * expression, use {@link #removeFileServerUserInfo(String, String)}.
+     *
+     * @param text the text (may be {@code null})
+     * @return the text without the userinfo of those URLs, the text itself when it has none, or {@code null} for
+     *         {@code null}
+     */
+    public static String removeFileServerUserInfo(final String text) {
+        return removeUserInfoInText(text, scheme -> FILE_SERVER_SCHEME_PATTERN.matcher(scheme).matches());
+    }
+
+    /**
+     * Removes from the path patterns of a file crawl configuration the userinfo that its {@code smb:},
+     * {@code smb1:} and {@code ftp:} crawling paths have, so that they match the URLs that are crawled without it.
+     *
+     * <p>Where a userinfo is cannot be told from a regular expression: the {@code @} of
+     * {@code smb://.*@eaDir.*} is a part of a file name. So only a userinfo that one of the paths has is removed,
+     * where a pattern writes it between {@code ://} (or {@code :\/\/}) and {@code @}, each character escaped or
+     * not. A userinfo that a pattern writes as a regular expression of its own stays.</p>
+     *
+     * @param patterns the patterns, one per line (may be {@code null})
+     * @param paths the crawling paths, one per line, where a line that starts with {@code #} is a comment (may be
+     *            {@code null})
+     * @return the patterns without those userinfos, the patterns themselves when the paths have none, or
+     *         {@code null} for {@code null}
+     */
+    public static String removeFileServerUserInfo(final String patterns, final String paths) {
+        if (patterns == null || paths == null) {
+            return patterns;
+        }
+        // the longest first: of "u:p" and "u:p@ss", the former would take only a part of the latter
+        final String userInfos = Arrays.stream(paths.split("[\r\n]"))
+                .map(line -> FILE_SERVER_USER_INFO_PATTERN.matcher(line.trim()))
+                .filter(Matcher::lookingAt)
+                .map(matcher -> matcher.group(1))
+                .sorted(Comparator.comparingInt(String::length).reversed())
+                .map(CredentialUrlUtil::toEscapableRegex)
+                .collect(Collectors.joining("|"));
+        if (userInfos.isEmpty()) {
+            return patterns;
+        }
+        return Pattern.compile("(?<=://|:\\\\/\\\\/)(?:" + userInfos + ")@").matcher(patterns).replaceAll("");
+    }
+
+    /** A regular expression of the text in which each character may be written with a backslash before it. */
+    private static String toEscapableRegex(final String text) {
+        return text.codePoints().mapToObj(c -> "\\\\?" + Pattern.quote(Character.toString(c))).collect(Collectors.joining());
+    }
+
+    private static String removeUserInfoInText(final String text, final Predicate<String> schemeFilter) {
         if (text == null) {
             return null;
         }
@@ -272,7 +338,7 @@ public final class CredentialUrlUtil {
                 authorityEnd++;
             }
             // the same rule as removeUserInfo: a scheme before "://" and an at sign in the authority
-            if (at >= 0 && schemeStart < separator) {
+            if (at >= 0 && schemeStart < separator && schemeFilter.test(text.substring(schemeStart, separator))) {
                 if (sb == null) {
                     sb = new StringBuilder(length);
                 }
