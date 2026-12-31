@@ -96,7 +96,12 @@ public class GenerateThumbnailJob extends ExecJob {
 
         final TimeoutTask timeoutTask = createTimeoutTask();
         try {
-            executeThumbnailGenerator();
+            if (hasThumbnailRequest()) {
+                executeThumbnailGenerator();
+            } else {
+                // a finished generator clears it too
+                ComponentUtil.getPopularWordHelper().clearCache();
+            }
         } finally {
             if (timeoutTask != null && !timeoutTask.isCanceled()) {
                 timeoutTask.cancel();
@@ -105,6 +110,16 @@ public class GenerateThumbnailJob extends ExecJob {
 
         return resultBuf.toString();
 
+    }
+
+    /**
+     * Tells whether there is anything for the generator process to do. It is checked here because the job is scheduled
+     * every minute, and the maintenance operations on the indices are refused while it runs.
+     *
+     * @return true if a thumbnail request is queued
+     */
+    protected boolean hasThumbnailRequest() {
+        return ComponentUtil.getThumbnailManager().hasQueuedRequest();
     }
 
     /**

@@ -23,6 +23,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.codelibs.fess.helper.PopularWordHelper;
 import org.codelibs.fess.Constants;
 import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.helper.ProcessHelper;
@@ -49,7 +51,13 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
     @Override
     protected void setUp(TestInfo testInfo) throws Exception {
         super.setUp(testInfo);
-        thumbnailJob = new GenerateThumbnailJob();
+        // the queue is taken as having a request: the tests look at what happens with the generator process
+        thumbnailJob = new GenerateThumbnailJob() {
+            @Override
+            protected boolean hasThumbnailRequest() {
+                return true;
+            }
+        };
 
         // Create temporary directory
         tempDir = Files.createTempDirectory("test").toFile();
@@ -126,9 +134,39 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
 
     // Test execute method with successful execution
     @Test
+    public void test_execute_withoutQueuedRequest() {
+        final AtomicBoolean cleared = new AtomicBoolean();
+        ComponentUtil.register(new PopularWordHelper() {
+            @Override
+            public void clearCache() {
+                cleared.set(true);
+            }
+        }, "popularWordHelper");
+        final GenerateThumbnailJob job = new GenerateThumbnailJob() {
+            @Override
+            protected boolean hasThumbnailRequest() {
+                return false;
+            }
+
+            @Override
+            protected void executeThumbnailGenerator() {
+                fail("no generator process for an empty queue");
+            }
+        };
+
+        assertTrue(job.execute().contains("Session Id: "));
+        assertTrue(cleared.get());
+    }
+
+    @Test
     public void test_execute_success() {
         // the child process is stubbed out: only what execute() does around it is under test
         thumbnailJob = new GenerateThumbnailJob() {
+            @Override
+            protected boolean hasThumbnailRequest() {
+                return true;
+            }
+
             @Override
             protected void executeThumbnailGenerator() {
                 // succeeds
@@ -160,6 +198,11 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
     public void test_execute_withCustomSessionId() {
         // the child process is stubbed out: only what execute() does around it is under test
         thumbnailJob = new GenerateThumbnailJob() {
+            @Override
+            protected boolean hasThumbnailRequest() {
+                return true;
+            }
+
             @Override
             protected void executeThumbnailGenerator() {
                 // succeeds
@@ -210,6 +253,11 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
     @Test
     public void test_execute_stoppedJobIsNotReportedAsFinished() {
         final GenerateThumbnailJob job = new GenerateThumbnailJob() {
+            @Override
+            protected boolean hasThumbnailRequest() {
+                return true;
+            }
+
             @Override
             protected void executeThumbnailGenerator() {
                 throw new org.codelibs.fess.exception.JobProcessingException("terminated", new InterruptedException());
@@ -332,6 +380,11 @@ public class GenerateThumbnailJobTest extends UnitFessTestCase {
         });
         // The container's mock ServletContext resolves no real path, so the test one is given through the seam.
         thumbnailJob = new GenerateThumbnailJob() {
+            @Override
+            protected boolean hasThumbnailRequest() {
+                return true;
+            }
+
             @Override
             protected ServletContext getServletContext() {
                 return testServletContext;
