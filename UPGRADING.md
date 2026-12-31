@@ -458,15 +458,32 @@ change holds values under the old key; run the command again after restoring one
   file, so enter the LDAP admin password again afterwards.
 
 **The RPM and DEB packages install `fess_config.properties` with mode `0640`.** The file holds `app.cipher.key` and
-the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade does not change the mode of a
-file that you or `fess-setup init` edited, and a DEB upgrade does not change it at all, so run this after the upgrade:
+the initial admin password, and until 15.10 it was installed with mode `0644`. An upgrade also restricts an existing
+`/etc/fess/fess_config.properties` that other users can access, and such copies of it that `dpkg` and `rpm` leave beside
+it (`.dpkg-old`, `.dpkg-dist`, `.rpmsave` and the like): it sets mode `0640`, owner `fess` and group `fess`. If you set
+another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`, that user becomes the owner instead. An account that
+read the file as one of those other users now needs the `fess` group or `sudo`.
 
-```bash
-sudo chmod 640 /etc/fess/fess_config.properties
-```
+**If a systemd drop-in changes both `User=` and `Group=` of the service**, add that user to the `fess` group before the
+upgrade. Otherwise the service cannot read the file afterwards.
 
-The file stays owned by `fess:fess`. If you set another `FESS_USER` in `/etc/sysconfig/fess` or `/etc/default/fess`,
-give that user read access to it.
+A file that others cannot access keeps its owner and mode. This includes a file that the upgrade replaced with the copy
+of the package, which is owned by `fess:fess`: if you set another `FESS_USER`, give that user read access to it. The
+upgrade also leaves these as they are:
+
+* A symbolic link. To restrict the file that `fess_config.properties` links to, run these, which follow the link:
+
+  ```bash
+  sudo chgrp fess /etc/fess/fess_config.properties
+  sudo chmod 640 /etc/fess/fess_config.properties
+  ```
+
+* A file with more than one hard link.
+* Copies that you made, such as `fess_config.properties.bak`. Delete them or restrict them yourself.
+
+The RPM package now requires `findutils` and `util-linux`, which `dnf` installs and `rpm -U` does not. If other users can
+still read `fess_config.properties` after the upgrade (a link, for example, or no `fess` group together with another
+`FESS_USER`), the upgrade prints a warning.
 
 **The init script of the RPM and DEB packages no longer creates the PID file as root.** `bin/fess` writes it as the
 Fess user, so a `PID_DIR` that you set in `/etc/sysconfig/fess` or `/etc/default/fess` must be a directory that this
