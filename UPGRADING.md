@@ -53,15 +53,16 @@ completes. A data store plugin that logs its own errors and returns normally sti
 have an expiration date are not affected: they are removed when it passes, as before.
 
 **A document with a rare kanji or an emoji in its URL, permissions or virtual hosts gets a new ID.** This applies to
-characters outside the Basic Multilingual Plane, such as `𠮷`, `𩸽` or emoji. They can be in the URL, for example in a
-file name, in the name of a user, group or role that may see the document, for example the group `𠮷田`, or in a virtual
-host. The ID is made from all three, and until 15.10 each of these characters counted as `?` in it, so documents that
-differed only in them shared one ID and overwrote each other. The next web or file crawl fetches such a document again,
-even if it did not change, and a data store crawl replaces it when it indexes the record again. The document is then
-stored under the new ID, and the old one of the same URL and crawl configuration is removed. A document that no crawl
-indexes again stays under the old ID until it expires or you delete it. A document added with `/api/admin/documents` has
-no crawl configuration, so adding it again leaves the old one, which you have to delete. The IDs of other documents do
-not change.
+characters outside the Basic Multilingual Plane, such as `𠮷`, `𩸽` or emoji. They can be in the URL, for example in the
+name of a file on an SMB or FTP server (a `file:` URL holds a file name percent-encoded, so there the name does not
+change the ID), in the name of a user, group or role that may see the document, for example the group `𠮷田`, or in a
+virtual host. The ID is made from all three, and until 15.10 each of these characters counted as `?` in it, so documents
+that differed only in them shared one ID and overwrote each other. The next web or file crawl fetches such a document
+again, even if it did not change, and a data store crawl replaces it when it indexes the record again. The document is
+then stored under the new ID, and the old one of the same URL and crawl configuration is removed. A document that no
+crawl indexes again stays under the old ID until it expires or you delete it. A document added with
+`/api/admin/documents` has no crawl configuration, so adding it again leaves the old one, which you have to delete. The
+IDs of other documents do not change.
 
 **The index export job no longer writes chunk vectors.** The default of `index.export.exclude.fields` is now
 `cache,tag,content_chunk_vector`; until 15.10, the exported files held the embedding vectors of every chunk. If you keep
@@ -243,12 +244,13 @@ Updating a document does not fill the field.
 **The `host` and `site` fields no longer carry a user name or password.** A crawl configuration whose URL or
 path has one, such as `smb://user:password@server/share/`, used to put it into these fields, which search results
 return. Documents that are already in the index keep the old values until they are indexed again; an incremental crawl skips unchanged
-documents. The `url` field changes only for the file crawl paths described next.
+documents. The `url` field changes only for the `smb:` and `smb1:` paths described next.
 
 **A user name and password in an `smb:`, `smb1:` or `ftp:` crawling path are no longer stored.** They are now taken out
 of the paths of a file crawl configuration before the crawl, and out of its included and excluded path patterns, so the
 `url` and `thumbnail` fields, which search results return, and the failure URLs no longer have them. **The URL and the
-ID of these documents change.** The `smb:` and `ftp:` crawlers never authenticated with them. SMB1, which did, still
+ID of `smb:` and `smb1:` documents change.** Those of `ftp:` documents do not: the FTP crawler already left the user name
+and password out of their URLs. The `smb:` and `ftp:` crawlers never authenticated with them. SMB1, which did, still
 does, unless a File Authentication covers the server; that one is used instead. SMB1 uses one account for a server in a
 configuration: the first one written in its paths, also for its paths of that server that have none. Put paths that need
 another account into a separate file crawl configuration; File Authentication, too, holds one account for a server.
@@ -257,9 +259,10 @@ Register the credentials in File Authentication.
 If a crawl configuration has such a path:
 
 - Change the password, which may have been shown in search results.
-- The next crawl indexes the documents again under the new URL. The documents indexed before stay, password included,
-  until they expire ("Delete old documents" of the General screen, `day.for.cleanup`), and for good if that is `-1`.
-  Delete them (System Info > Search) and the failure URLs (System Info > Failure URL).
+- For `smb:` and `smb1:`, the next crawl indexes the documents again under the new URL. The documents indexed before
+  stay, password included, until they expire ("Delete old documents" of the General screen, `day.for.cleanup`), and for
+  good if that is `-1`. Delete them (System Info > Search).
+- Delete the failure URLs that have the password (System Info > Failure URL).
 - A pattern loses only a user name and password that it writes after `://` as a crawling path of the configuration does.
   Change a pattern that writes them as a regular expression, such as `smb1://.*@server/...`, yourself, and check the
   patterns of settings outside the crawl configuration, such as path mappings and labels: they are matched against URLs
