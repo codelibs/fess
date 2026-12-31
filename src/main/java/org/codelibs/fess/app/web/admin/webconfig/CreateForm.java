@@ -45,11 +45,6 @@ public class CreateForm {
     }
 
     /**
-     * The label type IDs associated with this web configuration.
-     */
-    public String[] labelTypeIds;
-
-    /**
      * The CRUD mode for the form.
      */
     @ValidateTypeFailure

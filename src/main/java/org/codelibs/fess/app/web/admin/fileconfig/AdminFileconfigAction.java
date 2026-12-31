@@ -28,7 +28,6 @@ import org.codelibs.fess.Constants;
 import org.codelibs.fess.annotation.Secured;
 import org.codelibs.fess.app.pager.FileConfigPager;
 import org.codelibs.fess.app.service.FileConfigService;
-import org.codelibs.fess.app.service.LabelTypeService;
 import org.codelibs.fess.app.service.RoleTypeService;
 import org.codelibs.fess.app.web.CrudMode;
 import org.codelibs.fess.app.web.base.FessAdminAction;
@@ -80,10 +79,6 @@ public class AdminFileconfigAction extends FessAdminAction {
     /** Service for role type operations. */
     @Resource
     private RoleTypeService roleTypeService;
-
-    /** Service for label type operations. */
-    @Resource
-    private LabelTypeService labelTypeService;
 
     // ===================================================================================
     //                                                                               Hook
@@ -473,14 +468,12 @@ public class AdminFileconfigAction extends FessAdminAction {
     }
 
     /**
-     * Registers roles and labels for the dropdown lists.
+     * Registers roles for the dropdown list.
      *
      * @param data the render data
      */
     protected void registerRolesAndLabels(final RenderData data) {
-        RenderDataUtil.register(data, "labelSettingEnabled", fessConfig.isFormAdminLabelInConfigEnabled());
         RenderDataUtil.register(data, "roleTypeItems", roleTypeService.getRoleTypeList());
-        RenderDataUtil.register(data, "labelTypeItems", labelTypeService.getLabelTypeList());
     }
 
     // ===================================================================================

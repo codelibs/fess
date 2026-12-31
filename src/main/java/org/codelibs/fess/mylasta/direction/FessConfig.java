@@ -1465,9 +1465,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
     /** The key of the configuration. e.g. 10000 */
     String FORM_ADMIN_MAX_INPUT_SIZE = "form.admin.max.input.size";
 
-    /** The key of the configuration. e.g. false */
-    String FORM_ADMIN_LABEL_IN_CONFIG_ENABLED = "form.admin.label.in.config.enabled";
-
     /** The key of the configuration. e.g. __TEMPLATE__ */
     String FORM_ADMIN_DEFAULT_TEMPLATE_NAME = "form.admin.default.template.name";
 
@@ -7898,22 +7895,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
      * @throws NumberFormatException When the property is not integer.
      */
     Integer getFormAdminMaxInputSizeAsInteger();
-
-    /**
-     * Get the value for the key 'form.admin.label.in.config.enabled'. <br>
-     * The value is, e.g. false <br>
-     * comment: Whether to enable label in admin config forms.
-     * @return The value of found property. (NotNull: if not found, exception but basically no way)
-     */
-    String getFormAdminLabelInConfigEnabled();
-
-    /**
-     * Is the property for the key 'form.admin.label.in.config.enabled' true? <br>
-     * The value is, e.g. false <br>
-     * comment: Whether to enable label in admin config forms.
-     * @return The determination, true or false. (if not found, exception but basically no way)
-     */
-    boolean isFormAdminLabelInConfigEnabled();
 
     /**
      * Get the value for the key 'form.admin.default.template.name'. <br>
@@ -14673,14 +14654,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             return getAsInteger(FessConfig.FORM_ADMIN_MAX_INPUT_SIZE);
         }
 
-        public String getFormAdminLabelInConfigEnabled() {
-            return get(FessConfig.FORM_ADMIN_LABEL_IN_CONFIG_ENABLED);
-        }
-
-        public boolean isFormAdminLabelInConfigEnabled() {
-            return is(FessConfig.FORM_ADMIN_LABEL_IN_CONFIG_ENABLED);
-        }
-
         public String getFormAdminDefaultTemplateName() {
             return get(FessConfig.FORM_ADMIN_DEFAULT_TEMPLATE_NAME);
         }
@@ -17117,7 +17090,6 @@ public interface FessConfig extends FessEnv, org.codelibs.fess.mylasta.direction
             defaultMap.put(FessConfig.USER_TAG_PROCESS_BATCH_SIZE, "100");
             defaultMap.put(FessConfig.USER_TAG_VISIBLE_MAX_SIZE, "1000");
             defaultMap.put(FessConfig.FORM_ADMIN_MAX_INPUT_SIZE, "10000");
-            defaultMap.put(FessConfig.FORM_ADMIN_LABEL_IN_CONFIG_ENABLED, "false");
             defaultMap.put(FessConfig.FORM_ADMIN_DEFAULT_TEMPLATE_NAME, "__TEMPLATE__");
             defaultMap.put(FessConfig.OSDD_LINK_ENABLED, "auto");
             defaultMap.put(FessConfig.CLIPBOARD_COPY_ICON_ENABLED, "true");

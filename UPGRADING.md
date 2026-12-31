@@ -288,6 +288,10 @@ index, as `page.bad.word.max.fetch.size` and `page.elevate.word.max.fetch.size` 
 message. 15.11 reads them all and no longer has these two keys. After the upgrade the Suggest Indexer also applies the
 words that were ignored until now.
 
+**The Label field of the web and file crawl configuration screens was removed, with
+`form.admin.label.in.config.enabled`.** The field was shown only when that key was `true`, and what you selected in it
+was never saved. To give documents a label, set the included paths of the label.
+
 **The AI summary is a new experimental feature, off by default.** `POST /api/v2/search/summary` writes a short summary
 of the top hits of a search. The bundled theme does not show it; a theme that supports it, such as the `helpdesk` theme
 of [fess-themes](https://github.com/codelibs/fess-themes), shows it above the results. It is enabled by

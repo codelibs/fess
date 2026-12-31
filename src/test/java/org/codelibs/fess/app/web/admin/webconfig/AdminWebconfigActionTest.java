@@ -21,7 +21,6 @@ import java.util.Iterator;
 import java.util.List;
 
 import org.codelibs.fess.app.pager.WebConfigPager;
-import org.codelibs.fess.app.service.LabelTypeService;
 import org.codelibs.fess.app.service.RoleTypeService;
 import org.codelibs.fess.app.service.ScheduledJobService;
 import org.codelibs.fess.app.service.WebConfigService;
@@ -66,7 +65,6 @@ public class AdminWebconfigActionTest extends UnitFessTestCase {
         suppressBindingOf(WebConfigService.class);
         suppressBindingOf(ScheduledJobService.class);
         suppressBindingOf(RoleTypeService.class);
-        suppressBindingOf(LabelTypeService.class);
         final AdminWebconfigAction action = new AdminWebconfigAction();
         inject(action);
         pager = new WebConfigPager();
