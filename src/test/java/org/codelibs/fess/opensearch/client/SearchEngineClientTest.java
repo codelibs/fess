@@ -21,6 +21,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.codelibs.fesen.opensearch.transport.client.ClusterAdminClient;
+import org.codelibs.fesen.opensearch.transport.client.Client;
+import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthRequestBuilder;
+import org.codelibs.fesen.opensearch.action.admin.cluster.health.ClusterHealthAction;
+import java.util.function.Supplier;
+import java.lang.reflect.Proxy;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.fesen.client.EngineInfo;
@@ -514,6 +520,45 @@ public class SearchEngineClientTest extends UnitFessTestCase {
                 return future;
             }
         };
+    }
+
+    /** An engine that accepts the request and never answers must not hold a health check. */
+    @Test
+    public void test_ping_givesUpOnAnEngineWhichDoesNotAnswer() {
+        final SearchEngineClient requests = new SearchEngineClient() {
+            @Override
+            public <Request extends ActionRequest, Response extends ActionResponse> ActionFuture<Response> execute(
+                    final ActionType<Response> action, final Request request) {
+                return PlainActionFuture.newFuture();
+            }
+        };
+        final ClusterAdminClient cluster = stub(ClusterAdminClient.class, "prepareHealth",
+                () -> new ClusterHealthRequestBuilder(requests, ClusterHealthAction.INSTANCE));
+        final AdminClient admin = stub(AdminClient.class, "cluster", () -> cluster);
+        final Client engine = stub(Client.class, "admin", () -> admin);
+        final SearchEngineClient client = new SearchEngineClient() {
+            {
+                this.client = engine;
+            }
+        };
+        client.setPingTimeout("100ms");
+        final long start = System.currentTimeMillis();
+        try {
+            client.ping();
+            fail("a ping without an answer must be reported");
+        } catch (final SearchEngineClientException e) {
+            assertTrue(System.currentTimeMillis() - start < 10000L);
+        }
+    }
+
+    /** An implementation of the interface which has only the given method. */
+    private static <T> T stub(final Class<T> type, final String method, final Supplier<Object> result) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (proxy, called, args) -> {
+            if (method.equals(called.getName())) {
+                return result.get();
+            }
+            throw new UnsupportedOperationException(called.getName());
+        }));
     }
 
     /**
