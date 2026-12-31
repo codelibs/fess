@@ -25,9 +25,13 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -65,6 +69,17 @@ import tools.jackson.databind.ObjectMapper;
 public class MaintenanceHelper {
 
     private static final Logger logger = LogManager.getLogger(MaintenanceHelper.class);
+
+    private static final Pattern TEXT_LINE_PATTERN = Pattern.compile("[^\\r\\n]+");
+
+    /** A name=value line: the value is not empty, and not only the = signs that end a line of base64. */
+    private static final Pattern PARAMETER_LINE_PATTERN = Pattern.compile("(\\s*[\\w.:\\-]+\\s*=)(?![=\\s]*$).*");
+
+    /** What stands between // (\\/\\/ in a regular expression) and the last at sign before the path. */
+    private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile("(\\\\?/\\\\?/)[^/\\r\\n]*@");
+
+    /** A query or path parameter of a URL, whatever its name. */
+    private static final Pattern URL_PARAMETER_PATTERN = Pattern.compile("([?&#;][^=?&#;\\s]+=)[^&#\\r\\n]+");
 
     /** Name of the lock of the document reindex. */
     public static final String REINDEX = "reindex";
@@ -698,10 +713,14 @@ public class MaintenanceHelper {
 
     /**
      * Returns the source of a fess_basic_config document as it is written to the diagnostic. The diagnostic
-     * is sent to support and never restored, so the value of a request header and the password of a web or
-     * file authentication, even one in the {@code {cipher}} form, are replaced with the placeholder shown on
-     * the system info screen. The other fields stay so that the diagnostic still tells which settings exist.
-     * A document of any other index is returned as it is.
+     * is sent to support and never restored, so the values that can carry a credential are replaced with the
+     * placeholder shown on the system info screen: the value of a request header, the password of a web or
+     * file authentication (even one in the {@code {cipher}} form), the script of a scheduled job and a script
+     * used as the replacement of a path mapping as a whole, and the value of every {@code name=value} line of the parameters and of a data store script. A
+     * line of those that is not of that form is replaced as a whole. The URLs and paths of a crawl
+     * configuration, a path mapping and a label, which may be regular expressions, lose their userinfo and
+     * the value of every query parameter. The names and the other fields stay so that the diagnostic still tells which settings
+     * exist. A document of any other index is returned as it is.
      *
      * @param index the name of the index the document was read from
      * @param source the source of the document
@@ -711,27 +730,79 @@ public class MaintenanceHelper {
         if (index == null || source == null) {
             return source;
         }
-        final String field = switch (index.substring(index.lastIndexOf('.') + 1)) {
-        case "request_header" -> "value";
-        case "web_authentication", "file_authentication" -> "password";
-        default -> null;
-        };
-        if (field == null) {
+        final Map<String, UnaryOperator<String>> masks = getDiagnosticMasks(index.substring(index.lastIndexOf('.') + 1));
+        if (masks.isEmpty()) {
             return source;
         }
         try {
             final ObjectMapper mapper = new ObjectMapper();
             final Map<String, Object> doc = mapper.readValue(source, new TypeReference<Map<String, Object>>() {
             });
-            if (!(doc.get(field) instanceof final String value) || value.isEmpty()) {
-                return source;
+            boolean masked = false;
+            for (final Map.Entry<String, UnaryOperator<String>> entry : masks.entrySet()) {
+                if (doc.get(entry.getKey()) instanceof final String value && !value.isEmpty()) {
+                    final String maskedValue = entry.getValue().apply(value);
+                    if (!maskedValue.equals(value)) {
+                        doc.put(entry.getKey(), maskedValue);
+                        masked = true;
+                    }
+                }
             }
-            doc.put(field, AdminSysteminfoAction.MASKED_VALUE);
-            return mapper.writeValueAsString(doc);
+            return masked ? mapper.writeValueAsString(doc) : source;
         } catch (final RuntimeException e) {
             logger.warn("Failed to mask the stored credentials of a document in {}.", index, e);
             return "{}";
         }
+    }
+
+    private static Map<String, UnaryOperator<String>> getDiagnosticMasks(final String type) {
+        final UnaryOperator<String> whole = value -> AdminSysteminfoAction.MASKED_VALUE;
+        final UnaryOperator<String> lines = MaintenanceHelper::maskParameterLines;
+        final UnaryOperator<String> urls = MaintenanceHelper::maskUrls;
+        return switch (type) {
+        case "request_header" -> Map.of("value", whole);
+        case "web_authentication", "file_authentication" -> Map.of("password", whole, "parameters", lines);
+        case "data_config" -> Map.of("handlerParameter", lines, "handlerScript", lines);
+        case "web_config" -> Map.of("configParameter", lines, "urls", urls, "includedUrls", urls, "excludedUrls", urls, "includedDocUrls",
+                urls, "excludedDocUrls", urls);
+        case "file_config" -> Map.of("configParameter", lines, "paths", urls, "includedPaths", urls, "excludedPaths", urls,
+                "includedDocPaths", urls, "excludedDocPaths", urls);
+        case "path_mapping" -> Map.of("regex", urls, "replacement", MaintenanceHelper::maskReplacement);
+        case "label_type" -> Map.of("includedPaths", urls, "excludedPaths", urls);
+        case "scheduled_job" -> Map.of("scriptData", whole);
+        default -> Map.of();
+        };
+    }
+
+    private static String maskParameterLines(final String text) {
+        return TEXT_LINE_PATTERN.matcher(text).replaceAll(result -> {
+            final String line = result.group();
+            if (StringUtil.isBlank(line)) {
+                return Matcher.quoteReplacement(line);
+            }
+            final Matcher matcher = PARAMETER_LINE_PATTERN.matcher(line);
+            return Matcher.quoteReplacement(
+                    matcher.matches() ? matcher.group(1) + AdminSysteminfoAction.MASKED_VALUE : AdminSysteminfoAction.MASKED_VALUE);
+        });
+    }
+
+    /** A replacement of a path mapping is either a URL or, after the name of a script engine, a script. */
+    private static String maskReplacement(final String replacement) {
+        final int separatorIndex = replacement.indexOf(':');
+        if (separatorIndex > 0) {
+            final String engineName = replacement.substring(0, separatorIndex);
+            // the names of SCRIPT_ENGINE_NAMES too: their scripts stay stored when the engine plugin is removed
+            if (PathMappingHelper.SCRIPT_ENGINE_NAMES.contains(engineName.toLowerCase(Locale.ROOT))
+                    || ComponentUtil.getScriptEngineFactory().hasScriptEngine(engineName)) {
+                return engineName + ":" + AdminSysteminfoAction.MASKED_VALUE;
+            }
+        }
+        return maskUrls(replacement);
+    }
+
+    private static String maskUrls(final String text) {
+        return URL_PARAMETER_PATTERN.matcher(URL_USER_INFO_PATTERN.matcher(text).replaceAll("$1"))
+                .replaceAll("$1" + AdminSysteminfoAction.MASKED_VALUE);
     }
 
     /**
