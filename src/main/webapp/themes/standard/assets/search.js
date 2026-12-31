@@ -271,6 +271,8 @@ function buildTagEditor(docId, id, handlers) {
   const focusForm = () => input.focus();
 
   const apply = env => {
+    // The card went with its search: keep no tag names from it, they may be another user's by now.
+    if (!isCurrentSearch(gen)) return;
     const tags = Array.isArray(env && env.tags) ? env.tags : [];
     renderList(tags);
     renderAddable(Array.isArray(env && env.addable) ? env.addable : []);
@@ -2934,6 +2936,27 @@ export function forgetNum() {
   try {
     sessionStorage.removeItem(NUM_STORAGE_KEY);
   } catch { /* storage unavailable */ }
+}
+
+/**
+ * Take what the previous user searched for off the page and out of this module; app.js calls it when
+ * the signed-in user changes. The results view stays in the page while another view is shown, so
+ * hiding it is not enough. The next search draws it again from the address.
+ */
+export function dropUserData() {
+  cancelSearch(); // an answer still on its way must not bring any of it back
+  myTags?.node.remove();
+  myTags = null;
+  tagLabels.clear();
+  // app.js has emptied the labels and defaults in the config, so this takes them out of the state
+  // and the label select too.
+  clearSearchState();
+  resetResultsView();
+  // What a new search leaves in place: the query in the no-result line and in the export links.
+  document.getElementById("empty-did-not-match")?.replaceChildren();
+  for (const id of ["export-csv", "export-json"]) {
+    document.getElementById(id)?.removeAttribute("href");
+  }
 }
 
 // Exported for later tasks (facets, pagination, etc.) to mutate state and re-run.

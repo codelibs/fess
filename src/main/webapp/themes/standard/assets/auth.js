@@ -322,6 +322,12 @@ export async function endSession() {
   // No logout or login event follows: what keeps data of that user drops it on this one.
   document.dispatchEvent(new CustomEvent("fess:auth:ended"));
   await rotateCsrf();
+  // Nor does app.js fetch the config again without one.
+  try {
+    await api.init();
+  } catch { /* the next login or logout fetches it again */ }
+  // What is built from the config can be built for the guest now.
+  document.dispatchEvent(new CustomEvent("fess:auth:ended-config"));
 }
 
 /** The signed-in user of an /auth/me answer, or null for a guest. */
@@ -565,6 +571,12 @@ async function finishLogin(env, typed) {
   // Server rotates the token on login. Echo whichever it returned.
   if (env.csrf_token) api.setCsrfToken(env.csrf_token);
   else await rotateCsrf();
+  // Another user signs in over a session that ended under the page: as in checkUser(), a logout
+  // comes first, so that everything a logout drops goes.
+  if (currentUser && currentUser.user_id !== env.user?.user_id) {
+    setLoggedOut();
+    document.dispatchEvent(new CustomEvent("fess:auth:logout", { detail: { loginFollows: true } }));
+  }
   setLoggedIn(env.user || { username: typed ? typed.username : "" });
   setLoginLocked(false);
   // JSP parity (LoginAction): a password listed in password.invalid.admin.passwords has
