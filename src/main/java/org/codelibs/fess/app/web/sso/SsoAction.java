@@ -376,6 +376,12 @@ public class SsoAction extends FessLoginAction {
                 if (logger.isDebugEnabled()) {
                     logger.debug("Logout response.", e);
                 }
+                if (isPostRequest()) {
+                    // A LogoutResponse posted from another site gets no session cookie
+                    // (SessionCookieProcessor), so a message saved now would be lost with its session.
+                    // Save it on a GET.
+                    return redirectWith(SsoAction.class, moreUrl("loggedout"));
+                }
                 saveInfo(e.getMessageCode());
             } else {
                 if (e.getCause() instanceof SsoStateException) {
@@ -390,5 +396,20 @@ public class SsoAction extends FessLoginAction {
             }
             return redirect(LoginAction.class);
         }
+    }
+
+    /**
+     * Shows the login page with the SSO logout message. A logout that succeeded on a POST ends here, see
+     * {@link #logout()}. The request carries nothing, so it can show no other message.
+     *
+     * @return the redirect to the login page
+     */
+    @Execute
+    public HtmlResponse loggedout() {
+        // a signed-in user has not been logged out, and the message would only turn up on a later page
+        if (!fessLoginAssist.getSavedUserBean().isPresent()) {
+            saveInfo(messages -> messages.addSuccessSsoLogout(GLOBAL));
+        }
+        return redirect(LoginAction.class);
     }
 }

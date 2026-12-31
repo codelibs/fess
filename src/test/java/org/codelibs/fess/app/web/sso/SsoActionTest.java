@@ -158,6 +158,74 @@ public class SsoActionTest extends UnitFessTestCase {
         }
     }
 
+    /** What the SAML authenticator throws for a LogoutResponse of the IdP. */
+    private static SsoMessageException logoutSuccess() {
+        return new SsoMessageException(messages -> messages.addSuccessSsoLogout(UserMessages.GLOBAL_PROPERTY_KEY), "Logged out");
+    }
+
+    @Test
+    public void test_logout_successOnAPostSavesTheMessageOnAGet() {
+        // A LogoutResponse posted from another site gets no session cookie, so a message saved on it is lost
+        // with its session.
+        final TestableSsoAction action = createAction(logoutSuccess());
+        action.post = true;
+
+        final ActionResponse response = action.logout();
+
+        assertSame(REDIRECT_TO_LOGIN, response);
+        assertEquals(List.of(), action.savedInfos);
+        assertEquals(List.of(), action.redirectTargets);
+        assertEquals(List.of("SsoAction/loggedout"), action.redirectPaths);
+    }
+
+    @Test
+    public void test_logout_successOnAGetSavesTheMessageAtOnce() {
+        final TestableSsoAction action = createAction(logoutSuccess());
+
+        action.logout();
+
+        assertEquals(List.of("success.sso_logout"), action.savedInfoKeys);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+        assertEquals(List.of(), action.redirectPaths);
+    }
+
+    @Test
+    public void test_logout_failureOnAPostKeepsItsReason() {
+        // the reason must not travel in a URL, so the error is saved on this request
+        final TestableSsoAction action = createAction(messageException("boom", new SsoProcessException("boom")));
+        action.post = true;
+
+        action.logout();
+
+        assertEquals(1, action.savedErrors.size());
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+        assertEquals(List.of(), action.redirectPaths);
+    }
+
+    @Test
+    public void test_loggedout_savesTheLogoutMessageAndShowsTheLoginPage() {
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+
+        action.loggedout();
+
+        assertEquals(List.of("success.sso_logout"), action.savedInfoKeys);
+        assertEquals(List.of(), action.savedErrors);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+    }
+
+    @Test
+    public void test_loggedout_savesNothingForASignedInUser() {
+        final TestableSsoAction action = new TestableSsoAction();
+        action.loggedIn();
+
+        action.loggedout();
+
+        assertEquals(List.of(), action.savedInfos);
+        assertEquals(List.of(), action.savedErrors);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+    }
+
     // ===================================================================================
     //                                                       Restoring the stored search query
     //                                                       =================================
@@ -696,9 +764,14 @@ public class SsoActionTest extends UnitFessTestCase {
             savedErrors.add(String.valueOf(validationMessagesLambda));
         }
 
+        final List<String> savedInfoKeys = new CopyOnWriteArrayList<>();
+
         @Override
         protected void saveInfo(final VaMessenger<FessMessages> validationMessagesLambda) {
             savedInfos.add(String.valueOf(validationMessagesLambda));
+            final FessMessages messages = new FessMessages();
+            validationMessagesLambda.message(messages);
+            messages.silentAccessByFlatIterator().forEachRemaining(message -> savedInfoKeys.add(message.getMessageKey()));
         }
 
         final List<Class<?>> redirectTargets = new CopyOnWriteArrayList<>();
