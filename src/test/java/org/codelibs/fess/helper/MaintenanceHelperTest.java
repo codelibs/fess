@@ -299,7 +299,7 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         final Map<String, Object> doc = toMap(written);
         assertEquals("ds", doc.get("name"));
         assertEquals("token=XXXXXXXX\r\nurl=XXXXXXXX\n\nXXXXXXXX", doc.get("handlerParameter"));
-        assertEquals("XXXXXXXX", doc.get("handlerScript"));
+        assertEquals("url=XXXXXXXX\nXXXXXXXX", doc.get("handlerScript"));
         for (final String index : new String[] { "fess_config.web_config", "fess_config.file_config" }) {
             assertEquals("client.proxyPassword=XXXXXXXX",
                     toMap(MaintenanceHelper.toDiagnosticSource(index, "{\"configParameter\":\"client.proxyPassword=secret-5\"}"))
@@ -335,7 +335,8 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
                 { "http://b.example.com/a;session=secret-5", "http://b.example.com/a;session=XXXXXXXX" },
                 { "http://b.example.com/a?X-Amz-Signature=secret-6#auth=secret-7",
                         "http://b.example.com/a?X-Amz-Signature=XXXXXXXX#auth=XXXXXXXX" },
-                { ".*[?&]password=secret-8", ".*[?&]password=XXXXXXXX" } }) {
+                { ".*[?&]password=secret-8", ".*[?&]password=XXXXXXXX" },
+                { "http://b.example.com/?password=my secret-9 word&a=1", "http://b.example.com/?password=XXXXXXXX&a=XXXXXXXX" } }) {
             final String written = MaintenanceHelper.toDiagnosticSource("fess_config.web_config", "{\"includedUrls\":\"" + urls[0] + "\"}");
             assertEquals(urls[1], toMap(written).get("includedUrls"));
         }
@@ -345,6 +346,20 @@ public class MaintenanceHelperTest extends UnitFessTestCase {
         final String plain =
                 "{\"urls\":\"http://a.example.com/\",\"excludedUrls\":\"https?://a.example.com/(?:a|b).*\",\"configParameter\":\"\"}";
         assertSame(plain, MaintenanceHelper.toDiagnosticSource("fess_config.web_config", plain));
+    }
+
+    @Test
+    public void test_toDiagnosticSource_removesCredentialsFromPathMappingsAndLabels() {
+        final String userInfo = "user:secret-pw" + "@";
+        final Map<String, Object> mapping = toMap(MaintenanceHelper.toDiagnosticSource("fess_config.path_mapping",
+                "{\"regex\":\"http://" + userInfo + "a.example.com/\",\"replacement\":\"http://b.example.com/?token=secret-1\"}"));
+        assertEquals("http://a.example.com/", mapping.get("regex"));
+        assertEquals("http://b.example.com/?token=XXXXXXXX", mapping.get("replacement"));
+        final Map<String, Object> label = toMap(MaintenanceHelper.toDiagnosticSource("fess_config.label_type",
+                "{\"name\":\"l\",\"includedPaths\":\"smb://" + userInfo + "host/.*\",\"excludedPaths\":\"http://c/?key=secret-2\"}"));
+        assertEquals("l", label.get("name"));
+        assertEquals("smb://host/.*", label.get("includedPaths"));
+        assertEquals("http://c/?key=XXXXXXXX", label.get("excludedPaths"));
     }
 
     @Test

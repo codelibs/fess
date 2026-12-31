@@ -78,7 +78,7 @@ public class MaintenanceHelper {
     private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile("(\\\\?/\\\\?/)[^/\\r\\n]*@");
 
     /** A query or path parameter of a URL, whatever its name. */
-    private static final Pattern URL_PARAMETER_PATTERN = Pattern.compile("([?&#;][^=?&#;\\s]+=)[^&#\\s]+");
+    private static final Pattern URL_PARAMETER_PATTERN = Pattern.compile("([?&#;][^=?&#;\\s]+=)[^&#\\r\\n]+");
 
     /** Name of the lock of the document reindex. */
     public static final String REINDEX = "reindex";
@@ -714,11 +714,11 @@ public class MaintenanceHelper {
      * Returns the source of a fess_basic_config document as it is written to the diagnostic. The diagnostic
      * is sent to support and never restored, so the values that can carry a credential are replaced with the
      * placeholder shown on the system info screen: the value of a request header, the password of a web or
-     * file authentication (even one in the {@code {cipher}} form) and the scripts of a data store and of a
-     * scheduled job as a whole, and the value of every {@code name=value} line of the parameters. A line of
-     * the parameters that is not of that form is replaced as a whole. The URLs and paths of a crawl
-     * configuration, which may be regular expressions, lose their userinfo and the value of every query
-     * parameter. The names and the other fields stay so that the diagnostic still tells which settings
+     * file authentication (even one in the {@code {cipher}} form) and the script of a scheduled job as a
+     * whole, and the value of every {@code name=value} line of the parameters and of a data store script. A
+     * line of those that is not of that form is replaced as a whole. The URLs and paths of a crawl
+     * configuration, a path mapping and a label, which may be regular expressions, lose their userinfo and
+     * the value of every query parameter. The names and the other fields stay so that the diagnostic still tells which settings
      * exist. A document of any other index is returned as it is.
      *
      * @param index the name of the index the document was read from
@@ -761,11 +761,13 @@ public class MaintenanceHelper {
         return switch (type) {
         case "request_header" -> Map.of("value", whole);
         case "web_authentication", "file_authentication" -> Map.of("password", whole, "parameters", lines);
-        case "data_config" -> Map.of("handlerParameter", lines, "handlerScript", whole);
+        case "data_config" -> Map.of("handlerParameter", lines, "handlerScript", lines);
         case "web_config" -> Map.of("configParameter", lines, "urls", urls, "includedUrls", urls, "excludedUrls", urls, "includedDocUrls",
                 urls, "excludedDocUrls", urls);
         case "file_config" -> Map.of("configParameter", lines, "paths", urls, "includedPaths", urls, "excludedPaths", urls,
                 "includedDocPaths", urls, "excludedDocPaths", urls);
+        case "path_mapping" -> Map.of("regex", urls, "replacement", urls);
+        case "label_type" -> Map.of("includedPaths", urls, "excludedPaths", urls);
         case "scheduled_job" -> Map.of("scriptData", whole);
         default -> Map.of();
         };
