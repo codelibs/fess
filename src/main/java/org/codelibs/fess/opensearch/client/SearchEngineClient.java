@@ -2784,21 +2784,33 @@ public class SearchEngineClient implements Client {
         final SearchSourceBuilder source = searchRequestBuilder.request().source();
         final boolean collapsedByMinhash = source != null && source.collapse() != null
                 && source.collapse().getField().equals(fessConfig.getIndexFieldContentMinhashBits());
+        Throwable refusal = null;
         try {
             final SearchResponse response = searchRequestBuilder.execute().actionGet(fessConfig.getIndexSearchTimeout());
             // the search succeeds with the hits of the other shards when only some of them cannot collapse
-            if (!collapsedByMinhash
-                    || Arrays.stream(response.getShardFailures()).noneMatch(failure -> isMultiValuedCollapse(failure.getCause()))) {
+            if (collapsedByMinhash) {
+                refusal = Arrays.stream(response.getShardFailures())
+                        .map(failure -> failure.getCause())
+                        .filter(SearchEngineClient::isMultiValuedCollapse)
+                        .findFirst()
+                        .orElse(null);
+            }
+            if (refusal == null) {
                 return response;
             }
         } catch (final OpenSearchException e) {
             if (!collapsedByMinhash || !isMultiValuedCollapse(e)) {
                 throw e;
             }
+            refusal = e;
         }
         if (collapseSkipLogged.compareAndSet(false, true)) {
             logger.warn("Searching without collapsing the results, because chunked documents have several content signatures. "
-                    + "This is logged only once. field={}", source.collapse().getField());
+                    + "Such a search is sent twice; set result collapsing to host or none to avoid it. This is logged only once. field={}",
+                    source.collapse().getField());
+        }
+        if (logger.isDebugEnabled()) {
+            logger.debug("Searching again without the collapse. field={}", source.collapse().getField(), refusal);
         }
         source.collapse(null);
         return searchRequestBuilder.execute().actionGet(fessConfig.getIndexSearchTimeout());
