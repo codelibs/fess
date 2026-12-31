@@ -258,11 +258,12 @@ Register the credentials in File Authentication.
 
 If a crawl configuration has such a path:
 
-- Change the password, which may have been shown in search results.
+- Change the password. With an `smb:` or `smb1:` path, it may have been shown in search results.
 - For `smb:` and `smb1:`, the next crawl indexes the documents again under the new URL. The documents indexed before
   stay, password included, until they expire ("Delete old documents" of the General screen, `day.for.cleanup`), and for
   good if that is `-1`. Delete them (System Info > Search).
-- Delete the failure URLs that have the password (System Info > Failure URL).
+- Delete the failure URLs of these paths (System Info > Failure URL). The screen does not show the user name and
+  password of a URL, but they are stored with it.
 - A pattern loses only a user name and password that it writes after `://` as a crawling path of the configuration does.
   Change a pattern that writes them as a regular expression, such as `smb1://.*@server/...`, yourself, and check the
   patterns of settings outside the crawl configuration, such as path mappings and labels: they are matched against URLs
