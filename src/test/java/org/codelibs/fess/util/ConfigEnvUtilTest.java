@@ -166,4 +166,18 @@ public class ConfigEnvUtilTest extends UnitFessTestCase {
         System.setProperty("fess.config.search_engine.password", "");
         assertTrue(ConfigEnvUtil.secretsOnCommandLine().isEmpty());
     }
+
+    @Test
+    public void test_secretsOnCommandLine_tomcatKeystorePassword() {
+        System.setProperty("fess.tomcat.certificateKeystorePassword", "keystore-value");
+        try {
+            final List<String> messages = ConfigEnvUtil.secretsOnCommandLine();
+            assertEquals(1, messages.size());
+            assertTrue(messages.get(0).contains("-Dfess.tomcat.certificateKeystorePassword"));
+            assertTrue(messages.get(0).contains("FESS_TOMCAT_CERTIFICATEKEYSTOREPASSWORD"));
+            assertFalse(messages.get(0).contains("keystore-value"));
+        } finally {
+            System.clearProperty("fess.tomcat.certificateKeystorePassword");
+        }
+    }
 }
