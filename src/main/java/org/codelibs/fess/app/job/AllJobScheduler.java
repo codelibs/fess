@@ -16,6 +16,7 @@
 package org.codelibs.fess.app.job;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -30,6 +31,7 @@ import org.codelibs.fess.helper.JobHelper;
 import org.codelibs.fess.helper.MissingScriptEngineReporter;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.config.exentity.ScheduledJob;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.SystemUtil;
 import org.dbflute.optional.OptionalThing;
@@ -131,8 +133,19 @@ public class AllJobScheduler implements LaJobScheduler {
             logger.debug("Updating scheduled jobs: time={}", schedulerTime);
         }
         final long now = systemHelper.getCurrentTimeAsLong();
+        final List<ScheduledJob> scheduledJobs;
+        try {
+            scheduledJobs = scheduledJobService.getScheduledJobListAfter(schedulerTime - syncOverlap * 1000L);
+        } catch (final Exception e) {
+            // Repeats while the search engine is away. The sync position stays, so the next run reads these jobs again.
+            logger.warn("Failed to read the scheduled jobs: reason={}", describe(e));
+            if (logger.isDebugEnabled()) {
+                logger.debug("Failed to read the scheduled jobs.", e);
+            }
+            return;
+        }
         final Map<String, Long> updatedJobs = new HashMap<>();
-        scheduledJobService.getScheduledJobListAfter(schedulerTime - syncOverlap * 1000L).forEach(scheduledJob -> {
+        scheduledJobs.forEach(scheduledJob -> {
             final Long updatedTime = scheduledJob.getUpdatedTime();
             updatedJobs.put(scheduledJob.getId(), updatedTime);
             if (updatedTime.equals(lastUpdatedJobs.get(scheduledJob.getId()))) {
