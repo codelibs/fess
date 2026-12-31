@@ -30,7 +30,10 @@ vi.mock("../../../../main/webapp/themes/standard/assets/api.js", () => ({
 }));
 vi.mock("../../../../main/webapp/themes/standard/assets/i18n.js", () => ({
   init: vi.fn(async () => {}),
-  t: (key, params) => (params ? key + " " + JSON.stringify(params) : key),
+  t: (key, params) => {
+    if (key === "page.search_title") return "{0} - Fess"; // search.js puts the query in
+    return params ? key + " " + JSON.stringify(params) : key;
+  },
   setPageTitle: (name) => { document.title = name ? "Search: " + name : "Fess"; },
   applyDom: () => {},
   languageLabel: (v) => v,
@@ -69,6 +72,9 @@ let config = null;
 let authenticated = false;
 /** Requests answered by the test instead of at once: path prefix -> the pending answers. */
 let held;
+/** What alice's config and searches hold beyond the usual, where a case needs it. */
+let aliceDefaults = {};
+let noHits = false;
 
 const isAlice = () => session?.user_id === ALICE.user_id;
 
@@ -83,6 +89,7 @@ function configOf(user) {
     lang_options: [],
     facet_views: [],
     result_link_schemes: ["https"],
+    ...(alice ? aliceDefaults : {}),
   };
 }
 
@@ -107,6 +114,7 @@ function searchEnv() {
     }],
     facet_field: isAlice() ? [{ name: "label", result: [{ value: "lbl", count: 1 }] }] : [],
     facet_query: [],
+    ...(noHits ? { data: [], record_count: 0 } : {}),
   };
 }
 
@@ -207,6 +215,8 @@ describe("the previous user's data once the signed-in user has changed", () => {
   });
   beforeEach(() => {
     localStorage.clear();
+    aliceDefaults = {};
+    noHits = false;
     api.post.mockImplementation(async () => ({}));
   });
 
@@ -356,6 +366,72 @@ describe("the previous user's data once the signed-in user has changed", () => {
       await go("chat");
       expect(leftovers()).toEqual([]);
     });
+
+  it("does not draw the previous user's labels again after a logout whose config fetch fails", async () => {
+    await open("search?q=report");
+    api.init.mockImplementationOnce(async () => { throw new Error("offline"); });
+    api.init.mockClear();
+
+    await returnToTab(null);
+    expect(api.init).toHaveBeenCalled();
+    expect(leftovers()).toEqual([]);
+
+    await go("advance");
+    await go("chat");
+    await go("./");
+    expect(leftovers()).toEqual([]);
+  });
+
+  // The password change can be answered after the profile page was left: what is on screen then was
+  // emptied too, and has to be built for the guest.
+  it.each([
+    ["advance", "advance-view", "public-label"],
+    ["search?q=report", "results", "guest-title"],
+    ["chat", "chat-view", "public-label"],
+    ["help", "labelSearchOption", "public-label"],
+  ])("builds %s for the guest when a password change is answered there", async (path, id, expected) => {
+    await open(path);
+    session = null;
+    api.init.mockImplementationOnce(async () => {
+      config = { ...configOf(null), label_options: [{ value: "pub", name: "public-label" }] };
+    });
+
+    await auth.endSession();
+    await flush();
+
+    expect(byId(id).textContent).toContain(expected);
+    expect(leftovers()).toEqual([]);
+  });
+
+  // Nothing is fetched or drawn again here: the page leaves for the identity provider's logout.
+  it("leaves nothing of the previous user's page or defaults when no new page follows", async () => {
+    aliceDefaults = { default_label_values: ["lbl"], default_sort: "last_modified.desc" };
+    noHits = true;
+    await open("help");
+    await go("search?q=zzalice-query");
+    expect(byId("empty-did-not-match").textContent).toContain("zzalice");
+    await go("./"); // the top page takes her default labels and sort
+    expect(search._state.sort).toBe("last_modified.desc");
+    api.post.mockImplementation(async () => ({ redirect_url: "https://idp.example.com/logout" }));
+    session = null;
+
+    byId("logout-btn").click();
+    await flush();
+
+    expect(leftovers()).toEqual([]);
+    expect(search._state.fields).toEqual({});
+    expect(search._state.sort).toBe("");
+  });
+
+  it("does not leave the previous search in the title behind a login gate", async () => {
+    await open("search?q=zzalice-query");
+    expect(document.title).toContain("zzalice-query");
+    api.init.mockImplementationOnce(async () => { config = { ...configOf(null), login_required: true }; });
+
+    await returnToTab(null);
+
+    expect(document.title).not.toContain("zzalice");
+  });
 
   it("is gone when somebody else signs in over a session that ended under the page", async () => {
     await useThePage();

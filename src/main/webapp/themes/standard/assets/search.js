@@ -2948,16 +2948,12 @@ export function dropUserData() {
   myTags?.node.remove();
   myTags = null;
   tagLabels.clear();
+  // app.js has emptied the labels and defaults in the config, so this takes them out of the state
+  // and the label select too.
   clearSearchState();
-  // The default labels and sort clearSearchState() took from the config are the previous user's.
-  state.fields = {};
-  state.sort = "";
   resetResultsView();
-  // What a new search leaves in place: the bar of its conditions, the labels offered to that user,
-  // and the query in the no-result line and in the export links.
-  for (const id of ["options-bar", "labelSearchOption", "empty-did-not-match"]) {
-    document.getElementById(id)?.replaceChildren();
-  }
+  // What a new search leaves in place: the query in the no-result line and in the export links.
+  document.getElementById("empty-did-not-match")?.replaceChildren();
   for (const id of ["export-csv", "export-json"]) {
     document.getElementById(id)?.removeAttribute("href");
   }

@@ -149,6 +149,8 @@ describe("the chat when the user changes", () => {
   // can be the page on screen then, opened before the change was answered, so it is built again.
   it("drops it when endSession() ends the session, and /chat shows a fresh chat", async () => {
     const box = holdConversation();
+    // What the /chat route does when it is run.
+    router.dispatch.mockImplementationOnce(() => chat.attachStandalone());
 
     await auth.endSession();
 
@@ -162,10 +164,12 @@ describe("the chat when the user changes", () => {
   it("leaves /chat empty when endSession() ends the session of a site that requires login", async () => {
     holdConversation();
     api.getConfig.mockReturnValue({ login_required: true, features: { rag_chat_enabled: true } });
+    router.dispatch.mockClear();
 
     await auth.endSession();
 
     expect(view().childNodes.length).toBe(0);
+    expect(router.dispatch).not.toHaveBeenCalled();
     api.getConfig.mockReturnValue({ features: { rag_chat_enabled: true } });
   });
 

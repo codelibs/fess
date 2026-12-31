@@ -319,10 +319,6 @@ function setLoggedOut() {
  */
 export async function endSession() {
   setLoggedOut();
-  // The config held is the previous user's. /chat is built again on the event below, before the new
-  // one is here, and fetching that may fail: empty what names their labels and defaults first.
-  const config = api.getConfig();
-  if (config) Object.assign(config, { label_options: [], default_label_values: [], default_sort: "" });
   // No logout or login event follows: what keeps data of that user drops it on this one.
   document.dispatchEvent(new CustomEvent("fess:auth:ended"));
   await rotateCsrf();
@@ -330,6 +326,8 @@ export async function endSession() {
   try {
     await api.init();
   } catch { /* the next login or logout fetches it again */ }
+  // What is built from the config can be built for the guest now.
+  document.dispatchEvent(new CustomEvent("fess:auth:ended-config"));
 }
 
 /** The signed-in user of an /auth/me answer, or null for a guest. */

@@ -199,6 +199,10 @@ let userChanges = 0;
  */
 function dropUserData(keepViewId) {
   userChanges++;
+  // The config held is the previous user's, and fetching the next one may fail: empty what names
+  // their labels and defaults before anything is built from it again.
+  const config = api.getConfig();
+  if (config) Object.assign(config, { label_options: [], default_label_values: [], default_sort: "" });
   search.dropUserData();
   // Each of these is built again when it is next shown.
   for (const id of ["home-popular-words", "advance-view", "profile-view", "cache-view"]) {
@@ -779,9 +783,16 @@ export async function main() {
       chat.reset();
       // The profile view has just said how the password change went: it stays until it is left.
       dropUserData(router.currentPath() === "/profile" ? "profile-view" : undefined);
-      // /chat can be on screen by now, opened before the password change was answered: build it
-      // again for the guest. A site that requires login shows nothing until someone logs in.
-      if (router.currentPath() === "/chat" && !auth.isLoginGateClosed()) chat.attachStandalone();
+    });
+    // It has asked for the guest's config by now. Whatever view is on screen, one opened before the
+    // password change was answered included, was emptied above: build it for the guest.
+    document.addEventListener("fess:auth:ended-config", () => {
+      search.initSearchOptions();
+      const path = router.currentPath();
+      // The profile view stays, as said above. A site that requires login shows nothing until
+      // someone logs in.
+      if (path === "/profile" || (auth.isLoginGateClosed() && isLoginGatedPath(path))) return;
+      router.dispatch();
     });
     // A search answered auth_required: the session ended while the site requires login.
     document.addEventListener("fess:auth:required", async () => {
