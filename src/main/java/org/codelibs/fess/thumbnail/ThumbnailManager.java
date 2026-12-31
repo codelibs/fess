@@ -44,6 +44,7 @@ import org.codelibs.fess.exception.JobProcessingException;
 import org.codelibs.fess.exception.ThumbnailGenerationException;
 import org.codelibs.fess.helper.SystemHelper;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.opensearch.config.cbean.cq.bs.BsThumbnailQueueCQ;
 import org.codelibs.fess.opensearch.client.SearchEngineClient;
 import org.codelibs.fess.opensearch.config.exbhv.ThumbnailQueueBhv;
 import org.codelibs.fess.opensearch.config.exentity.ThumbnailQueue;
@@ -272,6 +273,24 @@ public class ThumbnailManager {
     }
 
     /**
+     * Tells whether the queue holds a request which {@link #generate(ExecutorService, boolean)} of this node takes.
+     *
+     * @return true if a request is queued
+     */
+    public boolean hasQueuedRequest() {
+        final FessConfig fessConfig = ComponentUtil.getFessConfig();
+        return ComponentUtil.getComponent(ThumbnailQueueBhv.class).selectCount(cb -> setTargetCondition(fessConfig, cb.query())) > 0;
+    }
+
+    private void setTargetCondition(final FessConfig fessConfig, final BsThumbnailQueueCQ query) {
+        if (StringUtil.isBlank(fessConfig.getSchedulerTargetName())) {
+            query.setTarget_Equal(Constants.DEFAULT_JOB_TARGET);
+        } else {
+            query.setTarget_InScope(Lists.newArrayList(Constants.DEFAULT_JOB_TARGET, fessConfig.getSchedulerTargetName()));
+        }
+    }
+
+    /**
      * Generates thumbnails using the provided executor service.
      *
      * @param executorService the executor service for parallel processing
@@ -283,11 +302,7 @@ public class ThumbnailManager {
         final List<String> idList = new ArrayList<>();
         final ThumbnailQueueBhv thumbnailQueueBhv = ComponentUtil.getComponent(ThumbnailQueueBhv.class);
         thumbnailQueueBhv.selectList(cb -> {
-            if (StringUtil.isBlank(fessConfig.getSchedulerTargetName())) {
-                cb.query().setTarget_Equal(Constants.DEFAULT_JOB_TARGET);
-            } else {
-                cb.query().setTarget_InScope(Lists.newArrayList(Constants.DEFAULT_JOB_TARGET, fessConfig.getSchedulerTargetName()));
-            }
+            setTargetCondition(fessConfig, cb.query());
             cb.query().addOrderBy_CreatedTime_Asc();
             cb.fetchFirst(fessConfig.getPageThumbnailQueueMaxFetchSizeAsInteger());
         }).stream().map(entity -> {
