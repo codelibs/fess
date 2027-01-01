@@ -167,7 +167,7 @@ public class AdminBackupActionTest extends UnitFessTestCase {
             };
             final AtomicBoolean resetJobs = new AtomicBoolean(false);
 
-            final int count = action.writeNewerThanStored(new ObjectMapper(), src.toFile(), dst.toFile(), resetJobs);
+            final int count = action.writeNewerThanStored(new ObjectMapper(), src.toFile(), dst.toFile(), resetJobs, "src.bulk");
 
             final String out = Files.readString(dst);
             assertEquals(3, count);
@@ -201,7 +201,7 @@ public class AdminBackupActionTest extends UnitFessTestCase {
             };
             final AtomicBoolean resetJobs = new AtomicBoolean(false);
 
-            assertEquals(0, action.writeNewerThanStored(new ObjectMapper(), src.toFile(), dst.toFile(), resetJobs));
+            assertEquals(0, action.writeNewerThanStored(new ObjectMapper(), src.toFile(), dst.toFile(), resetJobs, "src.bulk"));
             assertEquals("", Files.readString(dst));
             assertFalse(resetJobs.get());
         } finally {
@@ -242,6 +242,24 @@ public class AdminBackupActionTest extends UnitFessTestCase {
     public void test_importBulk_withoutFailuresHasNoWarning() throws Exception {
         assertEquals("", importBulk(200, "{\"errors\":false,\"items\":[]}",
                 "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"a\"}}\n{\"name\":\"a\"}\n", true));
+    }
+
+    /** A file that ends with an action line has lost that document, which the result does not show. */
+    @Test
+    public void test_importBulk_warnsOfALastActionWithoutDocument() throws Exception {
+        final String action = "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"b\"}}\n";
+
+        final String warnings = importBulk(200, "{\"errors\":false,\"items\":[]}",
+                "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"a\"}}\n{\"name\":\"a\"}\n" + action, true);
+        assertTrue(warnings.endsWith("fileName=fess_config.bulk, index=fess_config.label_type, id=b"), warnings);
+
+        // nothing is posted when that is all the file has
+        final String skipped = importBulk(200, "{\"errors\":false,\"items\":[]}", action, false);
+        assertTrue(skipped.endsWith("index=fess_config.label_type, id=b"), skipped);
+
+        // a delete action has no document line
+        assertEquals("", importBulk(200, "{\"errors\":false,\"items\":[]}",
+                "{\"delete\":{\"_index\":\"fess_config.label_type\",\"_id\":\"c\"}}\n", true));
     }
 
     private String importBulk(final int status, final String answer, final String content, final boolean reloaded) throws Exception {
@@ -401,7 +419,7 @@ public class AdminBackupActionTest extends UnitFessTestCase {
                 }
             };
 
-            assertEquals(2, action.writeNewerThanStored(new ObjectMapper(), src.toFile(), dst.toFile(), new AtomicBoolean()));
+            assertEquals(2, action.writeNewerThanStored(new ObjectMapper(), src.toFile(), dst.toFile(), new AtomicBoolean(), "src.bulk"));
 
             final String out = Files.readString(dst);
             assertTrue(out, out.contains("\"password\":\"" + encrypted + "\""));
