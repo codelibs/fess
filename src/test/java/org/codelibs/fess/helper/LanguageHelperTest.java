@@ -288,6 +288,53 @@ public class LanguageHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_updateDocument_bareChineseTagIsResolvedByText() {
+        // <html lang="zh"> says no script, and there is no analyzer for content_zh
+        languageHelper.setDetector(new OptimaizeLangDetector().loadModels());
+        languageHelper.supportedLanguages = new String[] { "ja", "en", "zh_CN", "zh_TW", "zh" };
+        final String simplified = "全文检索服务器可以帮助企业快速查找内部文档。系统会定期抓取共享目录中的文件并建立索引，方便员工按照关键词搜索需要的资料。";
+        final String traditional = "全文檢索伺服器可以協助企業快速查詢內部文件。系統會定期擷取共用目錄中的檔案並建立索引，方便員工依照關鍵字搜尋需要的資料。";
+
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("lang", "zh");
+        doc.put("content", simplified);
+        languageHelper.updateDocument(doc);
+        assertEquals("zh-cn", doc.get("lang"));
+        assertEquals(simplified, doc.get("content_zh-cn"));
+        assertNull(doc.get("content_zh"));
+
+        doc = new HashMap<>();
+        doc.put("lang", "zh");
+        doc.put("content", traditional);
+        languageHelper.updateDocument(doc);
+        assertEquals("zh-tw", doc.get("lang"));
+        assertEquals(traditional, doc.get("content_zh-tw"));
+    }
+
+    @Test
+    public void test_updateDocument_bareChineseTagIsSimplifiedWhenTextIsNotRecognized() {
+        languageHelper.setDetector(new OptimaizeLangDetector().loadModels());
+        languageHelper.supportedLanguages = new String[] { "ja", "en", "zh_CN", "zh_TW", "zh" };
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("lang", List.of("zh"));
+        doc.put("content", "This page says it is Chinese, but its text is written in English.");
+        languageHelper.updateDocument(doc);
+        assertEquals(List.of("zh-cn"), doc.get("lang"));
+        assertNotNull(doc.get("content_zh-cn"));
+    }
+
+    @Test
+    public void test_updateDocument_bareChineseTagIsKeptWithoutChineseRegions() {
+        languageHelper.setDetector(new OptimaizeLangDetector().loadModels());
+        final Map<String, Object> doc = new HashMap<>();
+        doc.put("lang", "zh");
+        doc.put("content", "全文检索服务器可以帮助企业快速查找内部文档。");
+        languageHelper.updateDocument(doc);
+        assertEquals("zh", doc.get("lang"));
+        assertNotNull(doc.get("content_zh"));
+    }
+
+    @Test
     public void test_detectLanguage_blank() {
         assertNull(languageHelper.detectLanguage(null));
         assertNull(languageHelper.detectLanguage(""));
