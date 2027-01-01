@@ -143,7 +143,20 @@ set JVM_SS=256
 
 set FESS_PARAMS=-Dfess;-Dfess.home="%FESS_HOME%";-Dfess.home="%FESS_HOME%";-Dfess.context.path="/";-Dfess.port=8080;-Dfess.webapp.path="%FESS_HOME%\app";-Dfess.temp.path="%FESS_HOME%\temp";-Dfess.log.name="%APP_NAME%";-Dfess.log.path="%FESS_HOME%\logs";-Dfess.log.level=warn;-Dlasta.env=web;-Dtomcat.config.path=tomcat_config.properties
 
-set JVM_OPTS=-XX:+UseG1GC%FESS_JAVA_OPTS: =;%
+rem The service takes the options as one list separated with ";", which is quoted as a whole below,
+rem so the quotes around the paths are removed. A space followed by "-" starts the next option. Any
+rem other space belongs to a value, such as a path, and " - " does too. The -Dfess at the end, which
+rem the options already have, keeps a trailing space or backslash of FESS_JAVA_OPTS out of the last
+rem value and away from the closing quote.
+set "JVM_OPTS=-XX:+UseG1GC %FESS_JAVA_OPTS:"=% -Dfess"
+set "JVM_OPTS=!JVM_OPTS: - =<dash>!"
+set "JVM_OPTS=!JVM_OPTS: -=;-!"
+set "JVM_OPTS=!JVM_OPTS:<dash>= - !"
+:trimJvmOpts
+if not "!JVM_OPTS!" == "!JVM_OPTS: ;=;!" (
+	set "JVM_OPTS=!JVM_OPTS: ;=;!"
+	goto trimJvmOpts
+)
 
 if "%FESS_START_TYPE%" == "" set FESS_START_TYPE=manual
 if "%FESS_STOP_TIMEOUT%" == "" set FESS_STOP_TIMEOUT=0
@@ -157,7 +170,7 @@ if not "%SERVICE_USERNAME%" == "" (
 	)
 )
 
- "%EXECUTABLE%" //IS//%SERVICE_ID% --Startup %FESS_START_TYPE% --StopTimeout %FESS_STOP_TIMEOUT% --StartClass org.codelibs.fess.FessBoot --StopClass org.codelibs.fess.FessBoot --StartMethod main --StopMethod shutdown --Classpath "%FESS_CLASSPATH%" --JvmSs %JVM_SS% --JvmMs %JVM_XMS% --JvmMx %JVM_XMX% --JvmOptions %JVM_OPTS% ++JvmOptions %FESS_PARAMS% %LOG_OPTS% --PidFile "%SERVICE_ID%.pid" --DisplayName "%SERVICE_DISPLAY_NAME%" --Description "%SERVICE_DESCRIPTION%" --Jvm "%%JAVA_HOME%%%JVM_DLL%" --StartMode jvm --StopMode jvm --StartPath "%FESS_HOME%" %SERVICE_PARAMS% ++StartParams start
+ "%EXECUTABLE%" //IS//%SERVICE_ID% --Startup %FESS_START_TYPE% --StopTimeout %FESS_STOP_TIMEOUT% --StartClass org.codelibs.fess.FessBoot --StopClass org.codelibs.fess.FessBoot --StartMethod main --StopMethod shutdown --Classpath "%FESS_CLASSPATH%" --JvmSs %JVM_SS% --JvmMs %JVM_XMS% --JvmMx %JVM_XMX% --JvmOptions "%JVM_OPTS%" ++JvmOptions %FESS_PARAMS% %LOG_OPTS% --PidFile "%SERVICE_ID%.pid" --DisplayName "%SERVICE_DISPLAY_NAME%" --Description "%SERVICE_DESCRIPTION%" --Jvm "%%JAVA_HOME%%%JVM_DLL%" --StartMode jvm --StopMode jvm --StartPath "%FESS_HOME%" %SERVICE_PARAMS% ++StartParams start
 
 if not errorlevel 1 goto installed
 echo Failed installing '%SERVICE_ID%' service

@@ -16,6 +16,7 @@
 package org.codelibs.fess;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -149,6 +150,17 @@ public class LauncherScriptTest {
                 assertTrue(line.substring(0, pos).chars().filter(c -> c == '"').count() % 2 == 1, line);
             }
         }
+    }
+
+    @Test
+    public void test_serviceBatKeepsSpacesOfPaths() throws IOException {
+        final String content = Files.readString(Path.of("src/main/assemblies/files/service.bat"));
+
+        // replacing every space with the separator of the options would cut a path into pieces
+        assertFalse(content.contains("%FESS_JAVA_OPTS: =;%"), content);
+        assertTrue(content.contains("--JvmOptions \"%JVM_OPTS%\""), content);
+        // an option after FESS_JAVA_OPTS keeps its trailing space or backslash out of the quoted list's end
+        assertTrue(content.contains("%FESS_JAVA_OPTS:\"=% -Dfess\""), content);
     }
 
     private Result launch(final String... args) throws IOException, InterruptedException {
