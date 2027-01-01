@@ -7,27 +7,13 @@ on:
 permissions:
   contents: read
 jobs:
-  zero-drive:
-    # fess#4415: can File.listRoots() return a root whose total space is 0?
-    runs-on: windows-latest
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-java@v4
-      with: { java-version: '21', distribution: 'temurin' }
-    - name: Roots before, and with a drive that has no file system
-      shell: pwsh
-      run: |
-        java probe\Roots.java
-        @"
-        create vdisk file=$env:RUNNER_TEMP\raw.vhd maximum=64
-        attach vdisk
-        create partition primary
-        assign letter=R
-        "@ | Set-Content "$env:RUNNER_TEMP\dp.txt"
-        diskpart /s "$env:RUNNER_TEMP\dp.txt"
-        java probe\Roots.java
-  japanese-path:
-    # fess-docs troubleshooting.rst: do Fess and OpenSearch start from a path with a space and Japanese characters?
+  path:
+    # fess-docs troubleshooting.rst: do Fess and OpenSearch start from a path with a space, and with non-ASCII characters
+    # of the ANSI code page of the runner?
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ['test dir (x86)', 'tést dir']
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -48,7 +34,8 @@ jobs:
     - name: Install and start under a Japanese path with a space
       shell: pwsh
       run: |
-        $base = Join-Path $env:RUNNER_TEMP "テスト dir"
+        $base = Join-Path $env:RUNNER_TEMP "${{ matrix.dir }}"
+        "ACP=$((Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage).ACP) base=$base"
         Expand-Archive -Path (Get-Item target\releases\fess-*.zip) -DestinationPath $base
         $fess = (Get-Item "$base\fess-*").FullName
         & "$fess\bin\fess-setup.bat" install opensearch
