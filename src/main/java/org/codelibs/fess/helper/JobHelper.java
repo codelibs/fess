@@ -18,6 +18,7 @@ package org.codelibs.fess.helper;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.dbflute.optional.OptionalEntity;
 import org.codelibs.core.exception.InterruptedRuntimeException;
 import org.apache.logging.log4j.LogManager;
@@ -291,9 +292,19 @@ public class JobHelper {
                     if (logger.isDebugEnabled()) {
                         logger.debug("Update {}", jobLog);
                     }
-                    ComponentUtil.getComponent(JobLogBhv.class).insertOrUpdate(jobLog, op -> {
-                        op.setRefreshPolicy(Constants.TRUE);
-                    });
+                    try {
+                        ComponentUtil.getComponent(JobLogBhv.class).insertOrUpdate(jobLog, op -> {
+                            op.setRefreshPolicy(Constants.TRUE);
+                        });
+                    } catch (final RuntimeException e) {
+                        // Repeats every monitor interval while the search engine is away: one line, the stack trace is at DEBUG.
+                        final Throwable root = ExceptionUtils.getRootCause(e);
+                        logger.warn("Failed to update the log of a running job: id={}, name={}, reason={}", jobLog.getId(),
+                                jobLog.getJobName(), root == null || root == e ? e.toString() : e + " (cause: " + root + ")");
+                        if (logger.isDebugEnabled()) {
+                            logger.debug("Failed to update the log of a running job: id={}", jobLog.getId(), e);
+                        }
+                    }
                 }
             }
         }

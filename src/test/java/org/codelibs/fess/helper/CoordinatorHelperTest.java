@@ -18,6 +18,7 @@ package org.codelibs.fess.helper;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Field;
+import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +35,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.codelibs.curl.CurlRequest;
 import org.codelibs.curl.CurlResponse;
 import org.codelibs.curl.io.ContentCache;
@@ -42,6 +45,7 @@ import org.codelibs.fess.helper.CoordinatorHelper.EventInfo;
 import org.codelibs.fess.helper.CoordinatorHelper.InstanceInfo;
 import org.codelibs.fess.helper.CoordinatorHelper.OperationInfo;
 import org.codelibs.fess.mylasta.direction.FessConfig;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.codelibs.fess.unit.UnitFessTestCase;
 import org.codelibs.fess.util.ComponentUtil;
 import org.junit.jupiter.api.Test;
@@ -2027,6 +2031,33 @@ public class CoordinatorHelperTest extends UnitFessTestCase {
         helper.completeJob(jobId);
 
         assertNotNull(jobId);
+    }
+
+    // while the search engine is away the renewal fails every poll interval for every running job: one line, the trace at DEBUG only
+    @Test
+    public void test_startJob_reportsAFailedRegistrationInOneLine() {
+        setupMockFessConfig();
+        final CoordinatorHelper helper = createCapturingHelper("node1@host1", null, null, null);
+        ComponentUtil.register(new CurlHelper() {
+            @Override
+            public CurlRequest put(final String path) {
+                throw new IllegalStateException("request failed", new ConnectException("Connection refused"));
+            }
+        }, "curlHelper");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(CoordinatorHelper.class);
+        try {
+            helper.startJob("Default Crawler");
+
+            final List<LogEvent> warns = appender.events().stream().filter(e -> e.getLevel() == Level.WARN).toList();
+            assertEquals(1, warns.size());
+            assertNull(warns.get(0).getThrown());
+            assertEquals("Failed to register a running job: job=Default Crawler, "
+                    + "reason=java.lang.IllegalStateException: request failed (cause: java.net.ConnectException: Connection refused)",
+                    warns.get(0).getMessage().getFormattedMessage());
+            assertTrue(appender.events().stream().anyMatch(e -> e.getLevel() == Level.DEBUG && e.getThrown() != null));
+        } finally {
+            appender.detach();
+        }
     }
 
     @Test
