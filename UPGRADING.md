@@ -373,6 +373,13 @@ start Fess and run the Suggest Indexer.
 `fess_config.properties` is carried over or sets `query.language.mapping`, add those of `zh-sg=zh-cn`, `zh-hk=zh-tw`
 and `zh-mo=zh-tw` that it lacks; a key may appear only once.
 
+**A `lang` saved from the admin screen or the admin API is written as a crawled one is.** A document saved on
+Admin > Search list, or sent to `/api/admin/searchlist/doc` or `/api/admin/documents/bulk`, now has a `lang` of
+`zh_CN` stored as `zh-cn` (likewise `zh-tw`, `pt-br`, `en-ie` and `ckb-iq`); 15.10 stored it as given. The same
+applies to a data store script that returns `lang` as a list. Documents already in the index keep their value until
+they are saved or sent again, and Reindex does not change it. Change a search or an API client that filters on
+`lang:zh_CN` to `lang:zh-cn`, or to `lang:zh_CN OR lang:zh-cn` while the index holds both.
+
 **IPv6 clients are limited per /64 network.** Until 15.10, the limits that count by client address counted each IPv6
 address on its own, although one host normally has a whole /64. With the default `rate.limit.ipv6.prefix.length=64`,
 clients in one IPv6 /64 now share the per-address login limit and its lockout, the request limits and blocks
