@@ -107,18 +107,48 @@ public class LanguageHelper {
             // of the normalized tag, content_zh-cn, so lang carries that tag too, as it does for a detected
             // language; otherwise lang:zh-cn does not find the document.
             final Object value = doc.get(fessConfig.getIndexFieldLang());
+            // "zh" says no script, and no analyzer is defined for content_zh: the text decides
+            final String bareLanguage = language;
+            if ("zh".equals(bareLanguage)) {
+                language = detectChineseLanguage(doc);
+            }
             if (value instanceof String) {
                 doc.put(fessConfig.getIndexFieldLang(), language);
             } else if (value instanceof final List<?> values) {
                 // lang is a list on a document saved from the admin screen or API (index.admin.array.fields)
-                doc.put(fessConfig.getIndexFieldLang(),
-                        values.stream()
-                                .map(v -> v instanceof final String s ? Objects.requireNonNullElse(getSupportedLanguage(s), s) : v)
-                                .collect(Collectors.toList()));
+                final String resolved = language;
+                doc.put(fessConfig.getIndexFieldLang(), values.stream().map(v -> {
+                    if (v instanceof final String s) {
+                        final String supported = getSupportedLanguage(s);
+                        if (supported != null) {
+                            return supported.equals(bareLanguage) ? resolved : supported;
+                        }
+                    }
+                    return v;
+                }).collect(Collectors.toList()));
             }
         }
 
         copyLanguageFields(doc, language);
+    }
+
+    /**
+     * Returns the Chinese language of a document that is only tagged as "zh". Simplified Chinese is assumed
+     * when the text is not recognized as Chinese.
+     *
+     * @param doc The document.
+     * @return zh-cn or zh-tw, or zh when supported.languages has no Chinese of that form.
+     */
+    protected String detectChineseLanguage(final Map<String, Object> doc) {
+        for (final String f : langFields) {
+            if (doc.containsKey(f)) {
+                final String language = detectLanguage(DocumentUtil.getValue(doc, f, String.class));
+                if (language != null && language.startsWith("zh-")) {
+                    return language;
+                }
+            }
+        }
+        return Objects.requireNonNullElse(getSupportedLanguage("zh_CN"), "zh");
     }
 
     /**

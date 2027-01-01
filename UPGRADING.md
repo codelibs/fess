@@ -373,6 +373,13 @@ start Fess and run the Suggest Indexer.
 `fess_config.properties` is carried over or sets `query.language.mapping`, add those of `zh-sg=zh-cn`, `zh-hk=zh-tw`
 and `zh-mo=zh-tw` that it lacks; a key may appear only once.
 
+**A document tagged only `zh` is indexed as simplified or traditional Chinese.** Such a document, typically a web page
+with `<html lang="zh">`, was stored as `zh` and got no Chinese analyzer. It is now indexed as `zh-cn` or `zh-tw`,
+chosen from its text, and as `zh-cn` when the text is not recognized as Chinese. An unchanged page is skipped by the
+next crawl: to apply this, turn **Check Last Modified** off on the General screen for one crawl, or delete the documents
+first. Reindex does not change it. A search limited to `lang:zh` no longer finds a document once it is indexed this
+way; use `(lang:zh OR lang:zh-cn OR lang:zh-tw)` while the index holds both.
+
 **A `lang` saved from the admin screen or the admin API is stored in lower case with a hyphen.** When a document is
 saved on Admin > Search list, or sent to `/api/admin/searchlist/doc` or `/api/admin/documents/bulk`, a supported
 language is now stored in the form a crawl stores: `zh_CN` or `zh-CN` as `zh-cn` (likewise `zh-tw`, `pt-br`, `en-ie`
