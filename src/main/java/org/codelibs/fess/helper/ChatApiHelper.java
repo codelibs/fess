@@ -44,6 +44,7 @@ import org.codelibs.fess.entity.ChatMessage.ChatSource;
 import org.codelibs.fess.entity.FacetQueryView;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.exception.InvalidAccessTokenException;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.llm.LlmException;
 import org.codelibs.fess.llm.LlmUsageCollector;
 import org.codelibs.fess.mylasta.direction.FessConfig;
@@ -576,8 +577,13 @@ public class ChatApiHelper {
                 return;
             }
             chatLog.setStatus(status);
-            if (error != null) {
-                chatLog.setErrorCode(error instanceof final LlmException e ? e.getErrorCode() : LlmException.ERROR_UNKNOWN);
+            if (error instanceof final LlmException e) {
+                chatLog.setErrorCode(e.getErrorCode());
+            } else if (error instanceof SearchEngineUnavailableException) {
+                // the same code as the chat APIs report for this failure
+                chatLog.setErrorCode(LlmException.ERROR_SERVICE_UNAVAILABLE);
+            } else if (error != null) {
+                chatLog.setErrorCode(LlmException.ERROR_UNKNOWN);
             }
             chatLog.setResponseTime(responseTime);
             if (usage != null) {

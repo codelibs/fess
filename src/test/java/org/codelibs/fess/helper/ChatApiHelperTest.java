@@ -29,6 +29,7 @@ import org.codelibs.fess.entity.ChatMessage;
 import org.codelibs.fess.entity.ChatMessage.ChatSource;
 import org.codelibs.fess.entity.SearchRequestParams.SearchRequestType;
 import org.codelibs.fess.exception.InvalidAccessTokenException;
+import org.codelibs.fess.exception.SearchEngineUnavailableException;
 import org.codelibs.fess.llm.ChatIntent;
 import org.codelibs.fess.llm.LlmChatResponse;
 import org.codelibs.fess.llm.LlmException;
@@ -586,6 +587,15 @@ public class ChatApiHelperTest extends UnitFessTestCase {
         chatApiHelper.storeChatLog(other, ChatLog.STATUS_ERROR, new IllegalStateException("boom"), 5L, null, null);
         assertEquals(LlmException.ERROR_UNKNOWN, added.get(1).getErrorCode());
         assertNull(added.get(1).getLlmCalls());
+    }
+
+    @Test
+    public void test_storeChatLog_unavailableSearch() {
+        final List<ChatLog> added = registerCapturingSearchLogHelper(true);
+        final ChatLog chatLog = chatApiHelper.createChatLog(ChatLog.ACCESS_TYPE_SYNC, false, null, "my-llm", 0L);
+        chatApiHelper.storeChatLog(chatLog, ChatLog.STATUS_ERROR,
+                new SearchEngineUnavailableException("The index to search is closed.", null), 5L, null, null);
+        assertEquals(LlmException.ERROR_SERVICE_UNAVAILABLE, added.get(0).getErrorCode());
     }
 
     @Test
