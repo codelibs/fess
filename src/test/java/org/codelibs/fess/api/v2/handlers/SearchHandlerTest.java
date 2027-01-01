@@ -562,7 +562,7 @@ public class SearchHandlerTest extends UnitFessTestCase {
     }
 
     /**
-     * A page size or start position the request parameters refuse is turned down before the search
+     * A page size, start position or offset the request parameters refuse is turned down before the search
      * starts. Raised inside the search, the refusal reached the rank fusion processor, which logged
      * a stack trace for a client's mistake and, with engine-side fusion, fell back to Fess-side fusion.
      */
@@ -580,7 +580,8 @@ public class SearchHandlerTest extends UnitFessTestCase {
         }, "searchHelper");
 
         for (final String[] pagingParam : new String[][] { { "num", "0", "errors.invalid_page_size" },
-                { "num", "-1", "errors.invalid_page_size" }, { "start", "-1", "errors.invalid_start_position" } }) {
+                { "num", "-1", "errors.invalid_page_size" }, { "start", "-1", "errors.invalid_start_position" },
+                { "offset", "-1", "errors.invalid_offset" } }) {
             final CapturingResponse res = new CapturingResponse();
             final Map<String, String[]> params = new HashMap<>();
             params.put("q", new String[] { "*" });
@@ -600,7 +601,8 @@ public class SearchHandlerTest extends UnitFessTestCase {
     @Test
     public void test_search_validPaging_isSearched() throws Exception {
         registerSearchStubs();
-        for (final String[] pagingParam : new String[][] { { "num", "5" }, { "num", "abc" }, { "start", "10" }, { "start", "abc" } }) {
+        for (final String[] pagingParam : new String[][] { { "num", "5" }, { "num", "abc" }, { "start", "10" }, { "start", "abc" },
+                { "offset", "5" }, { "offset", "abc" } }) {
             final CapturingResponse res = new CapturingResponse();
             final Map<String, String[]> params = new HashMap<>();
             params.put("q", new String[] { "*" });
