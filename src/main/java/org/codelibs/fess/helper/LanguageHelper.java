@@ -17,8 +17,10 @@ package org.codelibs.fess.helper;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.LogManager;
@@ -99,12 +101,21 @@ public class LanguageHelper {
             if (language == null) {
                 return;
             }
-        } else if (doc.get(fessConfig.getIndexFieldLang()) instanceof String) {
+        } else {
             // A language the document brings with it -- <html lang="zh-CN">, a configured default lang --
             // is written the way supported.languages writes it, zh_CN. The text is copied below to the field
             // of the normalized tag, content_zh-cn, so lang carries that tag too, as it does for a detected
             // language; otherwise lang:zh-cn does not find the document.
-            doc.put(fessConfig.getIndexFieldLang(), language);
+            final Object value = doc.get(fessConfig.getIndexFieldLang());
+            if (value instanceof String) {
+                doc.put(fessConfig.getIndexFieldLang(), language);
+            } else if (value instanceof final List<?> values) {
+                // lang is a list on a document saved from the admin screen or API (index.admin.array.fields)
+                doc.put(fessConfig.getIndexFieldLang(),
+                        values.stream()
+                                .map(v -> v instanceof final String s ? Objects.requireNonNullElse(getSupportedLanguage(s), s) : v)
+                                .collect(Collectors.toList()));
+            }
         }
 
         copyLanguageFields(doc, language);

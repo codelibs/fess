@@ -274,6 +274,20 @@ public class LanguageHelperTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_updateDocument_normalizesExistingLangList() {
+        // the admin screen and API hold lang as a list (index.admin.array.fields)
+        languageHelper.supportedLanguages = new String[] { "ja", "en", "zh_CN", "zh_TW" };
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("lang", List.of("zh_CN", "xx"));
+        doc.put("content", "内容");
+
+        languageHelper.updateDocument(doc);
+
+        assertEquals(List.of("zh-cn", "xx"), doc.get("lang"));
+        assertEquals("内容", doc.get("content_zh-cn"));
+    }
+
+    @Test
     public void test_detectLanguage_blank() {
         assertNull(languageHelper.detectLanguage(null));
         assertNull(languageHelper.detectLanguage(""));
