@@ -1145,6 +1145,10 @@ until 15.9 retries during an outage could keep the address refused with `429` fo
 that allowance back too. With a directory configured, a password login with a name that may go to it still counts
 against the allowance, on the form and on the v2 API.
 
+**A search that the search engine does not answer within `index.search.timeout` (3 minutes by default) is answered
+`503`, not `400`.** Until 15.10 it was reported as a query that could not be processed, after it had been sent a
+second time with the query escaped, so the answer took twice as long.
+
 **Fess now stops the processes of its running jobs when it is shut down.** The crawler, the Suggest Indexer, the
 thumbnail generator, the chunk vector indexer and a Python job run in processes of their own. Until 15.9 stopping
 Fess did not stop them: after a `SIGTERM` to the Fess process, a running crawler kept crawling. Fess now kills the
