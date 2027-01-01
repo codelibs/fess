@@ -1,0 +1,71 @@
+# Temporary probe, never merged: push to the branch tmp/win-path-probe of codelibs/fess, read the log, delete the branch.
+name: Windows path probe
+on:
+  push:
+    branches:
+    - tmp/win-path-probe
+permissions:
+  contents: read
+jobs:
+  zero-drive:
+    # fess#4415: can File.listRoots() return a root whose total space is 0?
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-java@v4
+      with: { java-version: '21', distribution: 'temurin' }
+    - name: Roots before, and with a drive that has no file system
+      shell: pwsh
+      run: |
+        java probe\Roots.java
+        @"
+        create vdisk file=$env:RUNNER_TEMP\raw.vhd maximum=64
+        attach vdisk
+        create partition primary
+        assign letter=R
+        "@ | Set-Content "$env:RUNNER_TEMP\dp.txt"
+        diskpart /s "$env:RUNNER_TEMP\dp.txt"
+        java probe\Roots.java
+  japanese-path:
+    # fess-docs troubleshooting.rst: do Fess and OpenSearch start from a path with a space and Japanese characters?
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+    defaults:
+      run: { shell: bash }
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-java@v4
+      with: { java-version: '21', distribution: 'temurin' }
+    - uses: actions/checkout@v4
+      with: { repository: codelibs/fess-parent, ref: main, path: fess-parent }
+    - name: Build the ZIP
+      run: |
+        (cd fess-parent && mvn -B -q install -Dgpg.skip=true)
+        mvn -B -q antrun:run
+        mvn -B -q package -DskipTests
+    - name: Install and start under a Japanese path with a space
+      shell: pwsh
+      run: |
+        $base = Join-Path $env:RUNNER_TEMP "テスト dir"
+        Expand-Archive -Path (Get-Item target\releases\fess-*.zip) -DestinationPath $base
+        $fess = (Get-Item "$base\fess-*").FullName
+        & "$fess\bin\fess-setup.bat" install opensearch
+        if ($LASTEXITCODE -ne 0) { throw "fess-setup failed: $LASTEXITCODE" }
+        $os = (Get-ChildItem -Directory "$fess\opensearch\opensearch-*").FullName
+        Add-Content "$os\config\opensearch.yml" "`ndiscovery.type: single-node"
+        function Wait-Http([string] $Url, [int] $Seconds) {
+          $deadline = (Get-Date).AddSeconds($Seconds)
+          while ((Get-Date) -lt $deadline) { try { return Invoke-RestMethod $Url } catch { Start-Sleep 2 } }
+          return $null
+        }
+        Start-Process "$os\bin\opensearch.bat" -WorkingDirectory $os -RedirectStandardOutput "$env:RUNNER_TEMP\os.out" -RedirectStandardError "$env:RUNNER_TEMP\os.err"
+        $h = Wait-Http "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s" 240
+        if (-not $h) { Get-Content "$env:RUNNER_TEMP\os.out","$env:RUNNER_TEMP\os.err" -Tail 100; throw "OpenSearch did not start" }
+        Start-Process "$fess\bin\fess.bat" -ArgumentList "-s" -WorkingDirectory $fess -RedirectStandardOutput "$env:RUNNER_TEMP\fess.out" -RedirectStandardError "$env:RUNNER_TEMP\fess.err"
+        $h = Wait-Http "http://localhost:8080/api/v2/health" 240
+        Get-Content "$env:RUNNER_TEMP\fess.out","$env:RUNNER_TEMP\fess.err" -Tail 100
+        Get-ChildItem "$fess\logs" -Filter *.log | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 40 -Encoding UTF8 }
+        if (-not $h) { throw "Fess did not start" }
+        $h | ConvertTo-Json
