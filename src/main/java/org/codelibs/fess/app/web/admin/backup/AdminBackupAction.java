@@ -269,7 +269,7 @@ public class AdminBackupAction extends FessAdminAction {
         final AtomicBoolean resetJobs = new AtomicBoolean(false);
         final File bulkFile = ComponentUtil.getSystemHelper().createTempFile("fess_restore_", ".bulk");
         try {
-            final int imported = writeNewerThanStored(mapper, tempFile, bulkFile, resetJobs);
+            final int imported = writeNewerThanStored(mapper, tempFile, bulkFile, resetJobs, fileName);
             // lines that are not counted, such as those of a broken file, are posted too, so that they are reported
             if (bulkFile.length() == 0) {
                 if (logger.isInfoEnabled()) {
@@ -357,11 +357,12 @@ public class AdminBackupAction extends FessAdminAction {
      * @param src The backup file.
      * @param dst The file to write.
      * @param resetJobs Set when a scheduled job is copied.
+     * @param fileName The name of the uploaded file, for the log.
      * @return The number of documents copied.
      * @throws IOException If the files cannot be accessed.
      */
-    protected int writeNewerThanStored(final ObjectMapper mapper, final File src, final File dst, final AtomicBoolean resetJobs)
-            throws IOException {
+    protected int writeNewerThanStored(final ObjectMapper mapper, final File src, final File dst, final AtomicBoolean resetJobs,
+            final String fileName) throws IOException {
         int count = 0;
         Map<String, Map<String, String>> pending = null;
         try (final BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(src), Constants.CHARSET_UTF_8));
@@ -417,8 +418,9 @@ public class AdminBackupAction extends FessAdminAction {
         }
         if (pending != null) {
             final Map<String, String> indexObj = pending.get("index");
-            logger.warn("Ignored the last action of a bulk file, which has no document line. The file may be incomplete: index={}, id={}",
-                    indexObj.get("_index"), indexObj.get("_id"));
+            logger.warn(
+                    "Ignored the last action of a bulk file, which has no document line. The file may be incomplete: fileName={}, index={}, id={}",
+                    fileName, indexObj.get("_index"), indexObj.get("_id"));
         }
         return count;
     }
