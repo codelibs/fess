@@ -145,8 +145,10 @@ set FESS_PARAMS=-Dfess;-Dfess.home="%FESS_HOME%";-Dfess.home="%FESS_HOME%";-Dfes
 
 rem The service takes the options as one list separated with ";", which is quoted as a whole below,
 rem so the quotes around the paths are removed. A space followed by "-" starts the next option. Any
-rem other space belongs to a value, such as a path, and " - " does too.
-set "JVM_OPTS=-XX:+UseG1GC %FESS_JAVA_OPTS:"=%"
+rem other space belongs to a value, such as a path, and " - " does too. The -Dfess at the end, which
+rem the options already have, keeps a trailing space or backslash of FESS_JAVA_OPTS out of the last
+rem value and away from the closing quote.
+set "JVM_OPTS=-XX:+UseG1GC %FESS_JAVA_OPTS:"=% -Dfess"
 set "JVM_OPTS=!JVM_OPTS: - =<dash>!"
 set "JVM_OPTS=!JVM_OPTS: -=;-!"
 set "JVM_OPTS=!JVM_OPTS:<dash>= - !"

@@ -159,6 +159,8 @@ public class LauncherScriptTest {
         // replacing every space with the separator of the options would cut a path into pieces
         assertFalse(content.contains("%FESS_JAVA_OPTS: =;%"), content);
         assertTrue(content.contains("--JvmOptions \"%JVM_OPTS%\""), content);
+        // an option after FESS_JAVA_OPTS keeps its trailing space or backslash out of the quoted list's end
+        assertTrue(content.contains("%FESS_JAVA_OPTS:\"=% -Dfess\""), content);
     }
 
     private Result launch(final String... args) throws IOException, InterruptedException {
