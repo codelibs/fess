@@ -676,6 +676,11 @@ Fess until a restart. Fess now gives up connecting after 10 seconds (`search_eng
 waiting for data after 5 minutes (`search_engine.http.socket_timeout`). If you raised one of the timeouts such as
 `index.bulk.timeout` to 5 minutes or more, raise `search_engine.http.socket_timeout` above it. `0` turns a timeout off.
 
+**A search that the search engine does not answer in time is no longer reported as an invalid query.** Until 15.10, a
+search with no answer within `index.search.timeout` (3 minutes by default) was sent a second time with the query
+escaped, and `/api/v2/search` then answered `400` after twice that time. It now answers `503` after the first wait. The
+admin search list API and the v1 search API answer `500` instead of `400`.
+
 **The Playwright crawler gives web authentication only to the configured servers.** Until 15.10, the user name and
 password of the first BASIC, DIGEST or NTLM web authentication were given to every server that asked for them. With the
 15.11 `fess-crawler-playwright` plugin, each web authentication is given only to the server that its hostname and port
@@ -1144,10 +1149,6 @@ until 15.9 retries during an outage could keep the address refused with `429` fo
 `theme.api.login.lockout.seconds` after the engine was back. The passkey login, new in 15.10, gives its slot of
 that allowance back too. With a directory configured, a password login with a name that may go to it still counts
 against the allowance, on the form and on the v2 API.
-
-**A search that the search engine does not answer within `index.search.timeout` (3 minutes by default) is answered
-`503`, not `400`.** Until 15.10 it was reported as a query that could not be processed, after it had been sent a
-second time with the query escaped, so the answer took twice as long.
 
 **Fess now stops the processes of its running jobs when it is shut down.** The crawler, the Suggest Indexer, the
 thumbnail generator, the chunk vector indexer and a Python job run in processes of their own. Until 15.9 stopping
