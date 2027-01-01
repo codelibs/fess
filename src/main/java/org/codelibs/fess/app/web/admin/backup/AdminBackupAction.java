@@ -415,6 +415,11 @@ public class AdminBackupAction extends FessAdminAction {
                 }
             }
         }
+        if (pending != null) {
+            final Map<String, String> indexObj = pending.get("index");
+            logger.warn("Ignored the last action of a bulk file, which has no document line. The file may be incomplete: index={}, id={}",
+                    indexObj.get("_index"), indexObj.get("_id"));
+        }
         return count;
     }
 

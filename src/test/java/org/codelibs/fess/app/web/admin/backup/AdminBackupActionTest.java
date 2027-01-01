@@ -244,6 +244,20 @@ public class AdminBackupActionTest extends UnitFessTestCase {
                 "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"a\"}}\n{\"name\":\"a\"}\n", true));
     }
 
+    /** A file that ends with an action line has lost that document, which the result does not show. */
+    @Test
+    public void test_importBulk_warnsOfALastActionWithoutDocument() throws Exception {
+        final String action = "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"b\"}}\n";
+
+        final String warnings = importBulk(200, "{\"errors\":false,\"items\":[]}",
+                "{\"index\":{\"_index\":\"fess_config.label_type\",\"_id\":\"a\"}}\n{\"name\":\"a\"}\n" + action, true);
+        assertTrue(warnings.endsWith("index=fess_config.label_type, id=b"), warnings);
+
+        // nothing is posted when that is all the file has
+        final String skipped = importBulk(200, "{\"errors\":false,\"items\":[]}", action, false);
+        assertTrue(skipped.endsWith("index=fess_config.label_type, id=b"), skipped);
+    }
+
     private String importBulk(final int status, final String answer, final String content, final boolean reloaded) throws Exception {
         final AtomicBoolean reload = new AtomicBoolean(false);
         ComponentUtil.register(new CurlHelper() {
