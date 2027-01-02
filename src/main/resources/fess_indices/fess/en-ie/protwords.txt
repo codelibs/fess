@@ -1,1 +1,1 @@
-sampla
+# Words listed here are not stemmed. Write one word per line.

@@ -62,7 +62,7 @@
         },
         "arabic_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["مرحباا", "عالم", "بحث"]
+          "keywords": []
         },
         "arabic_stemmer": {
           "type":       "stemmer",
@@ -78,7 +78,7 @@
         },
         "armenian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["օրինակ"]
+          "keywords": []
         },
         "armenian_stemmer": {
           "type":       "stemmer",
@@ -94,7 +94,7 @@
         },
         "basque_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Adibidez"]
+          "keywords": []
         },
         "basque_stemmer": {
           "type":       "stemmer",
@@ -110,7 +110,7 @@
         },
         "brazilian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["exemplo"]
+          "keywords": []
         },
         "brazilian_plural_mae": {
           "type":        "pattern_replace",
@@ -161,7 +161,7 @@
         },
         "bulgarian_keywords": {
           "type":       "keyword_marker",
-          "keywords":   ["пример"]
+          "keywords":   []
         },
         "bulgarian_stemmer": {
           "type":       "stemmer",
@@ -181,7 +181,7 @@
         },
         "catalan_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Hola", "món", "recerca"]
+          "keywords": []
         },
         "catalan_stemmer": {
           "type":       "stemmer",
@@ -197,7 +197,7 @@
         },
         "czech_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Haló", "svět", "vyhledávání"]
+          "keywords": []
         },
         "czech_stemmer": {
           "type":       "stemmer",
@@ -213,7 +213,7 @@
         },
         "danish_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Hej", "verden", "Søg"]
+          "keywords": []
         },
         "danish_stemmer": {
           "type":       "stemmer",
@@ -229,7 +229,7 @@
         },
         "dutch_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["hallo", "wereld", "zoeken"]
+          "keywords": []
         },
         "dutch_stemmer": {
           "type":       "stemmer",
@@ -241,7 +241,7 @@
         },
         "english_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["sample"]
+          "keywords": []
         },
         "finnish_stop": {
           "type":       "stop",
@@ -249,7 +249,7 @@
         },
         "finnish_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Hei", "maailma", "haku"]
+          "keywords": []
         },
         "finnish_stemmer": {
           "type":       "stemmer",
@@ -274,7 +274,7 @@
         },
         "french_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Bonjour", "monde", "recherche"]
+          "keywords": []
         },
         "french_stemmer": {
           "type":       "stemmer",
@@ -290,7 +290,7 @@
         },
         "galician_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["exemplo"]
+          "keywords": []
         },
         "galician_stemmer": {
           "type":       "stemmer",
@@ -306,7 +306,7 @@
         },
         "german_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Hallo", "Welt", "Suche"]
+          "keywords": []
         },
         "german_stemmer": {
           "type":       "stemmer",
@@ -326,7 +326,7 @@
         },
         "greek_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Γεια σας", "κόσμος", "έρευνα"]
+          "keywords": []
         },
         "greek_stemmer": {
           "type":       "stemmer",
@@ -342,7 +342,7 @@
         },
         "hindi_keywords": {
           "type":       "keyword_marker",
-          "keywords": [ "नमस्ते", "दुनिया", "खोज" ]
+          "keywords": []
         },
         "hindi_stemmer": {
           "type":       "stemmer",
@@ -358,7 +358,7 @@
         },
         "hungarian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Helló", "világ", "keresés"]
+          "keywords": []
         },
         "hungarian_stemmer": {
           "type":       "stemmer",
@@ -374,7 +374,7 @@
         },
         "indonesian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["halo", "dunia", "pencarian"]
+          "keywords": []
         },
         "indonesian_stemmer": {
           "type":       "stemmer",
@@ -398,7 +398,7 @@
         },
         "irish_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["sampla"]
+          "keywords": []
         },
         "irish_stemmer": {
           "type":       "stemmer",
@@ -423,7 +423,7 @@
         },
         "italian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Ciao", "mondo", "ricerca"]
+          "keywords": []
         },
         "italian_stemmer": {
           "type":       "stemmer",
@@ -485,7 +485,7 @@
         },
         "latvian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["sveiki", "pasaule", "meklēšana"]
+          "keywords": []
         },
         "latvian_stemmer": {
           "type":       "stemmer",
@@ -501,7 +501,7 @@
         },
         "lithuanian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Sveiki", "pasaulis", "paieška"]
+          "keywords": []
         },
         "lithuanian_stemmer": {
           "type":       "stemmer",
@@ -517,7 +517,7 @@
         },
         "norwegian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Hallo", "verden", "Søk"]
+          "keywords": []
         },
         "norwegian_stemmer": {
           "type":       "stemmer",
@@ -533,7 +533,7 @@
         },
         "persian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["سلام", "جهان", "جستجو"]
+          "keywords": []
         },
         "portuguese_stop": {
           "type":       "stop",
@@ -541,7 +541,7 @@
         },
         "portuguese_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Olá", "mundo", "pesquisa"]
+          "keywords": []
         },
         "portuguese_stemmer": {
           "type":       "stemmer",
@@ -557,7 +557,7 @@
         },
         "romanian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Alo", "lume", "căutare"]
+          "keywords": []
         },
         "romanian_stemmer": {
           "type":       "stemmer",
@@ -573,7 +573,7 @@
         },
         "russian_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["привет", "мир", "поиск"]
+          "keywords": []
         },
         "russian_stemmer": {
           "type":       "stemmer",
@@ -593,7 +593,7 @@
         },
         "sorani_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["mînak"]
+          "keywords": []
         },
         "sorani_stemmer": {
           "type":       "stemmer",
@@ -609,7 +609,7 @@
         },
         "spanish_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["¡Hola", "mundo", "búsqueda"]
+          "keywords": []
         },
         "spanish_stemmer": {
           "type":       "stemmer",
@@ -625,7 +625,7 @@
         },
         "swedish_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Hallå", "material", "sök"]
+          "keywords": []
         },
         "swedish_stemmer": {
           "type":       "stemmer",
@@ -641,7 +641,7 @@
         },
         "thai_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["สวัสดี", "โลก", "ค้นหา"]
+          "keywords": []
         },
         "turkish_stop": {
           "type":       "stop",
@@ -653,7 +653,7 @@
         },
         "turkish_keywords": {
           "type":       "keyword_marker",
-          "keywords": ["Merhaba", "Dünya", "arama"]
+          "keywords": []
         },
         "turkish_stemmer": {
           "type":       "stemmer",
