@@ -271,6 +271,62 @@ public class SearchEngineClientTest extends UnitFessTestCase {
         }
     }
 
+    /**
+     * A search engine that does not answer in time says nothing about the query: the search must not be thrown as an
+     * InvalidQueryException, which SearchHelper repeats with an escaped query, waiting a second time, and the API
+     * answers as an invalid request.
+     */
+    @Test
+    public void test_search_noAnswerInTime_isNotAnInvalidQuery() {
+        ComponentUtil.register(new SystemHelper(), "systemHelper");
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexSearchTimeout() {
+                return "100ms";
+            }
+
+            @Override
+            public Integer getQueryTimeoutAsInteger() {
+                return -1;
+            }
+
+            @Override
+            public String getIndexFieldContentMinhashBits() {
+                return "content_minhash_bits";
+            }
+        });
+        final SearchEngineClient neverAnswering = new SearchEngineClient() {
+            {
+                this.client = this;
+            }
+
+            @Override
+            public SearchRequestBuilder prepareSearch(final String... indices) {
+                return new SearchRequestBuilder(this, SearchAction.INSTANCE);
+            }
+
+            @Override
+            public <Request extends ActionRequest, Response extends ActionResponse> ActionFuture<Response> execute(
+                    final ActionType<Response> action, final Request request) {
+                return PlainActionFuture.newFuture();
+            }
+        };
+        final LogCapturingAppender capture = LogCapturingAppender.attach(SearchEngineClient.class);
+        try {
+            neverAnswering.search("fess.search", builder -> true, (builder, execTime, response) -> response);
+            fail("a search that timed out must not be answered as a result");
+        } catch (final SearchEngineUnavailableException e) {
+            final List<LogEvent> warnings = capture.eventsOnThisThreadAt(Level.WARN);
+            assertEquals(1, warnings.size());
+            final String message = warnings.get(0).getMessage().getFormattedMessage();
+            assertTrue(message, message.contains("fess.search"));
+        } finally {
+            capture.detach();
+        }
+    }
+
     @Test
     public void test_isResultWindowExceeded() {
         // The engine names the reason only in a nested exception of the "all shards failed" answer.

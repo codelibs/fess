@@ -96,6 +96,7 @@ import org.dbflute.optional.OptionalEntity;
 import org.lastaflute.core.message.UserMessages;
 import org.lastaflute.di.exception.ContainerInitFailureException;
 import org.codelibs.fesen.opensearch.OpenSearchException;
+import org.codelibs.fesen.opensearch.OpenSearchTimeoutException;
 import org.codelibs.fesen.opensearch.OpenSearchStatusException;
 import org.codelibs.fesen.opensearch.action.ActionRequest;
 import org.codelibs.fesen.opensearch.action.ActionType;
@@ -2701,7 +2702,8 @@ public class SearchEngineClient implements Client {
      * @param searchResult the result processor
      * @return the processed search result
      * @throws InvalidQueryException if the query is invalid
-     * @throws SearchEngineUnavailableException if the search engine refuses the search for lack of capacity, or the index is closed
+     * @throws SearchEngineUnavailableException if the search engine refuses the search for lack of capacity, the index is closed,
+     *         or there is no answer within {@code index.search.timeout}
      */
     public <T> T search(final String index, final SearchCondition<SearchRequestBuilder> condition,
             final SearchResult<T, SearchRequestBuilder, SearchResponse> searchResult) {
@@ -2738,6 +2740,16 @@ public class SearchEngineClient implements Client {
                     // with the query, so it is not an invalid query (HTTP 400). Like a refused connection, it is not
                     // wrapped, so that the searcher reports it as a search that could not be executed.
                     throw e;
+                }
+                if (e instanceof OpenSearchTimeoutException) {
+                    // No answer within index.search.timeout: the query is not the problem, and sending it again
+                    // escaped would only make the caller wait that long once more.
+                    logger.warn("The search engine did not answer a search of the index {} within {}: reason={}", index,
+                            fessConfig.getIndexSearchTimeout(), e.getMessage());
+                    if (logger.isDebugEnabled()) {
+                        logger.debug("No answer in time for {}", toQueryLogText(searchRequestBuilder), e);
+                    }
+                    throw new SearchEngineUnavailableException("The search engine did not answer in time.", e);
                 }
                 if (isCapacityRejection(e)) {
                     // Nothing is wrong with the query, and the search engine is already short of
