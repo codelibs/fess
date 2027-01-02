@@ -15,10 +15,15 @@
  */
 package org.codelibs.fess.helper;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.codelibs.fess.unit.LogCapturingAppender;
 import org.dbflute.optional.OptionalEntity;
 import org.codelibs.fess.opensearch.config.exbhv.ScheduledJobBhv;
 import org.codelibs.core.exception.InterruptedRuntimeException;
+import java.net.ConnectException;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -220,6 +225,35 @@ public class JobHelperTest extends UnitFessTestCase {
         } catch (Exception e) {
             // Expected in test environment due to missing client
             assertTrue(e.getMessage().contains("client"));
+        }
+    }
+
+    // while the search engine is away this happens every monitor interval for every running job: one line, the trace at DEBUG only
+    @Test
+    public void test_monitorTarget_expired_reportsAFailedWriteInOneLine() {
+        ComponentUtil.register(new JobLogBhv() {
+            @Override
+            public void insertOrUpdate(final JobLog entity, final RequestOptionCall<IndexRequestBuilder> opLambda) {
+                throw new IllegalStateException("write failed", new ConnectException("Connection refused"));
+            }
+        }, JobLogBhv.class.getCanonicalName());
+        final JobLog jobLog = new JobLog();
+        jobLog.setId("test-log-5");
+        jobLog.setJobName("Test Job 5");
+        final LogCapturingAppender appender = LogCapturingAppender.attach(JobHelper.class);
+        try {
+            new MonitorTarget(jobLog).expired();
+
+            final List<LogEvent> warns = appender.events().stream().filter(e -> e.getLevel() == Level.WARN).toList();
+            assertEquals(1, warns.size());
+            assertNull(warns.get(0).getThrown());
+            assertEquals(
+                    "Failed to update the log of a running job: id=test-log-5, name=Test Job 5, "
+                            + "reason=java.lang.IllegalStateException: write failed (cause: java.net.ConnectException: Connection refused)",
+                    warns.get(0).getMessage().getFormattedMessage());
+            assertTrue(appender.events().stream().anyMatch(e -> e.getLevel() == Level.DEBUG && e.getThrown() != null));
+        } finally {
+            appender.detach();
         }
     }
 

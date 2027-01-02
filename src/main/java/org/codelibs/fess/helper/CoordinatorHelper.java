@@ -26,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
@@ -753,7 +754,13 @@ public class CoordinatorHelper {
                 logger.warn("Failed to register a running job: job={}, status={}", jobName, response.getHttpStatusCode());
             }
         } catch (final Exception e) {
-            logger.warn("Failed to register a running job: job={}", jobName, e);
+            // Repeats every poll interval while the search engine is away: one line, the stack trace is at DEBUG.
+            final Throwable root = ExceptionUtils.getRootCause(e);
+            logger.warn("Failed to register a running job: job={}, reason={}", jobName,
+                    root == null || root == e ? e.toString() : e + " (cause: " + root + ")");
+            if (logger.isDebugEnabled()) {
+                logger.debug("Failed to register a running job: job={}", jobName, e);
+            }
         }
     }
 
