@@ -2043,11 +2043,12 @@ components:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
     SearchEngineUnavailable:
       description: |-
-        The search engine could not take the request: it is not reachable, or
-        it refused the request for lack of capacity (it answered `429` or
-        `503`). That is not a fault of the request: `error.code` is
-        `service_unavailable`. The `Retry-After` header carries the number of
-        seconds after which the same request is worth repeating.
+        The search engine could not take the request: it is not reachable, it
+        refused the request for lack of capacity (it answered `429` or
+        `503`), or it did not answer in time. That is not a fault of the
+        request: `error.code` is `service_unavailable`. The `Retry-After`
+        header carries the number of seconds after which the same request is
+        worth repeating.
         A request that changes a password, a favorite, a tag or a passkey is
         answered the same way, with `error.details.reason`
         `rebuild_in_progress`, while the configuration or user indices are

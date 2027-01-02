@@ -48,6 +48,7 @@ import org.junit.jupiter.api.TestInfo;
 import org.lastaflute.di.exception.ContainerInitFailureException;
 import org.codelibs.fesen.opensearch.OpenSearchException;
 import org.codelibs.fesen.opensearch.OpenSearchStatusException;
+import org.codelibs.fesen.opensearch.OpenSearchTimeoutException;
 import org.codelibs.fesen.opensearch.core.rest.RestStatus;
 import org.codelibs.fesen.opensearch.transport.client.AdminClient;
 import org.codelibs.fesen.opensearch.action.ActionRequest;
@@ -325,6 +326,69 @@ public class SearchEngineClientTest extends UnitFessTestCase {
         } finally {
             capture.detach();
         }
+    }
+
+    /**
+     * scrollSearch, behind the export and /api/v2/documents/all, reports a search engine that does not answer in
+     * time as search() does, whether the point in time or a page gets no answer.
+     */
+    @Test
+    public void test_scrollSearch_noAnswerInTime_isUnavailable() {
+        ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getIndexSearchTimeout() {
+                return "100ms";
+            }
+        });
+        for (final ActionType<?> unanswered : new ActionType<?>[] { CreatePitAction.INSTANCE, SearchAction.INSTANCE }) {
+            final SearchEngineClient client = clientNotAnswering(unanswered);
+            final LogCapturingAppender capture = LogCapturingAppender.attach(SearchEngineClient.class);
+            try {
+                client.scrollSearch("fess.search", builder -> true, (final Map<String, Object> source) -> true);
+                fail("a scroll that timed out must not be answered as a result: " + unanswered.name());
+            } catch (final SearchEngineUnavailableException e) {
+                assertTrue(e.getCause() instanceof OpenSearchTimeoutException);
+                assertTrue(unanswered.name(),
+                        capture.eventsOnThisThreadAt(Level.DEBUG).stream().anyMatch(event -> event.getThrown() == e.getCause()));
+                // the caller logs the failure, so it is not logged twice
+                assertTrue(capture.eventsOnThisThreadAt(Level.WARN).isEmpty());
+            } finally {
+                capture.detach();
+            }
+        }
+    }
+
+    /** A client that opens a point in time and searches it, except for the given action, which gets no answer. */
+    private SearchEngineClient clientNotAnswering(final ActionType<?> unanswered) {
+        return new SearchEngineClient() {
+            {
+                this.client = this;
+            }
+
+            @Override
+            public SearchRequestBuilder prepareSearch(final String... indices) {
+                return new SearchRequestBuilder(this, SearchAction.INSTANCE);
+            }
+
+            @Override
+            public void deletePits(final DeletePitRequest request, final ActionListener<DeletePitResponse> listener) {
+                listener.onResponse(new DeletePitResponse(List.of()));
+            }
+
+            @SuppressWarnings("unchecked")
+            @Override
+            public <Request extends ActionRequest, Response extends ActionResponse> ActionFuture<Response> execute(
+                    final ActionType<Response> action, final Request request) {
+                final PlainActionFuture<Response> future = PlainActionFuture.newFuture();
+                if (!unanswered.equals(action) && CreatePitAction.INSTANCE.equals(action)) {
+                    future.onResponse(
+                            (Response) new CreatePitResponse("pit-1", System.currentTimeMillis(), 1, 1, 0, 0, new ShardSearchFailure[0]));
+                }
+                return future;
+            }
+        };
     }
 
     @Test
