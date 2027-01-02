@@ -68,10 +68,11 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * <p><strong>Wire contract:</strong> the success response is the file itself, not an envelope.
  * The headers and the first byte are written only once the search has produced its first
- * document (or finished without one), so a failure before that still comes back as the usual
- * error envelope. A failure after that point cannot be reported in-band without corrupting the
- * file, so it is logged and the download ends early; the client sees a truncated CSV, or a JSON
- * document that does not parse.</p>
+ * document (or finished without one), and a failure before any of the file has reached the
+ * client, also while what was read is still buffered, comes back as the usual error envelope.
+ * A failure after that cannot be reported in-band without corrupting the file, so it is logged
+ * and the download ends early; the client sees a truncated CSV, or a JSON document that does
+ * not parse.</p>
  *
  * <p>The handler is stateless; the manager holds a single shared instance.</p>
  */
@@ -128,7 +129,7 @@ public class ExportSearchHandler {
             return;
         }
         request.setAttribute(Constants.SEARCH_LOG_ACCESS_TYPE, Constants.SEARCH_LOG_ACCESS_TYPE_JSON);
-        // Set once the headers and the first byte are out; from then on an error cannot be an envelope.
+        // Set once the file is begun; a failure from then on goes to failBegunExport.
         final ExportWriter[] started = { null };
         try {
             final SearchHelper searchHelper = ComponentUtil.getSearchHelper();
@@ -177,7 +178,7 @@ public class ExportSearchHandler {
         } catch (final InvalidQueryException e) {
             // The scroll reports a failure on a later page as an invalid query too.
             if (started[0] != null) {
-                logger.warn("/api/v2/documents/export failed after partial write", e);
+                failBegunExport(response, e);
                 return;
             }
             if (logger.isDebugEnabled()) {
@@ -188,7 +189,7 @@ public class ExportSearchHandler {
                             e.getMessageCode());
         } catch (final ResultOffsetExceededException e) {
             if (started[0] != null) {
-                logger.warn("/api/v2/documents/export failed after partial write", e);
+                failBegunExport(response, e);
                 return;
             }
             if (logger.isDebugEnabled()) {
@@ -199,12 +200,31 @@ public class ExportSearchHandler {
                             messages -> messages.addErrorsResultSizeExceeded(UserMessages.GLOBAL_PROPERTY_KEY));
         } catch (final Exception e) {
             if (started[0] != null) {
-                // The file is already partly written; an envelope would corrupt it.
-                logger.warn("/api/v2/documents/export failed after partial write", e);
+                failBegunExport(response, e);
             } else {
                 ComponentUtil.getV2EnvelopeWriter().writeInternalError(response, e, logger, "/api/v2/documents/export");
             }
         }
+    }
+
+    /**
+     * Ends a request that failed after the file was begun. While nothing has reached the client, the
+     * error envelope replaces the file: what was written is still buffered, and ending the request
+     * here would answer a file with no rows as a success. Afterwards the file can only end early.
+     *
+     * @param response the HTTP response the file is written to
+     * @param e the failure
+     * @throws IOException if the error envelope cannot be written
+     */
+    private void failBegunExport(final HttpServletResponse response, final Exception e) throws IOException {
+        if (response.isCommitted()) {
+            // An envelope would corrupt the part that was sent.
+            logger.warn("/api/v2/documents/export failed after partial write", e);
+            return;
+        }
+        // The envelope must not be saved as the file. A null value removes the header.
+        response.setHeader("Content-Disposition", null);
+        ComponentUtil.getV2EnvelopeWriter().writeInternalError(response, e, logger, "/api/v2/documents/export");
     }
 
     /**

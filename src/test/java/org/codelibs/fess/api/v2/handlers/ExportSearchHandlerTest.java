@@ -487,8 +487,13 @@ public class ExportSearchHandlerTest extends UnitFessTestCase {
         assertNull(res.getHeader("Content-Disposition"));
     }
 
-    @Test
-    public void test_export_failureAfterTheFirstByte_leavesTheFileWithoutAnEnvelope() throws Exception {
+    /**
+     * Runs an export whose scroll fails after its first document.
+     *
+     * @param sent whether part of the file had reached the client by then
+     */
+    private static CapturingResponse exportFailingAfterTheFirstDocument(final String format, final boolean sent,
+            final RuntimeException failure) throws Exception {
         configure(new Settings());
         ComponentUtil.register(new QueryFieldConfig() {
             @Override
@@ -496,51 +501,72 @@ public class ExportSearchHandlerTest extends UnitFessTestCase {
                 return true;
             }
         }, "queryFieldConfig");
+        final CapturingResponse res = new CapturingResponse();
         ComponentUtil.register(new SearchHelper() {
             @Override
             public long scrollSearch(final SearchRequestParams params, final BooleanFunction<Map<String, Object>> cursor,
                     final OptionalThing<FessUserBean> userBean) {
                 cursor.apply(doc("a"));
-                throw new IllegalStateException("scroll broke");
+                res.committed = sent;
+                throw failure;
             }
         }, "searchHelper");
         final Map<String, String[]> params = new HashMap<>();
         params.put("q", new String[] { "*" });
-        final CapturingResponse res = new CapturingResponse();
+        params.put("format", new String[] { format });
         new ExportSearchHandler().handle(new StubRequest(PATH, params), res);
+        return res;
+    }
+
+    private static InvalidQueryException invalidQuery() {
+        return new InvalidQueryException(messages -> messages.addErrorsInvalidQueryParseError(UserMessages.GLOBAL_PROPERTY_KEY),
+                "Invalid query");
+    }
+
+    /** The error envelope replaces the download: no part of the file, and nothing telling a browser to save one. */
+    private void assertErrorInsteadOfFile(final CapturingResponse res, final int status, final String code) {
         final String body = res.body();
-        assertEquals(body, "text/csv; charset=UTF-8", res.contentType);
-        assertFalse(body, body.contains("internal_error"));
-        assertFalse(body, body.contains("\"response\""));
+        assertEquals(body, status, res.status);
+        assertTrue(body, body.startsWith("{"));
+        assertEquals(body, code, new JsonMapper().readTree(body).get("response").get("error").get("code").asString());
+        assertTrue(body, res.contentType.startsWith("application/json"));
+        assertNull(res.getHeader("Content-Disposition"));
     }
 
     @Test
-    public void test_export_invalidQueryAfterTheFirstByte_leavesTheFileWithoutAnEnvelope() throws Exception {
-        configure(new Settings());
-        ComponentUtil.register(new QueryFieldConfig() {
-            @Override
-            public boolean isApiResponseField(final String field) {
-                return true;
-            }
-        }, "queryFieldConfig");
-        ComponentUtil.register(new SearchHelper() {
-            @Override
-            public long scrollSearch(final SearchRequestParams params, final BooleanFunction<Map<String, Object>> cursor,
-                    final OptionalThing<FessUserBean> userBean) {
-                // A later scroll page failing is reported as an invalid query too.
-                cursor.apply(doc("a"));
-                throw new InvalidQueryException(messages -> messages.addErrorsInvalidQueryParseError(UserMessages.GLOBAL_PROPERTY_KEY),
-                        "Invalid query");
-            }
-        }, "searchHelper");
-        final Map<String, String[]> params = new HashMap<>();
-        params.put("q", new String[] { "*" });
-        final CapturingResponse res = new CapturingResponse();
-        new ExportSearchHandler().handle(new StubRequest(PATH, params), res);
-        final String body = res.body();
-        assertEquals(body, 200, res.status);
-        assertEquals(body, "text/csv; charset=UTF-8", res.contentType);
-        assertFalse(body, body.contains("invalid_request"));
+    public void test_export_failureBeforeAnythingIsSent_isAnErrorAndNotAnEmptyFile() throws Exception {
+        for (final String format : new String[] { "csv", "json" }) {
+            final CapturingResponse res = exportFailingAfterTheFirstDocument(format, false, new IllegalStateException("scroll broke"));
+            assertErrorInsteadOfFile(res, 500, "internal_error");
+        }
+    }
+
+    @Test
+    public void test_export_searchEngineLostBeforeAnythingIsSent_returns503() throws Exception {
+        final CapturingResponse res = exportFailingAfterTheFirstDocument("csv", false,
+                new org.codelibs.curl.CurlException("Failed to access", new java.net.ConnectException("Connection refused")));
+        assertErrorInsteadOfFile(res, 503, "service_unavailable");
+        assertEquals("5", res.getHeader("Retry-After"));
+    }
+
+    @Test
+    public void test_export_invalidQueryAfterTheFirstDocument_isNotTheCallersFault() throws Exception {
+        // The first page was answered, so the query was accepted.
+        final CapturingResponse res = exportFailingAfterTheFirstDocument("csv", false, invalidQuery());
+        assertErrorInsteadOfFile(res, 500, "internal_error");
+    }
+
+    @Test
+    public void test_export_failureAfterOutputWasSent_leavesTheFileWithoutAnEnvelope() throws Exception {
+        for (final RuntimeException failure : new RuntimeException[] { new IllegalStateException("scroll broke"), invalidQuery() }) {
+            final CapturingResponse res = exportFailingAfterTheFirstDocument("csv", true, failure);
+            final String body = res.body();
+            assertEquals(body, 200, res.status);
+            assertEquals(body, "text/csv; charset=UTF-8", res.contentType);
+            assertEquals("attachment; filename=\"search_results.csv\"", res.getHeader("Content-Disposition"));
+            assertTrue(body, body.startsWith(BOM));
+            assertFalse(body, body.contains("\"response\""));
+        }
     }
 
     @Test
@@ -616,6 +642,7 @@ public class ExportSearchHandlerTest extends UnitFessTestCase {
         final PrintWriter writer = new PrintWriter(sw);
         int status = 200;
         String contentType;
+        boolean committed;
         final java.util.Map<String, String> headers = new java.util.HashMap<>();
 
         String body() {
@@ -685,11 +712,13 @@ public class ExportSearchHandlerTest extends UnitFessTestCase {
 
         @Override
         public void resetBuffer() {
+            writer.flush();
+            sw.getBuffer().setLength(0);
         }
 
         @Override
         public boolean isCommitted() {
-            return false;
+            return committed;
         }
 
         @Override
