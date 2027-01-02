@@ -191,7 +191,7 @@ public class SsoAction extends FessLoginAction {
     @Execute
     public HtmlResponse failure() {
         // a signed-in user is not asked to log in, and the message would only turn up on a later page
-        if (!fessLoginAssist.getSavedUserBean().isPresent()) {
+        if (isSsoMessageShown()) {
             saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
         }
         return redirect(LoginAction.class);
@@ -275,6 +275,16 @@ public class SsoAction extends FessLoginAction {
         }
         saveError(messages -> messages.addErrorsSsoLoginError(GLOBAL));
         return redirect(LoginAction.class);
+    }
+
+    /**
+     * Whether {@link #failure()}, {@link #loggedout()} and {@link #logoutfailure()} have a message to show. They are
+     * open to anyone, and without SSO no login or logout ends on them.
+     *
+     * @return true when SSO is configured and no user is signed in
+     */
+    protected boolean isSsoMessageShown() {
+        return !fessLoginAssist.getSavedUserBean().isPresent() && ComponentUtil.getSsoManager().available();
     }
 
     /**
@@ -412,7 +422,7 @@ public class SsoAction extends FessLoginAction {
     @Execute
     public HtmlResponse loggedout() {
         // a signed-in user has not been logged out, and the message would only turn up on a later page
-        if (!fessLoginAssist.getSavedUserBean().isPresent()) {
+        if (isSsoMessageShown()) {
             saveInfo(messages -> messages.addSuccessSsoLogout(GLOBAL));
         }
         return redirect(LoginAction.class);
@@ -427,7 +437,7 @@ public class SsoAction extends FessLoginAction {
     @Execute
     public HtmlResponse logoutfailure() {
         // a signed-in user is not shown the login page, and the message would only turn up on a later page
-        if (!fessLoginAssist.getSavedUserBean().isPresent()) {
+        if (isSsoMessageShown()) {
             saveError(messages -> messages.addErrorsSsoLogoutError(GLOBAL));
         }
         return redirect(LoginAction.class);

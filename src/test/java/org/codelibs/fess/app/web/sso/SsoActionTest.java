@@ -230,12 +230,26 @@ public class SsoActionTest extends UnitFessTestCase {
 
     @Test
     public void test_logoutfailure_savesAFixedErrorAndShowsTheLoginPage() {
+        registerSsoManagerReturning(null, true);
         final TestableSsoAction action = new TestableSsoAction();
         action.anonymous(new CopyOnWriteArrayList<>(), false);
 
         action.logoutfailure();
 
         assertEquals(List.of("errors.sso_logout_error[]"), action.savedErrorMessages);
+        assertEquals(List.of(), action.savedInfos);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+    }
+
+    @Test
+    public void test_logoutfailure_savesNothingWithoutSso() {
+        registerSsoManagerReturning(null, false);
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+
+        action.logoutfailure();
+
+        assertEquals(List.of(), action.savedErrors);
         assertEquals(List.of(), action.savedInfos);
         assertEquals(List.of(LoginAction.class), action.redirectTargets);
     }
@@ -277,6 +291,7 @@ public class SsoActionTest extends UnitFessTestCase {
 
     @Test
     public void test_loggedout_savesTheLogoutMessageAndShowsTheLoginPage() {
+        registerSsoManagerReturning(null, true);
         final TestableSsoAction action = new TestableSsoAction();
         action.anonymous(new CopyOnWriteArrayList<>(), false);
 
@@ -284,6 +299,19 @@ public class SsoActionTest extends UnitFessTestCase {
 
         assertEquals(List.of("success.sso_logout"), action.savedInfoKeys);
         assertEquals(List.of(), action.savedErrors);
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+    }
+
+    @Test
+    public void test_loggedout_savesNothingWithoutSso() {
+        registerSsoManagerReturning(null, false);
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+
+        action.loggedout();
+
+        assertEquals(List.of(), action.savedErrors);
+        assertEquals(List.of(), action.savedInfos);
         assertEquals(List.of(LoginAction.class), action.redirectTargets);
     }
 
@@ -458,12 +486,26 @@ public class SsoActionTest extends UnitFessTestCase {
 
     @Test
     public void test_failure_savesTheErrorAndShowsTheLoginPage() {
+        registerSsoManagerReturning(null, true);
         final TestableSsoAction action = new TestableSsoAction();
         action.anonymous(new CopyOnWriteArrayList<>(), false);
 
         action.failure();
 
         assertEquals(1, action.savedErrors.size());
+        assertEquals(List.of(LoginAction.class), action.redirectTargets);
+    }
+
+    @Test
+    public void test_failure_savesNothingWithoutSso() {
+        registerSsoManagerReturning(null, false);
+        final TestableSsoAction action = new TestableSsoAction();
+        action.anonymous(new CopyOnWriteArrayList<>(), false);
+
+        action.failure();
+
+        assertEquals(List.of(), action.savedErrors);
+        assertEquals(List.of(), action.savedInfos);
         assertEquals(List.of(LoginAction.class), action.redirectTargets);
     }
 
