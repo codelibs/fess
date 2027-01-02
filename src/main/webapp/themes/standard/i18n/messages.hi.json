@@ -289,7 +289,7 @@
   "labels.chat_retrying": "पुनः प्रयास हो रहा है… ({attempt}/{max}, {seconds}s में अगला प्रयास)",
   "labels.chat_waiting_queue": "कतार में प्रतीक्षा कर रहे हैं…",
   "labels.chat_fallback_model": "वैकल्पिक मॉडल पर स्विच हो रहा है…",
-  "labels.chat_warning_token_exhausted": "टोकन बजट समाप्त; प्रतिक्रिया काटी गई।",
+  "labels.chat_warning_token_exhausted": "मॉडल के रीज़निंग टोकन समाप्त हो गए; वैकल्पिक तरीका अपनाया जा रहा है। परिणामों की सटीकता कम हो सकती है।",
   "labels.chat_input_placeholder": "प्रश्न पूछें…",
   "labels.chat_send": "भेजें",
   "labels.chat_input_hint": "भेजने के लिए Enter दबाएं, नई पंक्ति के लिए Shift+Enter।",

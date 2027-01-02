@@ -289,7 +289,7 @@
   "labels.chat_retrying": "Retrying… ({attempt}/{max}, next attempt in {seconds}s)",
   "labels.chat_waiting_queue": "Waiting in queue…",
   "labels.chat_fallback_model": "Falling back to alternate model…",
-  "labels.chat_warning_token_exhausted": "Token budget exhausted; response truncated.",
+  "labels.chat_warning_token_exhausted": "The model ran out of reasoning tokens; falling back. Result accuracy may be reduced.",
   "labels.chat_input_placeholder": "Ask a question…",
   "labels.chat_send": "Send",
   "labels.chat_input_hint": "Press Enter to send, Shift+Enter for new line.",

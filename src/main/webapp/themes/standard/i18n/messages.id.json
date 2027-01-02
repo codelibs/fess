@@ -289,7 +289,7 @@
   "labels.chat_retrying": "Mencoba lagi… ({attempt}/{max}, percobaan berikutnya dalam {seconds}d)",
   "labels.chat_waiting_queue": "Menunggu dalam antrean…",
   "labels.chat_fallback_model": "Beralih ke model alternatif…",
-  "labels.chat_warning_token_exhausted": "Anggaran token habis; respons dipotong.",
+  "labels.chat_warning_token_exhausted": "Token penalaran model habis; menggunakan metode alternatif. Akurasi hasil mungkin berkurang.",
   "labels.chat_input_placeholder": "Ajukan pertanyaan…",
   "labels.chat_send": "Kirim",
   "labels.chat_input_hint": "Tekan Enter untuk mengirim, Shift+Enter untuk baris baru.",

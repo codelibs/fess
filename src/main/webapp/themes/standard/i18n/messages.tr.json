@@ -289,7 +289,7 @@
   "labels.chat_retrying": "Yeniden deneniyor… ({attempt}/{max}, {seconds}s sonra)",
   "labels.chat_waiting_queue": "Kuyrukta bekleniyor…",
   "labels.chat_fallback_model": "Alternatif modele geçiliyor…",
-  "labels.chat_warning_token_exhausted": "Token bütçesi tükendi; yanıt kesildi.",
+  "labels.chat_warning_token_exhausted": "Modelin akıl yürütme token'ları tükendi; yedek yöntem kullanılıyor. Sonuçların doğruluğu düşük olabilir.",
   "labels.chat_input_placeholder": "Soru sorun…",
   "labels.chat_send": "Gönder",
   "labels.chat_input_hint": "Göndermek için Enter, yeni satır için Shift+Enter.",
