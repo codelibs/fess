@@ -433,9 +433,10 @@ paths:
         A multi-valued field is joined with a space. The JSON file is
         `{"data":[{...},...]}`.
 
-        A failure before the file starts is the standard error envelope. A
-        failure after that cannot be reported in the file, so the download ends
-        early: a truncated CSV, or JSON that does not parse. When the export is
+        A failure before any of the file has been sent is the standard error
+        envelope, even when some documents had already been read. A failure
+        after that cannot be reported in the file, so the download ends early:
+        a truncated CSV, or JSON that does not parse. When the export is
         disabled via `api.search.export=false` the endpoint responds with
         `invalid_request` (400). Requests are limited per minute
         (`api.search.export.rate.limit.per.minute`) per logged-in user, or per
