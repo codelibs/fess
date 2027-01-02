@@ -631,6 +631,14 @@ reindex: the analyzer now strips the English possessive.
 keeps the old analyzer until it is rebuilt with Admin > Maintenance > reindex. A protected word or a stemmer override
 result with one of these endings can also be found by its singular.
 
+**Sample words are no longer excluded from stemming.** The shipped `protwords.txt` of 31 languages listed sample
+words such as `sample` (English), `recherche` (French) or `mundo` (Spanish), so these words did not match their
+inflected forms. A new installation does not have them, but an existing one keeps its dictionary files: delete the
+sample words in System > Dictionary for the languages you use, then run Admin > Maintenance > Reindex with "Replace
+Aliases" checked. "Reset Dictionaries" also removes them, but it replaces every dictionary with the shipped one,
+including your own entries. With `search_engine.type=vanilla` or `aws` (or the deprecated `cloud`), the words are in
+the index settings, so a reindex with "Replace Aliases" is enough.
+
 **On a plain OpenSearch, the character mappings match the dictionary files after the index is rebuilt.** With
 `search_engine.type=vanilla` or `aws` (or the deprecated `cloud`), the index settings carry their own copy of
 `mapping.txt`, and it had fallen behind: `report.pdf` or a domain name stayed one word in `title` and `content`, so
