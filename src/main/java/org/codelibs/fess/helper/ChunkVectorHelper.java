@@ -1046,8 +1046,8 @@ public class ChunkVectorHelper {
             doc = fetchDocument(searchEngineClient, fessConfig, id);
         } catch (final Exception e) {
             // A transient read failure (e.g. SearchEngineClient#getDocument's underlying
-            // search() throwing InvalidQueryException on a cluster/timeout issue) is a
-            // different exception shape than the CAS-write failures guarded below, but
+            // search() throwing SearchEngineUnavailableException when there is no answer in
+            // time) is a different exception shape than the CAS-write failures guarded below, but
             // processDocument() must never throw for a single document either way -- there
             // is no document map here to route into handleFailure(), so simply skip this
             // document for this run; the next scheduled run will retry the fetch.

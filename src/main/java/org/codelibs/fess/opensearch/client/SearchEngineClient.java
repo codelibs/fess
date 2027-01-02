@@ -2925,6 +2925,7 @@ public class SearchEngineClient implements Client {
      * @param cursor    the cursor function to process each hit
      * @return the number of documents processed
      * @throws InvalidQueryException if the query is invalid
+     * @throws SearchEngineUnavailableException if there is no answer within {@code index.search.timeout}
      */
     public long scrollSearch(final String index, final SearchCondition<SearchRequestBuilder> condition,
             final BooleanFunction<Map<String, Object>> cursor) {
@@ -2941,6 +2942,7 @@ public class SearchEngineClient implements Client {
      * @param cursor    the cursor function to process each entity
      * @return the number of documents processed
      * @throws InvalidQueryException if the query is invalid
+     * @throws SearchEngineUnavailableException if there is no answer within {@code index.search.timeout}
      */
     public <T> long scrollSearch(final String index, final SearchCondition<SearchRequestBuilder> condition,
             final EntityCreator<T, SearchResponse, SearchHit> creator, final BooleanFunction<T> cursor) {
@@ -2970,6 +2972,12 @@ public class SearchEngineClient implements Client {
                 }
                 throw new InvalidQueryException(messages -> messages.addErrorsInvalidQueryParseError(UserMessages.GLOBAL_PROPERTY_KEY),
                         "Invalid query.", e);
+            } catch (final OpenSearchTimeoutException e) {
+                // As in search(), no answer in time says nothing about the query. The callers log the failure.
+                if (logger.isDebugEnabled()) {
+                    logger.debug("No answer in time for {}", toQueryLogText(searchRequestBuilder), e);
+                }
+                throw new SearchEngineUnavailableException("The search engine did not answer in time.", e);
             }
         }
 
