@@ -10,7 +10,7 @@ Fess は、自分で運用するオープンソースの検索サーバーです
 
 ![Fess での検索](../images/fess-search.gif)
 
-[デモ](https://search.n2sm.co.jp/) | [ドキュメント](https://fess.codelibs.org/ja/) | [フォーラム](https://discuss.codelibs.org/c/FessEN/)
+[デモ](https://search.n2sm.co.jp/) | [ドキュメント](https://fess.codelibs.org/ja/) | [フォーラム](https://discuss.codelibs.org/c/fessja/)
 
 ## クイックスタート
 
@@ -20,7 +20,7 @@ Fess は、自分で運用するオープンソースの検索サーバーです
 curl -fsSL https://github.com/codelibs/docker-fess/releases/latest/download/install.sh | bash -s -- --sample
 ```
 
-このコマンドは `./fess-docker` から Fess と OpenSearch を起動し、検索対象ができるように Fess のドキュメントを最大 50 ページクロールして、URL と管理者パスワードを表示します。実行前にスクリプトの内容を確認する方法とオプションについては、[Quick Install](https://github.com/codelibs/docker-fess#quick-install) を参照してください。Linux では、OpenSearch のために `vm.max_map_count` を大きくする必要があります。値が足りない場合、スクリプトは停止し、設定するためのコマンドを表示します。
+このコマンドは `./fess-docker` から Fess と OpenSearch を起動し、検索対象ができるように Fess のドキュメントを最大 50 ページクロールして、URL と管理者パスワードを表示します。実行前にスクリプトの内容を確認する方法とオプションについては、[Quick Install](https://github.com/codelibs/docker-fess#quick-install) を参照してください。Linux では、OpenSearch のために `vm.max_map_count` を大きくする必要があります。値が足りない場合、スクリプトは停止し、設定するためのコマンドを表示します。このスクリプトは Linux（WSL2 を含む）と macOS に対応しています。Windows の Docker Desktop を使う場合は、[こちらの手順](https://fess.codelibs.org/ja/setup.html)を参照してください。
 
 ## 概要
 
@@ -249,7 +249,7 @@ IDE で `org.codelibs.fess.FessBoot` を実行またはデバッグし、<http:/
 
 ## コントリビューション
 
-コントリビューションを歓迎します。不具合を見つけた場合や機能の要望がある場合は、[Issue](https://github.com/codelibs/fess/issues) を作成してください。質問や議論には[フォーラム](https://discuss.codelibs.org/c/FessEN/)を利用してください。修正や改善のプルリクエストを歓迎します。大きな変更の場合は、先に方針を相談することをお勧めします。
+コントリビューションを歓迎します。不具合を見つけた場合や機能の要望がある場合は、[Issue](https://github.com/codelibs/fess/issues) を作成してください。質問や議論には[フォーラム](https://discuss.codelibs.org/c/fessja/)を利用してください。修正や改善のプルリクエストを歓迎します。大きな変更の場合は、先に方針を相談することをお勧めします。
 
 コミットする前に、コードとライセンスヘッダーを整形してください。
 
@@ -268,7 +268,7 @@ Fess は国際化されています。ある言語のラベルとメッセージ
 ## コミュニティとサポート
 
 - Web サイトとドキュメント: [fess.codelibs.org](https://fess.codelibs.org/ja/)
-- 質問と議論: [discuss.codelibs.org](https://discuss.codelibs.org/c/FessEN/)
+- 質問と議論: [discuss.codelibs.org](https://discuss.codelibs.org/c/fessja/)
 - 不具合の報告と機能の要望: [GitHub Issues](https://github.com/codelibs/fess/issues)
 
 ## 使用している技術
