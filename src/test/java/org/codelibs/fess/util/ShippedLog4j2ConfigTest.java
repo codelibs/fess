@@ -24,14 +24,19 @@ import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.RollingFileAppender;
 import org.apache.logging.log4j.jul.LevelTranslator;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
@@ -170,6 +175,33 @@ public class ShippedLog4j2ConfigTest {
         });
     }
 
+    @Test
+    public void test_oldRotatedUrlLogsAreDeletedUnderAnyLogName() throws Exception {
+        // the crawler writes fess-urls.log under that name whatever the log name (APP_NAME) is, and has no retention of
+        // its own: the web application log deletes its rotated files
+        runAtDebug(new File("src/main/resources/log4j2.xml"), "intra", (context, logDir) -> {
+            final FileTime old = FileTime.from(Instant.now().minus(Duration.ofDays(91)));
+            final Path oldAppLog = Files.createFile(logDir.resolve("intra_20000101-1.log.gz"));
+            final Path oldUrlLog = Files.createFile(logDir.resolve("fess-urls_20000101-1.log.gz"));
+            final Path oldOtherLog = Files.createFile(logDir.resolve("other_20000101-1.log.gz"));
+            final Path newUrlLog = Files.createFile(logDir.resolve("fess-urls_20000102-1.log.gz"));
+            for (final Path path : List.of(oldAppLog, oldUrlLog, oldOtherLog)) {
+                Files.setLastModifiedTime(path, old);
+            }
+            context.getLogger("org.codelibs.fess.Any").warn("message");
+
+            final RollingFileAppender appender = context.getConfiguration().getAppender("AppFile");
+            appender.getManager().rollover();
+            // waits for the deletion, which runs after the rollover
+            context.stop(30, TimeUnit.SECONDS);
+
+            assertFalse(Files.exists(oldAppLog), "old application log");
+            assertFalse(Files.exists(oldUrlLog), "old URL log");
+            assertTrue(Files.exists(oldOtherLog), "a file of another program");
+            assertTrue(Files.exists(newUrlLog), "URL log within the retention period");
+        });
+    }
+
     private static File childConfig(final String process) {
         return new File("src/main/webapp/WEB-INF/env/" + process + "/resources/log4j2.xml");
     }
@@ -188,6 +220,10 @@ public class ShippedLog4j2ConfigTest {
     }
 
     private static void runAtDebug(final File config, final ContextCheck check) throws Exception {
+        runAtDebug(config, "fess", check);
+    }
+
+    private static void runAtDebug(final File config, final String logName, final ContextCheck check) throws Exception {
         assertTrue(config.isFile(), config.getPath());
         final Path logDir = Files.createTempDirectory("log4j2-config");
         final String oldLogLevel = System.getProperty("fess.log.level");
@@ -195,7 +231,7 @@ public class ShippedLog4j2ConfigTest {
         final String oldLogName = System.getProperty("fess.log.name");
         System.setProperty("fess.log.level", "debug");
         System.setProperty("fess.log.path", logDir.toString());
-        System.setProperty("fess.log.name", "fess");
+        System.setProperty("fess.log.name", logName);
         try {
             final LoggerContext context = new LoggerContext(config.getPath(), null, config.toURI());
             try {
