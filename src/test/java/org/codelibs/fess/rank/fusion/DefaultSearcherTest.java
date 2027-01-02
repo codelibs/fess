@@ -94,6 +94,16 @@ public class DefaultSearcherTest extends UnitFessTestCase {
     }
 
     @Test
+    public void test_isEngineFusionApplicable_fusesAScoreDescendingSort() {
+        givenConfig(true, "rrf", "");
+        // the order the fusion produces is already best score first
+        assertTrue(new DefaultSearcher().isEngineFusionApplicable(params(0, 10, "score.desc"), List.of(subQuery("semantic_chunk"))));
+        assertFalse(new DefaultSearcher().isEngineFusionApplicable(params(0, 10, "score.asc"), List.of(subQuery("semantic_chunk"))));
+        assertFalse(new DefaultSearcher().isEngineFusionApplicable(params(0, 10, "score.desc,last_modified.desc"),
+                List.of(subQuery("semantic_chunk"))));
+    }
+
+    @Test
     public void test_isEngineFusionApplicable_declinesExplicitSort() {
         givenConfig(true, "rrf", "");
         // sorting by anything but the score makes the engine report null scores, so the fusion

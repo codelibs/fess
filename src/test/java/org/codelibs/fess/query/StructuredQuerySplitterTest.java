@@ -454,6 +454,29 @@ public class StructuredQuerySplitterTest extends UnitFessTestCase {
     public void test_sort() {
         assertNull(new StubProcessorSplitter().split("cat sort:filename.asc"));
         assertNull(new StubProcessorSplitter().split("cat label:\"a\" sort:filename.asc"));
+        assertNull(new StubProcessorSplitter().split("cat sort:score"));
+        assertNull(new StubProcessorSplitter().split("cat sort:score.asc"));
+        assertNull(new StubProcessorSplitter().split("cat sort:score.desc,filename.asc"));
+        assertNull(new StubProcessorSplitter().split("cat sort:score.desc sort:filename.asc"));
+        assertNull(new StubProcessorSplitter().split("cat -sort:score.desc"));
+        assertNull(new StubProcessorSplitter().split("sort:score.desc"));
+    }
+
+    /**
+     * Ordering by the score, best first, is the order a search has anyway, so asking for it by
+     * name must not cost the vector branch. Themes send it as their "by Score" option.
+     */
+    @Test
+    public void test_sortByScoreDescending() {
+        final Split split = new StubProcessorSplitter().split("cat sort:score.desc");
+        assertNotNull(split);
+        assertEquals("cat", split.text);
+        assertNull(split.conditionFilter);
+
+        final Split filtered = new StubProcessorSplitter().split("cat label:\"a\" sort:score.desc");
+        assertNotNull(filtered);
+        assertEquals("cat", filtered.text);
+        assertNotNull(filtered.conditionFilter);
     }
 
     /**

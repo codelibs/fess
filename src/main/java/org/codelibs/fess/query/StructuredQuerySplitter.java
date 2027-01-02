@@ -82,6 +82,12 @@ public class StructuredQuerySplitter {
     /** The pseudo-field that carries an ordering, as {@code TermQueryCommand} spells it. */
     protected static final String SORT_FIELD = "sort";
 
+    /**
+     * The one ordering that changes nothing: best score first is the order of a search that asks
+     * for none, so the vector branch honours it without doing anything.
+     */
+    public static final String RELEVANCE_SORT = "score.desc";
+
     /** A letter or a digit: what a text needs to have something to embed. */
     private static final Pattern WORD_CHAR = Pattern.compile("[\\p{L}\\p{N}]");
 
@@ -96,6 +102,8 @@ public class StructuredQuerySplitter {
         CONDITION,
         /** A boolean node holding both. */
         MIXED,
+        /** A clause that changes nothing, and is left out of the split. */
+        NEUTRAL,
         /** Not splittable. */
         REJECT;
     }
@@ -242,6 +250,8 @@ public class StructuredQuerySplitter {
             return occur != Occur.MUST_NOT && collectText(query, texts);
         case CONDITION:
             return addCondition(query, occur, context, conditionFilter);
+        case NEUTRAL:
+            return occur != Occur.MUST_NOT;
         case MIXED:
             // A node holding both can only be pulled apart where it is required: in
             // `(cat label:x) OR dog` the conditions are not a filter over anything.
@@ -281,6 +291,8 @@ public class StructuredQuerySplitter {
                     text = true;
                     condition = true;
                     break;
+                case NEUTRAL:
+                    break;
                 default:
                     return Kind.REJECT;
                 }
@@ -308,6 +320,9 @@ public class StructuredQuerySplitter {
             return wordsOf(query) != null ? Kind.TEXT : Kind.REJECT;
         }
         if (SORT_FIELD.equals(field)) {
+            if (query instanceof final TermQuery termQuery && RELEVANCE_SORT.equals(termQuery.getTerm().text())) {
+                return Kind.NEUTRAL;
+            }
             // The vector branch cannot apply an ordering, and interleaving score-ordered hits
             // into an already-sorted result set makes the order meaningless. The
             // TermQueryCommand converts this clause to null, which addCondition would refuse
@@ -382,6 +397,9 @@ public class StructuredQuerySplitter {
             for (final BooleanClause clause : booleanQuery.clauses()) {
                 if (clause.occur() != Occur.MUST && clause.occur() != Occur.SHOULD) {
                     return false;
+                }
+                if (classify(clause.query()) == Kind.NEUTRAL) {
+                    continue;
                 }
                 if (!collectText(clause.query(), texts)) {
                     return false;
