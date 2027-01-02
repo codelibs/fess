@@ -6,11 +6,11 @@
 
 English | [日本語](https://github.com/codelibs/fess/blob/main/docs/ja/README.md) | [简体中文](https://github.com/codelibs/fess/blob/main/docs/zh-CN/README.md) | [Español](https://github.com/codelibs/fess/blob/main/docs/es/README.md) | [Português](https://github.com/codelibs/fess/blob/main/docs/pt-BR/README.md) | [Français](https://github.com/codelibs/fess/blob/main/docs/fr/README.md) | [Deutsch](https://github.com/codelibs/fess/blob/main/docs/de/README.md) | [한국어](https://github.com/codelibs/fess/blob/main/docs/ko/README.md)
 
-Fess is an open-source search server you run yourself. It crawls web sites, file servers, databases and SaaS applications, and searches them through a web UI and a REST API.
+Fess is an open-source, self-hosted enterprise search server. It crawls file shares (SMB), web sites, databases and SaaS applications, and searches them through a web UI and a REST API. Results can be [filtered by each user's permissions](https://fess.codelibs.org/articles/file-server-search.html), including file server ACLs, and no LLM is required.
 
 ![Searching in Fess](https://raw.githubusercontent.com/codelibs/fess/main/docs/images/fess-search.gif)
 
-[Demo](https://search.n2sm.co.jp/) | [Documentation](https://fess.codelibs.org/) | [Forum](https://discuss.codelibs.org/c/FessEN/)
+[Demo](https://docsearch.codelibs.org/) | [Documentation](https://fess.codelibs.org/) | [Comparison](https://fess.codelibs.org/articles/comparison.html) | [Forum](https://discuss.codelibs.org/c/FessEN/)
 
 ## Quick Start
 
@@ -36,7 +36,7 @@ A built-in crawler collects documents from [web sites](https://fess.codelibs.org
 - Crawlers for web sites and file systems (local, SMB, FTP), plus data store plugins for databases, cloud storage, and SaaS
 - Support for many document formats, including Microsoft Office, PDF, and archives
 - Browser-based administration UI and a REST API
-- Role- and permission-based filtering of search results
+- Role- and permission-based filtering of search results, including the ACLs of files on SMB shares
 - LDAP authentication, and single sign-on with OpenID Connect, SAML, SPNEGO, and Microsoft Entra ID through plugins
 - Multilingual user interface and text analysis (20+ languages)
 - A Model Context Protocol (MCP) server for AI agents, through the [fess-webapp-mcp](https://github.com/codelibs/fess-webapp-mcp) plugin
@@ -270,6 +270,7 @@ For search and index analysis, if [doc.json](https://github.com/codelibs/fess/bl
 - Website and documentation: [fess.codelibs.org](https://fess.codelibs.org/)
 - Questions and discussion: [discuss.codelibs.org](https://discuss.codelibs.org/c/FessEN/)
 - Bug reports and feature requests: [GitHub Issues](https://github.com/codelibs/fess/issues)
+- [Commercial support](https://fess.codelibs.org/support-services.html)
 
 ## Powered By
 
