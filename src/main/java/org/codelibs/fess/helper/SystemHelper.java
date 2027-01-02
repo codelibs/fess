@@ -420,7 +420,7 @@ public class SystemHelper {
         final Locale locale = ComponentUtil.getRequestManager().getUserLocale();
         if (locale != null) {
             final String lang = locale.getLanguage();
-            if (ComponentUtil.getFessConfig().isOnlineHelpSupportedLang(lang)) {
+            if (ComponentUtil.getFessConfig().isForumSupportedLang(lang)) {
                 target = lang.toUpperCase(Locale.ROOT);
             }
         }
@@ -447,12 +447,31 @@ public class SystemHelper {
     protected String getHelpUrl(final String url) {
         final Locale locale = ComponentUtil.getRequestManager().getUserLocale();
         if (locale != null) {
-            final String lang = locale.getLanguage();
-            if (ComponentUtil.getFessConfig().isOnlineHelpSupportedLang(lang)) {
+            final String lang = getOnlineHelpLang(locale);
+            if (lang != null) {
                 return url.replaceFirst("\\{lang\\}", lang).replaceFirst("\\{version\\}", majorVersion + "." + minorVersion);
             }
         }
         return getDefaultHelpLink(url);
+    }
+
+    /**
+     * Gets the online help language for a locale. A supported language may carry a country,
+     * such as zh-cn, which is matched only by a locale of that country.
+     *
+     * @param locale The user locale.
+     * @return The supported language, or null if the help is not translated for the locale.
+     */
+    protected String getOnlineHelpLang(final Locale locale) {
+        final String lang = locale.getLanguage();
+        if (ComponentUtil.getFessConfig().isOnlineHelpSupportedLang(lang)) {
+            return lang;
+        }
+        final String langWithCountry = lang + "-" + locale.getCountry().toLowerCase(Locale.ROOT);
+        if (ComponentUtil.getFessConfig().isOnlineHelpSupportedLang(langWithCountry)) {
+            return langWithCountry;
+        }
+        return null;
     }
 
     /**

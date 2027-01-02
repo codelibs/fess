@@ -419,6 +419,9 @@ public class SystemHelperTest extends UnitFessTestCase {
         assertEquals("https://discuss.codelibs.org/c/FessJA/", systemHelper.getForumLink());
         getMockRequest().setLocale(Locale.ITALIAN);
         assertEquals("https://discuss.codelibs.org/c/FessEN/", systemHelper.getForumLink());
+        // the forum has no category for a language which only the online help is translated into
+        getMockRequest().setLocale(Locale.GERMAN);
+        assertEquals("https://discuss.codelibs.org/c/FessEN/", systemHelper.getForumLink());
         getMockRequest().setLocale(null);
         assertEquals("https://discuss.codelibs.org/c/FessEN/", systemHelper.getForumLink());
         ComponentUtil.setFessConfig(new FessConfig.SimpleImpl() {
@@ -441,6 +444,13 @@ public class SystemHelperTest extends UnitFessTestCase {
         assertEquals("https://fess.codelibs.org/ja/98.76/admin/xxx-guide.html", systemHelper.getHelpLink("xxx"));
         getMockRequest().setLocale(Locale.ITALIAN);
         assertEquals("https://fess.codelibs.org/98.76/admin/xxx-guide.html", systemHelper.getHelpLink("xxx"));
+        getMockRequest().setLocale(Locale.SIMPLIFIED_CHINESE);
+        assertEquals("https://fess.codelibs.org/zh-cn/98.76/admin/xxx-guide.html", systemHelper.getHelpLink("xxx"));
+        getMockRequest().setLocale(Locale.TRADITIONAL_CHINESE);
+        assertEquals("https://fess.codelibs.org/98.76/admin/xxx-guide.html", systemHelper.getHelpLink("xxx"));
+        // a bare zh is read as simplified Chinese, as the screens are
+        getMockRequest().setLocale(Locale.CHINESE);
+        assertEquals("https://fess.codelibs.org/zh-cn/98.76/admin/xxx-guide.html", systemHelper.getHelpLink("xxx"));
         getMockRequest().setLocale(null);
         assertEquals("https://fess.codelibs.org/98.76/admin/xxx-guide.html", systemHelper.getHelpLink("xxx"));
     }
