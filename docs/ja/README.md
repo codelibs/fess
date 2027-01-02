@@ -10,7 +10,7 @@ Fess は、自分で運用するオープンソースの検索サーバーです
 
 ![Fess での検索](../images/fess-search.gif)
 
-[デモ](https://faqsearch.codelibs.org/) | [ドキュメント](https://fess.codelibs.org/ja/) | [フォーラム](https://discuss.codelibs.org/c/fessja/)
+[デモ（架空の自治体サイト）](https://faqsearch.codelibs.org/) | [ドキュメント](https://fess.codelibs.org/ja/) | [フォーラム](https://discuss.codelibs.org/c/fessja/)
 
 ## クイックスタート
 
