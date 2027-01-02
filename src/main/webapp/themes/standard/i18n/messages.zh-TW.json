@@ -289,7 +289,7 @@
   "labels.chat_retrying": "重試中… ({attempt}/{max}，{seconds}秒後進行下次嘗試)",
   "labels.chat_waiting_queue": "在佇列中等待…",
   "labels.chat_fallback_model": "切換至備用模型…",
-  "labels.chat_warning_token_exhausted": "Token 預算已耗盡；回應已截斷。",
+  "labels.chat_warning_token_exhausted": "模型的推理 Token 已用盡，改用備用方式處理。結果的準確性可能會降低。",
   "labels.chat_input_placeholder": "輸入問題…",
   "labels.chat_send": "傳送",
   "labels.chat_input_hint": "按 Enter 傳送，Shift+Enter 換行。",

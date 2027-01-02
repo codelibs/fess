@@ -289,7 +289,7 @@
   "labels.chat_retrying": "Nuovo tentativo… ({attempt}/{max}, prossimo tentativo tra {seconds}s)",
   "labels.chat_waiting_queue": "In attesa in coda…",
   "labels.chat_fallback_model": "Passaggio al modello alternativo…",
-  "labels.chat_warning_token_exhausted": "Budget token esaurito; risposta troncata.",
+  "labels.chat_warning_token_exhausted": "Il modello ha esaurito i token di ragionamento; si usa un metodo alternativo. La precisione dei risultati potrebbe essere ridotta.",
   "labels.chat_input_placeholder": "Fai una domanda…",
   "labels.chat_send": "Invia",
   "labels.chat_input_hint": "Premi Invio per inviare, Shift+Invio per nuova riga.",

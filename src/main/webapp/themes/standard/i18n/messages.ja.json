@@ -289,7 +289,7 @@
   "labels.chat_retrying": "再試行中… ({attempt}/{max}、{seconds} 秒後に再試行)",
   "labels.chat_waiting_queue": "順番待ち中…",
   "labels.chat_fallback_model": "代替モデルに切り替えています…",
-  "labels.chat_warning_token_exhausted": "トークン上限に到達しました。応答が打ち切られました。",
+  "labels.chat_warning_token_exhausted": "モデルの推論トークンが不足したため、代替の方法で処理します。結果の精度が低下する可能性があります。",
   "labels.chat_input_placeholder": "質問を入力…",
   "labels.chat_send": "送信",
   "labels.chat_input_hint": "Enter で送信、Shift+Enter で改行。",

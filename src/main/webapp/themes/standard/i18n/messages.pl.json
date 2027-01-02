@@ -289,7 +289,7 @@
   "labels.chat_retrying": "Ponawiam… ({attempt}/{max}, następna próba za {seconds}s)",
   "labels.chat_waiting_queue": "Oczekiwanie w kolejce…",
   "labels.chat_fallback_model": "Przełączanie na model alternatywny…",
-  "labels.chat_warning_token_exhausted": "Budżet tokenów wyczerpany; odpowiedź obcięta.",
+  "labels.chat_warning_token_exhausted": "Modelowi skończyły się tokeny rozumowania; używana jest metoda zastępcza. Dokładność wyników może być mniejsza.",
   "labels.chat_input_placeholder": "Zadaj pytanie…",
   "labels.chat_send": "Wyślij",
   "labels.chat_input_hint": "Naciśnij Enter, aby wysłać, Shift+Enter dla nowej linii.",

@@ -289,7 +289,7 @@
   "labels.chat_retrying": "Повторная попытка… ({attempt}/{max}, следующая попытка через {seconds}с)",
   "labels.chat_waiting_queue": "Ожидание в очереди…",
   "labels.chat_fallback_model": "Переключение на резервную модель…",
-  "labels.chat_warning_token_exhausted": "Бюджет токенов исчерпан; ответ обрезан.",
+  "labels.chat_warning_token_exhausted": "У модели закончились токены для рассуждения; используется резервный способ. Точность результатов может быть ниже.",
   "labels.chat_input_placeholder": "Задайте вопрос…",
   "labels.chat_send": "Отправить",
   "labels.chat_input_hint": "Нажмите Enter для отправки, Shift+Enter для новой строки.",
