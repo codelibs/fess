@@ -20,7 +20,7 @@ See [Migrating from Elastic Enterprise Search or Kendra](https://fess.codelibs.o
 Fess can import a GSA XML configuration file as web crawl configurations, file system crawl configurations and labels.
 
 1. Export the configuration from the appliance as XML, and give the file a name that matches `gsa*.xml`.
-2. In the admin UI, open **System** > **Backup** and upload the file. The import runs in the background and its result is written to `fess.log`.
+2. In the admin UI, open **System** > **Backup** and upload the file. The import runs in the background; if it fails, the reason is written to `fess.log`.
 3. Before you start a crawl, review the created configurations under **Crawler** > **Web**, **Crawler** > **File System** and **Crawler** > **Label**. Check **Permissions** in particular: they are created with the guest role.
 
 The GSA-compatible search API (`/gsa/`) was removed in Fess 14.8. Client applications must use the [search API](#search-api) of Fess.
