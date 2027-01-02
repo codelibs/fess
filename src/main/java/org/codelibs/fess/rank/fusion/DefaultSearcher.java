@@ -39,6 +39,7 @@ import org.codelibs.fess.mylasta.action.FessUserBean;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.opensearch.client.SearchEngineClient.SearchCondition;
 import org.codelibs.fess.opensearch.query.HybridQueryBuilder;
+import org.codelibs.fess.query.StructuredQuerySplitter;
 import org.codelibs.fess.util.ComponentUtil;
 import org.codelibs.fess.util.LogUtil;
 import org.dbflute.optional.OptionalThing;
@@ -454,9 +455,11 @@ public class DefaultSearcher extends AbstractDocumentSearcher {
             return false;
         }
         // Sorting by anything but the score makes the engine report null scores for every hit,
-        // which leaves nothing for the fusion to have decided. Advanced search assembles clauses
-        // the vector branches cannot mirror.
-        if (StringUtil.isNotBlank(params.getSort()) || params.hasConditionQuery()) {
+        // which leaves nothing for the fusion to have decided. Best score first is the order the
+        // fusion produces itself. Advanced search assembles clauses the vector branches cannot
+        // mirror.
+        final String sort = params.getSort();
+        if (StringUtil.isNotBlank(sort) && !StructuredQuerySplitter.RELEVANCE_SORT.equals(sort) || params.hasConditionQuery()) {
             return false;
         }
         if (params.getGeoInfo() != null && params.getGeoInfo().toQueryBuilder() != null || hasCollapseGroupFilter(params)) {
